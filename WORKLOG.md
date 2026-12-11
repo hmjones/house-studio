@@ -206,3 +206,4 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - Account card shows the signed-in name and email; menu adds Back to ArchRender, Credits and usage (/usage), and Sign out.
 - .vercelignore keeps tests/, test models and the worklog out of the deployment.
 - arch-render PR #55 (branch house-studio-mount): /studio rewrite to the House Studio deployment + post-sign-in redirect.
+- Admin only until launch: on archrender.ai, after the session check the studio looks up user_roles for role 'admin' (same query as the app's useAdminRole); anyone else is sent back to /.
