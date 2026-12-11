@@ -158,7 +158,7 @@ button,input,select{font:inherit;color:inherit}
 .toast.on{opacity:1}
 .modal{position:fixed;inset:0;background:rgba(20,21,24,.35);display:grid;place-items:center;z-index:40}.modal[hidden]{display:none}
 /* credits and usage, from the ArchRender account */
-.cmodal>div{width:400px;max-width:calc(100vw - 32px);padding:24px 24px 20px}
+.modal.cmodal>div{width:400px;max-width:calc(100vw - 32px);padding:24px 24px 20px}
 .cmodal h3{margin-bottom:16px}
 .cm-big{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 10px}
 .cm-big b{font-size:34px;font-weight:500;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
@@ -176,6 +176,31 @@ html.dark .cm-pill{background:rgba(90,190,130,.16);color:#7fd3a0}
 .cmodal .cm-note{font-size:11.5px;line-height:1.45;color:var(--mut);margin:18px 0 18px}
 .cm-acts{display:flex;justify-content:flex-end;gap:8px}
 .cm-load{height:180px;display:grid;place-items:center;color:var(--mut);font-size:13px}
+
+.modal.cmodal.wide>div{width:860px;max-height:calc(100vh - 40px);overflow:auto}
+.cm-back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;margin:0 0 14px;font:inherit;font-size:12.5px;color:var(--mut);cursor:pointer}.cm-back:hover{color:var(--ink)}
+.pc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:18px}
+.pc-head h3{margin-bottom:6px}.cmodal .pc-lede{margin:0;font-size:13px;color:var(--mut);max-width:440px}
+.pc-iv{flex:none}.pc-iv button{display:inline-flex;align-items:center;gap:6px}
+.pc-save{font-size:10.5px;font-weight:500;padding:1px 6px;border-radius:999px;background:rgba(47,85,212,.1);color:#2f55d4}
+html.dark .pc-save{background:rgba(120,150,255,.16);color:#a9bbff}
+.pc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:760px){.pc-grid{grid-template-columns:1fr}.pc-head{flex-direction:column;align-items:flex-start}}
+.pc{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px;background:var(--panel)}
+.pc.pop{border-color:#2f55d4;box-shadow:0 0 0 1px #2f55d4,0 6px 20px rgba(47,85,212,.08)}
+.pc-tag{position:absolute;top:-9px;left:16px;padding:2px 8px;border-radius:999px;background:#2f55d4;color:#fff;font-size:10.5px;font-weight:500;letter-spacing:.01em}
+.pc-n{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.pc-d{font-size:12px;color:var(--mut);margin:3px 0 14px;min-height:32px;line-height:1.35}
+.pc-pr{display:flex;align-items:baseline;gap:6px}
+.pc-pr b{font-size:30px;font-weight:500;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.pc-pr s{font-size:14px;color:var(--faint)}.pc-pr span{font-size:12.5px;color:var(--mut)}
+.pc-sub{font-size:11.5px;color:var(--mut);margin:6px 0 14px}
+.pc .btn{width:100%;justify-content:center;height:32px}
+.pc .btn[disabled]{opacity:.55;cursor:default}
+.pc ul{list-style:none;margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line);display:grid;gap:7px}
+.pc li{display:flex;align-items:flex-start;gap:7px;font-size:12.5px;line-height:1.35}.pc li svg{flex:none;margin-top:1px;color:#2f55d4}
+html.dark .pc li svg{color:#8ea4ff}
+.cmodal .pc-foot{margin:16px 0 0;text-align:center}
 
 .modal>div{background:var(--panel);border-radius:10px;max-width:440px;padding:26px}
 .modal h3{margin:0 0 8px;font-size:24px;font-weight:500;letter-spacing:-.025em}.modal p{margin:0 0 18px;color:var(--mut)}
@@ -5064,7 +5089,7 @@ async function creditsOpen(){if(!AR.sb||!AR.user){location.assign('/usage');retu
  const pct=Math.max(0,Math.min(100,total/Math.max(1,planCr+roll)*100)),used=p.storage_used||0,lim=p.storage_limit||524288000,spct=Math.max(0,Math.min(100,used/lim*100));
  const sz=b=>b>=1073741824?(b/1073741824).toFixed(b>=10737418240?0:1)+' GB':b>=1048576?Math.round(b/1048576)+' MB':Math.max(0,Math.round(b/1024))+' KB';
  const active=p.subscription_status==='active'||payg;
- body.innerHTML=`<div class="eye">ArchRender</div><h3>Credits and usage</h3>
+ const showUsage=()=>{d.classList.remove('wide');body.innerHTML=`<div class="eye">ArchRender</div><h3>Credits and usage</h3>
   <div class="cm-big"><b>${total.toLocaleString()}</b><span>credits available</span></div><div class="cm-bar"><i style="width:${pct}%"></i></div>
   <div class="cm-rows"><div class="cm-row"><span>${paid?'Monthly credits':'Credits'}</span><b>${monthly.toLocaleString()}</b></div>${roll?`<div class="cm-row"><span>Rollover credits</span><b>${roll.toLocaleString()}<small>Expire ${esc(day(p.rollover_expiry))}</small></b></div>`:''}</div>
   <div class="cm-sec">Plan</div>
@@ -5072,10 +5097,32 @@ async function creditsOpen(){if(!AR.sb||!AR.user){location.assign('/usage');retu
   <div class="cm-row"><span>Storage</span><b>${sz(used)} of ${sz(lim)}<small>${storeTxt} with this plan</small></b></div></div>
   <div class="cm-bar" style="margin:10px 0 0;height:4px"><i style="width:${spct}%"></i></div>
   <p class="cm-note">Renders and AI design in House Studio use your ArchRender credits. Rollover credits are used first.</p>
-  <div class="cm-acts">${paid?'<button class="btn" id="cm-manage">Manage subscription</button>':'<button class="btn" id="cm-more">Get more credits</button>'}<button class="btn dark" id="cm-done">Done</button></div>`;
- body.querySelector('#cm-done').onclick=close;
- const mo=body.querySelector('#cm-more');if(mo)mo.onclick=()=>location.assign('/usage');
- const mg=body.querySelector('#cm-manage');if(mg)mg.onclick=async()=>{mg.disabled=true;mg.textContent='Opening…';try{const{data,error}=await AR.sb.functions.invoke('manage-subscription',{body:{returnUrl:location.href}});if(error||!data||!data.url)throw error||0;location.assign(data.url)}catch(e){mg.disabled=false;mg.textContent='Manage subscription';toast('Could not open subscription management. Try again in a moment.')}}}
+  <div class="cm-acts">${paid?'<button class="btn" id="cm-manage">Manage subscription</button>':'<button class="btn" id="cm-up">Upgrade</button>'}<button class="btn dark" id="cm-done">Done</button></div>`;
+  body.querySelector('#cm-done').onclick=close;
+  const up=body.querySelector('#cm-up');if(up)up.onclick=()=>showPlans('monthly');
+  const mg=body.querySelector('#cm-manage');if(mg)mg.onclick=async()=>{mg.disabled=true;mg.textContent='Opening…';try{const{data,error}=await AR.sb.functions.invoke('manage-subscription',{body:{returnUrl:location.href}});if(error||!data||!data.url)throw error||0;location.assign(data.url)}catch(e){mg.disabled=false;mg.textContent='Manage subscription';toast('Could not open subscription management. Try again in a moment.')}}};
+ /* the same plans and checkout as ArchRender's pricing: subscriptions in the US, Canada, Australia and France,
+    one-time credit packs elsewhere (the country ArchRender detected this session, subscriptions when unknown) */
+ const PLANS=[{id:'basic',n:'Basic',d:'For early-stage exploration and light rendering needs.',m:29,y:278,o:39,f:['150 credits per month','5 projects','5 GB storage','High-quality AI transformations','Email support']},
+  {id:'pro',n:'Pro',d:'For growing teams with more demanding projects.',m:49,y:470,o:59,pop:1,f:['300 credits per month','20 projects','25 GB storage','All Basic features','Priority support']},
+  {id:'studio',n:'Studio',d:'For professionals requiring unlimited capacity.',m:119,y:1142,o:139,f:['800 credits per month','Unlimited projects','100 GB storage','All Pro features','Dedicated support']}];
+ const PACKS=[{id:'intl-trial',n:'Trial',c:50,pr:19,d:'Try out ArchRender with a small starter pack.',f:['Great for trying the service','High-quality AI renders','No subscription required']},
+  {id:'intl-pro',n:'Pro',c:200,pr:39,pop:1,d:'Best value for regular users.',f:['Best value per credit','All Trial features included','Priority support']},
+  {id:'intl-studio',n:'Studio',c:600,pr:99,d:'For power users and studio teams.',f:['Ideal for studios and heavy users','All Pro features included','No recurring charges']}];
+ let cc=null;try{cc=sessionStorage.getItem('archrender_user_country')}catch(e){}const intl=!!cc&&!['US','CA','AU','FR'].includes(cc.toUpperCase());
+ const CK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.4l2.6 2.6L11 4.4"/></svg>';
+ const showPlans=iv=>{d.classList.add('wide');const cards=intl?PACKS.map(k=>`<div class="pc${k.pop?' pop':''}">${k.pop?'<span class="pc-tag">Best value</span>':''}<div class="pc-n">${k.n}</div><div class="pc-d">${esc(k.d)}</div><div class="pc-pr"><b>$${k.pr}</b><span>one time</span></div><div class="pc-sub">${k.c} credits · about ${Math.round(k.pr/k.c*100)}¢ each</div><button class="btn ${k.pop?'dark':''}" data-pack="${k.id}">Buy ${k.c} credits</button><ul>${k.f.map(x=>`<li>${CK}${esc(x)}</li>`).join('')}</ul></div>`).join('')
+   :PLANS.map(k=>{const price=iv==='monthly'?k.m:Math.round(k.y/12);return`<div class="pc${k.pop?' pop':''}">${k.pop?'<span class="pc-tag">Most popular</span>':''}<div class="pc-n">${k.n}</div><div class="pc-d">${esc(k.d)}</div><div class="pc-pr">${iv==='monthly'?`<s>$${k.o}</s>`:''}<b>$${price}</b><span>/mo</span></div><div class="pc-sub">${iv==='monthly'?'Billed monthly · cancel anytime':`$${k.y.toLocaleString()} billed yearly`}</div><button class="btn ${k.pop?'dark':''}" data-plan="${k.id}">${tier===k.id&&paid?'Current plan':'Get '+k.n}</button><ul>${k.f.map(x=>`<li>${CK}${esc(x)}</li>`).join('')}</ul></div>`}).join('');
+  body.innerHTML=`<button class="cm-back" id="cm-back"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4L2.5 8l4 4"/><path d="M2.5 8h11"/></svg>Credits and usage</button>
+   <div class="pc-head"><div><div class="eye">ArchRender</div><h3>${intl?'Credit packs':'Upgrade your plan'}</h3><p class="pc-lede">${intl?'Credits for renders and AI design. No subscription, and they never expire.':'More credits for renders and AI design every month. Unused credits roll over for a month.'}</p></div>
+   ${intl?'':`<div class="seg pc-iv"><button data-iv="monthly" aria-pressed="${iv==='monthly'}">Monthly</button><button data-iv="yearly" aria-pressed="${iv==='yearly'}">Yearly<span class="pc-save">Save 20%</span></button></div>`}</div>
+   <div class="pc-grid">${cards}</div><p class="cm-note pc-foot">Checkout is handled securely by Stripe. Your new credits are ready as soon as it completes.</p>`;
+  body.querySelector('#cm-back').onclick=showUsage;
+  body.querySelectorAll('[data-iv]').forEach(b=>b.onclick=()=>showPlans(b.dataset.iv));
+  body.querySelectorAll('[data-plan],[data-pack]').forEach(b=>b.onclick=async()=>{if(b.dataset.plan&&tier===b.dataset.plan&&paid)return;const t0=b.textContent;body.querySelectorAll('.pc .btn').forEach(x=>x.disabled=true);b.textContent='Opening checkout…';
+   try{const{data,error}=await AR.sb.functions.invoke('create-checkout',{body:b.dataset.pack?{packageId:b.dataset.pack}:{planId:b.dataset.plan,interval:iv}});if(error||!data||!data.url)throw error||0;location.assign(data.url)}
+   catch(e){body.querySelectorAll('.pc .btn').forEach(x=>x.disabled=false);b.textContent=t0;toast('Could not start checkout. Try again in a moment.')}})};
+ showUsage()}
 /* the project menu, under the project's name: new, open, edit, rename, duplicate, export, delete */
 const PMI={back:'<path d="M6.5 4L2.5 8l4 4"/><path d="M2.5 8h11"/>',plus:'<path d="M8 3v10M3 8h10"/>',open:'<path d="M1.8 4.2V12.6h10.6l2-5.4H4.6l-1.9 5.4"/><path d="M1.8 4.2h4l1.3 1.4h4.7v1.6"/>',undo:'<path d="M5 3L2 6l3 3"/><path d="M2 6h7.5a4 4 0 010 8H6"/>',redo:'<path d="M11 3l3 3-3 3"/><path d="M14 6H6.5a4 4 0 000 8H10"/>',
  pen:'<path d="M10.6 2.6l2.8 2.8-7.9 7.9H2.7v-2.8z"/><path d="M9.2 4l2.8 2.8"/>',dup:'<rect x="5" y="5" width="8.6" height="8.6" rx="1.4"/><path d="M11 5V3.4A1.4 1.4 0 009.6 2H3.4A1.4 1.4 0 002 3.4v6.2A1.4 1.4 0 003.4 11H5"/>',
