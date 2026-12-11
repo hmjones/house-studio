@@ -152,3 +152,8 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Repo
 - GitHub: hmjones/house-studio, cloned at /home/claude/hs-repo (main). After each publish: cp studio/index.html + WORKLOG.md into the repo, commit, push (git -c push.negotiate=true push).
 - tests/make_dbg.py builds tests/out/dbg.html (vendor paths rewritten to ../../vendor/); tests use tests/hs.py for paths.
+
+## Shed porch rake reaches the wall (porch on a tall wall)
+- rakeUncovered: a rake counts as buried only under a roof within ~1.2' above it (roofOver now takes a top limit), not under an eave far overhead.
+- roofBase: a shed joined on its high side to a roof whose plate is well above the shed's high edge (__low) no longer extends to the target or gets trimmed to it (roofFaces00 skips trimTo, and the big roof doesn't trimUnder it). It runs to the wall face.
+- roofClipDs: which side of a wall a roof lies on uses its own footprint (B.F), not E (a join could carry E past the wall and the whole roof got clipped away; box3 porch roof vanished).

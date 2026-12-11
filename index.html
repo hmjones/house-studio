@@ -706,7 +706,8 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
     const half=alongX?(E.y1-E.y0)/2:(E.x1-E.x0)/2,topW=(yeOv!=null?yeOv:RPL(r)+(r.th||0)-r.ov*p)+half*p,topT=topAt(c);
     /* either way the wing runs back to the wall. Under the rake overhang it stays below the big roof's underside, so nothing of it shows through or above the rake; a slope that carries on the big roof's own slope starts at the rake edge, in line with it */
     r.__tuck=topW<topT-.05;r.__rakeCut={k:side,rake:E[side],pls:pls.map(q=>({a:q.a,b:q.b,c:q.c})),th:T.th||.75};E[side]=TB.F[op]}}
-  else{r.__atEnd=false;if(side==='x1')E.x1=Math.max(E.x1,tx);else if(side==='x0')E.x0=Math.min(E.x0,tx);else if(side==='y1')E.y1=Math.max(E.y1,ty);else E.y0=Math.min(E.y0,ty)}}
+  else{r.__atEnd=false;/* a shed well below the big roof's eave (a porch on a two-storey wall) has nothing to run into: it stops at the wall */const zHi=r.type==='shed'&&(r.high||'y0')===side?RPL(r)+(r.th||0)+r.pitch/12*(side[0]==='y'?F.y1-F.y0:F.x1-F.x0):null;r.__low=zHi!=null&&zHi<RPL(T)-.5;
+   if(!r.__low){if(side==='x1')E.x1=Math.max(E.x1,tx);else if(side==='x0')E.x0=Math.min(E.x0,tx);else if(side==='y1')E.y1=Math.max(E.y1,ty);else E.y0=Math.min(E.y0,ty)}}}
  // a gable's rakes can overhang less than its eaves, down to none
  if(r.type==='gable'&&r.rov!=null&&r.rov!==r.ov)for(const k of alongX?['x0','x1']:['y0','y1'])if(k!==side){const ro=r.rov||rakeProud(r,F,k)+(r.tails&&r.tails!=='none'?1.5/12:1/12);E[k]=k.endsWith('0')?F[k]-ro:F[k]+ro};// none still lets the rake board or barge rafter sit proud of the finished wall
  // further joins: this roof also runs into other roofs on its other sides
@@ -847,9 +848,9 @@ function roofFaces0(r){const v=roofFaces00(r),rc=r.__rakeCut;if(!rc||r.type!=='g
   const o=cl(f.map(q=>[...q]),out);if(o.length>=3)faces.push(o);
   if(!co){let i=cl(f.map(q=>[...q]),inn);for(const pl of rc.pls)if(i.length>=3)i=cl(i,q=>q[2]-(pl.a*q[0]+pl.b*q[1]+pl.c-soff));if(i.length>=3)faces.push(i)}}
  return{...v,faces}}
-function roofFaces00(r){const raw=roofFacesRaw(r),tl=(raw.B.Ts||[]).filter(t=>!t.atEnd);
+function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd);/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
- const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
+ const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
  TUB.add(r.id);try{for(const x of wings){/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F=x.raw.B.F,clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};x.raw={B:x.raw.B,faces:roofFaces0(x.w).faces.map(clip).filter(f=>f.length>=3)}}}finally{TUB.delete(r.id)}
  if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F);for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
@@ -977,7 +978,7 @@ function lineTex(f){const kind=f.kind,exp=(f.exp||5)/12,PX=180;let tw=2,th=2;if(
 
 /* ── stacked walls: a floor's outside walls set on top of the ones below. Each keeps a note of the wall it stands on, and moves with it until it is moved on its own ── */
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
-const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,cx=(E.x0+E.x1)/2,cy=(E.y0+E.y1)/2,out=[];
+const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,F0=B.F||E,cx=(F0.x0+F0.x1)/2,cy=(F0.y0+F0.y1)/2/* which side of a wall the roof is on: by its own footprint, not by how far a join carries it */,out=[];
  for(let i=lv;i<LVL().length;i++)for(const w of levelArr(i,'walls')){if(!isExtW(w)||!(i>lv||w.thru))continue;const u=dir(w),n={x:-u.y,y:u.x},sc=(cx-w.a.x)*n.x+(cy-w.a.y)*n.y;if(Math.abs(sc)<w.t/2+.05)continue;const sg=Math.sign(sc),off=sg*w.t/2,d=p=>((p[0]-w.a.x)*n.x+(p[1]-w.a.y)*n.y-off)*sg;
   const cs=[[E.x0,E.y0],[E.x1,E.y0],[E.x1,E.y1],[E.x0,E.y1]],ds=cs.map(d);if(Math.min(...ds)>=-.01||Math.max(...ds)<=0)continue;
   /* the wall has to run the whole way across where the roof meets it */const ts=cs.map(p=>(p[0]-w.a.x)*u.x+(p[1]-w.a.y)*u.y),cr=[];for(let k=0;k<4;k++){const j=(k+1)%4;if((ds[k]>0)!==(ds[j]>0)){const t=ds[k]/(ds[k]-ds[j]);cr.push(ts[k]+(ts[j]-ts[k])*t)}}if(!cr.length||Math.min(...cr)<-w.t-.05||Math.max(...cr)>len(w)+w.t+.05)continue;out.push(d)}
@@ -2470,7 +2471,7 @@ function chopEnd(r,q,B,F,k,dir){if(k===B.side||(B.sides||[]).includes(k))return 
  // an end tucked under another roof (a wing that carries on past this gable) gets none: it would poke through
  for(const ds of[-.15,.15]){const sIn=B.E[k]+dir*ds,px=q.ax?q.v-q.o.x*Math.min(.3,q.ov/2):sIn,py=q.ax?sIn:q.v-q.o.y*Math.min(.3,q.ov/2);if(roofOver(r,px,py,q.z-th))return null}
  return{rk,under,zs,ov:q.ov,th,BW,dMax,s0:B.E[k],zr:d=>under(-d)-.02-BW-zs}}
-function roofOver(r,x,y,z){for(const r2 of M.roofs){if(r2===r)continue;for(const f of roofFaces(r2).faces){let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const A=f[i],Bp=f[j];if((A[1]>y)!==(Bp[1]>y)&&x<(Bp[0]-A[0])*(y-A[1])/(Bp[1]-A[1])+A[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(pl&&pl.a*x+pl.b*y+pl.c>z-.05)return true}}return false}
+function roofOver(r,x,y,z,top){for(const r2 of M.roofs){if(r2===r)continue;for(const f of roofFaces(r2).faces){let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const A=f[i],Bp=f[j];if((A[1]>y)!==(Bp[1]>y)&&x<(Bp[0]-A[0])*(y-A[1])/(Bp[1]-A[1])+A[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(pl){const zz=pl.a*x+pl.b*y+pl.c;if(zz>z-.05&&(top==null||zz<top))return true}}}return false}
 function chopCtx(r){if(r.type!=='gable')return null;const{B}=roofFaces(r),F=B.F||B.E;for(const q of eaveRuns(r)){if(q.ov<.2)continue;for(const[k,dir]of[[(q.ax?'y':'x')+'0',-1],[(q.ax?'y':'x')+'1',1]]){const C=chopEnd(r,q,B,F,k,dir);if(C)return C}}return null}
 // the shape is a path of points [d, z] with a bulge per segment: 0 is a straight line, otherwise how far the arc's middle stands off its chord
 function chopDefault(C){const ov=C.ov;let Rx=Math.max(.8,Math.min(1.5,ov*1.25)),Ry=Rx*1.6;for(let i=0;i<40&&Ry>C.zr(ov+Rx);i++){Rx*=.95;Ry*=.95}
@@ -2587,7 +2588,7 @@ function tailShared(r,q,end,sd,sp){if(!M.roofs.includes(r))return null;const me=
 function rakeEdges(r){if(r.type==='flat')return[];const{B,faces}=roofFaces(r);return rakeUncovered(r,rakeEdgesFB(faces,B.E).filter(e=>e.k!==B.side&&!(B.sides||[]).includes(e.k)))}// the joined end is not a rake
 // where another roof carries on past a rake at the same height, that stretch of rake is buried in the roof: no barge rafter or rake trim there
 function rakeUncovered(r,es){if(!M.roofs.some(o=>o!==r))return es;const out=[],N=16;
- for(const e of es){const cov=[];for(let i=0;i<=N;i++){const t=i/N,x=e.p[0]+(e.q[0]-e.p[0])*t+e.o.x*.2,y=e.p[1]+(e.q[1]-e.p[1])*t+e.o.y*.2,z=e.p[2]+(e.q[2]-e.p[2])*t;cov.push(roofOver(r,x,y,z-.3))}
+ for(const e of es){const cov=[];for(let i=0;i<=N;i++){const t=i/N,x=e.p[0]+(e.q[0]-e.p[0])*t+e.o.x*.2,y=e.p[1]+(e.q[1]-e.p[1])*t+e.o.y*.2,z=e.p[2]+(e.q[2]-e.p[2])*t;cov.push(roofOver(r,x,y,z-.3,z+1.2))/* buried only by a roof at about its own height, not by an eave far overhead */}
   if(!cov.some(Boolean)){out.push(e);continue}
   const at=t=>[e.p[0]+(e.q[0]-e.p[0])*t,e.p[1]+(e.q[1]-e.p[1])*t,e.p[2]+(e.q[2]-e.p[2])*t];let i=0;
   while(i<=N){if(cov[i]){i++;continue}let j=i;while(j<N&&!cov[j+1])j++;const t0=i===0?0:(i-.5)/N,t1=j===N?1:(j+.5)/N;if(t1-t0>.02)out.push({...e,p:at(t0),q:at(t1),part:true});i=j+1}}
