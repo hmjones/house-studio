@@ -157,3 +157,6 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - rakeUncovered: a rake counts as buried only under a roof within ~1.2' above it (roofOver now takes a top limit), not under an eave far overhead.
 - roofBase: a shed joined on its high side to a roof whose plate is well above the shed's high edge (__low) no longer extends to the target or gets trimmed to it (roofFaces00 skips trimTo, and the big roof doesn't trimUnder it). It runs to the wall face.
 - roofClipDs: which side of a wall a roof lies on uses its own footprint (B.F), not E (a join could carry E past the wall and the whole roof got clipped away; box3 porch roof vanished).
+
+## Project menu under the project name
+- Top bar: #pname input replaced by #pbtn (doc icon, name, chevron); the + (#newbtn) is gone. pmOpen() menu: New ▸ (blank, Cambridge sample), Open ▸ (recent + Import), Edit (Undo/Redo with shortcuts, disabled when empty), Rename… (in-place field via hidden #pname), Duplicate, Export ▸ (.json, .glb), Delete. Submenus fly out on hover. projectMenu() now just opens it.
