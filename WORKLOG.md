@@ -192,3 +192,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - Bar 52px wide; flat 30x9 pill handle (a shade lighter than the bar, hairline ring, small shadow), thin 2px track, smaller ticks and labels.
 - Floating height tooltip removed; the bar's header shows the height and level (e.g. 13'-0" / L2 +3'), with a short rule before the meter starts.
 - The Color / Lines / Cutaway buttons move left of the bar while it is open (body.cutx .mh).
+
+## Cut bar breathing room (version 1797016577-4932)
+- Bar 64px with 8px side padding on the header; scale re-centered so foot labels and level marks clear both edges.
+- Header drops the redundant offset on the ground floor (shows "L1", not "L1 +8'-3"").

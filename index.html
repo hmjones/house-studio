@@ -423,22 +423,22 @@ html.dark .chips button[aria-pressed=true]{background:#383a40;color:var(--ink);b
 .avatar{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 
 /* cut-height bar: a slim docked column beside the properties panel */
-#view.cutx #gl{width:calc(100% - 52px)}#view.cutx .vcap{right:62px}body.cutx .mh{right:64px}
-#cutbar{position:absolute;right:0;top:0;bottom:0;width:52px;z-index:6;background:#f1f0ec;border-left:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+#view.cutx #gl{width:calc(100% - 64px)}#view.cutx .vcap{right:74px}body.cutx .mh{right:76px}
+#cutbar{position:absolute;right:0;top:0;bottom:0;width:64px;z-index:6;background:#f1f0ec;border-left:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
 html.dark #cutbar{background:#24262a}
-#cutbar .cbhd{position:absolute;left:0;right:0;top:12px;text-align:center;line-height:1}
-#cutbar .cbhd b{display:block;font:600 10.5px/1 var(--mono,ui-monospace,monospace);color:var(--ink);letter-spacing:-.01em}
-#cutbar .cbhd small{display:block;margin-top:4px;font:500 9px/1 inherit;color:var(--faint)}
+#cutbar .cbhd{position:absolute;left:8px;right:8px;top:13px;text-align:center;line-height:1}
+#cutbar .cbhd b{display:block;font:600 10px/1 var(--mono,ui-monospace,monospace);color:var(--ink);letter-spacing:-.01em}
+#cutbar .cbhd small{display:block;margin-top:5px;font:500 8.5px/1 inherit;white-space:nowrap;color:var(--faint)}
 #cutbar .cbhd::after{content:"";display:block;width:20px;height:1px;margin:11px auto 0;background:var(--line)}
-#cutbar .cbk{position:absolute;left:0;right:0;top:62px;bottom:24px}
-#cutbar .cbk::before{content:"";position:absolute;left:27px;top:-4px;bottom:-4px;width:2px;border-radius:1px;background:var(--line)}
+#cutbar .cbk{position:absolute;left:0;right:0;top:66px;bottom:26px}
+#cutbar .cbk::before{content:"";position:absolute;left:33px;top:-4px;bottom:-4px;width:2px;border-radius:1px;background:var(--line)}
 html.dark #cutbar .cbk::before{background:#34363c}
-#cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:22px;width:3px;height:1px;background:var(--faint);opacity:.6}
-#cutbar .cbt i.mj{left:20px;width:5px;opacity:1}
-#cutbar .cbt b{position:absolute;right:33px;transform:translateY(-50%);font:500 8.5px/1 var(--mono,ui-monospace,monospace);color:var(--faint);white-space:nowrap}
-#cutbar .cbt em{position:absolute;left:35px;transform:translateY(-50%);font:600 8.5px/1 inherit;font-style:normal;color:var(--mut);white-space:nowrap}
-#cutbar .cbt em::before{content:"";position:absolute;left:-11px;top:50%;width:9px;height:1px;background:var(--mut)}
-#cutbar .cbh{position:absolute;z-index:3;left:13px;width:30px;height:9px;margin-top:-4.5px;border-radius:4.5px;background:#fbfaf8;box-shadow:0 0 0 1px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.08);transition:box-shadow .12s,background .12s}
+#cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:28px;width:3px;height:1px;background:var(--faint);opacity:.6}
+#cutbar .cbt i.mj{left:26px;width:5px;opacity:1}
+#cutbar .cbt b{position:absolute;right:41px;transform:translateY(-50%);font:500 8.5px/1 var(--mono,ui-monospace,monospace);color:var(--faint);white-space:nowrap}
+#cutbar .cbt em{position:absolute;left:40px;transform:translateY(-50%);font:600 8.5px/1 inherit;font-style:normal;color:var(--mut);white-space:nowrap}
+#cutbar .cbt em::before{content:"";position:absolute;left:-10px;top:50%;width:8px;height:1px;background:var(--mut)}
+#cutbar .cbh{position:absolute;z-index:3;left:19px;width:30px;height:9px;margin-top:-4.5px;border-radius:4.5px;background:#fbfaf8;box-shadow:0 0 0 1px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.08);transition:box-shadow .12s,background .12s}
 #cutbar.drag .cbh,#cutbar:hover .cbh{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.12)}
 html.dark #cutbar .cbh{background:#3a3c42;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05)}
 html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{background:#43464c}
@@ -4848,7 +4848,7 @@ function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return
  const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=lo;f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
   LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<em style="top:${y}%" title="${esc(L.name)} floor">${esc(L.name.replace(/^Level\s*/,'L'))}</em>`});document.getElementById('cbt').innerHTML=t}
  const lo=+bar.dataset.lo,hi=+bar.dataset.hi,v=Math.max(lo,Math.min(hi,view3.cutH??4));document.getElementById('cbh').style.top=(1-(v-lo)/(hi-lo))*100+'%';
- let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
+ let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6&&Math.abs(lvZ(lv))>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
 function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.dataset.on)return;bar.dataset.on=1;
  const setY=y=>{const r=document.getElementById('cbk').getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
   /* the floors and 4' above each (the usual plan cut) catch the handle */for(let i=0;i<LVL().length;i++)for(const z of[lvZ(i),lvZ(i)+4])if(Math.abs(v-z)<.25)v=z;view3.cutH=v;render3(true)};
