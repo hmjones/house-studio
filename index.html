@@ -2671,8 +2671,8 @@ function scheduleOpen(){let el=$('#sched');if(el){el.remove();return}const S=sch
   for(const g of S.wins)L.push(['Window',g.mark,g.qty,fmt(g.w),fmt(g.h),winDesc(g),`${g.gx} x ${g.st==='dh'?g.gyt:g.gy}`,g.sill==null?'Dormer':fmt(g.sill),g.lvs.join('; ')].map(q).join(','));
   saveFile(fileBase()+' schedule.csv',L.join('\n'),'text/csv','Schedule saved')}}
 function tagsSVG(){if(!M.showTags)return'';const{marks}=schedule();let g='';
- for(const o of M.openings){const mk=marks[o.id],w=W(o.wallId);if(!mk||!w)continue;const u=dir(w),n={x:-u.y,y:u.x},c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},sd=isExtW(w)?extSide(w,n):(o.type==='door'?-(o.side||1):1),d=w.t/2+27/view.s,P=toS({x:c.x+n.x*d*sd,y:c.y+n.y*d*sd});
-  g+=o.type==='door'?`<g pointer-events="none"><circle cx="${N(P.x)}" cy="${N(P.y)}" r="10.5" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`:`<g pointer-events="none"><rect x="${N(P.x-12)}" y="${N(P.y-8.5)}" width="24" height="17" rx="3" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`;
+ for(const o of M.openings){const mk=marks[o.id],w=W(o.wallId);if(!mk||!w)continue;const u=dir(w),n={x:-u.y,y:u.x},c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},sd=isExtW(w)?extSide(w,n):(o.type==='door'?-(o.side||1):1),d=w.t/2+19/view.s/* just off the wall */,P=toS({x:c.x+n.x*d*sd,y:c.y+n.y*d*sd});
+  g+=o.type==='door'?`<g pointer-events="none"><circle cx="${N(P.x)}" cy="${N(P.y)}" r="14" fill="#fff"/><circle cx="${N(P.x)}" cy="${N(P.y)}" r="10.5" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`:`<g pointer-events="none"><rect x="${N(P.x-15.5)}" y="${N(P.y-12)}" width="31" height="24" rx="5" fill="#fff"/><rect x="${N(P.x-12)}" y="${N(P.y-8.5)}" width="24" height="17" rx="3" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`;
   g+=`<text x="${N(P.x)}" y="${N(P.y+3.5)}" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" font-weight="500" fill="#16171a">${mk}</text></g>`}return g}
 
 
@@ -3212,12 +3212,13 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
   g+=`<g class="rlab" data-lw="${rw}" data-lh="${rh}"><text x="${N(c.x)}" y="${N(c.y-(big?2:-3))}" text-anchor="middle" font-size="${big?13.5:11.5}" font-weight="500" letter-spacing="-.01em" fill="#16171a" pointer-events="none">${esc(rm.name)}</text>`;
   if(RT!=='name'&&big)g+=`<text data-sz="1" x="${N(c.x)}" y="${N(c.y+14)}" text-anchor="middle" font-size="10.5" font-family="Geist Mono,ui-monospace,monospace" fill="#7a7d83" pointer-events="none">${RT==='area'||(rm.ext&&rm.ext.length)?`${Math.round(roomArea(rm,DA0))} sq ft`:`${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():(()=>{const z=rmSize(rm);return`${fs(z.w)} × ${fs(z.h)}`})()}${DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:''}`}</text>`;g+='</g>'}
  // overall dims
- g+=tagsSVG();g+=notesSVG();if(tool==='select'||tool==='roof'||curTab()==='roof')g+=bareSVG();
+ g+=notesSVG();if(tool==='select'||tool==='roof'||curTab()==='roof')g+=bareSVG();
  for(const o of M.openings){if(!BLOCKED.has(o.id))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},h=w.t/2+.35,c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},P=[[-.5,-1],[.5,-1],[.5,1],[-.5,1]].map(([a,b])=>toS({x:c.x+u.x*o.w*a+n.x*h*b,y:c.y+u.y*o.w*a+n.y*h*b}));
   g+=`<polygon points="${P.map(q=>N(q.x)+','+N(q.y)).join(' ')}" fill="rgba(214,58,47,.12)" stroke="#d63a2f" stroke-width="1.4" stroke-dasharray="4 3" pointer-events="none"/>`}
  for(const d of DIMS()){const on=sel&&sel.kind==='dim'&&sel.id===d.id;g+=dimSVG(d,on?'#2f55d4':'#3a3c40',true)}
  for(const sc of SECS())if(!sc.room||(sc.li||0)===curLv)g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id);if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
  const b=bbox();if(b&&!drag){const ad=M.autoDims!==true?'':autoDims();if(ad)g+=`<g pointer-events="none">${ad}</g>`;else if(ad===null)g+=dimLine({x:b.x0,y:b.y0},{x:b.x1,y:b.y0},-34,fmt(b.x1-b.x0))+dimLine({x:b.x0,y:b.y1},{x:b.x0,y:b.y0},-34,fmt(b.y1-b.y0))}
+ /* tags over the dimensions, each in a clear patch, so a dimension or extension line running through one breaks around it */g+=tagsSVG();
  if(tool==='dim'){if(dimSnap){const S2=toS(dimSnap);g+=`<circle cx="${N(S2.x)}" cy="${N(S2.y)}" r="5" fill="none" stroke="#2f55d4" stroke-width="1.6" pointer-events="none"/>`}
   /* before the second pick the dimension is already drawn, square to the plan (along whichever way you have moved further), its line running through the pointer */
   if(dimD&&dimD.pts.length===1&&dimD.cur){const a0=dimD.pts[0],A=toS(a0),c=dimD.cur,dx=Math.abs(c.x-a0.x),dy=Math.abs(c.y-a0.y),T={a:a0,b:c,dir:dimD.shift?'a':dimWallDir(dimD)||(dx>=dy?'h':'v')};T.at=dimAt(T,c);if((T.dir==='h'?dx:T.dir==='v'?dy:Math.hypot(dx,dy))>.05)g+=dimSVG(T,'#2f55d4',false);g+=`<circle cx="${N(A.x)}" cy="${N(A.y)}" r="3.5" fill="#2f55d4" pointer-events="none"/>`}

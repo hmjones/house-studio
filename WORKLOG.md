@@ -160,3 +160,6 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 
 ## Project menu under the project name
 - Top bar: #pname input replaced by #pbtn (doc icon, name, chevron); the + (#newbtn) is gone. pmOpen() menu: New ▸ (blank, Cambridge sample), Open ▸ (recent + Import), Edit (Undo/Redo with shortcuts, disabled when empty), Rename… (in-place field via hidden #pname), Duplicate, Export ▸ (.json, .glb), Delete. Submenus fly out on hover. projectMenu() now just opens it.
+
+## Plan tags
+- Window/door tags sit 19px off the wall face (was 27). Tags now draw after all dimensions with a clear halo (rect 31x24 / circle r14 in paper color) so dimension and extension lines break around them.
