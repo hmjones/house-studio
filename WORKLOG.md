@@ -218,3 +218,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - Boot: reopens the last house from the account; keeps local edits the account has not seen; an empty account gets what is on screen as its first house.
 - Migration in arch-render branch studio-houses (supabase/migrations/20261211220000_studio_houses.sql), tested with PGlite: owner + admin RLS, rev conflict check, version pruning.
 - Outside archrender.ai (the prototype) everything stays in the browser as before.
+
+## Credits and usage popup
+- Account menu "Credits and usage" opens a modal in the studio's style instead of leaving for /usage: total credits with a bar, monthly and rollover (with expiry), plan with Active pill and renewal date, storage with a bar. Same rules as the app's Usage page (rollover counted until it expires, plan allowances, pay-as-you-go from payment_log).
+- Paid plans: Manage subscription opens the Stripe portal (manage-subscription function, returns to the studio). Free: Get more credits goes to /usage. Esc, Done or clicking outside closes it. Light and dark checked.
