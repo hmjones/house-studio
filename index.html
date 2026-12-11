@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>/* ArchRender: inside app.archrender.ai the studio uses the same sign-in as the rest of the app (same origin, so the Supabase session is shared). Anywhere else (the prototype preview) it runs signed out, as before. */
-window.AR={on:/(^|\.)archrender\.ai$/.test(location.hostname),url:"https://klttztjdhaqtlgmctipe.supabase.co",key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtsdHR6dGpkaGFxdGxnbWN0aXBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcxMTU5NDcsImV4cCI6MjA4MjY5MTk0N30.-o1YL51Hq93vutZZilon7Va9DR0UeJBrzl1dPL2QDXs",user:null,sb:null};if(AR.on)document.documentElement.classList.add('argate');</script>
+window.AR={on:/(^|\.)archrender\.ai$/.test(location.hostname)||/^arch-render-[a-z0-9-]+\.vercel\.app$/.test(location.hostname)/* ArchRender's Vercel previews too, so a pull request can be tested */,url:"https://klttztjdhaqtlgmctipe.supabase.co",key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtsdHR6dGpkaGFxdGxnbWN0aXBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcxMTU5NDcsImV4cCI6MjA4MjY5MTk0N30.-o1YL51Hq93vutZZilon7Va9DR0UeJBrzl1dPL2QDXs",user:null,sb:null};if(AR.on)document.documentElement.classList.add('argate');</script>
 <style>html.argate body{visibility:hidden}</style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
