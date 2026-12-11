@@ -208,3 +208,4 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - arch-render PR #55 (branch house-studio-mount): /studio rewrite to the House Studio deployment + post-sign-in redirect.
 - Admin only until launch: on archrender.ai, after the session check the studio looks up user_roles for role 'admin' (same query as the app's useAdminRole); anyone else is sent back to /.
 - Sign-in gate also runs on ArchRender's Vercel preview hosts (arch-render-*.vercel.app) so PRs can be tested.
+- arch-render PR #55 merged (squash c5932bd): app.archrender.ai/studio/ proxies to house-studio-rosy.vercel.app; admin only. Tested on the PR preview with Google sign-in.
