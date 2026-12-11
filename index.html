@@ -422,17 +422,26 @@ html.dark .chips button[aria-pressed=true]{background:#383a40;color:var(--ink);b
 #renderbtn.btn.dark svg{color:var(--acc)}
 .avatar{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 
-/* cut-height bar */
-#cutbar{position:absolute;right:46px;top:72px;bottom:64px;width:12px;z-index:6;cursor:ns-resize;touch-action:none}
-#cutbar::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:2px;border-radius:2px;background:var(--mut);opacity:.7}
-#cutbar .cbt{position:absolute;inset:0;z-index:1}#cutbar .cbt i{position:absolute;right:7px;width:5px;height:1px;background:var(--mut);opacity:.55}
-#cutbar .cbt i.mj{width:9px;opacity:.9}
-#cutbar .cbt b{position:absolute;right:20px;transform:translateY(-50%);font:500 10px/1 var(--mono,ui-monospace,monospace);color:var(--mut);white-space:nowrap;text-shadow:0 0 3px var(--bg3),0 0 3px var(--bg3)}
-#cutbar .cbt em{position:absolute;left:12px;transform:translateY(-50%);font:600 9.5px/1 inherit;font-style:normal;letter-spacing:.04em;color:var(--mut);white-space:nowrap;text-shadow:0 0 3px var(--bg3),0 0 3px var(--bg3)}
-#cutbar .cbt em::before{content:"";position:absolute;left:-10px;top:50%;width:8px;height:1px;background:var(--mut)}
-#cutbar .cbh{position:absolute;z-index:3;left:-3px;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(47,85,212,.18),0 2px 6px rgba(0,0,0,.18)}
-#cutbar.drag .cbh,#cutbar:hover .cbh{box-shadow:0 0 0 5px rgba(47,85,212,.22),0 2px 6px rgba(0,0,0,.2)}
-#cutbar .cbh span{position:absolute;right:26px;top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;background:var(--float,#fff);color:var(--ink);font:600 12px/1.15 inherit;white-space:nowrap;text-align:right;box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.05)}
+/* cut-height bar: a docked column beside the properties panel */
+#view.cutx #gl{width:calc(100% - 76px)}#view.cutx .vcap{right:86px}
+#cutbar{position:absolute;right:0;top:0;bottom:0;width:76px;z-index:6;background:#f1f0ec;border-left:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+html.dark #cutbar{background:#24262a}
+#cutbar .cbk{position:absolute;left:0;right:0;top:34px;bottom:30px}
+#cutbar .cbk::before{content:"";position:absolute;left:40px;top:-6px;bottom:-6px;width:6px;border-radius:3px;background:rgba(0,0,0,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+html.dark #cutbar .cbk::before{background:rgba(0,0,0,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+#cutbar .cbcap{position:absolute;left:0;right:0;top:11px;text-align:center;font:600 9px/1 inherit;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+#cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:33px;width:4px;height:1px;background:var(--mut);opacity:.45}
+#cutbar .cbt i.mj{left:30px;width:7px;opacity:.85}
+#cutbar .cbt b{position:absolute;right:48px;transform:translateY(-50%);font:500 9.5px/1 var(--mono,ui-monospace,monospace);color:var(--mut);white-space:nowrap}
+#cutbar .cbt em{position:absolute;left:52px;transform:translateY(-50%);font:600 9px/1 inherit;font-style:normal;letter-spacing:.03em;color:var(--ink);opacity:.8;white-space:nowrap}
+#cutbar .cbt em::before{content:"";position:absolute;left:-14px;top:50%;width:12px;height:1px;background:var(--ink);opacity:.5}
+#cutbar .cbh{position:absolute;z-index:3;left:21px;width:44px;height:14px;margin-top:-7px;border-radius:5px;background:linear-gradient(#fdfcfa,#f6f5f2);box-shadow:0 0 0 1px rgba(0,0,0,.1),0 1px 1px rgba(0,0,0,.06),0 2px 6px rgba(0,0,0,.1),inset 0 1px 0 #fff;transition:box-shadow .12s}
+#cutbar .cbh::before{content:"";position:absolute;left:50%;top:4px;width:11px;height:6px;margin-left:-5.5px;background:repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 1px,transparent 1px 5px)}
+#cutbar.drag .cbh,#cutbar:hover .cbh{box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 1px rgba(0,0,0,.08),0 3px 10px rgba(0,0,0,.14),inset 0 1px 0 #fff}
+html.dark #cutbar .cbh{background:linear-gradient(#3d4046,#34363c);box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09)}
+html.dark #cutbar .cbh::before{background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 1px,transparent 1px 5px)}
+html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{box-shadow:0 0 0 1px rgba(0,0,0,.55),0 3px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+#cutbar .cbh span{position:absolute;right:56px;top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;background:var(--float,#fff);color:var(--ink);font:600 12px/1.15 inherit;white-space:nowrap;text-align:right;pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.05)}
 #cutbar .cbh span small{display:block;font:500 10px/1.2 inherit;color:var(--mut)}
 
 .mark{flex:none}.mark .lg{height:13px;width:103px;max-width:none;flex:none;object-fit:contain;display:block}.mark .lg-w{display:none}html.dark .mark .lg-b{display:none}html.dark .mark .lg-w{display:block}
@@ -481,7 +490,7 @@ html.dark .chips button[aria-pressed=true]{background:#383a40;color:var(--ink);b
   <aside class="side">
     <section class="model">
       <div class="mh"><h3>Model</h3><div class="seg" id="vseg"><button data-v="3d" aria-pressed="true">3D</button><button data-v="front">Front</button><button data-v="right">Right</button><button data-v="rear">Rear</button><button data-v="left">Left</button></div><span class="sp"></span><div class="seg"><button id="lookbtn" aria-pressed="false" title="Show finishes in color instead of linework">Color</button><button id="inkbtn" aria-pressed="false" title="Linework, like the elevations">Lines</button><button id="cutbtn" aria-pressed="false" title="Cut the model at a height, like a plan cut">Cutaway</button></div></div>
-      <div class="view" id="view"><canvas id="gl"></canvas><div id="cutbar" hidden><div class="cbh" id="cbh"><span id="cbv"></span></div><div class="cbt" id="cbt"></div></div><div class="vcap" id="vcap">Click to select · drag the blue arrows to move what is selected · drag a window or door edge to resize it · drag anything else to orbit</div></div>
+      <div class="view" id="view"><canvas id="gl"></canvas><div id="cutbar" hidden><div class="cbcap">Cut</div><div class="cbk" id="cbk"><div class="cbh" id="cbh"><span id="cbv"></span></div><div class="cbt" id="cbt"></div></div></div><div class="vcap" id="vcap">Click to select · drag the blue arrows to move what is selected · drag a window or door edge to resize it · drag anything else to orbit</div></div>
     </section>
     <section class="insp" id="insp"></section>
   </aside>
@@ -4079,7 +4088,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const r=canvas.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
   });
  R3={renderer,scene,persp,ortho,controls,group,sun,hemi,ground,userMoved:false};
- new ResizeObserver(()=>{const r=$('#view').getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe($('#view'))}
+ new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
 const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['mc'+col+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.9}));
 function mats(elev){const k=elev?'e':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
  return MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
@@ -4813,7 +4822,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(!R3.userMoved){const rad=.5*Math.hypot(b.x1-b.x0,b.y1-b.y0,H*2.2),vf=R3.persp.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*R3.persp.aspect),d=rad/Math.sin(Math.min(vf,hf))*1.08,dirv=new THREE.Vector3(.62,.5,.9).normalize();
    R3.controls.target.set(cx,H*.45,cz);R3.persp.position.set(cx+dirv.x*d,H*.45+dirv.y*d,cz+dirv.z*d);R3.controls.update()}}
  frameOrtho();applyHL(true);{const k=[...BLOCKED].sort().join();if(k&&k!==blockedSeen){const n=BLOCKED.size;setTimeout(()=>toast(`${n} upstairs ${n===1?'opening runs':'openings run'} into the roof, so ${n===1?'it is':'they are'} left out of the model. Lower ${n===1?'it':'them'} or raise the roof. ${n===1?'It shows':'They show'} red on the plan.`),300)}blockedSeen=k}}
-function frameOrtho(){if(!R3)return;const b=bbox(),o=R3.ortho;if(!b)return;const r=$('#view').getBoundingClientRect(),asp=r.width/Math.max(1,r.height);const cx=(b.x0+b.x1)/2,cz=(b.y0+b.y1)/2;
+function frameOrtho(){if(!R3)return;const b=bbox(),o=R3.ortho;if(!b)return;const r=$('#gl').getBoundingClientRect(),asp=r.width/Math.max(1,r.height);const cx=(b.x0+b.x1)/2,cz=(b.y0+b.y1)/2;
  const top=Math.max(lastTop,M.wallH)+1,lo=FDN().type==='none'?0:-FDN().ffh;const md=view3.mode;const wide=(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
  let hw=(wide/2+5),hh=((top-lo)/2+4);if(hw/hh>asp)hh=hw/asp;else hw=hh*asp;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.updateProjectionMatrix();const cy=(top+lo)/2,d=600;
  if(md==='front')o.position.set(cx,cy,b.y1+d);if(md==='rear')o.position.set(cx,cy,b.y0-d);if(md==='right')o.position.set(b.x1+d,cy,cz);if(md==='left')o.position.set(b.x0-d,cy,cz);o.lookAt(md==='front'||md==='rear'?cx:md==='right'?b.x1-1:b.x0+1,cy,md==='front'?b.y1-1:md==='rear'?b.y0+1:cz);if(md==='front'||md==='rear')o.lookAt(cx,cy,cz);else o.lookAt(cx,cy,cz)}
@@ -4836,13 +4845,13 @@ function pocheRender(col){const r=R3.renderer,sc=R3.scene,pm=R3.pocheMat||(R3.po
  const bg=sc.background,ac=r.autoClear;sc.background=null;r.autoClear=false;sc.overrideMaterial=pm;r.render(sc,R3.persp);sc.overrideMaterial=null;sc.background=bg;r.autoClear=ac;for(const o of hid)o.visible=true}
 /* the cut-height bar: a scale on the right of the 3D view, ticks every foot, a line at each floor, and a handle to drag the cut up or down. Heights read from the Level 1 floor */
 let CBK=null;function cutRange(){let hi=0;for(let i=0;i<LVL().length;i++)hi=Math.max(hi,lvZ(i)+lvH(i));if(R3&&R3.group){const b=new THREE.Box3().setFromObject(R3.group);if(isFinite(b.max.y))hi=Math.max(hi,b.max.y)}return{lo:0,hi:Math.ceil(hi+1)}}
-function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;if(!on)return;
+function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;$('#view').classList.toggle('cutx',!!on);if(!on)return;
  const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=lo;f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
   LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<em style="top:${y}%" title="${esc(L.name)} floor">${esc(L.name.replace(/^Level\s*/,'L'))}</em>`});document.getElementById('cbt').innerHTML=t}
  const lo=+bar.dataset.lo,hi=+bar.dataset.hi,v=Math.max(lo,Math.min(hi,view3.cutH??4));document.getElementById('cbh').style.top=(1-(v-lo)/(hi-lo))*100+'%';
  let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`${fmt(v)}<small>${LVL().length>1?esc(LVL()[lv].name)+' +'+fmt(v-lvZ(lv)):'above floor'}</small>`}
 function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.dataset.on)return;bar.dataset.on=1;
- const setY=y=>{const r=bar.getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
+ const setY=y=>{const r=document.getElementById('cbk').getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
   /* the floors and 4' above each (the usual plan cut) catch the handle */for(let i=0;i<LVL().length;i++)for(const z of[lvZ(i),lvZ(i)+4])if(Math.abs(v-z)<.25)v=z;view3.cutH=v;render3(true)};
  bar.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();bar.setPointerCapture(e.pointerId);bar.classList.add('drag');setY(e.clientY);
   const mv=ev=>setY(ev.clientY),up=()=>{bar.classList.remove('drag');bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up)};

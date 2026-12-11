@@ -182,3 +182,8 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Dark mode matches the light look (version 1797015603-01c6)
 - Active tools, ribbon buttons, level tags, segmented buttons and chips in dark mode are a raised lighter grey (#383a40, soft ring and shadow) with white text instead of blue.
 - Project browser in dark mode sits on the ground color; the current view is a raised card with no blue bar or icon.
+
+## Docked cut-height bar (version 1797015955-1546)
+- The 3D cutaway meter is now a 76px column docked against the properties panel (solid #f1f0ec light, #24262a dark, line on the left), not an overlay. The 3D canvas shrinks to make room (#view.cutx; renderer now sizes to the canvas).
+- Recessed groove, foot ticks and labels left of it, level marks (L1, L2) right of it, "Cut" caption on top.
+- Handle is a horizontal pill (44x14) a shade lighter than the bar, with a soft shadow, top highlight and grip lines; value readout still floats to its left.
