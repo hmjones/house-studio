@@ -163,3 +163,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 
 ## Plan tags
 - Window/door tags sit 19px off the wall face (was 27). Tags now draw after all dimensions with a clear halo (rect 31x24 / circle r14 in paper color) so dimension and extension lines break around them.
+
+## Pier columns
+- 'pier' style: pier = post + 2.5" each side, shifted inward so it is flush with the porch edge(s) (never overhangs); foundation finish with world UVs (boxUV) for pier and a matching cap course; straight column (no taper) centered on the pier, capital block under the beam.
+- 'turned' removed from COL_STY; colStyleOf maps any saved 'turned' to 'square'.
