@@ -167,3 +167,8 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Pier columns
 - 'pier' style: pier = post + 2.5" each side, shifted inward so it is flush with the porch edge(s) (never overhangs); foundation finish with world UVs (boxUV) for pier and a matching cap course; straight column (no taper) centered on the pier, capital block under the beam.
 - 'turned' removed from COL_STY; colStyleOf maps any saved 'turned' to 'square'.
+
+## Warm light theme
+- :root light grays converted to warm neutrals (same lightness, slight red/yellow tint); ground #f5f4f1, panel #fff, line #e6e3de, soft #ecebe7, hov #e9e7e3. Accent blue, chip, dark theme untouched.
+- Light-only raised actives: browser current item, pressed tools, segmented buttons -> white + hairline + soft shadow (no blue bar). Browser on ground color.
+- Account button moved from the top-right avatar to the foot of the project browser (pbUser, sticky); menu: dark/light mode, keyboard shortcuts, account settings and sign out (disabled placeholders).
