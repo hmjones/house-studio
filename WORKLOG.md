@@ -148,3 +148,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Shed porch side infill reaches the house
 - Infill triangle above side beams was blocked under the house eave overhang (lo raised to house roof) and sampling missed the face (runs start .25 in). Now two bands over the porch: beam -> house soffit (roof z - th - .1) and house roof -> porch roof; exact sample at the house face (sF = run.a - dh(pA)), roof evaluated .03 inside.
 - Round windows edge-on: the "drawn proud of an uncut wall" elevation trick only applies when the elevation faces the wall (rndFacing via ELMD set in captureElev; sections never). Edge-on walls build the round window in its hole normally.
+
+## Repo
+- GitHub: hmjones/house-studio, cloned at /home/claude/hs-repo (main). After each publish: cp studio/index.html + WORKLOG.md into the repo, commit, push (git -c push.negotiate=true push).
+- tests/make_dbg.py builds tests/out/dbg.html (vendor paths rewritten to ../../vendor/); tests use tests/hs.py for paths.
