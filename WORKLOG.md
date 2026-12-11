@@ -196,3 +196,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Cut bar breathing room (version 1797016577-4932)
 - Bar 64px with 8px side padding on the header; scale re-centered so foot labels and level marks clear both edges.
 - Header drops the redundant offset on the ground floor (shows "L1", not "L1 +8'-3"").
+
+## Wall dormer window band fix (version 1797017233-9e99)
+- Inside, a strip of the upper wall's drywall ran across wall dormer windows just above the plate (visible in Lines mode). Cause: the "wall rises on above a window" prism over a dws hole was zero height, but eave walls raise prism tops by 4' and the clip ran the inside face up to the sloped ceiling. Now skipped across a wall dormer's window, since the dormer face takes over there.
+- Also guarded the dormer face's below-sill and above-head pieces against inverted (negative height) boxes when the window drops below the plate.
