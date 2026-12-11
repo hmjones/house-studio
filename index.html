@@ -422,27 +422,26 @@ html.dark .chips button[aria-pressed=true]{background:#383a40;color:var(--ink);b
 #renderbtn.btn.dark svg{color:var(--acc)}
 .avatar{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 
-/* cut-height bar: a docked column beside the properties panel */
-#view.cutx #gl{width:calc(100% - 76px)}#view.cutx .vcap{right:86px}
-#cutbar{position:absolute;right:0;top:0;bottom:0;width:76px;z-index:6;background:#f1f0ec;border-left:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+/* cut-height bar: a slim docked column beside the properties panel */
+#view.cutx #gl{width:calc(100% - 52px)}#view.cutx .vcap{right:62px}body.cutx .mh{right:64px}
+#cutbar{position:absolute;right:0;top:0;bottom:0;width:52px;z-index:6;background:#f1f0ec;border-left:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
 html.dark #cutbar{background:#24262a}
-#cutbar .cbk{position:absolute;left:0;right:0;top:34px;bottom:30px}
-#cutbar .cbk::before{content:"";position:absolute;left:40px;top:-6px;bottom:-6px;width:6px;border-radius:3px;background:rgba(0,0,0,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
-html.dark #cutbar .cbk::before{background:rgba(0,0,0,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
-#cutbar .cbcap{position:absolute;left:0;right:0;top:11px;text-align:center;font:600 9px/1 inherit;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-#cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:33px;width:4px;height:1px;background:var(--mut);opacity:.45}
-#cutbar .cbt i.mj{left:30px;width:7px;opacity:.85}
-#cutbar .cbt b{position:absolute;right:48px;transform:translateY(-50%);font:500 9.5px/1 var(--mono,ui-monospace,monospace);color:var(--mut);white-space:nowrap}
-#cutbar .cbt em{position:absolute;left:52px;transform:translateY(-50%);font:600 9px/1 inherit;font-style:normal;letter-spacing:.03em;color:var(--ink);opacity:.8;white-space:nowrap}
-#cutbar .cbt em::before{content:"";position:absolute;left:-14px;top:50%;width:12px;height:1px;background:var(--ink);opacity:.5}
-#cutbar .cbh{position:absolute;z-index:3;left:21px;width:44px;height:14px;margin-top:-7px;border-radius:5px;background:linear-gradient(#fdfcfa,#f6f5f2);box-shadow:0 0 0 1px rgba(0,0,0,.1),0 1px 1px rgba(0,0,0,.06),0 2px 6px rgba(0,0,0,.1),inset 0 1px 0 #fff;transition:box-shadow .12s}
-#cutbar .cbh::before{content:"";position:absolute;left:50%;top:4px;width:11px;height:6px;margin-left:-5.5px;background:repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 1px,transparent 1px 5px)}
-#cutbar.drag .cbh,#cutbar:hover .cbh{box-shadow:0 0 0 1px rgba(0,0,0,.14),0 1px 1px rgba(0,0,0,.08),0 3px 10px rgba(0,0,0,.14),inset 0 1px 0 #fff}
-html.dark #cutbar .cbh{background:linear-gradient(#3d4046,#34363c);box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09)}
-html.dark #cutbar .cbh::before{background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 1px,transparent 1px 5px)}
-html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{box-shadow:0 0 0 1px rgba(0,0,0,.55),0 3px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
-#cutbar .cbh span{position:absolute;right:56px;top:50%;transform:translateY(-50%);padding:5px 9px;border-radius:8px;background:var(--float,#fff);color:var(--ink);font:600 12px/1.15 inherit;white-space:nowrap;text-align:right;pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.08),0 4px 14px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.05)}
-#cutbar .cbh span small{display:block;font:500 10px/1.2 inherit;color:var(--mut)}
+#cutbar .cbhd{position:absolute;left:0;right:0;top:12px;text-align:center;line-height:1}
+#cutbar .cbhd b{display:block;font:600 10.5px/1 var(--mono,ui-monospace,monospace);color:var(--ink);letter-spacing:-.01em}
+#cutbar .cbhd small{display:block;margin-top:4px;font:500 9px/1 inherit;color:var(--faint)}
+#cutbar .cbhd::after{content:"";display:block;width:20px;height:1px;margin:11px auto 0;background:var(--line)}
+#cutbar .cbk{position:absolute;left:0;right:0;top:62px;bottom:24px}
+#cutbar .cbk::before{content:"";position:absolute;left:27px;top:-4px;bottom:-4px;width:2px;border-radius:1px;background:var(--line)}
+html.dark #cutbar .cbk::before{background:#34363c}
+#cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:22px;width:3px;height:1px;background:var(--faint);opacity:.6}
+#cutbar .cbt i.mj{left:20px;width:5px;opacity:1}
+#cutbar .cbt b{position:absolute;right:33px;transform:translateY(-50%);font:500 8.5px/1 var(--mono,ui-monospace,monospace);color:var(--faint);white-space:nowrap}
+#cutbar .cbt em{position:absolute;left:35px;transform:translateY(-50%);font:600 8.5px/1 inherit;font-style:normal;color:var(--mut);white-space:nowrap}
+#cutbar .cbt em::before{content:"";position:absolute;left:-11px;top:50%;width:9px;height:1px;background:var(--mut)}
+#cutbar .cbh{position:absolute;z-index:3;left:13px;width:30px;height:9px;margin-top:-4.5px;border-radius:4.5px;background:#fbfaf8;box-shadow:0 0 0 1px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.08);transition:box-shadow .12s,background .12s}
+#cutbar.drag .cbh,#cutbar:hover .cbh{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.12)}
+html.dark #cutbar .cbh{background:#3a3c42;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05)}
+html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{background:#43464c}
 
 .mark{flex:none}.mark .lg{height:13px;width:103px;max-width:none;flex:none;object-fit:contain;display:block}.mark .lg-w{display:none}html.dark .mark .lg-b{display:none}html.dark .mark .lg-w{display:block}
 .stepper{display:flex;align-items:center;gap:6px;font-size:13px}.stepper .btn.icon{width:28px;height:28px;padding:0;justify-content:center}
@@ -490,7 +489,7 @@ html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{box-shadow:0 0 0 1px rg
   <aside class="side">
     <section class="model">
       <div class="mh"><h3>Model</h3><div class="seg" id="vseg"><button data-v="3d" aria-pressed="true">3D</button><button data-v="front">Front</button><button data-v="right">Right</button><button data-v="rear">Rear</button><button data-v="left">Left</button></div><span class="sp"></span><div class="seg"><button id="lookbtn" aria-pressed="false" title="Show finishes in color instead of linework">Color</button><button id="inkbtn" aria-pressed="false" title="Linework, like the elevations">Lines</button><button id="cutbtn" aria-pressed="false" title="Cut the model at a height, like a plan cut">Cutaway</button></div></div>
-      <div class="view" id="view"><canvas id="gl"></canvas><div id="cutbar" hidden><div class="cbcap">Cut</div><div class="cbk" id="cbk"><div class="cbh" id="cbh"><span id="cbv"></span></div><div class="cbt" id="cbt"></div></div></div><div class="vcap" id="vcap">Click to select · drag the blue arrows to move what is selected · drag a window or door edge to resize it · drag anything else to orbit</div></div>
+      <div class="view" id="view"><canvas id="gl"></canvas><div id="cutbar" hidden title="Cut height · drag or scroll"><div class="cbhd" id="cbv"></div><div class="cbk" id="cbk"><div class="cbh" id="cbh"></div><div class="cbt" id="cbt"></div></div></div><div class="vcap" id="vcap">Click to select · drag the blue arrows to move what is selected · drag a window or door edge to resize it · drag anything else to orbit</div></div>
     </section>
     <section class="insp" id="insp"></section>
   </aside>
@@ -4845,11 +4844,11 @@ function pocheRender(col){const r=R3.renderer,sc=R3.scene,pm=R3.pocheMat||(R3.po
  const bg=sc.background,ac=r.autoClear;sc.background=null;r.autoClear=false;sc.overrideMaterial=pm;r.render(sc,R3.persp);sc.overrideMaterial=null;sc.background=bg;r.autoClear=ac;for(const o of hid)o.visible=true}
 /* the cut-height bar: a scale on the right of the 3D view, ticks every foot, a line at each floor, and a handle to drag the cut up or down. Heights read from the Level 1 floor */
 let CBK=null;function cutRange(){let hi=0;for(let i=0;i<LVL().length;i++)hi=Math.max(hi,lvZ(i)+lvH(i));if(R3&&R3.group){const b=new THREE.Box3().setFromObject(R3.group);if(isFinite(b.max.y))hi=Math.max(hi,b.max.y)}return{lo:0,hi:Math.ceil(hi+1)}}
-function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;$('#view').classList.toggle('cutx',!!on);if(!on)return;
+function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;$('#view').classList.toggle('cutx',!!on);document.body.classList.toggle('cutx',!!on);if(!on)return;
  const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=lo;f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
   LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<em style="top:${y}%" title="${esc(L.name)} floor">${esc(L.name.replace(/^Level\s*/,'L'))}</em>`});document.getElementById('cbt').innerHTML=t}
  const lo=+bar.dataset.lo,hi=+bar.dataset.hi,v=Math.max(lo,Math.min(hi,view3.cutH??4));document.getElementById('cbh').style.top=(1-(v-lo)/(hi-lo))*100+'%';
- let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`${fmt(v)}<small>${LVL().length>1?esc(LVL()[lv].name)+' +'+fmt(v-lvZ(lv)):'above floor'}</small>`}
+ let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
 function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.dataset.on)return;bar.dataset.on=1;
  const setY=y=>{const r=document.getElementById('cbk').getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
   /* the floors and 4' above each (the usual plan cut) catch the handle */for(let i=0;i<LVL().length;i++)for(const z of[lvZ(i),lvZ(i)+4])if(Math.abs(v-z)<.25)v=z;view3.cutH=v;render3(true)};

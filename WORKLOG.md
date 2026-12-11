@@ -187,3 +187,8 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - The 3D cutaway meter is now a 76px column docked against the properties panel (solid #f1f0ec light, #24262a dark, line on the left), not an overlay. The 3D canvas shrinks to make room (#view.cutx; renderer now sizes to the canvas).
 - Recessed groove, foot ticks and labels left of it, level marks (L1, L2) right of it, "Cut" caption on top.
 - Handle is a horizontal pill (44x14) a shade lighter than the bar, with a soft shadow, top highlight and grip lines; value readout still floats to its left.
+
+## Slimmer cut bar (version 1797016339-0d76)
+- Bar 52px wide; flat 30x9 pill handle (a shade lighter than the bar, hairline ring, small shadow), thin 2px track, smaller ticks and labels.
+- Floating height tooltip removed; the bar's header shows the height and level (e.g. 13'-0" / L2 +3'), with a short rule before the meter starts.
+- The Color / Lines / Cutaway buttons move left of the bar while it is open (body.cutx .mh).
