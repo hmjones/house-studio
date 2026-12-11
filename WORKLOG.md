@@ -172,3 +172,9 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - :root light grays converted to warm neutrals (same lightness, slight red/yellow tint); ground #f5f4f1, panel #fff, line #e6e3de, soft #ecebe7, hov #e9e7e3. Accent blue, chip, dark theme untouched.
 - Light-only raised actives: browser current item, pressed tools, segmented buttons -> white + hairline + soft shadow (no blue bar). Browser on ground color.
 - Account button moved from the top-right avatar to the foot of the project browser (pbUser, sticky); menu: dark/light mode, keyboard shortcuts, account settings and sign out (disabled placeholders).
+
+## Roof edges against walls + Pick walls (version 1797014674-fc9f)
+- Each roof edge can be "Against wall": no slope, overhang or trim on that side; the roof dies into the wall. Edges panel (Front/Back/Left/Right) in the roof inspector: eave / hip / gable / against wall, or open / high side on sheds.
+- New roofs detect a taller parallel wall at an edge on their own (the wall must rise past the roof's peak, so knee walls don't count). Existing roofs are checked once (roofWallMigrate, r.wck).
+- Roof clipping fixed for a roof ending exactly at a wall face; side walls near a wall-side edge stop under the roof.
+- Roof tool "Draw by: Picking walls": click walls to toggle, Make roof / Enter. Roof covers their outside faces, r.on records the walls, sheds climb toward the open side.
