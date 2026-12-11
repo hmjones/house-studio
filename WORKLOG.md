@@ -178,3 +178,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - New roofs detect a taller parallel wall at an edge on their own (the wall must rise past the roof's peak, so knee walls don't count). Existing roofs are checked once (roofWallMigrate, r.wck).
 - Roof clipping fixed for a roof ending exactly at a wall face; side walls near a wall-side edge stop under the roof.
 - Roof tool "Draw by: Picking walls": click walls to toggle, Make roof / Enter. Roof covers their outside faces, r.on records the walls, sheds climb toward the open side.
+
+## Dark mode matches the light look (version 1797015603-01c6)
+- Active tools, ribbon buttons, level tags, segmented buttons and chips in dark mode are a raised lighter grey (#383a40, soft ring and shadow) with white text instead of blue.
+- Project browser in dark mode sits on the ground color; the current view is a raised card with no blue bar or icon.

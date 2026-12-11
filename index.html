@@ -407,9 +407,16 @@ html.dark #view.ink #gl{filter:invert(.91) hue-rotate(180deg)}
 
 /* ---------------------------------------------------------------- quieter active states: a soft blue tint instead of a solid black block */
 .tool[aria-pressed=true],.dock .tool[aria-pressed=true],.lvtag button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--chip);color:var(--acc);box-shadow:inset 0 0 0 1px rgba(47,85,212,.16)}
-html.dark .tool[aria-pressed=true],html.dark .dock .tool[aria-pressed=true],html.dark .lvtag button[aria-pressed=true],html.dark .seg button[aria-pressed=true]{color:#a9bbff;box-shadow:inset 0 0 0 1px rgba(120,150,255,.22)}
+html.dark .tool[aria-pressed=true],html.dark .dock .tool[aria-pressed=true],html.dark .lvtag button[aria-pressed=true],html.dark .seg button[aria-pressed=true],html.dark .ribbonbar .dock .tool.act[aria-pressed=true]{background:#383a40;color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 0 1px rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.45)}
+html.dark .tool[aria-pressed=true] kbd{color:var(--mut)}
+html.dark .pb{background:var(--ground);padding-bottom:0}
+html.dark .pb .pbi[aria-current=true]{background:#25272c;color:var(--ink);font-weight:500;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.4)}
+html.dark .pb .pbi[aria-current=true]::before{display:none}
+html.dark .pb .pbi[aria-current=true] .pbic{color:var(--ink)}
+html.dark .pb .pbi:hover:not([aria-current=true]){background:#1c1d21}
+html.dark .chips button[aria-pressed=true]{background:#383a40;color:var(--ink);border-color:rgba(255,255,255,.14)}
 .chips button[aria-pressed=true]{background:var(--chip);color:var(--acc);border-color:rgba(47,85,212,.35)}
-html.dark .chips button[aria-pressed=true]{color:#a9bbff;border-color:rgba(120,150,255,.35)}
+
 #renderbtn.btn.dark{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 #renderbtn.btn.dark:hover{background:var(--hov)}
 #renderbtn.btn.dark svg{color:var(--acc)}
