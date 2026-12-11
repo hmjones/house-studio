@@ -222,3 +222,4 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 ## Credits and usage popup
 - Account menu "Credits and usage" opens a modal in the studio's style instead of leaving for /usage: total credits with a bar, monthly and rollover (with expiry), plan with Active pill and renewal date, storage with a bar. Same rules as the app's Usage page (rollover counted until it expires, plan allowances, pay-as-you-go from payment_log).
 - Paid plans: Manage subscription opens the Stripe portal (manage-subscription function, returns to the studio). Free: Get more credits goes to /usage. Esc, Done or clicking outside closes it. Light and dark checked.
+- Favicon: the studio had no icon link, so browsers fell back to app.archrender.ai/favicon.ico (Lovable's leftover). Now links /favicon.png, ArchRender's icon.
