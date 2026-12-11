@@ -209,3 +209,12 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - Admin only until launch: on archrender.ai, after the session check the studio looks up user_roles for role 'admin' (same query as the app's useAdminRole); anyone else is sent back to /.
 - Sign-in gate also runs on ArchRender's Vercel preview hosts (arch-render-*.vercel.app) so PRs can be tested.
 - arch-render PR #55 merged (squash c5932bd): app.archrender.ai/studio/ proxies to house-studio-rosy.vercel.app; admin only. Tested on the PR preview with Google sign-in.
+
+## Cloud save to the ArchRender account (branch cloud-save)
+- Signed in on archrender.ai, houses save to Supabase table studio_houses ~2 s after the last edit; the browser copy stays as a backup. Status next to the name: Saving… / Saved / Saved on this computer · will sync (retries with backoff).
+- Each save names the revision it started from; if another tab or device saved in between, a prompt offers keep this screen's version or load the other.
+- Snapshot to studio_house_versions on the first save after opening and every 15 min (the database keeps the newest 30 automatic ones; named versions kept).
+- Project menu: Open lists the account's houses; New, Duplicate, Import create account houses; Delete moves to Trash (deleted_at). Opening a house does not write unless something changed.
+- Boot: reopens the last house from the account; keeps local edits the account has not seen; an empty account gets what is on screen as its first house.
+- Migration in arch-render branch studio-houses (supabase/migrations/20261211220000_studio_houses.sql), tested with PGlite: owner + admin RLS, rev conflict check, version pruning.
+- Outside archrender.ai (the prototype) everything stays in the browser as before.
