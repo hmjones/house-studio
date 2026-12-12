@@ -236,3 +236,7 @@ All published to the House Studio artifact. Latest version: 1796912334-db30.
 - Fix: in the wall builder's opening loop `xs` is the list of split points, not the outside side; the recess used it for its door and finish face, making NaN meshes. A NaN mesh hits every ray, so clicking anywhere on that side of the house in 3D picked the door. Now uses XS=extSide(w,n).
 - Cleaner opening: the wall is cut full height over the opening and the head (arch or flat head up to the plate, through the wall and back over the recess) is one piece tagged as the wall, so siding/brick runs round the arch in elevations and no rectangle or seam shows. Above the plate the wall still rises to the roof.
 - Inside the recess the side walls and back wall carry the wall's finish (siding, brick) in 3D.
+
+## Selected upper wall flickering over the floor band (3D lines mode)
+- An upper floor's outside wall hangs down over the floor framing to the plate below (WB0), and the wall under it also filled up to the next floor (the fill stopped at upZ where a wall stands above). Both covered 9'-10' in one plane, so the selected wall's blue fought the wall below in a jagged band. The fill now stops at the plate where the wall above hangs down (upTop). Also, an eave wall with the next floor's wall standing on it no longer rises past its plate there (upOn in prism).
+- Checked: no coplanar overlap left between the two walls (ray test), selection clean in lines mode; hj2 front elevation pixel-identical, Pool House front differs only by a pixel line at the plate.
