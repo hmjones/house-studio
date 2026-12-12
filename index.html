@@ -3098,9 +3098,10 @@ function openingGeo(o){const w=W(o.wallId);if(!w)return null;const u=dir(w),n={x
    or pointed head. Behind the wall the recess takes its room: side walls run in from the wall's inside face to a
    back wall that holds the door. Everything is worked out from the door, so it moves and resizes with it. */
 const REC_M=1/3,REC_HEADS=[['square','Square'],['round','Round arch'],['seg','Shallow arch'],['point','Pointed arch']];
-function recGeo(o,w,H){if(!o||o.type!=='door'||!o.rec||!w)return null;const t=w.t,d=Math.max(t+.25,+o.rec.d||2),W=o.w+2*REC_M,head=o.rec.head||'square',top=(H||M.wallH||9)-.34;
+function recGeo(o,w,H){if(!o||o.type!=='door'||!o.rec||!w)return null;const t=w.t,d=Math.max(t+.25,+o.rec.d||2),W=Math.max(o.w,+o.rec.ow||o.w+2*REC_M),head=o.rec.head||'square',top=(H||M.wallH||9)-.34;
  const rise0=head==='round'?W/2:head==='seg'?W*.18:head==='point'?Math.sqrt(.45)*W:0;let spring=o.h+REC_M,rise=rise0;
- if(spring+rise>top){spring=Math.max(Math.min(o.h,3),top-rise);rise=Math.max(0,top-spring)}if(head==='square'){spring=Math.min(spring,top);rise=0}
+ /* a set opening height is the top of the head */if(+o.rec.oh>0)spring=Math.min(+o.rec.oh,top)-rise;if(spring<3){rise=Math.max(0,rise-(3-spring));spring=3}
+ if(spring+rise>top){spring=Math.max(Math.min(o.h,3),top-rise);rise=Math.max(0,top-spring)}if(head==='square'){spring=Math.min(spring+rise,top);rise=0}
  return{t,d,W,a:o.s-W/2,b:o.s+W/2,c:o.s,tb:t,tr:t,eb:t/2-d,head,spring,apex:spring+rise,rise}}
 /* the head of the opening, from its left springing point over to its right, as [along the wall, height] */
 function archPts(G,N=48){const{a,b,c,spring,rise,head}=G,W=b-a;if(head==='square'||rise<1e-3)return[[a,G.apex],[b,G.apex]];let f;
@@ -3120,8 +3121,11 @@ function recCuts(){const out=[];for(const o of M.openings){if(o.type!=='door'||!
  const n={x:-u.y,y:u.x},xs=extSide(w,n),P=(s2,e)=>({x:w.a.x+u.x*s2+n.x*xs*e,y:w.a.y+u.y*s2+n.y*xs*e}),A=P(G.a-G.tr,G.eb-G.tb),B=P(G.b+G.tr,-w.t/2);out.push({x0:Math.min(A.x,B.x),x1:Math.max(A.x,B.x),y0:Math.min(A.y,B.y),y1:Math.max(A.y,B.y)})}return out}
 function recArea(r){const C=recCuts();if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
 function recInspHTML(o){const w=W(o.wallId),G=o.rec&&recGeo(o,w,recH());return`<div class="f"><label>Entry</label>${segHTML('orec',[['flush','In the wall'],['rec','Recessed']],o.rec?'rec':'flush')}</div>
-  ${G?`<div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div><div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><p class="note" style="margin-top:-2px">The opening is ${fmt(G.W)} wide and ${fmt(G.apex)} tall, with the door set ${fmt(G.d)} back from the face of the wall. The recess takes its space from the room behind.</p>`:''}`}
+  ${G?`<div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><div class="f"><label for="orecw">Opening width</label><input type="text" id="orecw" value="${esc(fmt(G.W))}"></div><div class="f"><label for="orech2">Opening height</label><input type="text" id="orech2" value="${esc(fmt(G.apex))}"></div><div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div>`:''}`}
 function bindRecInsp(o){bindSeg('orec',v=>{if(v==='rec')o.rec={d:2,head:(o.rec&&o.rec.head)||'square'};else delete o.rec});bindSeg('orech',v=>{if(o.rec)o.rec.head=v});
+ const w0=W(o.wallId),top=recH()-.34,num=(id,ok,set)=>{const el=$('#'+id);if(el)el.onchange=e=>{const v=parseLen(e.target.value);if(!(v>0)){toast('Type a size, like 3 8 for 3\'-8"');return renderInsp()}const m=ok(v);if(m){toast(m);return renderInsp()}const b=snapshot();set(v);commit(b)}};
+ num('orecw',v=>v<o.w-1e-6?`The opening can't be narrower than the door (${fmt(o.w)})`:v>o.w+6?`The opening can be up to ${fmt(o.w+6)} wide for this door`:'',v=>{o.rec.ow=v});
+ num('orech2',v=>v<3?'The opening needs to be at least 3\'-0" tall':v>top+1e-6?`The opening can be up to ${fmt(top)} tall: that leaves 4" under the top of the wall`:'',v=>{o.rec.oh=v});
  const el=$('#orecd');if(el)el.onchange=e=>{const w=W(o.wallId),v=parseLen(e.target.value);if(!(v>0)){toast("Type a depth, like 2 for 2'-0\"");return renderInsp()}const mn=Math.ceil((w.t+.25)*12)/12;if(v<mn||v>8){toast(`The set back can be ${fmt(mn)} to 8'-0"`);return renderInsp()}const b=snapshot();o.rec.d=v;commit(b)}}
 
 /* ------------------------------------------------------------------ walls drawn by their construction, the way Revit shows them at medium and fine detail */
