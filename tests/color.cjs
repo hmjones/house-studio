@@ -1,0 +1,97 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1296,height:788}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  page.on('console',msg=>{
+   if(msg.type()==='error'&&/THREE|WebGL|GLSL/.test(msg.text()))errors.push(msg.text())
+  })
+  page.setDefaultTimeout(20000)
+  const settled=()=>page.waitForFunction(()=>window.check('!!R3.contacts&&!R3.refine&&!R3.fullRatio'))
+  await run("curLv=0;sample();sel=null;changed();fit();setMode('3d');setTool('select');R3.userMoved=false;build3dMain()")
+  await page.waitForTimeout(350)
+  const colors=await run("JSON.stringify(WTS().map(t=>t.finish))")
+  await page.locator('#lookbtn').click()
+  await settled()
+  assert.equal(await run("liveColor()&&R3.ground.visible&&R3.m===mats(false)&&R3.m!==mats(true)"),true)
+  assert.equal(await run("R3.m.roof.customProgramCacheKey()"),'house-cedar')
+  assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-glazing')
+  assert.equal(await run("R3.m.entry.customProgramCacheKey()"),'house-oak')
+  assert.equal(await run("JSON.stringify(WTS().map(t=>t.finish))"),colors)
+  // Compare actual framebuffer pixels and check the idle pass leaves the scene usable.
+  const pixels=await run(`(()=>{
+    const {renderer:r,scene:s}=R3,gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
+    const read=()=>{const a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
+    const after=read()
+    render3(true)
+    const before=read()
+    let shaded=0,lit=0
+    for(let i=0;i<after.length;i+=4){
+      if(before[i]-after[i]>3)shaded++
+      if(after[i]-before[i]>3)lit++
+    }
+    return {shaded,lit,error:gl.getError(),restored:s.overrideMaterial===null&&r.getRenderTarget()===null&&r.autoClear}
+  })()`)
+  assert.ok(pixels.shaded>100&&pixels.lit===0,JSON.stringify(pixels))
+  assert.equal(pixels.error,0)
+  assert.equal(pixels.restored,true)
+  // Orbit at high DPI. Only the main pass should run until the last movement settles.
+  const orbit=await run(`(()=>{
+    const {renderer:r,contacts,persp:c,controls}=R3,build=BUILDN
+    r.setPixelRatio(2);R3.userMoved=true
+    const target=contacts.target,mask=contacts.mask,paint=r.render
+    let n=0
+    r.render=function(...a){n++;return paint.apply(this,a)}
+    try{
+     for(let j=0;j<4;j++){c.position.x+=.25;controls.update()}
+     window.sameContactTargets=()=>target===R3.contacts.target&&mask===R3.contacts.mask
+     return {frames:n,ratio:r.getPixelRatio(),scheduled:!!R3.refine,rebuilt:BUILDN!==build,
+      shadow:r.shadowMap.needsUpdate,draws:r.info.render.calls,triangles:r.info.render.triangles}
+    }finally{r.render=paint}
+  })()`)
+  assert.equal(orbit.frames,4)
+  assert.equal(orbit.scheduled,true)
+  assert.equal(orbit.rebuilt,false)
+  assert.equal(orbit.shadow,false)
+  assert.ok(orbit.ratio<2)
+  await settled()
+  assert.equal(await run("R3.renderer.getPixelRatio()===2&&window.sameContactTargets()"),true)
+  await run('R3.renderer.setPixelRatio(1);sel={kind:"roof",id:M.roofs[0].id};changedSel()')
+  const highlighted=()=>run("(()=>{let count=0;R3.group.traverseVisible(o=>{if(o.material===R3.m.selRoof)count++});return count})()")
+  assert.ok(await highlighted()>0)
+  await run('sel=null;changedSel()')
+  assert.equal(await highlighted(),0)
+  // A finish edit should rebuild the correct continuous texture and keep Color active.
+  await run("WT('wt-lap').finish.color='#526c72';build3dMain()")
+  await settled()
+  assert.equal(await run("R3.m===MAT.color&&finishTex(WT('wt-lap').finish,false).map.colorSpace===THREE.SRGBColorSpace"),true)
+  await page.locator('#cutbtn').click()
+  await page.waitForFunction(()=>window.check('view3.cut&&R3.renderer.clippingPlanes.length===1&&!R3.refine'))
+  await page.locator('#cutbtn').click()
+  await page.waitForFunction(()=>window.check('!view3.cut&&!R3.renderer.clippingPlanes.length'))
+  await page.locator('#inkbtn').click()
+  assert.equal(await run("INK&&!R3.refine&&R3.m!==MAT.color&&!R3.sun.castShadow&&R3.sun.shadow.normalBias===0"),true)
+  await page.locator('#lookbtn').click()
+  await settled()
+  assert.equal(await run("liveColor()&&R3.ground.visible&&R3.sun.castShadow&&localStorage.getItem('houseStudio.ink')==='0'"),true)
+  await run("view3.mode='front';build3dMain()")
+  assert.equal(await run("!R3.refine&&R3.m===mats(true)&&R3.renderer.toneMappingExposure===.95"),true)
+  assert.equal(await run('R3.renderer.getContext().getError()'),0)
+  assert.deepEqual(errors,[])
+  console.log('Color, selection, idle shading, orbit, Cutaway, Lines and elevation passed',orbit)
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

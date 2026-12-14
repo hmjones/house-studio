@@ -1149,25 +1149,53 @@ function fmtIn(x){const w=Math.floor(x+1e-6),f=Math.round((x-w)*16);if(f===0)ret
 let GHOSTW=false;const FTEX={};let LOOK=(()=>{try{return localStorage.getItem('houseStudio.look')||'line'}catch(e){return'line'}})();
 function finishTex(f,elev){const m0=finishTex0(f,elev);if(m0&&!Array.isArray(m0)){m0.userData=m0.userData||{};m0.userData.fk='f|'+f.kind+'|'+(f.kind==='lap'||f.kind==='shingle'?(f.exp||5):f.kind==='bb'?(f.exp||16):'')}return m0}
 function finishTex0(f,elev){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp||5)/12,key=[kind,col,f.exp,elev?1:0,LOOK].join('|');if(FTEX[key])return FTEX[key];if(!elev&&LOOK==='line')return FTEX[key]=lineTex(f);
- const PX=elev?160:200;let tw=1,th=1;if(kind==='rowlock'){tw=8/3;th=1}else if(kind==='lap'){tw=1;th=exp}else if(kind==='bb'){tw=(f.exp||16)/12;th=1}else if(kind==='shingle'){tw=4;th=exp*2}else if(kind==='brick'){tw=16/3;th=2}else if(kind==='stone'){tw=6;th=3}else{tw=2;th=2}
+ const PX=elev?160:200;let tw=1,th=1;if(kind==='rowlock'){tw=8/3;th=1}else if(kind==='lap'){tw=1;th=exp}else if(kind==='bb'){tw=(f.exp||16)/12;th=1}else if(kind==='shingle'){tw=4;th=exp*2}else if(kind==='brick'){tw=16/3;th=elev?2:8/3}else if(kind==='stone'){tw=6;th=3}else{tw=2;th=2}
  const cv=document.createElement('canvas');cv.width=Math.max(8,Math.round(tw*PX));cv.height=Math.max(8,Math.round(th*PX));const c=cv.getContext('2d'),W=cv.width,Hh=cv.height,px=PX/12;
  let s=7;const rnd=()=>{s=(s*16807)%2147483647;return(s-1)/2147483646};
  const base=elev?'#ffffff':col,ink=elev?'rgba(20,20,22,.85)':'rgba(0,0,0,.30)',hi=elev?'rgba(0,0,0,0)':'rgba(255,255,255,.18)',lw=elev?1.2:1.4;
  const shade=(hex,k)=>{const n=parseInt(hex.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255,f2=v=>Math.max(0,Math.min(255,Math.round(v*k)));return`rgb(${f2(r)},${f2(g)},${f2(b)})`};
  c.fillStyle=base;c.fillRect(0,0,W,Hh);c.lineWidth=lw;c.strokeStyle=ink;
  const L=(x0,y0,x1,y1)=>{c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()};
- if(kind==='lap'){if(!elev){const g=c.createLinearGradient(0,0,0,Hh);g.addColorStop(0,shade(col,.86));g.addColorStop(.18,shade(col,.99));g.addColorStop(1,shade(col,1.03));c.fillStyle=g;c.fillRect(0,0,W,Hh)}L(0,.5,W,.5)}
- else if(kind==='bb'){const bw=2.5*px;if(!elev){c.fillStyle=shade(col,.93);c.fillRect(W/2-bw/2-2,0,2,Hh);c.fillStyle=shade(col,1.04);c.fillRect(W/2-bw/2,0,bw,Hh)}L(W/2-bw/2,0,W/2-bw/2,Hh);L(W/2+bw/2,0,W/2+bw/2,Hh)}
+ if(kind==='lap'){if(!elev){const g=c.createLinearGradient(0,0,0,Hh);g.addColorStop(0,shade(col,.71));g.addColorStop(.055,shade(col,.88));g.addColorStop(.24,shade(col,.98));g.addColorStop(.95,shade(col,1));g.addColorStop(1,shade(col,1.08));c.fillStyle=g;c.fillRect(0,0,W,Hh)}L(0,.5,W,.5)}
+ else if(kind==='bb'){const bw=2.5*px;if(!elev){const x=(W-bw)/2;
+   const g=c.createLinearGradient(x+bw,0,x+bw+px*.72,0);
+   g.addColorStop(0,shade(col,.65));g.addColorStop(.27,shade(col,.8));g.addColorStop(1,col);
+   c.fillStyle=g;c.fillRect(x+bw,0,px*.72,Hh);
+   c.fillStyle=shade(col,1.035);c.fillRect(x,0,bw,Hh);
+   c.fillStyle=shade(col,1.15);c.fillRect(x,0,2,Hh)}L(W/2-bw/2,0,W/2-bw/2,Hh);L(W/2+bw/2,0,W/2+bw/2,Hh)}
  else if(kind==='shingle'){const rows=2;for(let r=0;r<rows;r++){const y0=Hh*r/rows,y1=Hh*(r+1)/rows;if(!elev){const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,shade(col,.82));g.addColorStop(.2,shade(col,.98));g.addColorStop(1,shade(col,1.04));c.fillStyle=g;c.fillRect(0,y0,W,y1-y0)}L(0,y0+.5,W,y0+.5);let x=r?rnd()*20:0;while(x<W){const sw=(4+rnd()*6)*px;if(!elev){c.fillStyle=shade(col,.9+rnd()*.16);c.globalAlpha=.35;c.fillRect(x,y0,sw,y1-y0);c.globalAlpha=1}L(x,y0,x,y1);x+=sw}}}
- else if(kind==='rowlock'){/* bricks stood on edge side by side: only the joints between them, every 2 5/8" */const cols=12,bl=W/cols,mo=elev?0:Math.max(1.5,.375*px);if(!elev){c.fillStyle=shade(col,1.35);c.fillRect(0,0,W,Hh)}
-  for(let i=0;i<cols;i++){const x=i*bl;if(!elev){c.fillStyle=shade(col,.86+rnd()*.26);c.fillRect(x+mo/2,0,bl-mo,Hh)}else L(x+.5,0,x+.5,Hh)}}
- else if(kind==='brick'){const rows=9,cols=8,bh=Hh/rows,bl=W/cols,mo=elev?0:Math.max(1.5,.375*px);if(!elev){c.fillStyle=shade(col,1.35);c.fillRect(0,0,W,Hh)}
-  for(let r=0;r<rows;r++)for(let i=-1;i<=cols;i++){const x=i*bl+(r%2?bl/2:0),y=r*bh;if(!elev){c.fillStyle=shade(col,.86+rnd()*.26);c.fillRect(x+mo/2,y+mo/2,bl-mo,bh-mo)}else{c.strokeRect(x+.5,y+.5,bl,bh)}}}
+ else if(kind==='rowlock'||kind==='brick'){
+  // An even number of courses keeps the running bond staggered at the repeat.
+  const rowlock=kind==='rowlock',rows=rowlock?1:elev?9:12,cols=rowlock?12:8;
+  const bh=Hh/rows,bl=W/cols,mo=.34*px;
+  const painted=new THREE.Color(col).g>.67;
+  if(!elev){c.fillStyle=painted?shade(col,.84):'#bcae9e';c.fillRect(0,0,W,Hh)}
+  for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){
+   const x=(i+(r%2)*.5)*bl,y=r*bh;
+   if(elev){
+    if(rowlock)L(x+.5,0,x+.5,Hh);
+    else{c.strokeRect(x+.5,y+.5,bl,bh);if(x+bl>W)c.strokeRect(x-W+.5,y+.5,bl,bh)}
+    continue
+   }
+   const tone=painted?.947+rnd()*.058:.84+rnd()*.245;
+   const draw=left=>{
+    const a=left+mo/2,b=y+(rowlock?0:mo/2),w=bl-mo,h=bh-(rowlock?0:mo);
+    c.fillStyle=shade(col,tone);c.beginPath();c.roundRect(a,b,w,h,rowlock?0:2.2);c.fill();
+    c.fillStyle='rgba(37,28,18,.19)';c.fillRect(a+w,b+1,1.6,h);
+    if(!rowlock){
+     c.fillRect(a+1,b+h,w,1.6);
+     c.fillStyle='rgba(255,249,238,.29)';c.fillRect(a+2,b,w-4,1.7)
+    }
+   };
+   draw(x);if(x+bl>W)draw(x-W)
+  }
+ }
  else if(kind==='stone'){if(!elev){c.fillStyle=shade(col,.8);c.fillRect(0,0,W,Hh)}let y=0;const mo=elev?0:2;
   while(y<Hh-2){const ch=Math.min(Hh-y,(5+rnd()*9)*px);let x=-rnd()*20;while(x<W){const cw=(10+rnd()*20)*px;if(!elev){c.fillStyle=shade(col,.82+rnd()*.3);c.beginPath();c.roundRect?c.roundRect(x+mo,y+mo,cw-2*mo,ch-2*mo,3):c.rect(x+mo,y+mo,cw-2*mo,ch-2*mo);c.fill()}else{c.beginPath();c.roundRect?c.roundRect(x+.5,y+.5,cw,ch,4):c.rect(x+.5,y+.5,cw,ch);c.stroke()}x+=cw}y+=ch}}
- else if(kind==='stucco'){if(!elev){const id=c.getImageData(0,0,W,Hh);for(let i=0;i<id.data.length;i+=4){const k=1+(rnd()-.5)*.07;id.data[i]*=k;id.data[i+1]*=k;id.data[i+2]*=k}c.putImageData(id,0,0)}else{c.fillStyle='rgba(20,20,22,.35)';for(let i=0;i<W*Hh/900;i++)c.fillRect(rnd()*W,rnd()*Hh,1.2,1.2)}}
+ else if(kind==='stucco'){if(!elev){surfaceGrain(c,W,Hh,rnd,.07)}else{c.fillStyle='rgba(20,20,22,.35)';for(let i=0;i<W*Hh/900;i++)c.fillRect(rnd()*W,rnd()*Hh,1.2,1.2)}}
+ if(!elev&&['brick','stone','rowlock','shingle','lap','bb'].includes(kind))surfaceGrain(c,W,Hh,rnd,kind==='lap'||kind==='bb'?.034:.12);
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);tx.anisotropy=8;if(!elev)tx.colorSpace=THREE.SRGBColorSpace;
- const mat=elev?new THREE.MeshBasicMaterial({map:tx,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({map:tx,color:'#e4e4e4',roughness:kind==='brick'||kind==='stone'||kind==='stucco'?.95:.85,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+ const mat=elev?new THREE.MeshBasicMaterial({map:tx,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({map:tx,color:'#f6f4f1',roughness:kind==='brick'||kind==='stone'||kind==='stucco'?.95:.85,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
  return FTEX[key]=mat}
 
 // Linework finishes: white surfaces with the material drawn in fine grey lines, like a hidden-line model with surface patterns
@@ -6524,10 +6552,249 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
   });
  R3={renderer,scene,persp,ortho,controls,group,sun,hemi,ground,userMoved:false};
  new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
+// Color view. All distances are in model feet. Bake the fine grain once, so it
+// filters down to a quiet surface at a distance and stays put while orbiting.
+function shakeTexture(){
+ const cv=document.createElement('canvas'),w=cv.width=1024,h=cv.height=1024,c=cv.getContext('2d');
+ let seed=431;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ const bh=h/16;
+ c.fillStyle='#3c332d';c.fillRect(0,0,w,h);
+ for(let j=0;j<16;j++){
+  const y=j*bh,n=15+Math.floor(rand()*4),step=w/n,start=rand()*step;
+  let x=start;
+  for(let i=0;i<n;i++){
+   const end=start+(i+1+(i===n-1?0:(rand()-.5)*.54))*step;
+   const bw=end-x-2,t=96+rand()*35,heat=rand()*6;
+   const tone=k=>'rgb('+Math.round((t+heat)*k)+','+Math.round((t-5)*k)+','+Math.round((t-10-heat*.55)*k)+')';
+   const face=c.createLinearGradient(0,y,0,y+bh);
+   face.addColorStop(0,tone(.31));face.addColorStop(.085,tone(.73));
+   face.addColorStop(.28,tone(.96));face.addColorStop(.90,tone(1.02));face.addColorStop(1,tone(1.28));
+   c.fillStyle=face;c.fillRect(x,y,bw,bh-2.6);
+   for(let k=0;k<bw;k++){
+    c.fillStyle=rand()<.5?'rgba(40,30,18,.14)':'rgba(238,232,220,.11)';
+    c.fillRect(x+rand()*bw,y+rand()*10,.45+rand()*1.3,rand()*(bh-12))
+   }
+   c.fillStyle='rgba(34,24,18,.34)';c.fillRect(x,y,1.8,bh);
+   c.fillStyle='rgba(255,244,231,.18)';c.fillRect(x+bw-1,y,1,bh-2);
+   // Continue the last shake through the repeat boundary.
+   if(end>w){c.fillStyle=face;c.fillRect(x-w,y,bw,bh-2.6)}
+   x=end
+  }
+ }
+ surfaceGrain(c,w,h,rand,.22);
+ const tex=new THREE.CanvasTexture(cv);
+ tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;
+ return tex
+}
+function surfaceGrain(ctx,w,h,rand,amount){
+ const img=ctx.getImageData(0,0,w,h),a=img.data;
+ for(let i=0;i<a.length;i+=4){
+  const k=1+amount*(rand()-.5);
+  a[i]*=k;a[i+1]*=k;a[i+2]*=k
+ }
+ ctx.putImageData(img,0,0)
+}
+// The same world position and normal are available on both the original pick
+// meshes and the combined display meshes. No screen-space noise or per-object maps.
+function colorSurface(mat,key,common,body,light='',uniforms={}){
+ mat.customProgramCacheKey=()=>'house-'+key;
+ mat.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,uniforms);
+  const coords='varying vec3 hsP,hsN;\n';
+  shader.vertexShader=coords+shader.vertexShader.replace('#include <project_vertex>',
+   '#include <project_vertex>\n hsP=(modelMatrix*vec4(transformed,1.)).xyz;hsN=mat3(modelMatrix)*normal;');
+  shader.fragmentShader=coords+common+'\n'+shader.fragmentShader
+   .replace('#include <color_fragment>','#include <color_fragment>\n'+body)
+   .replace('#include <opaque_fragment>',light+'\n#include <opaque_fragment>')
+ }
+}
+function colorMaterials(m){
+ const noise=`float hs(vec2 p){
+ vec3 t=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));t+=dot(t,t.yzx+19.19);return fract((t.x+t.y)*t.z);
+}
+float no(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);
+}
+float fb(vec2 p){return .52*no(p)+.28*no(p*2.1)+.14*no(p*4.3)+.06*no(p*8.9);}`;
+ m.edge.visible=m.trim.visible=m.hatch.visible=false;
+ m.frame.color.set('#f9f7f1');m.frame.roughness=.65;
+ m.wall.color.set('#f4f2ed');m.door.color.set('#e6e3db');
+ m.entry=m.door.clone();m.entry.roughness=.57;
+ colorSurface(m.entry,'oak',noise,`
+  vec2 board=vec2(abs(hsN.z)>abs(hsN.x)?hsP.x:hsP.z,hsP.y);
+  float grain=fb(board*vec2(44.,1.7)+fb(board*1.2)*4.);
+  diffuseColor.rgb=vec3(.194,.081,.032)*(.67+.66*grain);
+ `);
+ // The course direction follows the eave, including on hip and dormer roofs.
+ // A fixed diagonal projection keeps courses continuous across flared slopes.
+ colorSurface(m.roof,'cedar','uniform sampler2D shakes;',`
+  vec3 face=normalize(hsN)*(gl_FrontFacing?1.:-1.);
+  float pitch=length(face.xz);
+  vec2 down=face.xz/max(pitch,.001);
+  vec2 course=vec2(dot(hsP.xz,vec2(-down.y,down.x)),(hsP.y-dot(hsP.xz,down))*.707107);
+  vec3 cedar=texture2D(shakes,course/vec2(11.,8.67)).rgb;
+  diffuseColor.rgb=face.y<.08?vec3(.89,.85,.79):(pitch<.065?vec3(.12,.115,.11):cedar);
+ `,'',{shakes:{value:shakeTexture()}});
+ // Soft, view-dependent reflected light. A grazing pane picks up more sky.
+ colorSurface(m.glass,'glazing',noise,'',`
+  vec3 eye=normalize(hsP-cameraPosition),pane=normalize(hsN);
+  vec3 ray=reflect(eye,pane);
+  float rim=pow(1.-clamp(abs(dot(eye,pane)),0.,1.),4.);
+  vec2 q=vec2(dot(ray.xz,vec2(.83,.56)),ray.y)+vec2(dot(hsP.xz,vec2(.016,-.011)),hsP.y*.024);
+  float glow=fb(q*vec2(11.,7.));
+  float lightBreak=fb(q*vec2(64.,97.));
+  float sparkle=smoothstep(.61,.9,lightBreak+.35*(glow-.5));
+  float sky=smoothstep(.04,.78,ray.y+.28*(glow-.5));
+  vec3 light=mix(vec3(.018,.024,.029),vec3(.116,.158,.185),sky);
+  outgoingLight=light*(.69+.55*glow)+vec3(.028,.031,.021)*lightBreak+
+    vec3(.25,.275,.28)*rim+vec3(.072,.069,.058)*sparkle;
+ `)
+}
+// Refine the last frame once, after the orbit/edit has settled. The live
+// canvas already retains its color for exports. A depth-only pass lets us
+// darken contacts without a second lit render or a floating-point framebuffer.
+function makeContactPass(w,h){
+ const depth=new THREE.DepthTexture(w,h,THREE.UnsignedIntType);
+ const target=new THREE.WebGLRenderTarget(w,h,{depthTexture:depth});
+ const solid=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,colorWrite:false});
+ const quad=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
+ const uniforms={depthMap:{value:depth},pixel:{value:new THREE.Vector2(1/w,1/h)},
+  invProj:{value:new THREE.Matrix4()},focal:{value:1}};
+ const mask=new THREE.WebGLRenderTarget(w,h,{format:THREE.RedFormat,depthBuffer:false});
+ const vertexShader=`varying vec2 vUv;
+   void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+ const material=new THREE.ShaderMaterial({
+  uniforms,vertexShader,depthTest:false,depthWrite:false,
+  fragmentShader:`
+   varying vec2 vUv;
+   uniform sampler2D depthMap;
+   uniform mat4 invProj;
+   uniform vec2 pixel;
+   uniform float focal;
+   vec3 positionAt(vec2 uv){
+    vec4 p=invProj*vec4(uv*2.-1.,textureLod(depthMap,uv,0.).r*2.-1.,1.);
+    return p.xyz/p.w;
+   }
+   // Use the nearer neighbor at silhouettes to avoid a halo around trim.
+   vec3 slope(vec3 p,vec2 d){
+    vec3 a=positionAt(vUv+d)-p,b=p-positionAt(vUv-d);
+    return abs(a.z)<abs(b.z)?a:b;
+   }
+   void main(){
+    if(texture2D(depthMap,vUv).r>=1.){gl_FragColor=vec4(1.);return;}
+    vec3 p=positionAt(vUv);
+    vec3 n=normalize(cross(slope(p,vec2(pixel.x,0.)),slope(p,vec2(0.,pixel.y))));
+    float phase=6.28318*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float radius=min(96.,3.25*focal/(-p.z));
+    vec2 dir=vec2(cos(phase),sin(phase));
+    float occlusion=0.;
+    const int count=20;
+    for(int j=0;j<count;j++){
+     float t=(float(j)+.5)/float(count);
+     vec2 uv=vUv+pixel*floor(dir*(1.5+t*t*radius)+.5);
+     vec3 d=positionAt(uv)-p;
+     float dl=length(d);
+     occlusion+=max(dot(d,n)/max(.004,dl)-.064,0.)*(1.-smoothstep(.23,3.8,dl));
+     dir=mat2(-.737369,-.67549,.67549,-.737369)*dir;
+    }
+    gl_FragColor=vec4(vec3(exp(-1.55*occlusion/float(count))),1.);
+   }`
+ });
+ // Smooth the sample pattern within each surface, keeping thin mullions sharp.
+ const blend=new THREE.ShaderMaterial({
+  vertexShader,uniforms:{...uniforms,mask:{value:mask.texture}},
+  transparent:true,premultipliedAlpha:true,blending:THREE.MultiplyBlending,depthTest:false,depthWrite:false,
+  fragmentShader:`
+   varying vec2 vUv;
+   uniform sampler2D depthMap,mask;
+   uniform vec2 pixel;
+   uniform mat4 invProj;
+   float distanceAt(vec2 uv){
+    float z=textureLod(depthMap,uv,0.).r*2.-1.;
+    return 1./(invProj[2].w*z+invProj[3].w);
+   }
+   void main(){
+    float z=distanceAt(vUv),weight=0.,sum=0.;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+     vec2 p=vUv+vec2(float(i),float(j))*pixel;
+     float w=(i==0&&j==0?2.:1.)*(1.-smoothstep(.02,.12,abs(distanceAt(p)-z)));
+     sum+=textureLod(mask,p,0.).r*w;
+     weight+=w;
+    }
+    gl_FragColor=vec4(vec3(sum/weight),1.);
+   }`
+ });
+ const plane=new THREE.PlaneGeometry(2,2),composite=new THREE.Scene();
+ quad.add(new THREE.Mesh(plane,material));composite.add(new THREE.Mesh(plane,blend));
+ return {target,mask,solid,uniforms,quad,composite,camera}
+}
+function colorContacts(){
+ const {renderer:r,scene:s,persp:c}=R3;
+ const size=r.getDrawingBufferSize(new THREE.Vector2());
+ if(!size.x||!size.y||r.getRenderTarget()||r.getContext().isContextLost())return;
+ const scale=Math.min(1,Math.sqrt(2100000/(size.x*size.y)));
+ const w=Math.max(1,Math.round(size.x*scale)),h=Math.max(1,Math.round(size.y*scale));
+ const pass=R3.contacts||(R3.contacts=makeContactPass(w,h));
+ const {target,mask,solid,uniforms,quad,composite,camera}=pass;
+ target.setSize(w,h);mask.setSize(w,h);
+ uniforms.pixel.value.set(1/w,1/h);
+ uniforms.invProj.value.copy(c.projectionMatrixInverse);
+ uniforms.focal.value=h*.5*c.projectionMatrix.elements[5];
+ const hidden=[],bg=s.background,override=s.overrideMaterial,ac=r.autoClear;
+ try{
+  s.traverseVisible(o=>{
+   if(o.userData.overlay||o.isLine||o.isSprite||o.material?.depthWrite===false){o.visible=false;hidden.push(o)}
+  });
+  s.background=null;s.overrideMaterial=solid;
+  r.setRenderTarget(target);r.render(s,c);
+  r.setRenderTarget(mask);r.render(quad,camera);
+  r.setRenderTarget(null);r.autoClear=false;r.render(composite,camera)
+ }finally{
+  r.setRenderTarget(null);r.autoClear=ac;s.background=bg;s.overrideMaterial=override;
+  for(const o of hidden)o.visible=true
+ }
+}
+function liveColor(){
+ return !INK&&LOOK==='color'&&view3.mode==='3d'&&!view3.cut&&!EVcap&&!hidden3d()
+}
+function colorFrame(moving){
+ const r=R3.renderer;
+ clearTimeout(R3.refine);R3.refine=null;
+ // Keep the CSS viewport and all pick coordinates fixed on high-DPI displays.
+ if(moving){
+  const size=r.getSize(new THREE.Vector2()),ratio=r.getPixelRatio();
+  const limit=Math.sqrt(1350000/(size.x*size.y));
+  if(limit<ratio*.9&&!R3.fullRatio){R3.fullRatio=ratio;r.setPixelRatio(limit)}
+ }else if(R3.fullRatio){r.setPixelRatio(R3.fullRatio);R3.fullRatio=0}
+}
+function settleColor(){
+ R3.refine=null;
+ const redraw=!!R3.fullRatio;
+ colorFrame(false);
+ if(!liveColor())return;
+ if(redraw)R3.renderer.render(R3.scene,R3.persp);
+ colorContacts()
+}
+function colorLighting(on){
+ const {renderer,sun,hemi}=R3;
+ renderer.toneMappingExposure=on?.92:.95;
+ hemi.color.set(on?0xe4efff:0xffffff);
+ hemi.groundColor.set(on?0xcfb995:0xc9c1b2);
+ hemi.intensity=on?1.78:(view3.mode==='3d'?.8:1)*Math.PI;
+ sun.color.set(on?0xfff1da:0xffffff);
+ sun.intensity=on?4.72:1.15*Math.PI;
+ sun.shadow.bias=on?-.00046:-.0006;
+ sun.shadow.normalBias=on?.044:0;
+ sun.shadow.radius=on?2.8:4
+}
 const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['mc'+col+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.9}));
-function mats(elev){const k=elev?'e':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
- return MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
-  edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})}}
+function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+ const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
+  edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})};
+ if(k==='color')colorMaterials(m);
+ return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
 const hidden3d=()=>$('#app').classList.contains('m-plan');
 const schedule3d=()=>{clearTimeout(t3);t3=setTimeout(()=>{if(hidden3d()&&R3){R3STALE=true;elevSync();return}build3d()},60)};
@@ -6572,10 +6839,10 @@ function dgPaint(){if(!DGH||!R3)return;const{id,mat}=DGH;R3.group.traverse(o=>{c
 function build3d(){if(!(DG&&tool==='dormer'&&R3&&view3.mode==='3d'))return build3dMain();const dm=placeDormerCandidate(DG);dm.__g=1;let ok=false;try{if(!PASTE)dormerToHead(dm);ok=dormerOK(dm)}catch(e){}DG.ok=!!ok;
  DGH={id:dm.id,mat:ok?DGMAT.ok:DGMAT.no};try{build3dMain();dgPaint()}finally{M.dormers=DORS().filter(x=>x!==dm);DGH=null}
  render3()}
-function build3dMain(){BUILDN++;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0()}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3)inkApply();return r0}finally{ROOFC=null;if(!EVcap)elevSync()}}
+function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0()}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
 function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
  while(G.children.length){const c=G.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
- const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);GT.add(ed)}return me};
+ const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges&&m.edge.visible){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);GT.add(ed)}return me};
  let ATTF=null;const lines=pts=>{/* a wall that rises to the roof has no top edge of its own at the old height: the roof line is its top */
   if(ATTF&&ATTF()){const k=[];for(let i=0;i<pts.length;i+=6){const HH=M.wallH,ya=pts[i+1],yb=pts[i+4],ta=Math.abs(ya-HH)<.01,tb=Math.abs(yb-HH)<.01;if(ta&&tb)continue;const s6=pts.slice(i,i+6);for(const j of[0,3])if(Math.abs(s6[j+1]-HH)<.01){const ru=roofUnder(s6[j],s6[j+2],.5);if(ru!=null)s6[j+1]=ru-.02}k.push(...s6)}pts=k}
   if(GT!==G)for(let i=0;i<pts.length;i+=3){const ru=roofUnder(pts[i],pts[i+2],.5);if(ru!=null&&pts[i+1]>ru-.02)pts[i+1]=ru-.02}const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));GT.add(new THREE.LineSegments(g2,m.edge))};
@@ -6807,7 +7074,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  // two-part muntins, then exterior casing, a head block with drip cap, a projecting sill and apron, and interior casing with stool.
  // box(s0,s1,z0,z1,mat,depth,off,edges): off is the center offset toward the exterior.
  // doors in 3D, from the same leaf layouts the library draws
- doorParts=(a,b,top,o,box,T,xs,MS)=>{const t=dType(o),F=m.frame,D=m.door,G=m.glass,th=.146,J=doorJambWidth,HE=.375,CT=.083,sd=o.side||1;
+ doorParts=(a,b,top,o,box,T,xs,MS)=>{const t=dType(o),F=m.frame,D=m.entry&&(t.cat==='Exterior'||(!o.dt&&W(o.wallId)&&isExtW(W(o.wallId))))?m.entry:m.door,G=m.glass,th=.146,J=doorJambWidth,HE=.375,CT=.083,sd=o.side||1;
   const LO=(o.lgx||o.lgy)?{gx:o.lgx,gy:o.lgy}:null,leaf=(s0,s1,z0,z1,sty,off,dth=th)=>{const L=leafLayout(sty,s1-s0,z1-z0,sty==='sidelite'?null:LO),X=x=>s0+x,Z=z=>z0+z;
    if(!L.panel.length&&!L.glass.length&&!L.board.length){box(s0,s1,z0,z1,D,dth,off,true);return}
    for(const f of L.frame)box(X(f[0]),X(f[1]),Z(f[2]),Z(f[3]),D,f[4]==='r'?dth+.04:dth,off,true);
@@ -7630,20 +7897,29 @@ function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.d
   const mv=ev=>setY(ev.clientY),up=()=>{bar.classList.remove('drag');bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up)};
   bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up)});
  bar.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();view3.cutH=Math.round(((view3.cutH??4)+(e.deltaY<0?.5:-.5))*2)/2;const lo=+bar.dataset.lo,hi=+bar.dataset.hi;view3.cutH=Math.max(lo,Math.min(hi,view3.cutH));render3(true)},{passive:false})}
-function render3(camOnly){if(!R3)return;if(R3.updHandle)R3.updHandle();{const sm=R3.renderer.shadowMap;sm.autoUpdate=false;if(R3.shDirty||camOnly!==true){sm.needsUpdate=true;R3.shDirty=false}}const CUTON=view3.cut&&view3.mode==='3d';const solo=footingsOnly();R3.renderer.clippingPlanes=CUTON&&!solo?[cutPlane()]:[];/* clipping does not apply to the sun's shadows, so in a cutaway whatever reaches above the cut stops casting them, and the sun comes into the rooms */
+function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandle();{const sm=R3.renderer.shadowMap;sm.autoUpdate=false;if(R3.shDirty||camOnly!==true){sm.needsUpdate=true;R3.shDirty=false}}const CUTON=view3.cut&&view3.mode==='3d';const solo=footingsOnly();R3.renderer.clippingPlanes=CUTON&&!solo?[cutPlane()]:[];/* clipping does not apply to the sun's shadows, so in a cutaway whatever reaches above the cut stops casting them, and the sun comes into the rooms */
  {const key=(CUTON?1:0)+'|'+(view3.cutH??4)+'|'+BUILDN;if(R3.cutShKey!==key){R3.cutShKey=key;const ch=(view3.cutH??4)+.02;R3.scene.traverse(o=>{if(!o.isMesh||o.userData.overlay)return;if(o.userData.__cs===undefined)o.userData.__cs=o.castShadow;if(!CUTON){o.castShadow=o.userData.__cs;return}if(o.userData.__ym===undefined){const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();o.updateWorldMatrix(true,false);o.userData.__ym=new THREE.Box3().copy(g.boundingBox).applyMatrix4(o.matrixWorld).max.y}o.castShadow=o.userData.__cs&&o.userData.__ym<=ch});R3.renderer.shadowMap.needsUpdate=true}}
  const hidden=[];
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender()}}
+ const color=liveColor();colorFrame(color&&camOnly===true);
+ try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color)R3.refine=setTimeout(settleColor,190)}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}
-$('#lookbtn').setAttribute('aria-pressed',LOOK==='color');$('#lookbtn').onclick=()=>{LOOK=LOOK==='color'?'line':'color';try{localStorage.setItem('houseStudio.look',LOOK)}catch(e){}$('#lookbtn').setAttribute('aria-pressed',LOOK==='color');schedule3d()};
+$('#lookbtn').setAttribute('aria-pressed',LOOK==='color');
+$('#lookbtn').onclick=()=>{
+ LOOK=INK||LOOK!=='color'?'color':'line';
+ INK=false;INKLOOK=null;
+ try{localStorage.setItem('houseStudio.ink','0');localStorage.setItem('houseStudio.look',LOOK)}catch(e){}
+ build3d()
+};
 /* Lines: the model in white with its edges and finish patterns drawn dark and no shadows, then turned over to light linework on dark, the same treatment the drawing canvases get in dark mode */
 let INK=(()=>{try{return localStorage.getItem('houseStudio.ink')==='1'}catch(e){return false}})(),INKLOOK=null;
-function inkApply(){if(!R3)return;const on=INK&&view3.mode==='3d';$('#view').classList.toggle('ink',on);$('#inkbtn').setAttribute('aria-pressed',on);$('#lookbtn').disabled=on;
- if(view3.mode==='3d'){R3.sun.castShadow=!on;if(on)R3.ground.visible=false;R3.sun.intensity=(on?.55:1.15)*Math.PI}if(on){R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
+function inkApply(){if(!R3)return;const on=INK&&view3.mode==='3d';$('#view').classList.toggle('ink',on);$('#inkbtn').setAttribute('aria-pressed',on);$('#lookbtn').setAttribute('aria-pressed',!on&&LOOK==='color');
+ colorLighting(!on&&view3.mode==='3d'&&LOOK==='color');
+ if(view3.mode==='3d')R3.sun.castShadow=!on;
+ if(on){R3.ground.visible=false;R3.sun.intensity=.55*Math.PI;R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
  /* every surface gets the number of its material, so the line pass can tell one finish from another */
  if(on){const ids=R3.inkIds||(R3.inkIds=new Map());R3.group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}render3()}
 /* two pieces with the same finish get the same number even when they are separate material objects: colour plus the pattern's picture */
