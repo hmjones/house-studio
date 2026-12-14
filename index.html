@@ -84,13 +84,13 @@ button,input,select{font:inherit;color:inherit}
 .zoom span{font:500 11px var(--mono);color:var(--mut);min-width:50px;text-align:center}
 .sheettag{position:absolute;left:18px;top:16px;font:500 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .jtag{font:500 12px Geist,Inter,system-ui,sans-serif;color:#2f55d4;background:var(--ge7ecfb);border-radius:999px;padding:3px 10px;justify-self:start}.jchips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}.jchip{display:inline-flex;align-items:center;gap:4px;font:500 12px Geist,Inter,system-ui,sans-serif;color:#2f55d4;background:var(--ge7ecfb);border-radius:999px;padding:3px 4px 3px 10px}.jchip .jx{border:0;background:none;color:#2f55d4;cursor:pointer;font-size:14px;line-height:1;padding:0 4px}#sheets{position:fixed;inset:0;z-index:80;background:var(--ge9eaec);display:flex;flex-direction:column}
-#sheets .shbar{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--panel);box-shadow:0 1px 0 rgba(0,0,0,.06)}
+#sheets .shbar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:10px 18px;background:var(--panel);box-shadow:0 1px 0 rgba(0,0,0,.06)}
 #sheets .shttl{display:flex;flex-direction:column;margin-right:8px}#sheets .shttl b{font-size:15px;font-weight:600}
 #sheets label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}#sheets label input{height:30px;border:0;border-radius:8px;background:var(--soft);padding:0 10px;font:inherit;color:var(--ink);width:170px}
 #sheets .sp{flex:1}#sheets .shbody{flex:1;overflow:auto;padding:28px 40px;display:flex;flex-direction:column;align-items:center;gap:30px}
 #sheets .shpage{position:relative;background:var(--gffffff);box-shadow:0 2px 14px rgba(20,21,24,.12);flex:none}#sheets .shin{transform-origin:0 0;position:absolute;left:0;top:0}
 #sheets .shcap{position:absolute;left:0;bottom:-22px;font:500 11px var(--mono);letter-spacing:.08em;color:var(--mut)}#sheets .shwait{margin-top:120px;color:var(--mut);font-size:14px}
-@media print{body>*:not(#sheets){display:none!important}#sheets{position:static;background:var(--gffffff);display:block}#sheets .shbar,#sheets .shcap{display:none}#sheets .shbody{display:block;padding:0;overflow:visible}
+@media print{body>*:not(#sheets){display:none!important}#sheets{position:static;background:var(--gffffff);display:block}#sheets .shtbp,#sheets .shbar,#sheets .shcap{display:none}#sheets .shbody{display:block;padding:0;overflow:visible}
  #sheets .shpage{box-shadow:none;width:auto!important;height:auto!important;break-after:page;page-break-after:always}#sheets .shin{position:static;transform:none!important}}
 .lvtag{display:flex;gap:2px;background:var(--panel);border-radius:999px;padding:3px;z-index:5;box-shadow:0 0 0 1px rgba(0,0,0,.04)}.lvtag button{border:0;background:none;border-radius:999px;height:28px;padding:0 12px;font:500 12px Geist,Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--mut);cursor:pointer}.lvtag button[aria-pressed=true]{background:var(--ink);color:var(--onink)}.lvtag button:hover:not([aria-pressed=true]){color:var(--ink)}
 .sheettag b{color:var(--ink);font-weight:500}
@@ -6135,7 +6135,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="vpDestination">Sheet</label><select id="vpDestination">${SHEETS().map(t=>'<option value="'+esc(t.id)+'" '+(t===sh?'selected':'')+'>'+esc(t.no+' · '+t.name)+'</option>').join('')}</select></div>
   <div class="acts"><button class="btn" id="vpopen">Open the view</button><button class="btn" id="del">Remove from sheet</button></div>`;
   $('#vpDestination').onchange=e=>{const to=SHN(e.target.value);if(!to||to===sh)return;const b=snapshot();sh.views=sh.views.filter(q=>q!==v);placeViewport(to,v);(to.views||=[]).push(v);commit(b);sheetOpen(to.id)};
-  $('#vpt').onchange=e=>{const b=snapshot();v.title=e.target.value.trim();if(!v.title)delete v.title;commit(b)};if($('#vpsc'))$('#vpsc').onchange=e=>{const b=snapshot();v.sc=+e.target.value;commit(b)};
+  $('#vpt').onchange=e=>{const b=snapshot();v.title=e.target.value.trim();if(v.title)v.titleSource=vpName(v.k);else{delete v.title;delete v.titleSource};commit(b)};if($('#vpsc'))$('#vpsc').onchange=e=>{const b=snapshot();v.sc=+e.target.value;commit(b)};
   $('#vpopen').hidden=v.k.startsWith('std:');$('#vpopen').onclick=()=>{const k=v.k;sheetClose();if(k==='fdn'||k.startsWith('lv:'))pbGo(k);else if(drawing(k))openDrawing(k);else elevOpen(k)};$('#del').onclick=delSel;return}
  if(sel.kind==='iel'){const v=IELS().filter(x=>x.g===sel.id);if(!v.length){sel=null;return renderInsp()}const rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
   insp.innerHTML=`<h4>${esc(rm?rm.name:'Interior elevations')}</h4><div class="sub">The views follow the room. Drag the plan marker to reposition its references.</div>
@@ -8081,7 +8081,7 @@ const OFFICE_DEF={firm:'PLANK & PILLOW',url:'www.plankandpillow.com/house-plans'
   "If you wish to build additional homes from this plan, you are required to purchase a new license for each additional build."]}]};
 // office settings live with the browser, so every project's sheets carry them
 function OFFICE(){try{return{...OFFICE_DEF,...JSON.parse(localStorage.getItem('hs-office')||'{}')}}catch(e){return{...OFFICE_DEF}}}
-function setOffice(o){try{localStorage.setItem('hs-office',JSON.stringify(o))}catch(e){}}
+function setOffice(o){try{localStorage.setItem('hs-office',JSON.stringify(o))}catch(e){toast('Office settings could not be saved. Check browser storage.')}}
 const xmlEsc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const pickScale=(wFt,hFt,wIn,hIn)=>SCALES.find(([s])=>wFt*s<=wIn&&hFt*s<=hIn)||SCALES[SCALES.length-1];
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
@@ -8455,7 +8455,7 @@ function secLive(s){if(!s||!s.room)return s;const rm=levelArr(s.li||0,'rooms').f
 function ielSVG(g,on){const v=IELS().filter(x=>x.g===g);if(!v.length||v[0].li!==curLv)return'';const L=ielLive(v[0]),rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
  const {x,y}=v[0].marker||{x:.5,y:.27};
  const c=rm?toS({x:rm.x+rm.w*x,y:rm.y+rm.h*y}):toS(L.a),col=on?'#2f55d4':'#2b2d31';
- const refs=v.map(x=>drawingRef('sec:'+x.id)||(PRINT&&SECREF[x.id])),sheets=new Set(refs.filter(Boolean).map(r=>r[1])),single=sheets.size===1;
+ const refs=v.map(x=>drawingRef('sec:'+x.id)||(PRINT&&!M.sheets?.length&&SECREF[x.id])),sheets=new Set(refs.filter(Boolean).map(r=>r[1])),single=sheets.size===1;
  if(PRINT&&!sheets.size)return '';
  const label=(x,y,t)=>'<text x="'+N(x)+'" y="'+N(y+2.7)+'" font-size="8" font-weight="600" text-anchor="middle" fill="'+col+'">'+esc(t)+'</text>';
  let g2='<g data-iel="'+g+'" style="cursor:move"><circle cx="'+N(c.x)+'" cy="'+N(c.y)+'" r="12" fill="#fff" stroke="'+col+'" stroke-width="1.25"/>';
@@ -8485,7 +8485,7 @@ function secSVG(s,on,draft){const A=toS(s.a),B=toS(s.b),{n}=secDir(s),Q=toS({x:s
  g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="14"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${col}" stroke-width="1.2" stroke-dasharray="18 4 3 4"/>`;
  for(const[P,sg]of[[A,-1],[B,1]]){const c={x:P.x+ts.x*sg*(r+4),y:P.y+ts.y*sg*(r+4)};
   g+=`<line x1="${N(P.x)}" y1="${N(P.y)}" x2="${N(c.x)}" y2="${N(c.y)}" stroke="${col}" stroke-width="1.6"/><path d="M${N(c.x+ns.x*r*2.1)} ${N(c.y+ns.y*r*2.1)}L${N(c.x+ts.x*r)} ${N(c.y+ts.y*r)}L${N(c.x-ts.x*r)} ${N(c.y-ts.y*r)}Z" fill="${col}"/>`;
-  const ref=drawingRef('sec:'+s.id)||(PRINT&&SECREF[s.id]);// on a sheet: drawing number over sheet number, as in a printed set
+  const ref=drawingRef('sec:'+s.id)||(PRINT&&!M.sheets?.length&&SECREF[s.id]);// on a sheet: drawing number over sheet number, as in a printed set
   g+=ref?`<circle cx="${N(c.x)}" cy="${N(c.y)}" r="${r}" fill="#fff" stroke="${col}" stroke-width="1.3"/><line x1="${N(c.x-r)}" y1="${N(c.y)}" x2="${N(c.x+r)}" y2="${N(c.y)}" stroke="${col}" stroke-width=".8"/><text x="${N(c.x)}" y="${N(c.y-2.2)}" text-anchor="middle" font-size="7.5" font-weight="600" font-family="Geist,Inter,system-ui,sans-serif" fill="${col}">${esc(ref[0])}</text><text x="${N(c.x)}" y="${N(c.y+7.6)}" text-anchor="middle" font-size="6.5" font-family="Geist,Inter,system-ui,sans-serif" fill="${col}">${esc(ref[1])}</text>`
    :`<circle cx="${N(c.x)}" cy="${N(c.y)}" r="${r}" fill="#fff" stroke="${col}" stroke-width="1.3"/><text x="${N(c.x)}" y="${N(c.y+3.7)}" text-anchor="middle" font-size="10.5" font-weight="600" font-family="Geist,Inter,system-ui,sans-serif" fill="${col}">${esc(secTag(s))}</text>`}
  g+='</g>';
@@ -8541,14 +8541,14 @@ function moveSheet(id,setId,beforeId){const sh=SHN(id);if(!sh)return;const b=sna
 function lightingSheet(d,set){
  const K=sheetKit(),v={id:uid('vp'),k:d.id,x:(K.X0+K.aw/2)/DPI,y:(K.Y0+K.ah/2)/DPI-.36};
  const existing=SHEETS().filter(sh=>sh.set===set).map(sh=>String(sh.no).toUpperCase());
- let n=1;while(existing.includes('E'+n))n++;
- const sh={id:uid('sh'),no:'E'+n,name:d.name,views:[v],...(set?{set}:{})};
+ let n=TB().eStart??1;while(existing.includes('E'+n))n++;
+ const sh={id:uid('sh'),no:'E'+n,name:d.name,sourceTitle:d.name,views:[v],...(set?{set}:{})};
  const bounds=viewportBounds(v);
  if(bounds&&(bounds.w>K.aw/DPI||bounds.h+.75>K.ah/DPI))v.sc=pickScale(bounds.w/d.scale,bounds.h/d.scale,K.aw/DPI,K.ah/DPI-.75)[0];
  return sh
 }
 function stdSet(){if(!R3){toast('Open the 3D view once, then try again');return}const K=sheetKit(),{X0,Y0,aw,ah}=K,L=LVL(),ord=mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'],b=snapshot();
- const st={id:uid('ss'),name:'Construction set'};SETS().push(st);let n=0;const no=()=>'A'+(n++),mk=(name,views)=>{const sh={id:uid('sh'),no:no(),name,set:st.id,views:views.map(v=>({id:uid('vp'),...v}))};SHEETS().push(sh);return sh};
+ const st={id:uid('ss'),name:'Construction set'};SETS().push(st);let n=TB().aStart??0;const no=()=>'A'+(n++),mk=(name,views)=>{const sh={id:uid('sh'),no:no(),name,set:st.id,views:views.map(v=>({id:uid('vp'),...v}))};SHEETS().push(sh);return sh};
  const cx=(X0+aw/2)/DPI,cy=(Y0+ah/2)/DPI,fit=(wFt,hFt,wIn,hIn)=>pickScale(wFt,hFt,wIn,hIn)[0],bb=bbox();
  mk('Cover',[{k:'std:cover',x:cx,y:cy}]);
  const planSc=bb?fit(bb.x1-bb.x0+10,bb.y1-bb.y0+10,aw/DPI,ah/DPI):.25;
@@ -8673,15 +8673,21 @@ const SHEETS=()=>M.sheets||(M.sheets=[]),SHN=id=>SHEETS().find(x=>x.id===id);
 // Saved drawings share source geometry. Crop coordinates are in feet with screen Y down.
 const drawings=()=>M.drawings||[],drawing=k=>drawings().find(d=>d.id===k);
 let drawingPrint=null;
+let issuePages=null;
+function referencePages(){
+ if(issuePages)return issuePages;
+ const owner=SHV.id&&SHN(SHV.id);
+ return owner?.set?sheetOrder().filter(sh=>sh.set===owner.set):M.sheets||[]
+}
 function drawingRef(k){
- for(const sh of M.sheets||[]){
+ for(const sh of referencePages()){
   const i=(sh.views||[]).findIndex(v=>v.k===k);
   if(i>=0)return [String(i+1),sh.no]
  }
  return null
 }
 function drawingIndex(){
- return JSON.stringify((M.sheets||[]).map(sh=>[sh.no,...(sh.views||[]).map(v=>v.k)]))
+ return JSON.stringify(referencePages().map(sh=>[sh.no,...(sh.views||[]).map(v=>v.k)]))
 }
 function drawingParent(){
  if(SHV.id||$('#app').classList.contains('m-3d'))return null;
@@ -9007,7 +9013,7 @@ function drawingPanel(){
  categories.map(([key,title])=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-layer="'+key+'" '+(d.hide.includes(key)?'':'checked')+'>'+title+'</label>').join('')+
  '<div class="eyeb">Duplicate</div><div class="acts"><button class="btn" id="dvCopy">With notes</button><button class="btn" id="dvClean">Without notes</button></div>'+
  '<div class="acts"><button class="btn" id="dvRemove">Delete view</button></div>';
- $('#dvName').onchange=e=>change(()=>{d.name=e.target.value.trim()||d.name});
+ $('#dvName').onchange=e=>change(()=>{for(const sh of M.sheets||[])if(sh.name===d.name&&sh.views?.length===1&&sh.views[0].k===d.id)sh.sourceTitle=d.name;d.name=e.target.value.trim()||d.name});
  $('#dvScale').onchange=e=>change(()=>{d.scale=+e.target.value});
  if($('#dvOpen'))$('#dvOpen').onclick=()=>{if(SV.md!==d.id)return openDrawing(d.id);sel=null;pbGo(plan||d.parent==='fdn'?d.parent:'ev:'+d.parent);renderInsp()};
  if(SV.md===d.id)bindDraftPanel(d,change);
@@ -9131,7 +9137,7 @@ function stdPart(k){const K=sheetKit(),{X0,Y0,aw,ah,kk}=K,ord=mainLevel()?['Lowe
   for(const l of lines){for(const t of wrapText(l,fs,w-24)){g+=`<text x="${x+12}" y="${yy}" ${FONT} font-size="${fs}" fill="#111214">${xmlEsc(t)}</text>`;yy+=fs*1.35}yy+=lh-fs*1.35}return{g:`<rect x="${x}" y="${y}" width="${w}" height="${yy-y}" fill="#fff" stroke="#111214" stroke-width="1"/>`+g,h:yy-y}};
  if(k==='std:cover'){const ih=ah*.7,iw=Math.min(aw,ih*1.6),ix=X0+(aw-iw)/2,cov=captureCover();let body=cov?`<image x="${ix}" y="${Y0}" width="${iw}" height="${ih}" preserveAspectRatio="xMidYMid slice" xlink:href="${cov}" href="${cov}"/>`:'';
   const ty=Y0+ih+.75*DPI;body+=`<text x="${X0+aw/2}" y="${ty}" text-anchor="middle" ${SERIF} font-size="${30*kk}" fill="#111214">${xmlEsc(M.name||'Untitled')}</text>`;
-  const own=SHEETS().find(sh=>(sh.views||[]).some(v=>v.k==='std:cover')),pool=own&&own.set?SHEETS().filter(x=>x.set===own.set):SHEETS();
+  const pool=issuePages||referencePages();
   const toc=pool.map(q=>[q.no,(q.name||'').toUpperCase()]),half=Math.ceil(toc.length/2),cw=2.6*DPI*kk,tx0=X0+aw/2-cw,ty0=ty+.55*DPI*kk;
   body+=`<text x="${X0+aw/2}" y="${ty0}" text-anchor="middle" ${FONT} font-size="${12*kk}" font-weight="bold" fill="#111214">TABLE OF CONTENTS</text><line x1="${X0+aw/2-1.2*DPI*kk}" y1="${ty0+6}" x2="${X0+aw/2+1.2*DPI*kk}" y2="${ty0+6}" stroke="#111214" stroke-width="1.4"/>`;
   toc.forEach(([a,b],i)=>{const cx=tx0+(i<half?0:cw),yy=ty0+.3*DPI*kk+(i%half)*.21*DPI*kk;body+=`<text x="${cx}" y="${yy}" ${FONT} font-size="${10.5*kk}" fill="#111214">${xmlEsc(a)}</text><text x="${cx+.42*DPI*kk}" y="${yy}" ${FONT} font-size="${10.5*kk}" fill="#111214">${xmlEsc(b)}</text>`});
@@ -9150,7 +9156,7 @@ function elevLevels(k,im){const ord=mainLevel()?['Lower','Main','Upper','Third',
   g+=`<line x1="${x0}" y1="${yy}" x2="${ex}" y2="${yy}" stroke="#55575c" stroke-width=".6" stroke-dasharray="14 5 3 5"/><circle cx="${ex+r}" cy="${yy}" r="${r}" fill="#fff" stroke="#111214" stroke-width=".9"/><path d="M${ex+r} ${yy}L${ex+r} ${yy-r}A${r} ${r} 0 0 1 ${ex+2*r} ${yy}Z M${ex+r} ${yy}L${ex+r} ${yy+r}A${r} ${r} 0 0 1 ${ex} ${yy}Z" fill="#111214"/>`;
   const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;g+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmtF(z)}</text>`;lastY=ly}
  return{g,extra:g?.25*DPI+2*r+6+1.05*DPI*kk:0}}
-const VPC=new Map(),vpKey=(k,sc)=>k+'|'+sc+'|'+elevKey()+'|'+drawingIndex()+'|'+JSON.stringify(M.enotes||[])+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
+const VPC=new Map(),vpKey=(k,sc)=>k+'|'+sc+'|'+elevKey()+'|'+drawingIndex()+'|'+JSON.stringify(M.enotes||[])+(k==='std:cover'?'|'+JSON.stringify(referencePages().map(x=>[x.no,x.name])):'');
 function vpDraw(k,sc){const key=vpKey(k,sc);if(VPC.has(key))return VPC.get(key);let out=null;
  try{if(drawing(k))out=drawingImage(drawing(k),sc);else if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||k.startsWith('lv:')){const c=capturePlan(k==='fdn'?0:+k.slice(3),k==='fdn',()=>[sc,'']);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
   else{const im=k==='roof'?captureRoof(sc):captureElev(k,sc);if(im){let inner=im.g,w=im.w;if(k!=='roof'){try{inner+=annSVG(k,h=>(h-im.off)*im.k,z=>-(z-im.cy)*im.k,im.k,true)}catch(e){}const sec=k.startsWith('sec:')?SECN(k.slice(4)):null;if(!(sec&&sec.room)){const lv=elevLevels(k,im);inner+=lv.g;w+=lv.extra}}
@@ -9164,9 +9170,63 @@ function sheetSVG(sh,kit,opt={}){const K=kit||sheetKit(),{W,H,X0,Y0,aw,ah,big,fr
   body+=`<g data-vp="${v.id}"><svg x="${x}" y="${y}" width="${d.w}" height="${d.h}" viewBox="${d.vb.join(' ')}" overflow="hidden">${d.inner}</svg>`+(opt.edit?`<rect class="vphit" x="${x}" y="${y}" width="${d.w}" height="${d.h}" fill="transparent" stroke="${opt.sel===v.id?'#2f55d4':'transparent'}" stroke-width="${3/(opt.k||1)}" stroke-dasharray="${opt.sel===v.id?'':'0'}"/>`:'')
    +(d.std?'':drawTitle(x,y+d.h+.35*DPI,i+1,sh.no,v.title||vpName(v.k),sl,big))+(d.plan&&!v.noN?northArrow(x+d.w-.25*DPI,y+.4*DPI,big):'')+`</g>`;ids.push(v.id)});
  return frame(sh.no,sh.name||'',(()=>{const sc=[...new Set((sh.views||[]).filter(v=>!v.k.startsWith('std:')).map(v=>v.sc||vpDefScale(v.k)))];return sc.length===1?(VSCALES.find(q=>q[0]===sc[0])||[0,''])[1]:sc.length?'As noted':''})(),body)}
-var PSET=null;async function buildMySheets(){await loadSheetLibs();const kit=sheetKit();const LIST=sheetOrder().filter(sh=>!PSET||sh.set===PSET);
- SECREF={};for(const sh of SHEETS())(sh.views||[]).forEach((v,i)=>{if(v.k.startsWith('sec:'))SECREF[v.k.slice(4)]=[String(i+1),sh.no]});
- const sheets=LIST.map(sh=>({no:sh.no,title:sh.name||'',svg:sheetSVG(sh,kit)}));return{sheets,S:kit.S}}
+var PSET=null;
+async function buildMySheets(setId=PSET){
+ await loadSheetLibs();
+ const kit=sheetKit(),list=sheetOrder().filter(sh=>!setId||sh.set===setId),prev=issuePages;
+ try{
+  issuePages=list;
+  const sheets=list.map(sh=>({no:sh.no,title:sh.name||'',svg:sheetSVG(sh,kit)}));
+  return {sheets,S:kit.S,issues:issueChecks(list,kit)}
+ }finally{issuePages=prev}
+}
+function issueChecks(list,kit){
+ const issues=[],numbers=new Set(),{X0,Y0,aw,ah}=kit;
+ for(const sh of list){
+  const warn=t=>issues.push((sh.no||'Unnumbered')+' · '+t),views=sh.views||[],no=String(sh.no||'').trim().toUpperCase();
+  if(!no||numbers.has(no))warn(no?'Duplicate sheet number':'Missing sheet number');
+  numbers.add(no);
+  if(!sh.name?.trim())warn('Missing sheet title');
+  if(!views.length)warn('Empty sheet');
+  for(const v of views){
+   if(!vpOK(v.k)){warn('Missing view '+(v.title||v.k));continue}
+   const name=vpName(v.k),d=drawing(v.k),b=viewportBounds(v);
+   if(v.title&&v.titleSource&&v.titleSource!==name&&v.title!==name)warn('Check drawing title “'+v.title+'” for '+name);
+   if(sh.sourceTitle&&sh.sourceTitle===sh.name&&views.length===1&&name!==sh.name)warn('Sheet title still reads “'+sh.name+'” for '+name);
+   const parent=d?.parent||v.k,emptyPlan=parent.startsWith('lv:')&&!['walls','rooms','openings','cabinets','notes','lights'].some(key=>levelArr(+parent.slice(3),key)?.length);
+   if(emptyPlan||parent==='roof'&&!M.roofs?.length||!b||!b.w||!b.h||(d?.parent==='blank'&&!ENOTES().some(n=>n.view===d.id)))warn('Empty view · '+name);
+   else if(b.x0*DPI<X0-2||b.y0*DPI<Y0-2||b.x1*DPI>X0+aw+2||b.y1*DPI>Y0+ah+2)warn(name+' extends outside the drawing area');
+   if(v.k.startsWith('lv:')){
+    for(const c of drawings())if(c.callout&&c.parent===v.k&&!drawingRef(c.id))warn('Unplaced callout · '+c.name);
+    for(const s of SECS())if((s.li==null||s.li===+v.k.slice(3))&&!drawingRef('sec:'+s.id))warn('Unplaced reference · '+vpName('sec:'+s.id))
+   }
+  }
+ }
+ return [...new Set(issues)]
+}
+// Compare rendered glyph bounds with the enclosing viewport at preview scale.
+function inspectSheetText(root,set){
+ const issues=new Set(set.issues||[]);
+ root.querySelectorAll('.shin > svg').forEach((svg,i)=>{
+  const page=svg.getBoundingClientRect(),warn=t=>issues.add(set.sheets[i].no+' · '+t);
+  if(svg.querySelector('[data-dense]'))warn('Shorten office notes for readability');
+  const boxes=new Map();
+  for(const el of svg.querySelectorAll('text')){
+   const owner=el.ownerSVGElement,r=el.getBoundingClientRect();
+   if(!r.width||!r.height)continue;
+   if(!boxes.has(owner)){
+    const v=owner.viewBox.baseVal,m=owner.getScreenCTM();
+    if(v.width&&v.height&&m){
+     const a=new DOMPoint(v.x,v.y).matrixTransform(m),b=new DOMPoint(v.x+v.width,v.y+v.height).matrixTransform(m);
+     boxes.set(owner,{left:a.x,top:a.y,right:b.x,bottom:b.y})
+    }else boxes.set(owner,owner.getBoundingClientRect())
+   }
+   const b=boxes.get(owner);
+   if([page,b].some(q=>r.left<q.left-1||r.right>q.right+1||r.top<q.top-1||r.bottom>q.bottom+1))warn('Check clipped text “'+el.textContent.slice(0,50)+'”')
+  }
+ });
+ return [...issues]
+}
 
 // the sheet open in the main view
 const SHV={id:null,el:null,sel:null,k:1};
@@ -9656,7 +9716,7 @@ function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.
   s+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw*1.2}" stroke-linejoin="round"/>`;if(id&&!print)s+=`<path d="${d}" fill="none" stroke="transparent" stroke-width="12"/>`}
  return hit+s+'</g>'}
 // a view of the house for the cover, in black and white like a rendering on the set
-function captureCover(){if(!R3)return null;const keep=view3.mode,r=R3.renderer,pr=r.getPixelRatio(),c=R3.persp,a0=c.aspect;let url=null;
+function captureCover(){const image=M.tb?.cover;if(typeof image==='string'&&/^data:image\/(png|jpeg);base64,[a-z0-9+/=]+$/i.test(image))return image;if(!R3)return null;const keep=view3.mode,r=R3.renderer,pr=r.getPixelRatio(),c=R3.persp,a0=c.aspect;let url=null;
  try{view3.mode='3d';build3d();const bg=R3.scene.background;R3.scene.background=new THREE.Color('#ffffff');r.setPixelRatio(1);r.setSize(2400,1500,false);c.aspect=2400/1500;c.updateProjectionMatrix();r.render(R3.scene,c);
   const cv=document.createElement('canvas');cv.width=2400;cv.height=1500;const x=cv.getContext('2d');x.filter='grayscale(1) contrast(1.08)';x.drawImage(r.domElement,0,0);url=cv.toDataURL('image/jpeg',.9);R3.scene.background=bg}
  finally{r.setPixelRatio(pr);const vr=$('#view').getBoundingClientRect();r.setSize(vr.width,vr.height,false);c.aspect=a0;c.updateProjectionMatrix();view3.mode=keep;build3d()}
@@ -9686,13 +9746,18 @@ function sheetKit(){const T=TB(),O=OFFICE(),S=SHEET_SIZES[T.size]||SHEET_SIZES.a
   const firmH=1.5*DPI*kk;box(firmH,O.logo?`<image href="${O.logo}" x="${x+ip}" y="${y+ip*.8}" width="${w-2*ip}" height="${firmH-(O.firm?.42*DPI*kk:0)-ip*1.6}" preserveAspectRatio="xMidYMid meet"/>${O.firm?`<text x="${x+w/2}" y="${y+firmH-ip}" text-anchor="middle" ${FONT} font-size="${12*kk}" letter-spacing="${2.5*kk}" fill="#111214">${xmlEsc(O.firm)}</text>`:''}`:`<text x="${x+w/2}" y="${y+firmH/2+8*kk}" text-anchor="middle" ${FONT} font-size="${22*kk}" letter-spacing="${4*kk}" fill="#111214">${xmlEsc(O.firm)}</text>`);
   {const ls=[O.addr,O.phone,O.email].filter(Boolean);if(ls.length)box((ls.length*.2+.14)*DPI*kk,ls.map((t,i)=>`<text x="${x+w/2}" y="${y+(.24+i*.2)*DPI*kk}" text-anchor="middle" ${FONT} font-size="${8.5*kk}" fill="#111214">${xmlEsc(t)}</text>`).join(''))}
   if(O.url)box(.42*DPI*kk,`<text x="${x+w/2}" y="${y+.27*DPI*kk}" text-anchor="middle" ${FONT} font-size="${10*kk}" fill="#111214">${xmlEsc(O.url)}</text>`);
-  {const rows=[['Client',T.client],['Site',T.site],['Designed by',O.designer]].filter(r=>r[1]);if(rows.length){const rh=.24*DPI*kk;box(rows.length*rh+.1*DPI*kk,rows.map(([k,v],i)=>`<text x="${x+ip}" y="${y+(i+.72)*rh}" ${FONT} font-size="${7.5*kk}" fill="#6b6e74">${xmlEsc(k)}</text><text x="${x+w-ip}" y="${y+(i+.72)*rh}" text-anchor="end" ${FONT} font-size="${9.5*kk}" fill="#111214">${xmlEsc(v)}</text>`).join(''))}}
+  {const rows=[['Client',T.client],['Site',T.site],['Designed by',O.designer],['Revision',T.revision],['Issued',T.revDate],['Description',T.revNote]].filter(r=>r[1]);if(rows.length){const rh=.24*DPI*kk;box(rows.length*rh+.1*DPI*kk,rows.map(([k,v],i)=>`<text x="${x+ip}" y="${y+(i+.72)*rh}" ${FONT} font-size="${7.5*kk}" fill="#6b6e74">${xmlEsc(k)}</text><text x="${x+w-ip}" y="${y+(i+.72)*rh}" text-anchor="end" ${FONT} font-size="${9.5*kk}" fill="#111214">${xmlEsc(v)}</text>`).join(''))}}
   const blocksOn=O.showNotes!==false;
   const projH=3.05*DPI*kk,avail=H-mg-.1*DPI-projH-gap-y;
   // the notes boxes share what is left
   const blocks=(blocksOn?(O.notes||[]):[]).map(nb=>{const L=[];const add=(h,ps)=>{if(h){L.push({t:h,b:true});L.push({t:'',sp:.35})}for(const p of ps||[]){for(const l of wrapText(p,fs,w-2*ip))L.push({t:l});L.push({t:'',sp:.6})}};add(nb.h,nb.p);if(nb.h2){L.push({t:'',sp:.3});add(nb.h2,nb.p2)}return L});
-  const need=blocks.map(L=>L.reduce((s,l)=>s+(l.sp!=null?lh*l.sp:lh),0)+2*ip),tot=need.reduce((a,b)=>a+b,0)+gap*(blocks.length-1),sh=tot>avail?avail/tot:1;
-  blocks.forEach((L,i)=>{const bh=i===blocks.length-1?Math.max(need[i]*sh,avail-need.slice(0,i).reduce((a,b)=>a+b*sh+gap,0)):need[i]*sh;let ty=y+ip+fs,inner='';for(const l of L){if(l.sp!=null){ty+=lh*l.sp*sh;continue}if(ty<y+bh-ip/2)inner+=`<text x="${x+ip}" y="${ty}" ${FONT} font-size="${fs*Math.min(1,sh+.1)}" ${l.b?'font-weight="bold"':''} fill="#111214">${xmlEsc(l.t)}</text>`;ty+=lh*sh}box(bh,inner)});
+  const need=blocks.map(L=>L.reduce((s,l)=>s+lh*(l.sp??1),0)+2*ip),space=avail-gap*Math.max(0,blocks.length-1);
+  const sh=Math.max(0,Math.min(1,space/(need.reduce((a,b)=>a+b,0)||1)));
+  if(sh<.83)g+='<g data-dense="1"/>';
+  blocks.forEach((L,i)=>{const bh=i===blocks.length-1?space-need.slice(0,i).reduce((a,b)=>a+b*sh,0):need[i]*sh;let ty=y+(ip+fs)*sh,inner='';
+   for(const l of L){if(l.sp==null)inner+=`<text x="${x+ip}" y="${ty}" ${FONT} font-size="${fs*sh}" ${l.b?'font-weight="bold"':''} fill="#111214">${xmlEsc(l.t)}</text>`;ty+=lh*sh*(l.sp??1)}
+   box(bh,inner)
+  });
   // project box
   y=H-mg-.1*DPI-projH;const r1=y+.62*DPI*kk,r2=r1+.6*DPI*kk,r3=r2+.25*DPI*kk,r4=r3+.25*DPI*kk,r5=H-mg-.1*DPI-.27*DPI*kk;
   g+=`<rect x="${x}" y="${y}" width="${w}" height="${projH}" fill="#fff" stroke="#111214" stroke-width="1.2"/>`+[r1,r2,r3,r4,r5].map(v=>`<line x1="${x}" y1="${v}" x2="${x+w}" y2="${v}" stroke="#111214" stroke-width=".8"/>`).join('')+
@@ -9853,33 +9918,115 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
  d.innerHTML=`<div class="shbar"><div class="shttl"><span class="eye">Sheets</span><b>${esc(M.name||'Untitled')}</b></div>
   <label>Firm<input id="shfirm" value="${esc(O.firm||'')}"></label><label>Project no.<input id="shpno" value="${esc(T.projNo||'')}" placeholder="PP-1003" style="width:100px"></label><label>Date<input id="shdate" value="${esc(T.date||'')}" placeholder="Today" style="width:100px"></label>
   ${segHTML('shsize',Object.entries(SHEET_SIZES).map(([k,v])=>[k,v.label]),T.size||'ansid')}
-  <button class="btn" id="shtb">Title block</button><span class="sp"></span><button class="btn" id="shprint">Print</button><button class="btn dark" id="shpdf">Download PDF</button><button class="jx" id="shx" aria-label="Close">×</button></div><div class="shbody" id="shbody"><div class="shwait">Laying out the sheets…</div></div>`;
+  <button class="btn" id="shtb">Title block</button><button class="btn" id="shcheck">Review</button><span class="sp"></span><button class="btn" id="shprint">Print</button><button class="btn dark" id="shpdf">Download PDF</button><button class="jx" id="shx" aria-label="Close">×</button></div><div class="shbody" id="shbody"><div class="shwait">Laying out the sheets…</div></div>`;
  document.body.appendChild(d);
- const render=()=>{$('#shbody').innerHTML='<div class="shwait">Laying out the sheets…</div>';requestAnimationFrame(()=>setTimeout(async()=>{try{set=await buildSheets()}catch(e){console.error(e);$('#shbody').innerHTML='<div class="shwait">The sheets could not be laid out here.</div>';return}
+ let generation=0,issues=[];
+ const review=()=>{const old=$('#shreview');if(old){old.remove();return}
+  $('#shtbp')?.remove();
+  const panel=document.createElement('div');panel.id='shreview';panel.className='shtbp';
+  panel.innerHTML='<h4>Before publishing</h4>'+(issues.length?issues.map(t=>'<p>'+esc(t)+'</p>').join(''):'<p>No issues detected.</p>');
+  showPanel(panel)
+ };
+ $('#shcheck').onclick=review;
+ const publish=print=>{
+  if(!set)return;
+  if(issues.length&&!confirm(issues.slice(0,5).join('\n')+(issues.length>5?'\n… '+(issues.length-5)+' more':'')+'\n\nContinue anyway? Cancel to review.')){
+   if(!$('#shreview'))review();return
+  }
+  if(print)window.print();else exportPdf(set)
+ };
+ const busy=v=>{for(const id of ['shpdf','shprint','shcheck'])d.querySelector('#'+id).disabled=v};
+ const render=()=>{
+  const ticket=++generation;set=null;busy(true);$('#shreview')?.remove();
+  $('#shbody').innerHTML='<div class="shwait">Laying out the sheets…</div>';requestAnimationFrame(()=>setTimeout(async()=>{
+   if(!d.isConnected||ticket!==generation)return;
+   try{const result=await buildSheets();if(!d.isConnected||ticket!==generation)return;set=result}
+   catch(e){console.error(e);if(d.isConnected&&ticket===generation)$('#shbody').innerHTML='<div class="shwait">The sheets could not be laid out here.</div>';return}
   const body=$('#shbody'),fitW=body.clientWidth-80,k=Math.min(1,fitW/(set.S.w*DPI));
-  body.innerHTML=set.sheets.map(s=>`<div class="shpage" style="width:${set.S.w*DPI*k}px;height:${set.S.h*DPI*k}px"><div class="shin" style="transform:scale(${k})">${s.svg}</div><div class="shcap">${s.no} · ${esc(s.title)}</div></div>`).join('');
+  body.innerHTML=set.sheets.map(s=>`<div class="shpage" style="width:${set.S.w*DPI*k}px;height:${set.S.h*DPI*k}px"><div class="shin" style="transform:scale(${k})">${s.svg}</div><div class="shcap">${esc(String(s.no))} · ${esc(s.title)}</div></div>`).join('');
   let ps=$('#shpage-style');if(!ps){ps=document.createElement('style');ps.id='shpage-style';document.head.appendChild(ps)}ps.textContent=`@page{size:${set.S.w}in ${set.S.h}in;margin:0}`;
-  if(thenPdf){thenPdf=false;exportPdf(set)}},30))};
+  if(!set.sheets.length){body.innerHTML='<div class="shwait">Add sheets to this set first.</div>';return}
+  issues=inspectSheetText(body,set);$('#shcheck').textContent='Review · '+issues.length;busy(false);
+  if(thenPdf){thenPdf=false;publish(false)}},30))};
  const upd=fn=>{const b=snapshot();fn();commit(b)};
  $('#shfirm').onchange=e=>{setOffice({...OFFICE(),firm:e.target.value.trim()});render()};
- $('#shtb').onclick=()=>{let pn=$('#shtbp');if(pn){pn.remove();return}const O2=OFFICE(),T2=TB();pn=document.createElement('div');pn.id='shtbp';pn.className='shtbp';
-  pn.innerHTML=`<h4>Title block</h4><div class="sub">Your office details print on every sheet; the client and site are this project's</div>
+ const showPanel=panel=>{
+  const layout=()=>{const y=d.querySelector('.shbar').offsetHeight+6;panel.style.top=y+'px';panel.style.maxHeight='calc(100vh - '+(y+16)+'px)'};
+  d.appendChild(panel);layout()
+ };
+ $('#shtb').onclick=()=>{$('#shreview')?.remove();let pn=$('#shtbp');if(pn){pn.remove();return}const O2=OFFICE(),T2=TB();pn=document.createElement('div');pn.id='shtbp';pn.className='shtbp';
+  const refresh=()=>{pn.remove();$('#shtb').click();render()};
+  const library='hs.issue.templates';
+  let presets=[];try{const saved=JSON.parse(localStorage.getItem(library));if(Array.isArray(saved))presets=saved}catch{}
+  const notes=(O2.notes||[]).flatMap(n=>[{h:n.h,p:n.p},...(n.h2?[{h:n.h2,p:n.p2}]:[])]);
+  pn.innerHTML=`<h4>Office templates</h4>
+   <div class="sub">Save office details, notes, schedule layouts, paper size and numbering on this device. Project details and cover images stay with the project.</div>
+   <div class="acts"><input id="tbname" placeholder="Template name" style="width:55%"><button class="btn" id="tbsave">Save</button></div>
+   ${presets.length?`<div class="acts"><select id="tbpreset" style="width:55%">${presets.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select><button class="btn" id="tbapply">Apply</button><button class="btn" id="tbdelete">Delete</button></div>`:''}
+   <h4>Project</h4>
+   <div class="f"><label>Cover image</label><button id="tbimage" class="btn">${T2.cover?'Replace':'Choose image'}</button>${T2.cover?'<button class="btn" id="tbmodel">Use model</button>':''}</div>
+   <input hidden type="file" id="tbfile" accept="image/jpeg,image/png">
+   <div class="f"><label>First numbers</label>${['a','e'].map(k=>`<label>${k.toUpperCase()} <input style="width:58px" type="number" min="0" max="9999" data-start="${k}Start" value="${Number(T2[k+'Start']??1)}"></label>`).join('')}</div>
+   <button class="btn" id="tbnumber">Renumber this set</button>
   <div class="f"><label>Logo</label><div style="display:flex;gap:6px;align-items:center">${O2.logo?`<img src="${O2.logo}" style="max-height:34px;max-width:120px;border:1px solid var(--ln);border-radius:4px;background:#fff">`:''}<button class="btn" id="tblogo">${O2.logo?'Replace':'Upload'}</button>${O2.logo?'<button class="btn" id="tblogox">Remove</button>':''}</div></div>
-  ${[['firm','Firm name'],['url','Website'],['addr','Address'],['phone','Phone'],['email','Email'],['designer','Designed by']].map(([k,l])=>`<div class="f"><label for="tb_${k}">${l}</label><input id="tb_${k}" data-o="${k}" value="${esc(O2[k]||'')}"></div>`).join('')}
-  ${[['client','Client'],['site','Site address']].map(([k,l])=>`<div class="f"><label for="tb_${k}">${l}</label><input id="tb_${k}" data-t="${k}" value="${esc(T2[k]||'')}"></div>`).join('')}
+  <h4>Office</h4>${[['firm','Firm name'],['url','Website'],['addr','Address'],['phone','Phone'],['email','Email'],['designer','Designed by']].map(([k,l])=>`<div class="f"><label for="tb_${k}">${l}</label><input id="tb_${k}" data-o="${k}" value="${esc(O2[k]||'')}"></div>`).join('')}
+  ${[['revision','Revision'],['revDate','Issue date'],['revNote','Description'],['client','Client'],['site','Site address']].map(([k,l])=>`<div class="f"><label for="tb_${k}">${l}</label><input id="tb_${k}" data-t="${k}" value="${esc(T2[k]||'')}"></div>`).join('')}
   <div class="f"><label>General notes</label>${segHTML('tbnotes',[['1','Show'],['0','Hide']],O2.showNotes===false?'0':'1')}</div>
-  <div class="f" style="align-items:start"><label for="tbn1">First note</label><textarea id="tbn1" rows="4">${esc(((O2.notes||[])[0]||{}).p?.join('\n\n')||'')}</textarea></div>`;
-  d.appendChild(pn);const fl=document.createElement('input');fl.type='file';fl.accept='image/*';
+  ${notes.map((n,i)=>`<div style="margin:10px 0"><div class="acts"><input aria-label="Heading" data-heading="${i}" value="${esc(n.h||'')}"><button class="btn" data-remove="${i}" aria-label="Remove note">×</button></div><textarea style="width:100%" rows="4" aria-label="Paragraphs" data-body="${i}">${esc((n.p||[]).join('\n\n'))}</textarea></div>`).join('')}
+  <button class="btn" id="tbadd">Add note</button>`;
+  showPanel(pn);const fl=document.createElement('input');fl.type='file';fl.accept='image/*';
   pn.querySelectorAll('[data-o]').forEach(el=>el.onchange=()=>{setOffice({...OFFICE(),[el.dataset.o]:el.value.trim()});render()});
   pn.querySelectorAll('[data-t]').forEach(el=>el.onchange=()=>{upd(()=>{TB()[el.dataset.t]=el.value.trim()});render()});
   $('#tblogo').onclick=()=>fl.click();fl.onchange=()=>{const f=fl.files[0];if(!f)return;if(f.size>1.5e6){toast('Use a logo under 1.5 MB');return}const rd=new FileReader();rd.onload=()=>{setOffice({...OFFICE(),logo:rd.result});pn.remove();$('#shtb').click();render()};rd.readAsDataURL(f)};
   if($('#tblogox'))$('#tblogox').onclick=()=>{const o=OFFICE();delete o.logo;setOffice(o);pn.remove();$('#shtb').click();render()};
   $('#tbnotes').onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;setOffice({...OFFICE(),showNotes:v==='1'});render()};
-  $('#tbn1').onchange=e=>{const o=OFFICE(),ns=(o.notes||[]).slice();ns[0]={...(ns[0]||{h:'Notes'}),p:e.target.value.split(/\n\s*\n/).map(t=>t.trim()).filter(Boolean)};setOffice({...o,notes:ns});render()}};
+  const storeNotes=()=>{setOffice({...OFFICE(),notes});render()};
+  pn.querySelectorAll('[data-heading]').forEach(el=>el.onchange=()=>{notes[el.dataset.heading].h=el.value.trim();storeNotes()});
+  pn.querySelectorAll('[data-body]').forEach(el=>el.onchange=()=>{notes[el.dataset.body].p=el.value.split(/\n\s*\n/).map(t=>t.trim()).filter(Boolean);storeNotes()});
+  pn.querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{notes.splice(+el.dataset.remove,1);storeNotes();refresh()});
+  $('#tbadd').onclick=()=>{notes.push({h:'Notes',p:[]});storeNotes();refresh();$('#shtbp [data-heading="'+(notes.length-1)+'"]').focus()};
+  $('#tbimage').onclick=()=>$('#tbfile').click();
+  $('#tbfile').onchange=async e=>{
+   const f=e.target.files[0];if(!f)return;
+   try{
+    const img=await createImageBitmap(f),canvas=document.createElement('canvas'),scale=Math.min(1,3200/Math.max(img.width,img.height));
+    canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    const g=canvas.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(img,0,0,canvas.width,canvas.height);img.close();
+    if(!pn.isConnected)return;
+    const url=canvas.toDataURL('image/jpeg',.9);
+    upd(()=>{TB().cover=url});refresh()
+   }catch{toast('Choose a valid PNG or JPEG image')}
+  };
+  if($('#tbmodel'))$('#tbmodel').onclick=()=>{upd(()=>{delete TB().cover});refresh()};
+  pn.querySelectorAll('[data-start]').forEach(el=>el.onchange=()=>{if(el.value&&el.checkValidity())upd(()=>{TB()[el.dataset.start]=+el.value});else el.value=TB()[el.dataset.start]??1});
+  $('#tbnumber').onclick=()=>{
+   const list=sheetOrder().filter(sh=>!PSET||sh.set===PSET);
+   if(!list.length)return toast('Create a sheet set first');
+   if(!confirm('Replace sheet numbers in this preview with A and E numbers in sheet order?'))return;
+   let a=TB().aStart??1,e=TB().eStart??1;
+   upd(()=>{for(const sh of list)sh.no=(sh.views?.length?sh.views.every(v=>drawing(v.k)?.electrical):/^E/i.test(sh.no))?'E'+e++:'A'+a++});render()
+  };
+  const saveLibrary=()=>{try{localStorage.setItem(library,JSON.stringify(presets));refresh()}catch{toast('Browser storage is full. Remove an unused template.')}};
+  $('#tbsave').onclick=()=>{
+   const name=$('#tbname').value.trim();if(!name)return toast('Name this template first');
+   if(presets.some(p=>p.name===name)&&!confirm('Replace this office template?'))return;
+   presets=[{name,office:OFFICE(),size:TB().size||'ansid',aStart:TB().aStart??1,eStart:TB().eStart??1,tables:M.tableOptions||{}},...presets.filter(p=>p.name!==name)];saveLibrary()
+  };
+  if(presets.length){
+   $('#tbdelete').onclick=()=>{if(confirm('Delete this template from this device?')){presets.splice(+$('#tbpreset').value,1);saveLibrary()}};
+   $('#tbapply').onclick=()=>{
+    const p=presets[+$('#tbpreset').value];setOffice(p.office);
+    upd(()=>{M.tableOptions=p.tables;Object.assign(TB(),{size:p.size,aStart:p.aStart,eStart:p.eStart})});
+    $('#shfirm').value=OFFICE().firm||'';$('#shsize').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===p.size));refresh()
+   }
+  }
+ };
  $('#shpno').onchange=e=>{upd(()=>{TB().projNo=e.target.value.trim()});render()};$('#shdate').onchange=e=>{upd(()=>{TB().date=e.target.value.trim()});render()};
  $('#shsize').onclick=e=>{const v=e.target.dataset.v;if(!v)return;upd(()=>{TB().size=v});$('#shsize').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));render()};
- $('#shx').onclick=()=>d.remove();$('#shprint').onclick=()=>window.print();$('#shpdf').onclick=()=>{if(set)exportPdf(set)};
- addEventListener('keydown',function esc2(e){if(e.key==='Escape'&&$('#sheets')){d.remove();removeEventListener('keydown',esc2)}});render()}
+ const close=()=>{d.remove();PSET=null;removeEventListener('keydown',esc2)};
+ function esc2(e){if(e.key==='Escape'&&d.isConnected)close()}
+ $('#shx').onclick=close;$('#shprint').onclick=()=>publish(true);$('#shpdf').onclick=()=>publish(false);
+ addEventListener('keydown',esc2);render()}
 
 function runAct(a){
  if(a==='finishes'||a==='trim'){setTool('select');const rm=sel&&sel.kind==='room'?M.rooms.find(r=>r.id===sel.id):M.rooms.find(r=>!r.porch);if(!rm){toast('Make a room first, then set its finishes');return}sel={kind:'room',id:rm.id};if(a==='trim')TRIMUI=true;changedSel();toast(a==='trim'?'House trim is at the bottom of the panel':'Click any room to set its floor, ceiling, base and crown');return}
