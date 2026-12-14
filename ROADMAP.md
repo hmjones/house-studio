@@ -11,7 +11,7 @@ Track implementation separately from the full drawing-set rehearsal. Keep custom
 - [x] Add rectangular floor openings, framing notes and span symbols. Cut the floor and ceiling below. Verify a clear opening and solid adjacent floor with 3D rays.
 - [x] Exercise two garage conditions, move a lower door, save locally, open another house and reopen. Check the floor plan, section cut, driveway heights and visible front and rear geometry in tests/levels.cjs.
 
-The site model interpolates perimeter grades over the building bounds. Retaining walls are landing returns. Review nonrectangular setbacks, oblique walls and the actual sheet graphics separately during the private rehearsal.
+The site model interpolates perimeter grades over the building bounds. Retaining walls can follow garage landings or a stepped perimeter grade. At a step, choose Follow grade and edit the wall length, thickness and height above grade. The wall starts at the outermost parallel facade, or the bounding edge when no parallel wall crosses the station. Review oblique walls and setbacks individually.
 
 ## 2. Roof and envelope — regression scenario passed
 
@@ -55,6 +55,8 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 6. Build a private project from scratch, revise level height, dormer and sheet number, undo and redo, reopen and compare all 15 exported sheets.
 
 ### Rehearsal findings
+
+- A7 — The side stair was above the sloping grade. Add a level approach with a retaining wall linked to the step. Test dimensions, undo, redo, plan output and mesh creation. Verify the private elevation and both saved revisions.
 
 - A2–A4 — Position printed room labels in available space away from fixtures, cabinets, door swings, opening marks, ceiling breaks and section lines. Verify that a tag returns to center when the obstruction is removed. Very tight rooms still require a visual check.
 

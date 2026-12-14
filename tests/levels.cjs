@@ -83,6 +83,29 @@ const {chromium}=require('playwright')
   await page.locator('#edgeShape0 .sxb').click()
   await page.locator('#edgeShape0 [data-v=step]').click()
   close(await run('siteSurface().at(-8,-1)'),-8)
+  assert.equal(await run('siteSurface().retaining.length'),0)
+  await page.locator('#edgeRetain0 .sxb').click()
+  await page.locator('#edgeRetain0 [data-v=on]').click()
+  await input('edgeRun0',"10'")
+  await input('edgeThickness0','12"')
+  await input('edgeReveal0','6"')
+  const retaining=()=>run(`(()=>{
+   const w=siteSurface().retaining[0],a=w.corners[0],b=w.corners[2]
+   return [Math.abs(a.x-b.x),Math.abs(a.y-b.y),w.top,w.bottom]
+  })()`)
+  const dims=await retaining()
+  close(dims[0],10);close(dims[1],1);close(dims[3],-8.5)
+  // The forward face sits half a foot along the 7 ft slope from -6 to -2.5.
+  close(dims[2],-6+3.5*.5/7+.5)
+  await run('undo();redo()')
+  assert.deepEqual(await retaining(),dims)
+  assert.ok(await run("capturePlan(0,true,()=>[.25]).g.includes('data-retaining')"))
+  assert.ok(await run(`(()=>{
+    build3dMain();let found=false
+    R3.group.traverse(o=>{if(o.isMesh&&o.userData.tag?.retaining===0)found=true})
+    return found
+  })()`))
+  await run('enterFdn()')
   await page.locator('#lowerEdit').click()
   assert.deepEqual(await run('[curLv,fdnView,mainLevel()]'),[0,false,1])
   await run(`M.rooms[0].slabDrop=.375;addOpening("door",0,-7,9,{dt:"garage-flush",h:7});

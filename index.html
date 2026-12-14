@@ -1651,13 +1651,38 @@ function siteSurface(){
   }
   return grade
  }
- return {b,heights,at,pads,breaks}
+ const retaining=[];
+ for(const p of S.gradePoints||[]){
+  if(!p.step||!p.retain)continue;
+  const axis=p.side[0],along=axis==='x'?'y':'x',sign=p.side[1]==='1'?1:-1;
+  const pos=b[along+'0']+p.t*(axis==='x'?H:W);
+  // Start on the outside face at this station, even on a recessed facade.
+  const faces=walls.filter(w=>isExtW(w)&&Math.abs(w.a[axis]-w.b[axis])<.01&&
+   Math.min(w.a[along],w.b[along])<=pos&&Math.max(w.a[along],w.b[along])>=pos);
+  const start=faces.length?sign*Math.max(...faces.map(w=>sign*w.a[axis]+w.t/2)):b[p.side];
+  const end=start+sign*(p.run||8),half=(p.thickness||2/3)/2;
+  const point=(v,k)=>({[axis]:v,[along]:pos+k});
+  const corners=[point(start,-half),point(start,half),point(end,half),point(end,-half)];
+  const z=corners.map(q=>at(q.x,q.y)),bottom=Math.min(...z)-.5,top=Math.max(...z)+(p.reveal??.25);
+  retaining.push({corners,bottom,top,index:S.gradePoints.indexOf(p)})
+ }
+ return {b,heights,at,pads,breaks,retaining}
+}
+function retainingPlan(){
+ if(!mainLevel()||curLv>mainLevel())return '';
+ return (siteSurface()?.retaining||[]).map(w=>{
+  const points=w.corners.map(pt=>{const q=toS(pt);return N(q.x)+','+N(q.y)}).join(' ');
+  return '<polygon points="'+points+'" fill="#aaa" stroke="#272727" stroke-width="1" data-fdn="1" data-retaining="'+w.index+'"/>'
+ }).join('')
 }
 const GRADE_SIDES=[['x0','Left'],['x1','Right'],['y0','Rear'],['y1','Front']];
 function gradePointsPanel(s){
  const rows=(SITE().gradePoints||[]).map((p,i)=>'<div class="eyeb">Grade point '+(i+1)+'</div>'+
  kitchenField('edgeSide'+i,'Side',GRADE_SIDES,p.side)+levelField('edgePos'+i,p.side[0]==='x'?'From rear':'From left',p.t*(p.side[0]==='x'?s.b.y1-s.b.y0:s.b.x1-s.b.x0))+
- levelField('edgeDrop'+i,'Below main',p.drop)+kitchenField('edgeShape'+i,'Approach',[['slope','Slope'],['step','Level, then step']],p.step?'step':'slope')+'<button class="btn" id="edgeRemove'+i+'">Remove point</button>').join('');
+ levelField('edgeDrop'+i,'Below main',p.drop)+kitchenField('edgeShape'+i,'Approach',[['slope','Slope'],['step','Level, then step']],p.step?'step':'slope')+
+ (p.step?kitchenField('edgeRetain'+i,'Retaining wall',[['off','None'],['on','Follow grade']],p.retain?'on':'off')+
+  (p.retain?levelField('edgeRun'+i,'Length',p.run||8)+levelField('edgeThickness'+i,'Thickness',p.thickness||2/3)+levelField('edgeReveal'+i,'Above grade',p.reveal??.25):''):'')+
+ '<button class="btn" id="edgeRemove'+i+'">Remove point</button>').join('');
  return rows+'<div class="acts"><button class="btn" id="edgeAdd">Add grade point</button></div>'
 }
 function bindGradePoints(){
@@ -1673,6 +1698,14 @@ function bindGradePoints(){
   $('#edgeRemove'+i).onclick=()=>alter(()=>points.splice(i,1));
   bindSeg('edgeSide'+i,v=>{if(!points.some(q=>q!==p&&q.side===v&&Math.abs(q.t-p.t)<.0001))p.side=v;else toast('Move the point along the wall first')});
   bindSeg('edgeShape'+i,v=>{p.step=v==='step'});
+  if(p.step)bindSeg('edgeRetain'+i,v=>{p.retain=v==='on'});
+  if(p.step&&p.retain)for(const [field,key,min,max] of [['Run','run',.5,80],['Thickness','thickness',.125,4],['Reveal','reveal',0,6]]){
+   $('#edge'+field+i).onchange=e=>{
+    const v=tdParse(e.target.value);
+    if(v&&!v.rel&&v.v>=min&&v.v<=max)return alter(()=>p[key]=v.v);
+    toast('Enter a distance between '+fmtF(min)+' and '+fmtF(max));renderInsp()
+   }
+  }
   for(const field of ['Pos','Drop'])$('#edge'+field+i).onchange=e=>{
    const v=tdParse(e.target.value),b=surface.b,L=p.side[0]==='x'?b.y1-b.y0:b.x1-b.x0;
    if(v&&!v.rel&&v.v>=0){
@@ -4062,6 +4095,7 @@ function porchStepRun(){
 }
 function planProjectionPoints(add){
  if(mainLevel()&&!fdnView&&curLv<=mainLevel())for(const pad of garagePads(curLv))for(const p of pad.corners)add(p.x,p.y);
+ if(mainLevel()&&curLv<=mainLevel())for(const w of siteSurface()?.retaining||[])for(const p of w.corners)add(p.x,p.y);
  if(curLv!==mainLevel())return;
  const run=porchStepRun();if(!run)return;
  for(const r of M.rooms)if(r.porch){
@@ -5177,10 +5211,10 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  // grid
  const s=view.s,step=s>=10?1:s>=4?4:8,fine=step*s,ox=((view.tx%(fine*1))+fine)%fine,oy=((view.ty%fine)+fine)%fine,maj=step*4*s,mx=((view.tx%maj)+maj)%maj,my=((view.ty%maj)+maj)%maj;
  if(!PR)g+=`<defs><pattern id="gf" width="${N(fine)}" height="${N(fine)}" patternUnits="userSpaceOnUse" x="${N(ox)}" y="${N(oy)}"><circle cx="0" cy="0" r=".8" fill="#c4c6ca"/></pattern><pattern id="gm" width="${N(maj)}" height="${N(maj)}" patternUnits="userSpaceOnUse" x="${N(mx)}" y="${N(my)}"><circle cx="0" cy="0" r="1.25" fill="#b3b5ba"/></pattern></defs><rect width="100%" height="100%" fill="url(#gf)"/><rect width="100%" height="100%" fill="url(#gm)"/>`;
- if(fdnView){const FD=fdnCalc();g+=fdnPlanSVG(FD);const ad=M.autoDims!==true?'':autoDims();if(ad)g+=`<g pointer-events="none">${ad}</g>`;if(PR&&!drawingPrint)g+=annSVG('plan:'+(fdnView?'fdn':curLv),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';return}
+ if(fdnView){const FD=fdnCalc();g+=retainingPlan()+fdnPlanSVG(FD);const ad=M.autoDims!==true?'':autoDims();if(ad)g+=`<g pointer-events="none">${ad}</g>`;if(PR&&!drawingPrint)g+=annSVG('plan:'+(fdnView?'fdn':curLv),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';return}
  // the site: lot, setbacks, driveways (under everything else)
  if(curLv===mainLevel())g+=sitePlanSVG();
- if(mainLevel()&&curLv<=mainLevel())g+=landingSVG();
+ if(mainLevel()&&curLv<=mainLevel())g+=landingSVG()+retainingPlan();
  g+=slabOutlineSVG();
  // rooms
  for(const rm0 of M.rooms)for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${on?'rgba(47,85,212,.08)':'#ffffff'}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
@@ -7129,6 +7163,12 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      add(new THREE.BoxGeometry(width,h,p.depth),m.wall,q.x,base+h/2,q.y,-Math.atan2(p.u.y,p.u.x),true,true)};
     place(0,p.half*2,1/3,p.z-1/3);
     for(const k of [-1,1])if(p.retains(k))place(k*(p.half+1/3),2/3,p.height+1/3,p.z-1/3)
+   }
+   for(const wall of site?.retaining||[]){
+    const [a,,c]=wall.corners;
+    TAG={kind:'fdn',id:'fdn',retaining:wall.index};
+    add(new THREE.BoxGeometry(Math.abs(c.x-a.x),wall.top-wall.bottom,Math.abs(c.y-a.y)),m.wall,
+     (a.x+c.x)/2,(wall.top+wall.bottom)/2,(a.y+c.y)/2,0,true,true)
    }
    TAG=null;
    for(const d of S.drives||[]){TAG={kind:'drive',id:d.id};const col={concrete:'#cfcdc8',asphalt:'#4b4d50',gravel:'#bdb5a6',pavers:'#a8664f'}[d.mat||'concrete'],dm=elev?m.wall:(MAT['dr'+col]||(MAT['dr'+col]=new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.95})));
