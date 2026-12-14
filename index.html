@@ -8541,7 +8541,10 @@ function ielSVG(g,on){const v=IELS().filter(x=>x.g===g);if(!v.length||v[0].li!==
 function secNextName(){const used=new Set(SECS().map(secTag));for(let i=0;i<26;i++){const c=String.fromCharCode(65+i);if(!used.has(c))return'Section '+c}return'Section '+(SECS().length+1)}
 // the camera looks along the arrows from behind the cut; planes keep what is past the cut and between its ends ([nx,ny,nz,d], kept where n·p ≥ d)
 function secCam(S,o,cy){const{t,n}=secDir(S),mx=(S.a.x+S.b.x)/2,my=(S.a.y+S.b.y)/2;o.up.set(0,1,0);o.position.set(mx-n.x*600,cy,my-n.y*600);o.lookAt(mx,cy,my);o.updateMatrixWorld();
- const P=[[n.x,0,n.y,n.x*mx+n.y*my],[t.x,0,t.y,t.x*S.a.x+t.y*S.a.y],[-t.x,0,-t.y,-(t.x*S.b.x+t.y*S.b.y)]];if(S.depth>0)P.push([-n.x,0,-n.y,-(n.x*mx+n.y*my+S.depth)]);if(S.z1!=null){P.push([0,1,0,S.z0]);P.push([0,-1,0,-S.z1])}return P}
+ const P=[[n.x,0,n.y,n.x*mx+n.y*my],[t.x,0,t.y,t.x*S.a.x+t.y*S.a.y],[-t.x,0,-t.y,-(t.x*S.b.x+t.y*S.b.y)]];if(S.depth>0)P.push([-n.x,0,-n.y,-(n.x*mx+n.y*my+S.depth)]);if(S.z1!=null){// Keep the drawing margin below an interior elevation clear of the story underneath.
+  // A small tolerance excludes coincident slab tops and the lower walls' end faces.
+  const bottom=S.kind==='iel'?Math.max(S.z0,lvZ(S.li||0)+.001):S.z0;
+  P.push([0,1,0,bottom]);P.push([0,-1,0,-S.z1])}return P}
 // what the cut passes through, filled, one element at a time so overlapping pieces do not cancel
 function pocheSVG(cut,X){if(!cut||!cut.length)return'';const by=new Map();for(const[,lp,mi,closed]of cut){if(lp.length<4||!closed)continue;/* only a closed outline is a solid that was cut */by.set(mi,(by.get(mi)||'')+'M'+lp.map(q=>{const r=X(q[0],q[1]);return r[0].toFixed(3)+' '+r[1].toFixed(3)}).join('L')+'Z')}
  let g='';for(const d of by.values())g+=`<path d="${d}" fill="#cfd1d5" fill-rule="evenodd" stroke="none"/>`;return g}

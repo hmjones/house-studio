@@ -88,6 +88,11 @@ const {chromium}=require('playwright')
   const views=await run(`SHN('interiors').views.map(v=>{const d=vpDraw(v.k,v.sc);return [d.w/DPI,d.h/DPI,d.inner.includes('NaN'),d.inner.includes('font-size="9.60"'),d.inner.length]})`)
   for(const [w,h,bad,dim,size] of views)assert.ok(w<=9.8&&h<9&&!bad&&dim&&size>2000,JSON.stringify(views))
   assert.ok(await run("vpDraw(SHN('interiors').views[0].k,.5).inner.includes('27\\\"')"))
+  assert.ok(await run(`IELS().every(sc=>{
+   const im=captureElev('sec:'+sc.id,.5)
+   const z=Object.values(im.R.lines).flatMap(lines=>lines.filter((_,i)=>i%2).map(y=>y+im.cy))
+   return z.length>0&&Math.min(...z)>=lvZ(sc.li)&&Math.min(...z)<lvZ(sc.li)+.01
+  })`))
   if(process.env.INTERIOR_PDF){
    const download=page.waitForEvent('download',{timeout:60000})
    await run('(async()=>exportPdf(await buildMySheets()))()')

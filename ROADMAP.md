@@ -66,3 +66,5 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 - E2 — Follow the local slope below a flat ceiling cap. Test the mounting height and orientation of recessed trim on a pitched plane and preserve explicit height overrides.
 - A8 — Allow gable vents when the roof footprint ends at the wall centerline. Check visibility in elevation and reject eave walls.
 - A2 and A3 — Place outside dimension strings beyond the garage landings and porch treads. Include both projections in the printed plan bounds.
+- A13 — Clip interior elevations at the finished floor. Keep the lower story out of the dimension margin. Check the bottom of rendered lines on all six walls.
+- Two private review sets passed preflight after save and reopen. Verified all four schedules by object ID, revised the lower height, dormer position and section number with undo and redo, and checked both 15-page exports for size and index agreement. A11 and A13 drawing areas now compare pixel for pixel. Continue the reference comparison and remaining phase checks.
