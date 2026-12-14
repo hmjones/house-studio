@@ -220,7 +220,72 @@ const {chromium}=require('playwright')
   await run("setPorchSize(porch,'d',10);changed()")
   assert.equal(await wrapLength(),await run('porch.h'))
   assert.ok(await wrapLength()<9)
+  // A three-sided porch hip. Pitches and sweep must survive refitting the porch.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-14,-10,28,20,'Living');addLevel();switchLevel(0);
+   window.porch=addPorch(-4.5,10,9,4);Object.assign(porch,{roof:'hip',pitch:6});
+   sel={kind:'room',id:porch.id};changed();fit();setMode('3d');setTool('select');changedSel();
+   window.hip=()=>M.roofs.find(r=>r.porchOf===porch.id);
+   exRoof(hip()).set(exteriorOptions('roof').find(f=>f.name==='Standing seam copper'));
+   changed();build3dMain();R3.userMoved=true;R3.controls.target.set(0,8,12);
+   R3.persp.position.set(7,14,35);R3.controls.update();render3(true)`)
+  const chooseProfile=async name=>{
+   await page.locator('[data-hip-profile="'+name+'"]').click();await pause()
+  }
+  assert.ok(await page.isChecked('#hipLink'))
+  const straight=await run('roofFaces(hip()).B.yr')
+  await chooseProfile('Curved')
+  await page.locator('#hipLink').uncheck()
+  await page.fill('#hipSidePitch','9/12')
+  await page.locator('#hipSidePitch').press('Enter')
+  await pause()
+  const checkHip=async()=>{
+   const data=await run(`(()=>{
+    const r=hip(),{B,faces}=roofFaces(r),{E}=B,base=RPL(r)+r.th,mid=(B.F.y1+E.y0)/2
+    const edges=new Map(),key=p=>p.map(v=>Math.round(v*1e5)).join(',')
+    for(const f of faces)for(let i=0;i<f.length;i++){
+     const a=f[i],b=f[(i+1)%f.length]
+     if(Object.keys(E).some(s=>[a,b].every(q=>Math.abs(q[s[0]==='x'?0:1]-E[s])<1e-6)))continue
+     const k=[key(a),key(b)].sort().join('|');edges.set(k,(edges.get(k)||0)+1)
+    }
+    return {pitches:roofPlanes(r,B).map(q=>[q.s,12*q.p]).sort(),top:B.yr,
+     eaves:eaveRuns(r).map(q=>q.z),area:faces.reduce((s,f)=>s+parea(f),0),
+     footprint:(E.x1-E.x0)*(E.y1-E.y0),joined:[...edges.values()].every(n=>n===2),
+     curved:faces.some(f=>f.side==='y1'&&f.some(q=>Math.abs(q[1]-mid)<1e-5&&q[2]<(B.yr+base)/2-.1))}
+   })()`)
+   assert.deepEqual(data.pitches,[['x0',9],['x1',9],['y1',6]])
+   assert.equal(data.eaves.length,3)
+   assert.equal(new Set(data.eaves).size,1)
+   assert.ok(Math.abs(data.area-data.footprint)<1e-6&&data.joined&&data.curved)
+   return data
+  }
+  assert.equal((await checkHip()).top,straight)
+  await run("sel={kind:'roof',id:hip().id};changedSel()")
+  await pause()
+  assert.equal(await page.inputValue('#hipSidePitch'),'9/12')
+  await page.locator('#hipCurve').press('Home')
+  await page.locator('#hipCurve').press('End')
+  await pause()
+  assert.equal(await run('hip().hipCurve'),100)
+  const grip=await page.locator('.model-grips circle').first().boundingBox()
+  const gx=grip.x+grip.width/2,gy=grip.y+grip.height/2
+  await page.mouse.move(gx,gy);await page.mouse.down()
+  await page.mouse.move(gx,gy-45,{steps:4});await pause()
+  assert.equal(await page.inputValue('#hipCurve'),'70')
+  await page.mouse.up();await pause()
+  await run('undo()')
+  assert.equal(await run('hip().hipCurve'),100)
+  await run('redo();M=JSON.parse(snapshot());window.porch=M.rooms.find(r=>r.porch);setPorchSize(porch,"w",11);changed();build3dMain()')
+  assert.equal(await run('hip().hipCurve'),70)
+  assert.equal(await run('hip().x1-hip().x0'),11)
+  await checkHip()
+  assert.ok(await run('(()=>{let n=0;R3.group.traverse(m=>{if(m.userData.roofFolds)n++});return n===1})()'))
+  const labels=await run('captureRoof(.25).g.match(/>[0-9]+:12</g)')
+  assert.deepEqual(labels.sort(),['>6:12<','>9:12<','>9:12<'])
+  await run("sel={kind:'room',id:porch.id};changedSel()")
+  await page.locator('#hipLink').check()
+  await chooseProfile('Straight')
+  assert.ok(await run('!sweptHip(hip())&&hip().hipSidePitch==null&&roofFaces(hip()).faces.length===3'))
   assert.deepEqual(errors,[])
-  console.log('Porch roof, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
+  console.log('Porch roofs, hip sweeps, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

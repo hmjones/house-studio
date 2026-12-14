@@ -123,7 +123,21 @@ const {chromium}=require('playwright')
   await tab()
   await click('#insp [data-finish^="roofFinish:"]')
   await choose('Standing seam')
+  // Copper on the main roof carries through to its linked dormer, leaving the entry gable alone.
+  const entryCover=await run('exRoof(RF(sel.id)).value')
+  await run("sel={kind:'roof',id:DORS()[0].roof};changedSel()")
+  await tab()
+  await click('#insp [data-finish^="roofFinish:"]')
+  await choose('Standing seam copper')
   await run("PID='material-test';saveNow();openProject(PID);build3dMain()")
+  assert.deepEqual(await run('exRoof(M.roofs.find(r=>!r.porchOf)).value'),entryCover)
+  assert.equal(await run('exRoof(RF(DORS()[0].roof)).value.name'),'Standing seam copper')
+  assert.equal(await run('exDormer(DORS()[0]).value.name'),'Standing seam copper')
+  assert.ok(await run(`(()=>{
+   const ids=new Set(),d=DORS()[0]
+   R3.group.traverse(m=>{if(m.userData.roofFolds)ids.add(m.userData.tag.id)})
+   return ids.has(d.roof)&&ids.has(d.id)
+  })()`))
   assert.deepEqual(await run(`[exProject('trim').value.color,exProject('brick').value.name,exType(WT('wt-lap')).value.color,exRoof(M.roofs.find(r=>!r.porchOf)).value.pattern]`),['#435345','Garden gate','#b0ab94','metal'])
   assert.deepEqual(await run(`(()=>{
    const q=fdnCalc().stems.find(q=>!q.full),p=M.rooms.find(r=>r.porch)
