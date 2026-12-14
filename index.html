@@ -1016,19 +1016,11 @@ function envelopeFaces0(r,B){const{E}=B,base=RPL(r)+(r.th||0),pl=roofPlanes(r,B)
   if(poly.length<3)continue;let f=poly.map(q=>[q[0],q[1],base+(A.o||0)+A.p*(A.d[0]*q[0]+A.d[1]*q[1]+A.d[2])]);
   const nz=(f[1][0]-f[0][0])*(f[2][1]-f[0][1])-(f[1][1]-f[0][1])*(f[2][0]-f[0][0]);if(nz>0)f=f.reverse();f.side=A.s;out.push(f)}
  return out}
-// A short return has less run to reach the house corner. Measure from the
-// outer eave so only the end hip steepens and the fascia stays level.
-function wrapHipPitch(q,leg){
- if(!leg?.wrapOf||!q.hipEnds?.length)return q.pitch;
- const [depth,run]=leg.wrapAt[0]==='x'?[leg.w,leg.h]:[leg.h,leg.w];
- return run<depth?q.pitch*(depth+q.ov)/(run+q.ov):q.pitch
-}
 function shedPlanes(q){const B=roofBase(q),F=B.F,hi=q.high||'y0',p=q.pitch/12,base=RPL(q)+(q.th||0),low={y0:F.y1,y1:F.y0,x0:F.x1,x1:F.x0}[hi],ax=hi[0]==='y'?1:0,sg=hi.endsWith('0')?-1:1,L=f=>{const c=f(0,0);return{a:f(1,0)-c,b:f(0,1)-c,c}};
  const out=[{...L((x,y)=>base+p*sg*((ax?y:x)-low)),leg:q.id,main:true}];
- const slope=q.hipEnds?.length?wrapHipPitch(q,M.rooms.find(r=>r.id===q.porchOf))/12:p;
  for(const k of q.hipEnds||[]){
   const a2=k[0]==='y'?1:0,s3=k.endsWith('0')?1:-1;
-  out.push({...L((x,y)=>base+slope*s3*((a2?y:x)-F[k])+(slope-p)*q.ov),leg:q.id,main:false})
+  out.push({...L((x,y)=>base+p*s3*((a2?y:x)-F[k])),leg:q.id,main:false})
  }
  return out}
 function roofFacesRaw(r){const B=roofBase(r),{E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
@@ -1755,7 +1747,7 @@ function syncPorches(){syncWraps();const live=new Set([...M.rooms,...LVL().flatM
     delete rf.join;delete rf.joinSide;rf.__sig=porchSig(rf)
    }
    continue}
-  const WRP=!!(rm.wrapOf||porchWings(rm).length),wT=WRP&&(want==='hip'||want==='gable')?'shed':want;rf.auto=fallback;Object.assign(rf,{type:wT,pitch:want==='flat'?.25:rm.pitch||(want==='shed'?3:8),x0:rm.x-s,y0:rm.y-s,x1:rm.x+rm.w+s,y1:rm.y+rm.h+s,name:rm.name+' roof'});
+  const WRP=!!(rm.wrapOf||porchWings(rm).length),wT=WRP&&wrapHasHip(want)?'shed':want;rf.auto=fallback;Object.assign(rf,{type:wT,pitch:want==='flat'?.25:rm.pitch||(want==='shed'?3:8),x0:rm.x-s,y0:rm.y-s,x1:rm.x+rm.w+s,y1:rm.y+rm.h+s,name:rm.name+' roof'});
   delete rf.join;delete rf.joinSide;delete rf.high;delete rf.ridge;delete rf.clipEnds;delete rf.hipEnds;delete rf.clipHalf;delete rf.inside;delete rf.wrapL;
   if(hs){const ip={y0:[rm.x+rm.w/2,rm.y-1.5],y1:[rm.x+rm.w/2,rm.y+rm.h+1.5],x0:[rm.x-1.5,rm.y+rm.h/2],x1:[rm.x+rm.w+1.5,rm.y+rm.h/2]}[hs];
    if(wT==='shed')rf.high=hs;else rf.ridge=porchRidge(rm,hs);
@@ -1793,20 +1785,42 @@ const pLo=(r,a)=>a==='x'?r.x:r.y,pHi=(r,a)=>a==='x'?r.x+r.w:r.y+r.h,pSet=(r,a,lo
 function wrapFrame(A){const hs=porchHouseSide(A);if(!hs)return null;const hz=hs[0]==='y',u=hz?'x':'y',n=hz?'y':'x',hv=hs.endsWith('1')?pHi(A,n):pLo(A,n),nS=hs.endsWith('1')?-1:1;return{hs,u,n,hv,nS,D:pHi(A,n)-pLo(A,n),front:nS<0?pLo(A,n):pHi(A,n)}}
 /* the edges of a piece of a wrap that are set by the other piece, so they get no handle */
 function porchLocked(rm){const out=[];if(rm.wrapOf){const A=porchMain(rm),W=A&&wrapFrame(A);if(W){out.push(W.n+(-W.nS>0?'0':'1'));out.push(W.u+(rm.wrapAt.endsWith('1')?'1':'0'))}}else for(const B of porchWings(rm))out.push(B.wrapAt);return out}
-function syncWraps(){for(const B of M.rooms.filter(r=>r.porch&&r.wrapOf)){const A=M.rooms.find(x=>x.id===B.wrapOf);if(!A){delete B.wrapOf;delete B.wrapAt;delete B.wrapWall;continue}const W=wrapFrame(A);if(!W)continue;const{u,n,hv,nS,D}=W,sw=B.wrapWall,Ln=pHi(B,n)-pLo(B,n);
+// Gables convert to hips on a wrap. An equal-pitch end hip needs a full
+// porch depth of run to meet the side slope at the house corner.
+const WRAP_MIN=.75; // 9 inches leaves room for the edge trim.
+function wrapHasHip(roof){return roof==='hip'||roof==='gable'}
+function wrapMinimum(roof,depth){return wrapHasHip(roof)?depth:WRAP_MIN}
+function syncWraps(){for(const B of M.rooms.filter(r=>r.porch&&r.wrapOf)){const A=M.rooms.find(x=>x.id===B.wrapOf);if(!A){delete B.wrapOf;delete B.wrapAt;delete B.wrapWall;continue}const W=wrapFrame(A);if(!W)continue;const{u,n,hv,nS,D}=W,sw=B.wrapWall,Ln=Math.max(wrapMinimum(A.roof,D),pHi(B,n)-pLo(B,n));
   if(B.wrapAt.endsWith('1')){pSet(B,u,sw,sw+D);pSet(A,u,pLo(A,u),sw+D)}else{pSet(B,u,sw-D,sw);pSet(A,u,sw-D,pHi(A,u))}
   if(-nS>0)pSet(B,n,hv,hv+Ln);else pSet(B,n,hv-Ln,hv);
   for(const k of['roof','pitch','rail','colS','colMax','colStyle','support','brStyle','brSize','brDrop','brInset','brFinish','brCover','name'])if(A[k]!==undefined)B[k]=A[k];else delete B[k]}}
-const WRAP_MIN=.75; // 9 inches leaves room for the edge trim.
-/* where a wrap could turn the corner at one end of a porch: the house corner, and the side wall running back from it */
-function wrapPlan(A,end){const W=wrapFrame(A);if(!W)return null;const{u,n,hv,nS}=W,sp=porchWallSpan(A,W.hs);if(!sp)return null;const uc=end.endsWith('1')?sp[1]:sp[0],iv=[];
+// Measure the continuous side wall starting at the house corner.
+function wrapWallLength({u,n,hv,nS},uc){
+ const iv=[];
  for(const w of M.walls){if(!isExtW(w))continue;const d=dir(w);if(n==='y'?Math.abs(d.x)>.02:Math.abs(d.y)>.02)continue;const wu=u==='x'?w.a.x:w.a.y;if(Math.abs(Math.abs(wu-uc)-w.t/2)>.3)continue;const a=n==='y'?Math.min(w.a.y,w.b.y):Math.min(w.a.x,w.b.x),b=n==='y'?Math.max(w.a.y,w.b.y):Math.max(w.a.x,w.b.x);iv.push([a-w.t/2,b+w.t/2])}
  if(!iv.length)return null;iv.sort((p,q)=>p[0]-q[0]);const mg=[];for(const q of iv){const l=mg[mg.length-1];if(l&&q[0]<=l[1]+.05)l[1]=Math.max(l[1],q[1]);else mg.push([...q])}
- const probe=hv-nS*WRAP_MIN,S=mg.find(q=>probe>=q[0]&&probe<=q[1]);if(!S)return null;const full=nS<0?S[1]-hv:hv-S[0];if(full<WRAP_MIN)return null;const LN=Math.min(full,Math.max(WRAP_MIN,Math.round(full/2)));
+ const probe=hv-nS*WRAP_MIN,S=mg.find(q=>probe>=q[0]&&probe<=q[1]);if(!S)return null;
+ return nS<0?S[1]-hv:hv-S[0]
+}
+function hipDepthLimit(A,W){
+ return Math.min(...porchWings(A).map(b=>wrapWallLength(W,b.wrapWall)??Infinity))
+}
+function wrapRoofFits(A,roof){
+ if(!wrapHasHip(roof)||!porchWings(A).length)return true;
+ const W=wrapFrame(A);
+ if(!W||W.D<=hipDepthLimit(A,W)+1e-6)return true;
+ toast(`The side wall is too short for a ${fmt(W.D)} hip return. Reduce the porch depth first.`);
+ return false
+}
+/* where a wrap could turn the corner at one end of a porch: the house corner, and the side wall running back from it */
+function wrapPlan(A,end){const W=wrapFrame(A);if(!W)return null;const{u,n,hv,nS}=W,sp=porchWallSpan(A,W.hs);if(!sp)return null;const uc=end.endsWith('1')?sp[1]:sp[0];
+ const full=wrapWallLength(W,uc),min=wrapMinimum(A.roof,W.D);
+ if(full==null||full<min)return null;
+ const LN=Math.min(full,Math.max(min,Math.round(full/2)));
  /* the wing has to land outside: nothing of the house where it would go */const D=W.D,su=end.endsWith('1')?1:-1;for(let i=1;i<6;i++)for(let j=1;j<6;j++){const a=uc+su*D*i/6,b=hv-nS*LN*j/6,x=u==='x'?a:b,y=u==='x'?b:a;if(inRoom(x,y)||M.walls.some(w=>{const L0=len(w);if(L0<EPS)return false;const dd=dir(w),t=(x-w.a.x)*dd.x+(y-w.a.y)*dd.y;return t>0&&t<L0&&Math.abs((x-w.a.x)*-dd.y+(y-w.a.y)*dd.x)<w.t/2+.2}))return null}
- return{uc,len:LN,full}}
+ return{uc,len:LN,full,min}}
 function porchWrap(A,end,length){const P=wrapPlan(A,end);if(!P)return null;const B={id:uid('r'),name:A.name||'Porch',porch:true,wrapOf:A.id,wrapAt:end,wrapWall:P.uc,st:{type:'none'},x:0,y:0,w:1,h:1};
- pSet(B,wrapFrame(A).n,0,Math.min(length??P.len,P.full));
+ pSet(B,wrapFrame(A).n,0,Math.max(P.min,Math.min(length??P.len,P.full)));
  if(A.deckFinish)B.deckFinish=A.deckFinish;
  if(A.roof==='gable')A.roof='hip';if(['shed','hip'].includes(A.roof)){for(const q of M.roofs)if(q.porchOf===A.id){delete q.edited;delete q.__sig;delete q.auto}if(A.roof==='hip'&&!(A.pitch>0))A.pitch=6}
  M.rooms.push(B);syncWraps();return B}
@@ -1834,7 +1848,7 @@ function wrapDragTo(A,end,L,state){
   unwrap(B,!!state?.returnLeg);
   return true
  }
- L=Math.max(WRAP_MIN,Math.round(L*4)/4);
+ L=Math.max(wrapMinimum(A.roof,A[porchAxes(A).dk]),Math.round(L*4)/4);
  const creating=!B;
  if(!B&&state?.returnLeg){B=state.returnLeg;M.rooms.push(B);syncWraps()}
  if(!B)return !!porchWrap(A,end,L);
@@ -1848,7 +1862,11 @@ function porchWallSpan(r,hs){/* how far the wall the porch is attached to runs, 
  for(const w of M.walls){const u=dir(w);if(hz?Math.abs(u.y)>.02:Math.abs(u.x)>.02)continue;const wv=hz?w.a.y:w.a.x;if(Math.abs(wv-v)>w.t/2+.5)continue;const a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y);iv.push([a-w.t/2,b+w.t/2])}
  if(!iv.length)return null;iv.sort((p,q)=>p[0]-q[0]);const mg=[];for(const q of iv){const l=mg[mg.length-1];if(l&&q[0]<=l[1]+.05)l[1]=Math.max(l[1],q[1]);else mg.push([...q])}
  const c=hz?r.x+r.w/2:r.y+r.h/2;return mg.find(q=>c>=q[0]-.01&&c<=q[1]+.01)||null}
-function porchEdge(r,k,v){const mn=r.wrapOf&&k[0]!==r.wrapAt[0]?WRAP_MIN:3,x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h,E={x0,y0,x1,y1};
+function porchEdge(r,k,v){const mn=r.wrapOf&&k[0]!==r.wrapAt[0]?wrapMinimum(r.roof,r[porchAxes(r).dk]):3,x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h,E={x0,y0,x1,y1};
+ if(wrapHasHip(r.roof)&&porchWings(r).length){
+  const W=wrapFrame(r);
+  if(W&&k[0]===W.n&&k!==W.hs)v=W.hv+W.nS*Math.min((v-W.hv)*W.nS,hipDepthLimit(r,W))
+ }
  {const hs=porchHouseSide(r);if(hs&&k[0]!==hs[0]&&!porchLocked(r).includes(k)){const sp=porchWallSpan(r,hs);if(sp){const D=hs[0]==='y'?r.h:r.w,al=!r.wrapOf&&wrapPlan(r,k)?D:0,lim=k.endsWith('0')?sp[0]-al:sp[1]+al;
   /* past the corner by up to the porch's depth, ready to turn it; it catches at the corner and at full depth */for(const c of[k.endsWith('0')?sp[0]:sp[1],lim])if(Math.abs(v-c)<.4)v=c;if(k.endsWith('0'))v=Math.max(v,Math.min(lim,E[k]));else v=Math.min(v,Math.max(lim,E[k]))}}}if(k==='x0')v=Math.min(v,x1-mn);else if(k==='x1')v=Math.max(v,x0+mn);else if(k==='y0')v=Math.min(v,y1-mn);else v=Math.max(v,y0+mn);
  const dv=v-E[k];if(Math.abs(dv)<1e-6)return false;E[k]=v;r.x=E.x0;r.y=E.y0;r.w=E.x1-E.x0;r.h=E.y1-E.y0;
@@ -5258,14 +5276,6 @@ function organizeInspector(){
      const ids=new Set(porchGroup(pr).map(p=>p.id));
      for(const q of M.roofs)if(ids.has(q.porchOf)){q.ov=+v;q.__sig=porchSig(q)}
     })
-    for(const leg of porchWings(pr)){
-     const end=M.roofs.find(q=>q.porchOf===leg.id);
-     if(!end)continue;
-     const hip=wrapHipPitch(end,leg);
-     if(hip<=end.pitch+.001)continue;
-     const side=leg.wrapAt===porchSides(pr)?.left?'Left':'Right';
-     pair.insertAdjacentHTML('afterend',`<p class="note" style="color:var(--mut)">${side} end hip adjusts to ${+hip.toFixed(2)}/12 to meet the corner.</p>`)
-    }
    }
   }
   if(support&&pr.roof==='none')support.remove();
@@ -6128,7 +6138,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
   <p class="note">Joining works like Revit's Join Roof: the side runs into the other roof, the hidden part is trimmed, and valleys form where the planes meet. A roof can run into several roofs, one per side.</p>`;
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
-  if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
+  if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
    r.type=v;delete r.ends;
    if(wall&&v!=='flat'){
     r.ends={[wall]:'wall'};
@@ -6334,6 +6344,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f2"><div class="f"><label for="pw">${isW?'Length':'Width'}</label><input type="text" id="pw" value="${esc(fmt(r[PA.wk]))}"></div><div class="f"><label for="pd">Depth</label><input type="text" id="pd" value="${esc(fmt(r[PA.dk]))}"></div></div>
   ${wings.length?`<div class="f2">${wings.map(b=>`<div class="f"><label for="wrap-${esc(b.wrapAt)}">${b.wrapAt===WS?.left?'Left':'Right'} wrap</label><input type="text" id="wrap-${esc(b.wrapAt)}" data-wlen="${esc(b.id)}" value="${esc(fmt(b[porchAxes(b).wk]))}"></div>`).join('')}</div>`:''}
+  ${wings.length&&wrapHasHip(r.roof)?`<p class="note" style="color:var(--mut)">Minimum wrap is ${fmt(r[PA.dk])} to keep the hip at the same pitch. Enter 0 to remove the wrap.</p>`:''}
   </div><div data-controls="pceil">
   <div class="f"><label for="proof">Roof</label>${so('proof',[['house','Under the house roof'],['shed','Shed'],['gable','Gable'],['hip','Hip'],['flat','Flat'],['none','None, open']],roofStyle||'house')}</div>
   ${(r.roof||'house')==='house'&&M.roofs.some(q=>q.porchOf===r.id&&q.auto)?`<p class="note" style="margin-top:-2px;color:#a5650c">The house roof no longer reaches this porch, so it has its own shed roof. Pick another style here, or extend the house roof back over it.</p>`:''}
@@ -6386,8 +6397,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   for(const i of insp.querySelectorAll('[data-wlen]'))i.onchange=e=>{
    const B=wings.find(x=>x.id===i.dataset.wlen),v=parseLen(e.target.value);
    if(v===0&&e.target.value.trim())return ed(()=>unwrap(B,true));
-   const max=wrapPlan(r,B.wrapAt)?.full??60;
-   if(!(v>=WRAP_MIN&&v<=max)){toast(`Enter ${fmt(WRAP_MIN)} to ${fmt(max)}, or 0 to remove the wrap`);return renderInsp()}
+   const min=wrapMinimum(r.roof,r[PA.dk]),max=wrapPlan(r,B.wrapAt)?.full??60;
+   if(!(v>=min&&v<=max)){toast(`Enter ${fmt(min)} to ${fmt(max)}, or 0 to remove the wrap`);return renderInsp()}
    ed(()=>setPorchSize(B,'w',v))
   };
   if($('#pwmain'))$('#pwmain').onclick=()=>{sel={kind:'room',id:MAIN.id};changedSel()};if($('#pwrm'))$('#pwrm').onclick=()=>{const b=snapshot();unwrap(r);sel={kind:'room',id:MAIN.id};commit(b)};
@@ -6424,6 +6435,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#pso'))$('#pso').onchange=e=>{const t=e.target.value.trim();if(!t||/^auto$/i.test(t))return ed(()=>{delete stS().off});const neg=/^-/.test(t),v=parseLen(t.replace(/^[-+]/,''));if(!(v>=0)){toast('Type a distance, like 2\' or -3\'6"');return renderInsp()}ed(()=>{stS().off=neg?-v:v})};
   if(!br){$('#pcsty').onchange=e=>ed(()=>{for(const x of GRP)x.colStyle=e.target.value});$('#pcs').onchange=e=>{const v=parseIn(e.target.value);if(!(v>=3.5&&v<=24)){toast('Columns run 3 1/2" to 24"');return renderInsp()}ed(()=>{for(const x of GRP)x.colS=v/12})};}
   $('#proof').onchange=e=>ed(()=>{
+   if(!wrapRoofFits(MAIN,e.target.value))return;
    const ids=new Set(GRP.map(x=>x.id));
    for(const q of M.roofs)if(ids.has(q.porchOf)){delete q.edited;delete q.__sig}
    for(const x of GRP){
