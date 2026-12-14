@@ -34,7 +34,7 @@ Roof warnings are geometric review prompts. Near-corner valley gaps use a tolera
 
 - [x] Assign stable project marks to openings and wall lights. Keep grouped quantities, add individual rows and make tags follow model IDs. Allow selection, column changes, sort, level grouping, manual row splits and CSV export.
 - [x] Generate door, window, room finish and light schedules from the same rows for both sheet workflows. Test a larger new window, resized existing window, changed floor, editable finish and fixture information, grouped continuation, selection and reopening in tests/schedules.cjs. Inspect the optional SCHEDULE_PDF export.
-- [ ] Verify explicit area categories and rounding review on shared level tables.
+- [x] Assign area categories independently of room names, aggregate wraparound porches, show unrounded values and flag discrepancies between rounded rows and the total. Test a two-level discrepancy, exclusion, rename, undo and both live plan tables. Existing projects initially retain the earlier garage and porch classifications. The table defaults to wall centers with an inside-face option.
 - [ ] Verify six dimensioned interior elevations after cabinet revisions.
 
 ## Remaining release checks

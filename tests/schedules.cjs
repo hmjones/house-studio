@@ -73,6 +73,29 @@ const {chromium}=require('playwright')
   assert.match(await sheet(),/Cream &amp; linen/)
   await run("M.showTags=true;changed()")
   assert.match(await run('tagsSVG()'),/>W3</)
+  await run(`M=blankModel();curLv=0;ensureTypes();
+    M.rooms=[{id:'study',x:0,y:0,w:10.04,h:10,name:'Study'},{id:'bay',x:20,y:0,w:12,h:22,name:'Garage'}];
+    LVL().push({name:'Upper',z:10,h:9,walls:[],openings:[],rooms:[{id:'bed',name:'Bedroom',x:0,y:0,w:11.04,h:10}]});
+    changed();scheduleOpen()`)
+  await tab('areas')
+  assert.equal(await run('M.rooms[1].areaClass'),'garage')
+  assert.match(await page.innerText('#sched'),/Review rounding/)
+  assert.equal(await page.locator('#sched tbody tr').first().locator('td').nth(4).innerText(),'100.4')
+  const totals=()=>run("projectAreas().groups.map(g=>[Math.round(g.total),g.sum,g.difference])")
+  assert.deepEqual(await totals(),[[211,210,1],[264,264,0]])
+  const both=()=>run("[0,1].map(i=>stdPart('std:notes:'+i).inner)")
+  for(const output of await both())assert.match(output,/211 SF/)
+  await field('category').selectOption('excluded')
+  assert.deepEqual(await totals(),[[110,110,0],[264,264,0]])
+  await run("M.rooms[1].name='Studio';changed()")
+  assert.deepEqual(await totals(),[[110,110,0],[264,264,0]])
+  for(const output of await both()){
+   assert.match(output,/STUDIO/)
+   assert.doesNotMatch(output,/211 SF/)
+  }
+  await page.locator('#scx').click()
+  await run("undo()")
+  assert.deepEqual(await totals(),[[211,210,1],[264,264,0]])
   assert.deepEqual(errors,[])
   console.log('Opening marks and four coordinated schedules passed')
  }finally{await browser.close()}
