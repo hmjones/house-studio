@@ -105,6 +105,25 @@ const {chromium}=require('playwright')
   assert.equal(await run('JSON.stringify(M.dims)'),base)
   await run("build3d()")
   assert.ok(await run("(()=>{const ids=new Set();R3.group.traverse(m=>{if(m.userData.tag?.kind==='light')ids.add(m.userData.tag.id)});return ids.size===20})()"))
+  const slope=await run(`(()=>{
+   M=blankModel();curLv=0;sel=null;ensureTypes()
+   addRoom(-20,-14,40,28,'Studio')
+   addRoofRect(-20,-14,20,14,'gable').pitch=15
+   addLevel();const rm=addRoom(-19,-13,38,26,'Loft')
+   Object.assign(rm,{ceil:'cap',flatHeight:8})
+   const l={...lightingLayout('recessed',{x:0,y:10},1)[0],id:uid('lt')}
+   LIGHTS().push(l);changed()
+   const levels=[fixtureZ(l,1),fixtureZ({...l,y:0},1),fixtureZ({...l,z:3},1)]
+   const points=[]
+   fixture3d(l,1,{mc:c=>c,add:(geo,mat,x,y,z)=>{
+    const p=geo.attributes.position
+    for(let i=0;i<p.count;i++)points.push([y+p.getY(i),z+p.getZ(i)])
+   }})
+   const offsets=points.map(([z,y])=>z-(4-1.25*(y-10)))
+   return [...levels,Math.max(...offsets),Math.min(...offsets)]
+  })()`)
+  assert.deepEqual(slope.slice(0,3),[4,8,3])
+  assert.ok(Math.abs(slope[3])<.0001&&slope[4]>-.05&&slope[4]<-.02)
   assert.deepEqual(errors,[])
   console.log('Lighting layout, drag, independent dimensions, shared geometry and reopening passed')
  }finally{await browser.close()}

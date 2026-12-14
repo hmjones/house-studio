@@ -849,13 +849,16 @@ function ceilingLayout(room,i){
    }
   }
  }
- function at(x,y){
-  let h=null;for(const s of slopes)if(inPoly(s.q,x,y)){
-   const v=s.a*x+s.b*y+s.c;if(v>0)h=Math.min(h??height,v)
+ function surfaceAt(x,y){
+  let surface=null;
+  for(const s of slopes)if(inPoly(s.q,x,y)){
+   const v=s.a*x+s.b*y+s.c;
+   if(v>0&&(!surface||v<surface.z))surface=v<height?{z:v,a:s.a,b:s.b}:{z:height,a:0,b:0}
   }
-  return h
+  return surface
  }
- return {height,parts,lines,at}
+ const at=(x,y)=>surfaceAt(x,y)?.z??null;
+ return {height,parts,lines,at,surfaceAt}
 }
 function ceilingProfile(room){
  const C=ceilingLayout(room,curLv);
@@ -2700,11 +2703,16 @@ function fixturePoint(l,li){
  const s=Math.min(len(w),l.s),d=side*(w.t/2+.24);
  return {x:w.a.x+u.x*s+N.x*d,y:w.a.y+u.y*s+N.y*d,nx:N.x*side,ny:N.y*side}
 }
-function fixtureZ(l,li){
- if(l.z!=null)return l.z;
- const room=levelArr(li,'rooms').find(r=>r.id===l.host);
- return room?.ceil==='cap'?(room.flatHeight??finishedHeight(li)):finishedHeight(li)
+function fixtureSurface(l,li,layouts){
+ const room=l.host&&levelArr(li,'rooms').find(r=>r.id===l.host);
+ if(room?.ceil==='cap'&&!l.wallId){
+  const layout=layouts?.get(room)||ceilingLayout(room,li);
+  layouts?.set(room,layout);
+  return layout.surfaceAt(l.x,l.y)||{z:layout.height,a:0,b:0}
+ }
+ return {z:finishedHeight(li),a:0,b:0}
 }
+function fixtureZ(l,li){return l.z??fixtureSurface(l,li).z}
 function fixtureAt(type,p,li,fields,existing){
  if(type==='sconce'||existing?.wallId){
   let best=null,dist=1.6;
@@ -2770,11 +2778,19 @@ function lightingLayout(mode,p,li,count=3,rows=2){
  return points.map(pt=>fixtureAt(type,pt,li,fields)).filter(Boolean).map(q=>({fixture:true,type,fin:'black',src:'bulb',...q,...(type==='pendant'?{z:6}:type==='sconce'?{z:5.5}:{})}))
   .filter(l=>{const q=fixturePoint(l,li);return !existing.some(o=>Math.hypot(q.x-o.x,q.y-o.y)<.32)})
 }
-function fixture3d(l,li,{add,mc}){
+function fixture3d(l,li,{add,mc,layouts}){
  const p=fixturePoint(l,li);if(!p)return;
- const trim=mc(LFC(l.fin)),shade=mc('#faf6ea'),h=fixtureZ(l,li),ceiling=fixtureZ({...l,z:null},li);
+ const trim=mc(LFC(l.fin)),shade=mc('#faf6ea'),surface=fixtureSurface(l,li,layouts),ceiling=surface.z,h=l.z??ceiling;
+ const normal=new THREE.Vector3(-surface.a,1,-surface.b).normalize();
  const cyl=(a,b,lo,hi,mat,x=p.x,y=p.y)=>{
-  if(hi>lo)add(new THREE.CylinderGeometry(a,b,hi-lo,32),mat,x,(lo+hi)/2,y,0,true,'trim')
+  if(hi<=lo)return;
+  const geo=new THREE.CylinderGeometry(a,b,hi-lo,32),mid=(lo+hi)/2;
+  // Flush fittings follow the ceiling plane. Pendant stems and shades hang vertically.
+  if((surface.a||surface.b)&&(l.type==='pendant'?hi===ceiling:l.z==null)){
+   geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal));
+   const dz=mid-ceiling;
+   add(geo,mat,x+normal.x*dz,ceiling+normal.y*dz,y+normal.z*dz,0,true,'trim')
+  }else add(geo,mat,x,mid,y,0,true,'trim')
  };
  if(l.type==='pendant'){
   cyl(.16,.16,ceiling-.06,ceiling,trim);cyl(.017,.017,h+.62,ceiling-.06,trim);
@@ -4041,6 +4057,7 @@ function chainSVG(hz,vals,at,col){const P=v=>toS(hz?{x:v,y:at}:{x:at,y:v}),A=P(v
 function autoDims(){const ew=M.walls.filter(isExtW);if(!ew.length)return null;const OUT=new Map(ew.map(w=>[w.id,dimLines(w).out])),ot=w=>OUT.get(w.id);let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
  for(const w of ew)for(const q of[w.a,w.b]){const h=ot(w);X0=Math.min(X0,q.x-h);X1=Math.max(X1,q.x+h);Y0=Math.min(Y0,q.y-h);Y1=Math.max(Y1,q.y+h)}
  const E={x0:X0,y0:Y0,x1:X1,y1:Y1};for(const r of M.rooms)if(r.porch){E.x0=Math.min(E.x0,r.x);E.y0=Math.min(E.y0,r.y);E.x1=Math.max(E.x1,r.x+r.w);E.y1=Math.max(E.y1,r.y+r.h)}
+ for(const r of slabOutlines())for(const q of RRECTS(r)){E.x0=Math.min(E.x0,q.x);E.x1=Math.max(E.x1,q.x+q.w);E.y0=Math.min(E.y0,q.y);E.y1=Math.max(E.y1,q.y+q.h)}
  for(const c of CHIMS())if(c.x!=null){E.x0=Math.min(E.x0,c.x-(c.w||3)/2-.5);E.x1=Math.max(E.x1,c.x+(c.w||3)/2+.5);E.y0=Math.min(E.y0,c.y-(c.d||3)/2-.5);E.y1=Math.max(E.y1,c.y+(c.d||3)/2+.5)}
  const uniq=a=>{a.sort((p,q)=>p-q);return a.filter((v,i)=>!i||v-a[i-1]>.04)},col='#5d6067';let g='';
  for(const side of['n','s','w','e']){const hz=side==='n'||side==='s',sg=side==='n'||side==='w'?-1:1;
@@ -5143,6 +5160,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  // the site: lot, setbacks, driveways (under everything else)
  if(curLv===mainLevel())g+=sitePlanSVG();
  if(mainLevel()&&curLv<=mainLevel())g+=landingSVG();
+ g+=slabOutlineSVG();
  // rooms
  for(const rm0 of M.rooms)for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${on?'rgba(47,85,212,.08)':'#ffffff'}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
  /* room separation lines: dashed, plan only */
@@ -5261,9 +5279,8 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  g+=dormerPlanSVG();
  // labels
  const DA0=dormerAreas();for(const rm of M.rooms){if(rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
-  for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const q=stairRect(st);if(cx<q.x0||cx>q.x1||cy<q.y0||cy>q.y1)continue;
-   const fr=[[rm.x,rm.y,q.x0-rm.x,rm.h],[q.x1,rm.y,rm.x+rm.w-q.x1,rm.h],[rm.x,rm.y,rm.w,q.y0-rm.y],[rm.x,q.y1,rm.w,rm.y+rm.h-q.y1]].filter(f=>f[2]>0&&f[3]>0).sort((p,q2)=>q2[2]*q2[3]-p[2]*p[3])[0];
-   if(fr){cx=fr[0]+fr[2]/2;cy=fr[1]+fr[3]/2;rw=fr[2];rh=fr[3]}}
+  const tagSpot=roomTagSpot(rm,curLv);if(!tagSpot)continue;
+  ({cx,cy,rw,rh}=tagSpot);
   const RT=drawingPrint?.hide.includes('rooms')?'off':M.roomTag||'size';if(RT==='off')continue;const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;const big=PR?wpx>96:true;
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
    const nm=esc(rm.name.toUpperCase()),clg=finishedHeight(curLv);g+=`<text x="${N(c.x)}" y="${N(c.y-(big?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
@@ -7048,7 +7065,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       const pr=[[0,0],[.08,0],[.09,.23],[.13,.25],[.143,.29],[.13,.33],[.095,.36],[.095,.42],[.12,.44],[.12,.47],[.09,.49],[.12,2.03],[.102,2.12],[.08,2.16],[.095,2.22],[.127,2.25],[.127,2.29],[.10,2.31],[.105,2.38],[.14,2.41],[.14,2.46],[0,2.46]].map(([r,z])=>new THREE.Vector2(r,z)),lg=new THREE.LatheGeometry(pr,20),q=cabPt(T.F,x,y);add(lg,body,q.x,0,q.y,0,true,'trim')}
       else for(const g of cuExtrude(T.F,[sq(x,y,.146)],0,2.875))add(g,body,0,0,0,0,true,'trim')}
     }
-    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};if(l.fixture)fixture3d(l,LI,lc);else light3d(l,lc)}}TAG=null}
+    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev,layouts:new Map()};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};if(l.fixture)fixture3d(l,LI,lc);else light3d(l,lc)}}TAG=null}
  }finally{exitLevel(_lv);GT=G;CLIP=false;GHOSTW=false}}
  {const FD=fdnCalc(),gr=R3.scene.userData.ground;if(gr){gr.position.y=FD?-FD.F.ffh-.02:-.02;/* with a basement and the cut at the first floor, the ground lifts away so you can see down into it */gr.visible=!(FD&&FD.F.type==='basement'&&view3.cut&&view3.cutH<1.5)}
   /* the site in 3D: the ground graded across the lot (flat round the house), driveways, and the lot line */
@@ -7641,13 +7658,41 @@ function stairGuardRuns(st){const L=stairLayout(st),R=stairRects(st),last=L.flig
 let curLv=0,LVZ=0,SWP=null;
 const LVL=()=>M.levels||(M.levels=[{name:'Level 1',z:0,h:M.wallH}]);
 function mainLevel(){return LVL()[0]?.lower?1:0}
+// Show a separate slab as context below without adding a second room or framing.
+function slabOutlines(){
+ return curLv===0&&mainLevel()&&!fdnView?levelArr(mainLevel(),'rooms').filter(r=>r.slabOnGrade&&!r.porch&&r.outlineBelow):[]
+}
+function slabOutlineSVG(){
+ let svg='';
+ for(const r of slabOutlines()){
+  const rects=RRECTS(r),loop=cuUnion(rects.map(q=>[q.x,q.x+q.w,q.y,q.y+q.h]));
+  const edges=loop.map(poly=>poly.map(([x,y],i)=>{const p=toS({x,y});return (i?'L':'M')+N(p.x)+' '+N(p.y)}).join('')+'Z').join('');
+  const q=rects.reduce((a,b)=>a.w*a.h>b.w*b.h?a:b),a=toS(q),b=toS({x:q.x+q.w,y:q.y+q.h}),x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+  const label=esc((r.name||'Slab').toUpperCase()+' ABOVE');
+  svg+='<g data-slab-above="'+esc(r.id)+'" pointer-events="none" fill="none" stroke="#6b717a" stroke-dasharray="8 4"><path d="'+edges+'"/>'+
+    (rects.length===1?'<path stroke-width=".65" d="M'+a.x+' '+a.y+'L'+b.x+' '+b.y+'M'+a.x+' '+b.y+'L'+b.x+' '+a.y+'"/>':'')+
+    (!drawingPrint?.hide.includes('rooms')&&b.x-a.x>label.length*7&&b.y-a.y>28?'<text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" fill="#4c525b" stroke="white" stroke-width="4" paint-order="stroke" font-size="11" font-weight="600">'+label+'</text>':'')+'</g>'
+ }
+ return svg
+}
+function roomTagSpot(rm,li){
+ const cuts=customCuts(li).concat(STAIRS().filter(st=>st.lv===li||st.lv===li-1).map(stairRect));
+ const cx=rm.x+rm.w/2,cy=rm.y+rm.h/2;
+ if(!cuts.some(c=>cx>=c.x0-.7&&cx<=c.x1+.7&&cy>=c.y0-.55&&cy<=c.y1+.55))return {cx,cy,rw:rm.w,rh:rm.h};
+ const pieces=RRECTS(rm).flatMap(r=>entryFloorPieces(r,cuts));
+ const score=r=>Math.min(r.w/3,r.h)*Math.sqrt(r.w*r.h);
+ const best=pieces.sort((a,b)=>score(b)-score(a))[0];
+ return best&&{cx:best.x+best.w/2,cy:best.y+best.h/2,rw:best.w,rh:best.h}
+}
 function slabSettings(r){
  if(r.porch||curLv>mainLevel()||!mainLevel())return '';
  return (curLv===0?'':kitchenField('roomSupport','Floor system',[['frame','Framed'],['slab','Slab on grade']],r.slabOnGrade?'slab':'frame'))+
- (curLv===0||r.slabOnGrade?levelField('slabDrop','Slab drop',r.slabDrop||0)+levelField('slabDepth','Slab thickness',r.slabDepth||1/3):'')
+ (curLv===0||r.slabOnGrade?levelField('slabDrop','Slab drop',r.slabDrop||0)+levelField('slabDepth','Slab thickness',r.slabDepth||1/3):'')+
+ (curLv===mainLevel()&&r.slabOnGrade?kitchenField('slabBelow','Lower plan',[['show','Show outline'],['hide','Hide outline']],r.outlineBelow?'show':'hide'):'')
 }
 function bindSlab(r){
  bindSeg('roomSupport',v=>{r.slabOnGrade=v==='slab'});
+ bindSeg('slabBelow',v=>{r.outlineBelow=v==='show'});
  for(const [id,min,max] of [['slabDrop',0,3],['slabDepth',1/12,2]]){
   const el=$('#'+id);if(!el)continue;
   el.onchange=()=>{
@@ -7816,7 +7861,7 @@ function createLower(segments,height,framing,excluded=[]){
  }
  main.stk=1;
  if(main.name==='Level 1')main.name='Main level';
- for(const room of excluded)room.slabOnGrade=true;
+ for(const room of excluded){room.slabOnGrade=true;room.outlineBelow=true}
  levels.unshift(lower);
  M.fdn={...M.fdn,type:'basement',bd:height+framing,fd:framing};
  M.wallH=height;curLv=M.curLv=0;
@@ -8097,6 +8142,7 @@ function wrapText(t,px,wid,bold){_mc.font=`${bold?'bold ':''}${px}px Helvetica, 
 function planBox(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
  for(const w of M.walls){add(w.a.x,w.a.y);add(w.b.x,w.b.y)}for(const r of M.rooms){add(r.x,r.y);add(r.x+r.w,r.y+r.h)}for(const r of M.roofs){const E=roofBase(r).E;add(E.x0,E.y0);add(E.x1,E.y1)}
  if(mainLevel()&&!fdnView&&curLv<=mainLevel())for(const pad of garagePads(curLv))for(const pt of pad.corners)add(pt.x,pt.y);
+  for(const r of slabOutlines())for(const q of RRECTS(r)){add(q.x,q.y);add(q.x+q.w,q.y+q.h)}
  if(!fdnView){
   for(const item of floorItems(curLv)){add(item.a.x,item.a.y);add(item.b.x,item.b.y)}
   if(!drawingPrint)for(const d of drawings())if(d.callout&&d.parent==='lv:'+curLv){

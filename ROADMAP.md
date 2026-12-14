@@ -62,3 +62,5 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 - A5 — Roof plans omitted building section references. Project section lines into the roof view and carry sheet numbers through renumbering. Test opening a section from its roof marker and hiding markers on a derived view.
 - First private draft saved, reopened and exported. All 15 page sizes and title blocks matched the index. Continue the visual comparison, model revisions and second export before signing off.
 - A13 — A lower wall was filling to the main roof through the middle of a kitchen. The refrigerator and both pantry units were hidden. Limit automatic lower wall fill to roofs on that level unless explicitly extended. Check wall height and cabinet visibility in tests/levels.cjs.
+- A2 and A4 — Link the outline of excluded main-floor slabs to the lower plan. Allow hiding each outline from the room inspector. Keep room tags clear of floor openings and stairs.
+- E2 — Follow the local slope below a flat ceiling cap. Test the mounting height and orientation of recessed trim on a pitched plane and preserve explicit height overrides.

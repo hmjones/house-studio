@@ -43,6 +43,14 @@ const {chromium}=require('playwright')
   assert.equal(await page.locator('dialog input:checked').count(),1)
   await page.locator('dialog [value=create]').click()
   assert.deepEqual(await run('[mainLevel(),lvZ(1),lvZ(2),M.rooms.length,M.rooms[0].w,fdnCalc().stems.length]'),[1,0,10,1,16,4])
+  assert.match(await run('capturePlan(0,false,()=>[.25]).g'),/GARAGE ABOVE/)
+  assert.doesNotMatch(await run('capturePlan(1,false,()=>[.25]).g'),/data-slab-above/)
+  assert.ok(await run(`(()=>{
+   const garage=levelArr(1,'rooms').find(r=>r.slabOnGrade),first=slabOutlineSVG()
+   garage.w+=3;const wide=slabOutlineSVG();garage.w-=3
+   garage.outlineBelow=false;const hidden=slabOutlineSVG();garage.outlineBelow=true
+   return first!==wide&&!hidden
+  })()`))
   assert.deepEqual(await run('[M.enotes[0].view,...M.sheets[0].views.map(v=>v.k)]'),['plan:1','lv:1','std:notes:2'])
   await run('undo()')
   assert.equal(await run('LVL().length'),2)
@@ -101,6 +109,10 @@ const {chromium}=require('playwright')
   }
   await drawItem(-4,-3,5,6)
   assert.equal(await run('customCuts(1).length'),1)
+  assert.ok(await run(`(()=>{
+   const q=customCuts(1)[0],spot=roomTagSpot({x:-8,y:-7,w:16,h:14},1)
+   return spot.cx<q.x0||spot.cx>q.x1||spot.cy<q.y0||spot.cy>q.y1
+  })()`))
   await input('voidWidth',"6'")
   close(await run('customCuts(1)[0].x1-customCuts(1)[0].x0'),6)
   await run("setTool('floorTools')");await pause()
