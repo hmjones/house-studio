@@ -61,3 +61,4 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 - A10 — Enlargements triggered false warnings for source labels entirely beyond the crop. Check source text crossing a crop edge and all local annotations. Verify both cases in tests/publishing.cjs.
 - A5 — Roof plans omitted building section references. Project section lines into the roof view and carry sheet numbers through renumbering. Test opening a section from its roof marker and hiding markers on a derived view.
 - First private draft saved, reopened and exported. All 15 page sizes and title blocks matched the index. Continue the visual comparison, model revisions and second export before signing off.
+- A13 — A lower wall was filling to the main roof through the middle of a kitchen. The refrigerator and both pantry units were hidden. Limit automatic lower wall fill to roofs on that level unless explicitly extended. Check wall height and cabinet visibility in tests/levels.cjs.

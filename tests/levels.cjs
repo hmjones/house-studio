@@ -131,6 +131,27 @@ const {chromium}=require('playwright')
   const slabAt=x=>run(`(()=>{const ray=new THREE.Raycaster(new THREE.Vector3(${x},.2,0),new THREE.Vector3(0,-1,0),0,1.5);return ray.intersectObject(R3.group,true).filter(h=>h.object.isMesh).length})()`)
   assert.equal(await slabAt(-1),0)
   assert.ok(await slabAt(4)>0)
+  // A wall separating lower rooms sits directly in the line of sight
+  // between the main-floor section camera and the tall kitchen cabinetry.
+  const kitchen=await run(`(()=>{
+   setMode('plan');M=blankModel();curLv=0;ensureTypes()
+   const room=addRoom(-8,-10,16,20,'Kitchen')
+   const cabinet=addCab({u:2,t:'fridge',x:0,y:9.7,ux:-1,uy:0,w:3,fridgeFace:'panel'})
+   addRoofRect(-8,-10,8,10,'gable')
+   createLower(lowerOutline([room]),9,1);M.rooms=[]
+   addRoom(-8,-10,16,14,'Studio');addRoom(-8,4,16,6,'Utility')
+   const wall=wallAt({x:0,y:4},.2).w
+   wall.type='wt-lap';wall.t=wtThick(WT(wall.type))
+   changed();switchLevel(1);ielAdd(room,1)
+   const south=IELS().find(s=>s.dir==='s'),R=captureElev('sec:'+south.id,.5).R
+   const visible=Object.keys(R.byTag).some(i=>R.tags[i]?.id===cabinet.id&&R.byTag[i].length)
+   view3.mode='front';build3dMain();R3.group.updateMatrixWorld(true)
+   const bounds=new THREE.Box3()
+   R3.group.traverse(m=>{if(m.isMesh&&m.userData.tag?.id===wall.id)bounds.expandByObject(m)})
+   return [visible,bounds.max.y]
+  })()`)
+  assert.equal(kitchen[0],true)
+  close(kitchen[1],-1)
   assert.deepEqual(errors,[])
   console.log('Level assembly checks passed')
  }finally{await browser.close()}
