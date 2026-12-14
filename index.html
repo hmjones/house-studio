@@ -3906,6 +3906,8 @@ const DT=id=>DTYPES.find(t=>t.id===(DGONE[id]||id));
 const GARAGE_ID='garage-paneled';
 const garageFinish=o=>exLocal(o,'garagePaint','trim','Garage door');
 const garageDoor=o=>o.type==='door'&&dType(o).fam==='garage';
+const garageSizeText=o=>`Overhead · ${fmt(o.w)} × ${fmt(o.h)}`;
+const doorStandard=(sizes,value)=>sizes.find(v=>Math.abs(value-v)<.01)??'';
 const openingBottom=o=>o.type==='window'||o.dws||o.gvh||garageDoor(o)?o.sill||0:0;
 const garageMaxHead=(w,li=curLv)=>w?.ht>0?w.ht:lvH(li);
 function garageLimit(o,w,z,li=curLv){
@@ -6858,7 +6860,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const isW=o.type==='window',U=unitsOf(o),L0=isW?lites(o):null,uW=o.w/U.ux,uH=unitHs(o)[U.uy-1];
   const dT=o.type==='door'?dType(o):null,dS=dT&&DSIZES[dT.fam];
   insp.innerHTML=`<h4>${o.type==='door'?esc(dT.name):isW?'Window':'Cased opening'}</h4><div class="sub">${o.type==='door'?`${DFAM[dT.fam]} · ${(DSTY[dT.sty]||{}).name||''}`:'Drag to slide · drag an edge to resize, on the plan or in 3D'}</div>
-  ${dT?`<button class="dtpick" id="dtpick" type="button">${doorThumb({...dT,w:o.w,h:o.h},40,54)}<span><b>${esc(dT.name)}</b><small>${dT.fam==='garage'?`Overhead · ${fmt(o.w)} × ${fmt(o.h)}`:`${DFAM[dT.fam]} · ${dT.cat||'Interior'}`}</small></span><em>${DLOPEN?'Done':'Change'}</em></button>${DLOPEN?doorLibHTML(dT.id):''}<div class="f"><label>Standard width</label>${segHTML('dsw',dS.w.map(v=>[v,fmt(v)]),(dS.w.find(v=>Math.abs(o.w-v)<.01)??''),'Custom, '+fmt(o.w))}</div><div class="f"><label>Standard height</label>${segHTML('dsh',dS.h.map(v=>[v,fmt(v)]),(dS.h.find(v=>Math.abs(o.h-v)<.01)??''),'Custom, '+fmt(o.h))}</div>${(()=>{const gr=((DSTY[dT.sty]||{}).rows||[]).find(r=>r.k==='g');if(!gr)return'';const LP=[[1,1],[2,2],[2,3],[3,1],[3,3],[3,5]];
+  ${dT?`<button class="dtpick" id="dtpick" type="button">${doorThumb({...dT,w:o.w,h:o.h},40,54)}<span><b>${esc(dT.name)}</b><small>${dT.fam==='garage'?garageSizeText(o):`${DFAM[dT.fam]} · ${dT.cat||'Interior'}`}</small></span><em>${DLOPEN?'Done':'Change'}</em></button>${DLOPEN?doorLibHTML(dT.id):''}<div class="f"><label>Standard width</label>${segHTML('dsw',dS.w.map(v=>[v,fmt(v)]),doorStandard(dS.w,o.w),'Custom, '+fmt(o.w))}</div><div class="f"><label>Standard height</label>${segHTML('dsh',dS.h.map(v=>[v,fmt(v)]),doorStandard(dS.h,o.h),'Custom, '+fmt(o.h))}</div>${(()=>{const gr=((DSTY[dT.sty]||{}).rows||[]).find(r=>r.k==='g');if(!gr)return'';const LP=[[1,1],[2,2],[2,3],[3,1],[3,3],[3,5]];
    const cx=o.lgx||gr.gx||1,cy=o.lgy||gr.gy||1;return`<div class="f"><label>Lites</label>${segHTML('dlp',LP.map(([x,y])=>[x+'x'+y,`${x} across × ${y} down`]),cx+'x'+cy,`${cx} across × ${cy} down`)}</div><div class="f"><label for="olgx">Lites across</label><input type="text" id="olgx" inputmode="numeric" value="${o.lgx??''}" placeholder="Auto (${gr.gx||1})"></div><div class="f"><label for="olgy">Lites down</label><input type="text" id="olgy" inputmode="numeric" value="${o.lgy??''}" placeholder="Auto (${gr.gy||1})"></div>`})()}`:''}
   ${o.type==='door'&&dT.fam!=='garage'&&isExtW(W(o.wallId))?recInspHTML(o):''}
   <div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>
@@ -10704,7 +10706,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   // Measure at grade. Width follows the porch front, depth follows the near side.
   function porchDimension(r,u){
    const n=u==='x'?'y':'x',frame=wrapFrame(r),F=FDN(),ground=F.type==='none'?0:-F.ffh;
-   const lo=pLo(r,u),hi=pHi(r,u),size=fmt(hi-lo);
+   const lo=pLo(r,u),hi=pHi(r,u);
    const eye=n==='x'?c.position.x:c.position.z;
    const side=frame?.u===u?frame.nS:(eye>(pLo(r,n)+pHi(r,n))/2?1:-1);
    const edge=q=>side>0?pHi(q,n):pLo(q,n);
@@ -10716,25 +10718,50 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(steps)for(const p of stepOutline(steps,(count-1)*tr,true))if(side*(p[n]-front)>0)front=p[n]
    }
    const at=(s,v)=>project(u==='x'?new THREE.Vector3(s,ground,v):new THREE.Vector3(v,ground,s));
-   const l=at(lo,front),t=at(hi,front),m=at((lo+hi)/2,front+side);
+   return offsetDimension('porch',u,at,lo,hi,edge(r),side,front)
+  }
+  function garageDimension(o,wall,vertical){
+   const {u,n}=wallFrame(wall),side=camSide(wall),face=side*wall.t/2;
+   const lo=o.s-o.w/2,hi=o.s+o.w/2;
+   const point=(s,d,z)=>project(new THREE.Vector3(wall.a.x+u.x*s+n.x*d,z,wall.a.y+u.y*s+n.y*d));
+   if(!vertical){
+    const F=FDN(),ground=curLv?lvZ(curLv):F.type==='none'?0:-F.ffh;
+    return offsetDimension('garage','width',(s,d)=>point(s,d,ground),lo,hi,face,side)
+   }
+   // Put the height on the side with more space in the viewport.
+   const bottom=lvZ(curLv)+openingBottom(o),mid=bottom+o.h/2;
+   const l=point(lo,face,mid),r=point(hi,face,mid),end=Math.abs(r.x-w/2)<=Math.abs(l.x-w/2);
+   return offsetDimension('garage','height',(z,s)=>point(s,face,z),bottom,bottom+o.h,end?hi:lo,end?1:-1)
+  }
+  // The wall or deck supplies a local plane. Keep the line, ticks and label in screen pixels.
+  function offsetDimension(kind,axis,at,lo,hi,edge,side,front=edge){
+   const size=fmt(hi-lo),l=at(lo,front),t=at(hi,front),m=at((lo+hi)/2,front+side);
    const dx=t.x-l.x,dy=t.y-l.y,len=Math.hypot(dx,dy);
-   // Leave a readable gap beyond the last tread as the camera orbits or zooms.
+   // A vertical dimension keeps its text horizontal and needs a wider gap.
    const scale=Math.abs((m.x-l.x)*dy-(m.y-l.y)*dx)/(len||1);
-   const offset=front+side*Math.max(1.25,Math.min(8,28/scale));
-   const A=at(lo,offset),B=at(hi,offset),L=at(lo,edge(r)),R=at(hi,edge(r));
+   const offset=front+side*Math.max(1.25,Math.min(8,(axis==='height'?54:28)/scale));
+   const A=at(lo,offset),B=at(hi,offset),L=at(lo,edge),R=at(hi,edge);
    if(![A,B,L,R].every(p=>Number.isFinite(p.x+p.y)&&Math.abs(p.z)<=1)||len<1)
     return label(w/2,h-30,size,blue);
    const angle=Math.atan2(B.y-A.y,B.x-A.x),deg=(angle*180/Math.PI+270)%180-90;
    const tx=-Math.sin(angle)*5,ty=Math.cos(angle)*5;
    const x=(A.x+B.x)/2,y=(A.y+B.y)/2;
-   return `<g data-porch-dimension="${u}"><g stroke="${blue}" stroke-width="1.4" fill="none">
+   return `<g data-${kind}-dimension="${axis}"><g stroke="${blue}" stroke-width="1.4" fill="none">
     <path stroke-dasharray="4 4" opacity=".65" d="M${L.x} ${L.y}L${A.x} ${A.y}M${R.x} ${R.y}L${B.x} ${B.y}"/>
     <path d="M${A.x} ${A.y}L${B.x} ${B.y}M${A.x-tx} ${A.y-ty}l${2*tx} ${2*ty}M${B.x-tx} ${B.y-ty}l${2*tx} ${2*ty}"/>
    </g>${label(x,y,size,blue,Math.abs(deg)>70||y<35||y>h-35?0:deg)}</g>`
   }
   if(a&&w&&h){
    c.updateMatrixWorld();
-   if(D?.moved&&D.type==='pedge3'){
+   const sizingGarage=D?.moved&&D.type==='oedge'&&a.kind==='opening'&&garageDoor(a.o);
+   if(sizingGarage){
+    const vertical=D.edge==='t',key=vertical?'h':'w',value=fmt(a.o[key]);
+    art+=garageDimension(a.o,a.w,vertical);
+    gripField('o'+key,value);
+    const summary=insp.querySelector('#dtpick small'),standard=insp.querySelector('#ds'+key+' .sxb span');
+    if(summary)summary.textContent=garageSizeText(a.o);
+    if(standard)standard.textContent=doorStandard(DSIZES.garage[key],a.o[key])?value:'Custom, '+value
+   }else if(D?.moved&&D.type==='pedge3'){
     const r=M.rooms.find(q=>q.id===D.id);
     if(r){
      const u=D.k[0],key=u==='x'?'w':'h';
@@ -10759,7 +10786,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
      if(path.every(v=>Math.abs(v.z)<=1))art+='<polyline points="'+path.map(v=>v.x+','+v.y).join(' ')+'" fill="none" stroke="#2f55d4" stroke-width="2.2"/>'
     }
    }
-   a.list.forEach((it,i)=>{
+   if(!sizingGarage)a.list.forEach((it,i)=>{
     const key=[sel.kind,sel.id,it.pr?.id,it.k,it.end,it.i,it.turn,it.k?null:i].join('|');
     const dragging=D?.grip&&D.moved;
     const wrapEnd=D?.type==='pwrap3'&&it.pr?.wrapAt===D.end&&it.k[0]!==D.end[0];
@@ -10928,7 +10955,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(D.edge==='r'){const b=Math.min(L-.6,Math.max(s0+1.5,snap(s)));o.w=b-s0;o.s=(s0+b)/2}
     if(D.edge==='t'){const t=Math.min(garageDoor(o)?garageMaxHead(w):M.wallH-.25,Math.max(z0+1,snap(z)));o.h=t-z0}
     if(D.edge==='b'){const bt=Math.max(0,Math.min(z1-1,snap(z)));o.sill=bt;o.h=z1-bt}
-    clampO(o);toast(D.edge==='l'||D.edge==='r'?`Width ${fmt(o.w)}`:D.edge==='t'?`Head ${fmt(o.sill+o.h)}`:`Sill ${fmt(o.sill)} · height ${fmt(o.h)}`)}
+    clampO(o);if(!garageDoor(o))toast(D.edge==='l'||D.edge==='r'?`Width ${fmt(o.w)}`:D.edge==='t'?`Head ${fmt(o.sill+o.h)}`:`Sill ${fmt(o.sill)} · height ${fmt(o.h)}`)}
    sel={kind:'opening',id:D.id};live();return}
   if(e.buttons)return;const h=pick(e),tg=h&&h.object.userData.tag,hadPreview=ghost.visible;let cur=view3.mode==='3d'?'grab':'default';
   {const hg=hndHit(e);setHot(hg);if(hg||rotHit(e)){clearPreview();canvas.style.cursor=hg?'grab':CUROTC;return}}

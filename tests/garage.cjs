@@ -90,6 +90,44 @@ const {chromium}=require('playwright')
   await pause()
   assert.equal(await run('M.openings[0].dt'),door.dt)
   assert.equal(await run('M.openings[0].sill'),-2.5)
+  // Resize both jambs and the head from an oblique view of the lowered door.
+  await run('R3.controls.target.set(0,1.5,8);R3.persp.position.set(10,10,34);R3.controls.update();render3(true)')
+  await pause()
+  const point=async(x,y)=>run(`(()=>{
+   const wall=W(M.openings[0].wallId),v=new THREE.Vector3(${x},${y},8+wall.t/2).project(R3.persp)
+   const r=R3.renderer.domElement.getBoundingClientRect()
+   return [r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2]
+  })()`)
+  const resize=async(from,to,key,size)=>{
+   const axis=key==='w'?'width':'height'
+   await page.mouse.move(...await point(...from));await page.mouse.down()
+   await page.mouse.move(...await point(...to),{steps:3})
+   const label=page.locator('[data-garage-dimension="'+axis+'"] text')
+   await label.waitFor()
+   const expected=await run('fmt('+size+')')
+   assert.equal(await label.textContent(),expected)
+   assert.equal(await page.locator('#toast.on').count(),0)
+   assert.equal(await page.locator('#o'+key+'.grip-live').inputValue(),expected)
+   assert.equal(await page.locator('#ds'+key+' .sxb span').textContent(),expected)
+   assert.equal(await page.locator('#dtpick small').textContent(),await run('garageSizeText(M.openings[0])'))
+   // Follow the width label down to grade. It belongs out in front of the opening.
+   if(key==='w')assert.ok(await run(`(()=>{
+    const svg=document.querySelector('.model-grips'),v=svg.getBoundingClientRect()
+    const box=svg.querySelector('[data-garage-dimension] rect').getBoundingClientRect()
+    const ray=new THREE.Raycaster()
+    ray.setFromCamera({x:(box.left+box.right-2*v.left)/v.width-1,y:1-(box.top+box.bottom-2*v.top)/v.height},R3.persp)
+    const p=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),FDN().ffh),new THREE.Vector3())
+    return p.z>8+W(M.openings[0].wallId).t/2&&Math.abs(p.x)<1
+   })()`))
+   await page.mouse.up();await pause()
+   assert.equal(await page.locator('[data-garage-dimension],#insp .grip-live').count(),0)
+   assert.equal(await run('M.openings[0].'+key),size)
+  }
+  await resize([3.8,1],[5,1],'w',9)
+  await resize([-3.8,1],[-5,1],'w',10)
+  await resize([0,5.3],[0,4.5],'h',7)
+  await run('undo();undo();undo()')
+  assert.deepEqual(await run('M.openings.map(o=>[o.w,o.h,o.sill])'),[[8,8,-2.5]])
   const parts=async()=>run(`(()=>{
    const o=M.openings[0],meshes=[];
    R3.group.traverse(m=>{if(m.isMesh&&m.userData.tag?.id===o.id)meshes.push(m)})
