@@ -3684,6 +3684,7 @@ const dormerRoofEdge=(r,d)=>r[d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0']*(d.x+d.y);
 /* where a wall dormer's face goes: the outside face of the house wall under that eave (or the roof's edge line when no wall is found), as a distance along the downhill direction d */
 function dormerWallLine(dm,r,d,requireWall=false){const edge=dormerRoofEdge(r,d),lv=Math.min(r.onLv||0,LVL().length-1);let ws;try{ws=(lv===curLv&&!SWP)?M.walls:(LVL()[lv].walls||[])}catch(e){ws=M.walls}
  const tc=dm.x*-d.y+dm.y*d.x;let best=null,bd=1.25,bt=0;for(const w of ws){const wu=dir(w);if(Math.abs(wu.x*d.x+wu.y*d.y)>.05)continue;const c=w.a.x*d.x+w.a.y*d.y,ta=w.a.x*-d.y+w.a.y*d.x,tb=w.b.x*-d.y+w.b.y*d.x;if(tc<Math.min(ta,tb)-.1||tc>Math.max(ta,tb)+.1)continue;const f=c+w.t/2,dd=Math.abs(f-edge);if(dd<bd){bd=dd;best=f;bt=w.t}}if(bt)WALLT.set(dm,bt);return requireWall?best:best??edge}
+const DORMER_MIN_CURB=4/12; // clearance from the roof to the sill of a detached dormer
 // Outside face to outside face, including the clearance for casing on the tighter side.
 const dormerMinWidth=dm=>dm.w+2*(dormerT(dm).tS+4.5/12+Math.abs(dm.wo||0));
 function dormerGeo(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
@@ -3699,7 +3700,7 @@ function dormerGeo(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  /* a wall dormer stays locked to the wall: its face is the house wall carried on up. Pulled well away from it, it is an ordinary dormer again */
  let wall=!!dm.wall;if(wall){const dist=dormerWallLine(dm,hit.r,d)-(dm.x*d.x+dm.y*d.y);if(Math.abs(dist)>1e-3){if(Math.abs(dist)<.75){dm.x=+(dm.x+d.x*dist).toFixed(4);dm.y=+(dm.y+d.y*dist).toFixed(4);const h2=roofFaceAt(dm.x,dm.y,dm.roof);if(h2){hit=h2;pl=h2.pl}}else{delete dm.wall;wall=false}}}
  const hP=pl.a*dm.x+pl.b*dm.y+pl.c,// each side: 4" cheek wall plus 5" inside for jack and king studs under the interior casing; above: 2x10 header plus a double top plate
- /* wide enough inside for 3-1/2" casing each side of the window plus 1" of drywall past it */W=Math.max(dm.dw||0,dormerMinWidth(dm)),wo=dm.wo||0,curb=wall?(dm.curb??.5):Math.max(1/3,dm.curb??.5),head=13/12,zt=hP+curb+dm.h+head,D=(zt-hP)/m,ovf=dm.ovf??.75,ovs=dm.ovs??1/3,/* side overhang 4" unless set */ov=ovf,th=hit.r.th||.75;
+ /* wide enough inside for 3-1/2" casing each side of the window plus 1" of drywall past it */W=Math.max(dm.dw||0,dormerMinWidth(dm)),wo=dm.wo||0,curb=wall?(dm.curb??.5):Math.max(DORMER_MIN_CURB,dm.curb??.5),head=13/12,zt=hP+curb+dm.h+head,D=(zt-hP)/m,ovf=dm.ovf??.75,ovs=dm.ovs??1/3,/* side overhang 4" unless set */ov=ovf,th=hit.r.th||.75;
  const toW=(t,q,h)=>[dm.x+u.x*t-d.x*q,dm.y+u.y*t-d.y*q,h];
  const pd=dm.type==='shed'?(dm.pitch||3)/12:(dm.pitch||12)/12;let planes;
  if(dm.type==='shed')planes=[{A:0,B:pd,C:zt}];
@@ -3731,7 +3732,7 @@ function dormerToHead(dm){const G=dormerGeo(dm);if(!G)return;const lv=dormerLeve
  const back=()=>{dm.x=x0;dm.y=y0;dm.h=h0;if(c0==null)delete dm.curb;else dm.curb=c0},hd=()=>{const g=dormerGeo(dm);return g?g.hP+g.curb+dm.h:null};
  dm.h=4;/* dormer windows start 4' tall */for(let it=0;it<4;it++){const g=dormerGeo(dm);if(!g)break;const k=(g.hP+g.curb+dm.h-head)/g.m;if(Math.abs(k)<.01)break;dm.x+=g.d.x*k;dm.y+=g.d.y*k}
  if(dormerGeo(dm)&&dormerOK(dm)&&dormerLevel(dormerGeo(dm))===lv&&Math.abs(hd()-head)<.05){dm.x=+dm.x.toFixed(3);dm.y=+dm.y.toFixed(3);return}
- back();dm.h=4;const curb=head-dm.h-G.hP;if(curb<1/3){back();return}dm.curb=+curb.toFixed(3);
+ back();dm.h=4;const curb=head-dm.h-G.hP;if(curb<DORMER_MIN_CURB){back();return}dm.curb=+curb.toFixed(3);
  if(!dormerGeo(dm)||!dormerOK(dm))back()}
 /* ------------------------------------------------------------------ dark mode: the app's own chrome and the 3D backdrop; drawings stay on white paper */
 function isDark(){return document.documentElement.classList.contains('dark')}
@@ -4758,7 +4759,7 @@ function moveDormerFront(dm,G,k,flush){
   if(!G.wall&&k>0)dm.setback=k;
   dm.wall=true;dm.curb=curb
  }else{
-  delete dm.wall;delete dm.setback;dm.curb=Math.max(1/3,curb)
+  delete dm.wall;delete dm.setback;dm.curb=Math.max(DORMER_MIN_CURB,curb)
  }
 }
 /* move one part of a dormer by k feet, level, along its own arrow: a side wall (op 's', side sd) out or in, the front wall (op 'f') out or in with the window holding its height, or the window (op 'w') along its wall. Returns what to tell the person, or null if it does not fit */
@@ -4816,9 +4817,9 @@ function bindDormerSize(dm,G){
  if(!G)return;
  const reject=msg=>{toast(msg);renderInsp()};
  // Check a copy so a rejected edit cannot change the wall lock, the opening or undo history.
- const fits=next=>{
+ const fit=next=>{
   const wall=!!next.wall,g=dormerOK(next);
-  return g&&g.faces.length&&g.d.x===G.d.x&&g.d.y===G.d.y&&g.wall===wall
+  return g&&g.faces.length&&g.d.x===G.d.x&&g.d.y===G.d.y&&g.wall===wall?g:null
  };
  const apply=next=>{
   const idx=DORS().findIndex(d=>d.id===next.id);
@@ -4830,17 +4831,24 @@ function bindDormerSize(dm,G){
   const flush=e.target.checked,d=G.d,line=dormerWallLine(dm,G.hit.r,d,flush);
   if(line==null)return reject('No wall under this part of the eave');
   const dist=line-(dm.x*d.x+dm.y*d.y);
-  // Older wall dormers may have no previous setback. Start a foot up the slope.
-  const offsets=flush?[dist]:[dist-1];
-  if(!flush&&dm.setback>0&&dm.setback!==1)offsets.unshift(dist-dm.setback);
-  for(const k of offsets){
-   const next={...dm};moveDormerFront(next,G,k,flush);
-   if(!fits(next))continue;
+  const setbacks=new Set(),level=dormerLevel(G);
+  if(flush)setbacks.add(0);
+  else{
+   // Each foot back consumes G.m feet of sill clearance. Honor the saved
+   // setback only within the range that keeps the window on this floor.
+   const max=dist+(G.curb-DORMER_MIN_CURB)/G.m;
+   const min=Math.max(0,dist+(lvZ(level)-G.hP)/G.m);
+   if(max<1/192||max<min)return reject('Raise the head or shorten the window to clear the roof');
+   for(const s of [dm.setback,1,max])if(s>0)setbacks.add(Math.min(max,Math.max(min,s)))
+  }
+  for(const setback of setbacks){
+   const next={...dm};moveDormerFront(next,G,dist-setback,flush);
+   const g=fit(next);
+   if(!g||(!flush&&(dormerLevel(g)!==level||Math.abs(g.zt-G.zt)>EPS)))continue;
    apply(next);
-   if(next.curb>G.curb+G.m*k+1/96)toast('Window raised to clear the roof');
    return
   }
-  reject(flush?'No room for this dormer at the wall':'No room to move this dormer up the roof')
+  reject(flush?'No room for this dormer at the wall':'No room on this roof at the current head height')
  };
  const width=$('#dwidth');
  if(width)width.onchange=e=>{
@@ -4853,7 +4861,7 @@ function bindDormerSize(dm,G){
    if(v<min-EPS)return reject(`The window and trim need at least ${fmtF(Math.ceil(min*192-EPS)/192)}`);
    next.dw=v
   }
-  if(!fits(next))return reject('That width crosses a roof edge or another dormer');
+  if(!fit(next))return reject('That width crosses a roof edge or another dormer');
   apply(next)
  }
 }
