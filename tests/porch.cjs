@@ -118,7 +118,80 @@ const {chromium}=require('playwright')
   assert.deepEqual(depth.labels,[await run('fmt(10)')])
   assert.ok(depth.x>13&&depth.z>14&&depth.z<24)
   await page.mouse.up();await pause()
+
+  // Pull a ten-foot-deep porch around the corner, then reverse the same
+  // drag and re-grab the return. The length is independent of the depth.
+  await run(`porch.rail='wood';porchEdge(porch,'x1',21);changed();build3dMain();
+   R3.controls.target.set(8,6,16);R3.persp.position.set(53,28,46);R3.controls.update();render3(true)`)
+  await pause()
+  const [x,z]=await run('wrapGrips(porch).map(g=>[g.u,g.n])[0]')
+  const wrapLength=()=>run('porchWings(porch)[0]?.h??0')
+  const toLength=async length=>{
+   await page.mouse.move(...await point(x,z-length));await pause()
+   assert.equal(await wrapLength(),length)
+  }
+  await dragEdge([x,z],[x,z-2])
+  assert.equal(await wrapLength(),2)
+  assert.equal(await page.locator('.model-grips circle[r="11"]').count(),1)
+  assert.deepEqual((await dimension()).labels,[await run('fmt(2)')])
+  for(const length of [5,11,4,2,1.75])await toLength(length)
+  await page.mouse.up();await pause()
+  await checkWall()
+  await dragEdge([x,z-1.75],[x,z-.75])
+  assert.equal(await wrapLength(),.75)
+  await page.mouse.up();await pause()
+  assert.deepEqual(await run(`(()=>{
+   const group=porchGroup(porch),edge=porch.x+porch.w-porch.colS/2
+   const posts=group.flatMap(r=>porchPosts(r)).filter(p=>Math.abs(p.x-edge)<.01)
+   const rails=group.flatMap(r=>porchRails(r)).filter(q=>q.run.k==='x1')
+   return [posts.length,rails.length]
+  })()`),[3,2])
+  const field=page.locator('#insp [data-wlen]')
+  await field.fill('2\' 5"');await field.press('Enter');await pause()
+  assert.ok(Math.abs(await wrapLength()-29/12)<.001)
+  await roof('hip')
+  // The hip at the end and the two slopes meeting above the house corner
+  // should all hit exactly the same height, even with the shortened return.
+  const heights=await run(`(()=>{
+   const b=porchWings(porch)[0],roof=M.roofs.find(r=>r.porchOf===b.id)
+   return roofFacesRaw(roof).faces.map(f=>f.find(p=>
+    Math.hypot(p[0]-b.wrapWall,p[1]-porch.y)<.001)?.[2])
+  })()`)
+  assert.equal(heights.length,3)
+  assert.ok(heights.every(Number.isFinite)&&Math.max(...heights)-Math.min(...heights)<.001)
+  const pitchNote=page.locator('#insp .note').filter({hasText:'Right end hip'})
+  // The entered 8/12 applies to the main slopes. With a 1 ft overhang,
+  // the shorter end rises the same amount over just 3 ft 5 in.
+  assert.equal(await page.locator('#ppi').inputValue(),'8/12')
+  assert.match(await pitchNote.textContent(),/25\.76\/12/)
+  await field.fill('10');await field.press('Enter');await pause()
+  assert.equal(await pitchNote.count(),0)
+  await field.fill('2\' 5"');await field.press('Enter');await pause()
+  await run("setPorchSize(porch,'d',11);changed();setMode('plan');fit();changedSel()")
+  await pause()
+  assert.ok(Math.abs(await wrapLength()-29/12)<.001)
+  const planDrag=async(selector,delta)=>{
+   const b=await page.locator(selector).boundingBox(),s=await run('view.s')
+   const u=b.x+b.width/2,v=b.y+b.height/2
+   await page.mouse.move(u,v);await page.mouse.down()
+   await page.mouse.move(u,v+delta*s,{steps:4});await page.mouse.up();await pause()
+  }
+  const endGrip='[data-pedge="y0"]'
+  await planDrag(endGrip,29/12-1.25)
+  assert.equal(await wrapLength(),1.25)
+  await planDrag(endGrip,1.25)
+  assert.equal(await wrapLength(),0)
+  assert.ok(Math.abs(await run("porch.x+porch.w-wrapPlan(porch,'x1').uc"))<.001)
+  await run("porchEdge(porch,'x1',22);changed();fit();changedSel()")
+  await planDrag('[data-pwrap="x1"]',-2.5)
+  assert.equal(await wrapLength(),2.5)
+  await field.fill('0');await field.press('Enter');await pause()
+  assert.equal(await wrapLength(),0)
+  await run('undo();window.porch=M.rooms.find(q=>q.porch&&!q.wrapOf)')
+  assert.equal(await wrapLength(),2.5)
+  await run('redo();window.porch=M.rooms.find(q=>q.porch&&!q.wrapOf)')
+  assert.equal(await wrapLength(),0)
   assert.deepEqual(errors,[])
-  console.log('Porch roof, supports, stairs, upper wall and 3D dimension checks passed')
+  console.log('Porch roof, supports, stairs, upper wall, 3D dimensions and short wraps passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
