@@ -150,6 +150,34 @@ const {chromium}=require('playwright')
   assert.ok(await flush.isChecked())
   assert.deepEqual(await run('[snapshot(),hist.length]'),below)
   assert.match(await page.locator('#toast').innerText(),/clear the roof/i)
+  // Shorten the wall independently of the roof plate. Probe the actual exterior
+  // across the join, since an interior wall behind a hole can hide it in Lines.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-17,-17,34,34,'Living');addLevel();
+   LVL()[1].h=M.wallH=4;
+   Object.assign(addRoofRect(-17.297,-17.297,17.297,17.297,'gable'),{onLv:1,ridge:'x',pitch:14,ov:1});
+   addDormer({roof:M.roofs[0].id,x:0,y:${face},wall:true});setDormerHead(DORS()[0],9+1/12);
+   sel={kind:'wall',id:M.walls.find(w=>w.a.y===17&&w.b.y===17).id};changed();changedSel()`)
+  const fixedHead=await head()
+  await page.fill('#wht',"3'")
+  await page.press('#wht','Enter')
+  assert.equal(await run("M.walls.find(w=>w.id===sel.id).ht"),3)
+  const checkExterior=async()=>{
+   const depths=await run(`(()=>{
+    build3dMain();R3.group.updateMatrixWorld(true)
+    const meshes=[];R3.group.traverse(o=>{if(o.isMesh&&o.userData.tag)meshes.push(o)})
+    const dm=DORS()[0],inside=dormerGeo(dm).W/2-dormerT(dm).tS
+    const xs=[0,...[-1,1].flatMap(s=>[1.7,inside+.005,inside+.011].map(x=>s*x))]
+    return xs.flatMap(x=>[2.9,3.1,3.5,3.9,4.1].map(h=>{
+     const ray=new THREE.Raycaster(new THREE.Vector3(x,lvZ(1)+h,18),new THREE.Vector3(0,0,-1))
+     return ray.intersectObjects(meshes,false)[0]?.point.z
+    }))
+   })()`)
+   assert.ok(depths.every(z=>Math.abs(z-face)<.001),`Gap below flush dormer: ${depths}`)
+   assert.equal(await head(),fixedHead)
+  }
+  await checkExterior()
+  await run('switchLevel(0)')
+  await checkExterior()
   assert.deepEqual(errors,[])
   console.log('Dormer flush placement, head height, width, eaves, part edits, validation, undo and save passed')
  }finally{await browser.close()}
