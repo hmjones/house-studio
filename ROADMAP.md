@@ -57,3 +57,5 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 ### Rehearsal findings
 
 - A4, A6, A9 — Rendering a different floor could substitute its walls for the walls supporting a raised gable. This incorrectly suppressed upper windows and interrupted the siding. Fixed the level lookup and added a regression in tests/envelope.cjs that checks the bearing height and window from both floors.
+- A1 — Publishing directly from plan could give the hidden camera a zero aspect ratio and produce a white cover. Ignore zero-sized resize events, frame the full model at the cover aspect ratio and restore the renderer after capture. Check nonblank image pixels in tests/publishing.cjs.
+- A10 — Enlargements triggered false warnings for source labels entirely beyond the crop. Check source text crossing a crop edge and all local annotations. Verify both cases in tests/publishing.cjs.

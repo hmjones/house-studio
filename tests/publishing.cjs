@@ -42,6 +42,25 @@ const {chromium}=require('playwright')
   const input=async(id,value)=>{const f=page.locator(id);await f.fill(value);await f.blur()}
   const ready=()=>page.waitForSelector('#shpdf:enabled')
   await ready()
+  // Publishing straight from plan view must frame a real model even when
+  // the interactive 3D canvas is hidden and has no CSS dimensions.
+  assert.ok(await run("R3.persp.aspect>0&&R3.persp.position.toArray().every(Number.isFinite)"))
+  const contrast=await page.locator('.shin image').first().evaluate(async el=>{
+   const img=new Image();img.src=el.getAttribute('href');await img.decode()
+   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=100
+   const g=canvas.getContext('2d');g.drawImage(img,0,0,160,100)
+   const pixels=g.getImageData(0,0,160,100).data.filter((_,i)=>i%4===0)
+   return Math.max(...pixels)-Math.min(...pixels)
+  })
+  assert.ok(contrast>25,'Cover should contain visible geometry')
+  const checks=await run(`(()=>{
+   const root=document.createElement('div')
+   root.innerHTML='<div class="shin"><svg width="300" height="150"><svg width="100" height="100" viewBox="0 0 100 100"><g data-crop-source="1"><text x="120" y="20">Outside</text><text x="95" y="45">Partial</text></g><text x="120" y="70">Local</text></svg></svg></div>'
+   document.body.appendChild(root)
+   try{return inspectSheetText(root,{sheets:[{no:'A'}]})}finally{root.remove()}
+  })()`)
+  assert.equal(checks.length,2)
+  assert.match(checks.join(' '),/Partial.*Local/)
   await click('shtb')
   await input('#tb_client','Sample client')
   await input('#tb_revision','R02')

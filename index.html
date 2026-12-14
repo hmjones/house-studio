@@ -6460,7 +6460,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const r=canvas.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
   });
  R3={renderer,scene,persp,ortho,controls,group,sun,hemi,ground,userMoved:false};
- new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
+ new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();if(r.width<1||r.height<1)return;renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
 const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['mc'+col+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.9}));
 function mats(elev){const k=elev?'e':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
  return MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
@@ -9058,6 +9058,7 @@ function drawingImage(d,sc,screen=false){
   rv=im.rv;for(const w of [2,3]){const line=im.R.lines[w]||[];for(let j=0;j<line.length;j+=2)ends.push(line[j]+im.off,line[j+1]+im.cy)}
  }
  const box=d.crop||bounds,w=(box.x1-box.x0)*k,h=(box.y1-box.y0)*k,vb=[box.x0*k,box.y0*k,w,h];
+ if(d.crop&&g&&!screen)g='<g data-crop-source="1">'+g+'</g>';
  let inner=d.ink==='light'?'<g opacity=".45">'+g+'</g>':g;
  if(d.electrical)inner+=lightingSVG(d,k,ends,screen);
  if(!screen)inner+=annSVG(d.id,x=>x*k,z=>-z*k,k,true);
@@ -9223,6 +9224,9 @@ function inspectSheetText(root,set){
     }else boxes.set(owner,owner.getBoundingClientRect())
    }
    const b=boxes.get(owner);
+   // Crops keep the entire source drawing in the SVG. Only flag partial
+   // labels at the crop boundary, while checking every local annotation.
+   if(el.closest('[data-crop-source]')&&(r.right<=b.left||r.left>=b.right||r.bottom<=b.top||r.top>=b.bottom))continue;
    if([page,b].some(q=>r.left<q.left-1||r.right>q.right+1||r.top<q.top-1||r.bottom>q.bottom+1))warn('Check clipped text “'+el.textContent.slice(0,50)+'”')
   }
  });
@@ -9717,10 +9721,10 @@ function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.
   s+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw*1.2}" stroke-linejoin="round"/>`;if(id&&!print)s+=`<path d="${d}" fill="none" stroke="transparent" stroke-width="12"/>`}
  return hit+s+'</g>'}
 // a view of the house for the cover, in black and white like a rendering on the set
-function captureCover(){const image=M.tb?.cover;if(typeof image==='string'&&/^data:image\/(png|jpeg);base64,[a-z0-9+/=]+$/i.test(image))return image;if(!R3)return null;const keep=view3.mode,r=R3.renderer,pr=r.getPixelRatio(),c=R3.persp,a0=c.aspect;let url=null;
- try{view3.mode='3d';build3d();const bg=R3.scene.background;R3.scene.background=new THREE.Color('#ffffff');r.setPixelRatio(1);r.setSize(2400,1500,false);c.aspect=2400/1500;c.updateProjectionMatrix();r.render(R3.scene,c);
-  const cv=document.createElement('canvas');cv.width=2400;cv.height=1500;const x=cv.getContext('2d');x.filter='grayscale(1) contrast(1.08)';x.drawImage(r.domElement,0,0);url=cv.toDataURL('image/jpeg',.9);R3.scene.background=bg}
- finally{r.setPixelRatio(pr);const vr=$('#view').getBoundingClientRect();r.setSize(vr.width,vr.height,false);c.aspect=a0;c.updateProjectionMatrix();view3.mode=keep;build3d()}
+function captureCover(){const image=M.tb?.cover;if(typeof image==='string'&&/^data:image\/(png|jpeg);base64,[a-z0-9+/=]+$/i.test(image))return image;if(!R3)return null;const keep=view3.mode,r=R3.renderer,pr=r.getPixelRatio(),c=R3.persp,a0=c.aspect,size=r.getSize(new THREE.Vector2()),cut=view3.cut,bg=R3.scene.background;let url=null;
+ try{view3.mode='3d';view3.cut=false;r.setPixelRatio(1);r.setSize(2400,1500,false);c.aspect=2400/1500;c.updateProjectionMatrix();build3dMain();R3.scene.background=new THREE.Color('#ffffff');r.render(R3.scene,c);
+  const cv=document.createElement('canvas');cv.width=2400;cv.height=1500;const x=cv.getContext('2d');x.filter='grayscale(1) contrast(1.08)';x.drawImage(r.domElement,0,0);url=cv.toDataURL('image/jpeg',.9)}
+ finally{R3.scene.background=bg;r.setPixelRatio(pr);r.setSize(size.x,size.y,false);c.aspect=a0;c.updateProjectionMatrix();view3.mode=keep;view3.cut=cut;build3d()}
  return url}
 // drawing title: a split bubble (drawing number over sheet number), the title on a rule, the scale beneath
 function drawTitle(x,y,n,sheet,title,scale,big){const r=(big?.2:.15)*DPI,fs=big?15:11;return`<g transform="translate(${x},${y})"><circle cx="${r}" cy="0" r="${r}" fill="#fff" stroke="#111214" stroke-width="1.2"/><line x1="0" y1="0" x2="${2*r}" y2="0" stroke="#111214" stroke-width="1"/>
