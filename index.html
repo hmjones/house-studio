@@ -720,8 +720,8 @@ function refitRooms(){const sig=JSON.stringify([curLv,M.walls.map(w=>[w.a.x,w.a.
   if(r.fit===fs2)continue;r.fit=fs2;const[m0,...more]=rs;r.x=m0.x0;r.y=m0.y0;r.w=m0.x1-m0.x0;r.h=m0.y1-m0.y0;if(more.length)r.ext=more.map(q=>({x:q.x0,y:q.y0,w:q.x1-q.x0,h:q.y1-q.y0}));else delete r.ext;r.seed={x:sd.x,y:sd.y}}
  if(clash)setTimeout(()=>toast(`${clash.name} now shares its space with another room. Remove one, or split them with a separation line`),30)}
 /* the floor inside the walls: each side pulled in to the face of the wall it sits on */
-function netRects(r){return RRECTS(r).map(q=>{let x0=q.x,x1=q.x+q.w,y0=q.y,y1=q.y+q.h;
- for(const w of M.walls){const vt=Math.abs(w.a.x-w.b.x)<EPS,hz=Math.abs(w.a.y-w.b.y)<EPS;if(!vt&&!hz)continue;const c=vt?w.a.x:w.a.y,lo=Math.min(vt?w.a.y:w.a.x,vt?w.b.y:w.b.x),hi=Math.max(vt?w.a.y:w.a.x,vt?w.b.y:w.b.x),A=vt?q.y:q.x,B=vt?q.y+q.h:q.x+q.w;if(Math.min(hi,B)-Math.max(lo,A)<.5)continue;const h=w.t/2;
+function netRects(r,walls=M.walls){return RRECTS(r).map(q=>{let x0=q.x,x1=q.x+q.w,y0=q.y,y1=q.y+q.h;
+ for(const w of walls){const vt=Math.abs(w.a.x-w.b.x)<EPS,hz=Math.abs(w.a.y-w.b.y)<EPS;if(!vt&&!hz)continue;const c=vt?w.a.x:w.a.y,lo=Math.min(vt?w.a.y:w.a.x,vt?w.b.y:w.b.x),hi=Math.max(vt?w.a.y:w.a.x,vt?w.b.y:w.b.x),A=vt?q.y:q.x,B=vt?q.y+q.h:q.x+q.w;if(Math.min(hi,B)-Math.max(lo,A)<.5)continue;const h=w.t/2;
   if(vt){if(Math.abs(c-q.x)<h+.05)x0=Math.max(x0,c+h);if(Math.abs(c-(q.x+q.w))<h+.05)x1=Math.min(x1,c-h)}else{if(Math.abs(c-q.y)<h+.05)y0=Math.max(y0,c+h);if(Math.abs(c-(q.y+q.h))<h+.05)y1=Math.min(y1,c-h)}}
  return{x:x0,y:y0,w:Math.max(0,x1-x0),h:Math.max(0,y1-y0)}})}
 const NETA=()=>(M.areaMode||'net')==='net';
@@ -2350,6 +2350,7 @@ const CT={door:['base','Door base',[9,12,15,18,21,24,27,30,33,36],18,'A drawer o
  lazy:['base','Lazy susan corner',[33,36],36,'Fills an inside corner, 24" deep along both walls, with a pie-cut door'],
  bfill:['base','Filler',[1.5,3,6],3,'Closes a gap at a wall or a corner'],
  wall:['upper','Wall cabinet',[9,12,15,18,21,24,27,30,33,36],30,'One door, or two from 27" up'],
+ garage:['upper','Appliance garage',[24,27,30,33,36,42,48],30,'Countertop storage with doors, a rolling front or an open bay'],
  glass:['upper','Glass doors',[12,15,18,21,24,27,30,33,36],30,'Glass-panel doors'],
  uopen:['upper','Floating shelves',[12,18,24,30,36,42,48,54,60,72],36,'Wall-mounted boards · 1½″ thick · 12″ deep'],
  ucorner:['upper','Corner wall cabinet',[24],24,'Fills an inside corner, 12" deep along both walls, with a pie-cut door'],
@@ -2361,7 +2362,7 @@ const CT={door:['base','Door base',[9,12,15,18,21,24,27,30,33,36],18,'A drawer o
 const CUCATS=[['base','Base'],['upper','Upper'],['tall','Tall'],['shelves','Floating shelves'],['island','Island']];
 const isU=c=>!!c&&c.u===2,cuT=c=>CT[c.t]||CT.door,cuCat=c=>cuT(c)[0];
 const cuLegT=t=>t==='lazy'?2:t==='ucorner'?1:0,cuLeg=c=>cuLegT(c.t),cuCorner=t=>t==='lazy'||t==='ucorner'||t==='blind';
-const cuDT=(t,w)=>cuLegT(t)?w:CT[t][0]==='upper'?1:2,cuD=c=>cuDT(c.t,c.w);
+const cuDT=(t,w)=>t==='garage'?1.5:cuLegT(t)?w:CT[t][0]==='upper'?1:2,cuD=c=>cuDT(c.t,c.w);
 const cuLayT=t=>CT[t][0]==='upper'?['wall']:CT[t][0]==='tall'?['wall','floor']:['floor'],cuLay=c=>cuLayT(c.t);
 const cuFill=t=>t==='bfill'||t==='ufill'||t==='tfill';
 function cuG(c){const u={x:c.ux,y:c.uy};return{a:{x:c.x-u.x*c.w/2,y:c.y-u.y*c.w/2},u,n:{x:-u.y,y:u.x}}}
@@ -2385,7 +2386,7 @@ function cuPlacement(){
  if(CUTOOL.t==='uopen')return {shelfCount:shelfLayout(CUTOOL).count};
  return CUTOOL.t==='range'?{hood:CUTOOL.hood||'taper'}:{}
 }
-function cuZ(c){if(c.t==='uopen'){const {bottom,top}=shelfLayout(c);return [bottom,top]}const H=finishedHeight(SWP?.i??curLv),cat=cuCat(c);if(cat==='base')return[0,3];if(cat==='tall')return[0,Math.min(H-.01,8)];const z0=4.5;return[z0,c.ht?Math.min(H-.01,z0+c.ht):H-.01]}
+function cuZ(c){if(c.t==='uopen'){const {bottom,top}=shelfLayout(c);return [bottom,top]}const H=finishedHeight(SWP?.i??curLv),cat=cuCat(c);if(cat==='base')return[0,3];if(cat==='tall')return[0,Math.min(H-.01,8)];if(c.t==='garage')return[3,H-.01];const z0=4.5;return[z0,c.ht?Math.min(H-.01,z0+c.ht):H-.01]}
 const CUN=()=>CABS().filter(isU),CGRP=()=>M.cgrp||(M.cgrp={});
 function ptInP(p,P){let ins=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)ins=!ins}return ins}
 function quadsHit(A,B,tol=.01){for(const P of[A,B])for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],L=Math.hypot(q.x-p.x,q.y-p.y);if(L<1e-9)continue;const ax={x:-(q.y-p.y)/L,y:(q.x-p.x)/L};let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;
@@ -2394,15 +2395,17 @@ function quadsHit(A,B,tol=.01){for(const P of[A,B])for(let i=0;i<P.length;i++){c
 function cuHits(c,skip){const Q=cuQuads(c),lay=cuLay(c);for(const o of CUN()){if(o===skip||o.id===c.id||(skip&&o.id===skip.id))continue;if(!cuLay(o).some(g=>lay.includes(g)))continue;for(const a of Q)for(const b of cuQuads(o))if(quadsHit(a,b))return true}
  for(const w of M.walls){if(len(w)<.05)continue;const S=wallShape(w);for(const a of Q)if(quadsHit(a,S))return true}return false}
 /* the stretches of a wall face blocked for a cabinet on these layers, as distances t along uu from the face's start */
-function cuBlocks(f,uu,lay,Dg,skip){const O=f.A,nn=f.n,T=p=>(p.x-O.x)*uu.x+(p.y-O.y)*uu.y,Dd=p=>(p.x-O.x)*nn.x+(p.y-O.y)*nn.y,out=[],d0=.02,d1=Dg-.02;
+function cuBlocks(f,uu,lay,Dg,skip,type){const O=f.A,nn=f.n,T=p=>(p.x-O.x)*uu.x+(p.y-O.y)*uu.y,Dd=p=>(p.x-O.x)*nn.x+(p.y-O.y)*nn.y,out=[],d0=.02,d1=Dg-.02;
  for(const o of CUN()){if(o===skip||(skip&&o.id===skip.id))continue;if(o.t==='range'&&!o.free&&o.hood!=='none'&&lay.includes('wall')&&cuFaceOf(o)(f)){const center=T(o),half=hoodWidth(o)/2;out.push([center-half,center+half])}if(!cuLay(o).some(g=>lay.includes(g)))continue;const P=cuPoly(o);let lo=1e9,hi=-1e9;
   for(let i=0;i<P.length;i++){const A=P[i],B=P[(i+1)%P.length],da=Dd(A),db=Dd(B),ta=T(A),tb=T(B);let k0=0,k1=1;
    if(Math.abs(db-da)<1e-9){if(da<=d0||da>=d1)continue}else{let ka=(d0-da)/(db-da),kb=(d1-da)/(db-da);if(ka>kb)[ka,kb]=[kb,ka];k0=Math.max(0,ka);k1=Math.min(1,kb);if(k1<=k0)continue}
    for(const k of[k0,k1]){const t=ta+(tb-ta)*k;lo=Math.min(lo,t);hi=Math.max(hi,t)}}
   if(hi>lo+1e-4)out.push([lo,hi])}
  for(const o of M.openings){if(o.wallId!==f.w.id)continue;const g=openingGeo(o);if(!g)continue;
-  if(o.type==='window'){const s0=o.sill||0,s1=s0+o.h;if(!lay.includes('wall')&&s0>=2.95)continue;if(!lay.includes('floor')&&s1<=4.5)continue}
-  const t=T(g.c),hw=o.w/2+.17;out.push([t-hw,t+hw])}
+  if(o.type==='window'){const s0=o.sill||0,s1=s0+o.h;if(!lay.includes('wall')&&s0>=2.95)continue;if(!lay.includes('floor')&&s1<=(type==='garage'?3:4.5))continue}
+  const style=o.type==='opening'&&o.caseStyle||TRIM().casing;
+  const clearance=style==='none'?0:((o.type==='opening'&&o.caseWidth||TRIM().cw)/12)+(style==='craftsman'?.08:.01);
+  const t=T(g.c),hw=o.w/2+Math.max(.17,clearance);out.push([t-hw,t+hw])}
  return out}
 const cuFaceOf=c=>f=>{const nn=f.n,d=(c.x-f.A.x)*nn.x+(c.y-f.A.y)*nn.y;return Math.abs(d)<.06&&Math.abs(nn.x*-c.uy+nn.y*c.ux)>.999};
 /* where a cabinet of type t and width w goes for the point p (the middle of where you want its box):
@@ -2413,7 +2416,7 @@ function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLay
  if(room&&!o.free)for(const f of roomFaceRuns(room)){if(o.lock&&!o.lock(f))continue;const dn=(p.x-f.A.x)*f.n.x+(p.y-f.A.y)*f.n.y,sp=(p.x-f.A.x)*f.u.x+(p.y-f.A.y)*f.u.y;
   if(!o.lock&&(dn<-.5||dn>Dg/2+(cat==='upper'?3:1.6)||sp<f.a-1.5||sp>f.b+1.5))continue;const sc=Math.abs(dn-Dg/2)+Math.max(0,f.a-sp,sp-f.b);if(!best||sc<best.sc)best={f,sc}}
  if(best){const f=best.f,uu={x:f.n.y,y:-f.n.x},sg=uu.x*f.u.x+uu.y*f.u.y,ta=Math.min(f.a*sg,f.b*sg),tb=Math.max(f.a*sg,f.b*sg),tp=(p.x-f.A.x)*uu.x+(p.y-f.A.y)*uu.y,at=t0=>({x:f.A.x+uu.x*t0,y:f.A.y+uu.y*t0});
-  let free=[[ta,tb]];for(const[a,b]of cuBlocks(f,uu,lay,Dg,skip))free=subtract(free,a,b);const room2=free;free=free.filter(([a,b])=>b-a>=w-1e-4);
+  let free=[[ta,tb]];for(const[a,b]of cuBlocks(f,uu,lay,Dg,skip,t))free=subtract(free,a,b);const room2=free;free=free.filter(([a,b])=>b-a>=w-1e-4);
   const out=(t0,side,ok)=>{const q=at(t0);return{x:q.x,y:q.y,ux:uu.x,uy:uu.y,side,ok,face:f,t:t0,free:0,ivs:room2}};
   if(cuCorner(t)){const lowIn=sg>0?f.kA>.05:f.kB<-.05,highIn=sg>0?f.kB<-.05:f.kA>.05,cands=[];
    for(const[a,b]of free){if(lowIn&&Math.abs(a-ta)<1e-3)cands.push({t:a+w/2,side:'L'});if(highIn&&Math.abs(b-tb)<1e-3)cands.push({t:b-w/2,side:'R'})}
@@ -3015,6 +3018,7 @@ function cuThumb(t){const cat=CT[t][0],W=30,H0=cat==='upper'?18:cat==='tall'?30:
  if(t==='door')g+=r(.08,.92,.08,.26)+doors(.32,.92,.46)+dr(.17);
  else if(t==='drawers')g+=r(.08,.92,.08,.29)+r(.08,.92,.35,.59)+r(.08,.92,.65,.92)+[.185,.47,.785].map(dr).join('');
  else if(t==='sink')g+=r(.08,.92,.08,.26)+doors(.32,.92,.46);else if(t==='dw'||t==='trash')g+=r(.08,.92,.08,.92)+h(.5,.16);else if(t==='range')g+=r(.08,.92,.2,.8)+`<line x1="${x0+.2*W}" y1="${y0+.1*H0}" x2="${x0+.8*W}" y2="${y0+.1*H0}" stroke="currentColor" stroke-width="1.4"/>`;
+ else if(t==='garage')g+=doors(.04,.4,.32)+r(.08,.92,.46,.96)+[.55,.64,.73,.82].map(y=>r(.09,.91,y,y+.01)).join('');
  else if(t==='uopen')g='<path d="M2 9H32V11H2ZM2 22H32V24H2Z" fill="currentColor"/>';
  else if(t==='bopen')g+=`<line x1="${x0}" y1="${y0+H0/2}" x2="${x0+W}" y2="${y0+H0/2}" stroke="currentColor" stroke-width=".9"/>`;else if(t==='blind')g+=r(.08,.45,.08,.92)+r(.55,.92,.08,.26)+r(.55,.92,.32,.92);
  else if(t==='lazy'||t==='ucorner')g+=r(.08,.49,.08,.92)+r(.51,.92,.08,.92);else if(t==='wall')g+=doors(.08,.92,.75);else if(t==='glass')g+=`<rect x="${x0+.15*W}" y="${y0+.15*H0}" width="${.7*W}" height="${.7*H0}" fill="currentColor" opacity=".18"/>`+doors(.08,.92,.75);
@@ -3089,16 +3093,47 @@ function cuToolInsp(){if(islandDraft)return islandTool();const t=CUTOOL.t,cat=CT
  bindKitchenCards(k=>{CUTOOL.hood=k;saveCU();renderInsp()});
  insp.querySelectorAll('[data-cut]').forEach(b=>b.onclick=()=>{const k=b.dataset.cut;CUTOOL={t:k,w:CT[k][3]/12};saveCU();cabGhost=null;renderInsp();draw()});
  $('#cutw').onchange=e=>{CUTOOL.w=+e.target.value/12;saveCU();cabGhost=null;const btn=insp.querySelector('[data-cut="'+t+'"]');if(btn)btn.querySelector('svg').outerHTML=cuThumb(t);draw()}}
+function kitchenExtras(c){
+ const t=c.t;
+ if(t==='fridge')return kitchenField('cuFridge','Front',[['steel','Stainless steel'],['panel','Integrated panels']],c.fridgeFace||'steel');
+ if(t==='garage')return kitchenField('cuGarage','Appliance bay',[['doors','Pocket doors'],['open','Open'],['roll','Tambour']],c.bay||'doors');
+ if(t==='pantry')return kitchenField('cuPantry','Lower storage',[['doors','Doors'],['drawers','Three drawers']],c.pantryBase||'doors');
+ if(cuCat(c)==='base'&&!c.free&&!cuLeg(c))return kitchenField('cuSplash','Counter splash',[['0','None'],['4','4″'],['6','6″'],['18','To uppers · 18″'],['30','30″']],String(c.splash||0));
+ return ''
+}
+// A backsplash stops at openings and countertop appliance bays, even across a unit joint.
+function splashStrips(c,G){
+ if(!c.splash||c.free||cuLeg(c))return [];
+ const end=3+c.splash/12,stops=[];
+ const along=p=>(p.x-G.a.x)*G.u.x+(p.y-G.a.y)*G.u.y;
+ const depth=p=>(p.x-G.a.x)*G.n.x+(p.y-G.a.y)*G.n.y;
+ for(const o of M.openings){
+  const wall=W(o.wallId);if(!wall)continue;
+  const u=dir(wall),center={x:wall.a.x+u.x*o.s,y:wall.a.y+u.y*o.s};
+  if(Math.abs(depth(center))>wall.t/2+.12||Math.abs(u.x*G.u.x+u.y*G.u.y)<.999)continue;
+  const x=along(center),trim=(o.caseStyle||TRIM().casing)==='none'?0:(o.caseWidth||TRIM().cw)/12;
+  stops.push([x-o.w/2-trim,x+o.w/2+trim,(o.sill||0)-trim])
+ }
+ for(const q of CUN())if(cuCat(q)==='upper'&&Math.abs(depth(q))<.1&&q.ux*G.u.x+q.uy*G.u.y>.999)
+  stops.push([along(q)-q.w/2,along(q)+q.w/2,cuZ(q)[0]]);
+ const xs=[0,...stops.flatMap(q=>q.slice(0,2)).filter(x=>x>0&&x<c.w),c.w].sort((a,b)=>a-b),out=[];
+ for(let j=1;j<xs.length;j++){
+  const l=xs[j-1],r=xs[j],z=Math.min(end,...stops.filter(([a,b])=>a<r&&b>l).map(q=>q[2]));
+  if(z>3&&r-l>.001)out.push([l,r,z])
+ }
+ return out
+}
 function cuInsp(c){const t=c.t,cat=cuCat(c),G0=c.grp&&CGRP()[c.grp],single=['door','wall','glass','pantry'].includes(t)&&c.w<=2.01;
  const gaps=cuGapOptions(c);
  insp.innerHTML=`<h4>${esc(CT[t][1])}</h4><div class="sub">${cuIn(c.w)} wide · ${cuIn(cuLeg(c)?c.w:cuD(c))} deep${c.free?' · standing free':''}${c.grp?' · in an island':''}</div>
  <div class="f"><label for="cuty">Kind</label><select id="cuty">${Object.entries(CT).filter(([k,v])=>v[0]===cat).map(([k,v])=>`<option value="${k}"${k===t?' selected':''}>${esc(v[1])}</option>`).join('')}</select></div>
  <div class="f"><label for="cuwd">Width</label><select id="cuwd">${cuWidthOpts(t,c.w)}</select></div>
  ${t==='range'&&!c.free?hoodSettings(c):''}
+ ${kitchenExtras(c)}
  ${t==='drawers'?kitchenField('cuCount','Drawer layout',[[2,'Two deep'],[3,'Three drawers'],[4,'Four equal']],c.drawerCount||3):''}
  ${cuFill(t)?`<div class="f"><label for="cuwx">Exact width</label><input type="text" id="cuwx" value="${esc(cuIn(c.w))}"></div>`:''}
  ${single?`<div class="f"><label>Hinge</label>${segHTML('cuhg',[['L','Left'],['R','Right']],c.hinge||'R')}</div>`:''}
- ${t==='uopen'?shelfField(c)+'<p class="note">1½″ thick · 12″ deep</p>':cat==='upper'?`<div class="f"><label>Height</label>${segHTML('cuht',[[0,'To ceiling'],[2.5,'30"'],[3,'36"'],[3.5,'42"']],c.ht||0)}</div>`:''}
+ ${t==='uopen'?shelfField(c)+'<p class="note">1½″ thick · 12″ deep</p>':cat==='upper'&&t!=='garage'?`<div class="f"><label>Height</label>${segHTML('cuht',[[0,'To ceiling'],[2.5,'30"'],[3,'36"'],[3.5,'42"']],c.ht||0)}</div>`:''}
  <div class="acts"><button class="btn" id="cucl">‹ Add one left</button><button class="btn" id="cucr">Add one right ›</button></div>
  ${gaps.length?'<div class="eyeb">Fill available space</div><div class="acts">'+gaps.map((o,i)=>'<button class="btn" data-gap="'+i+'">'+o.label+'</button>').join('')+'</div>':''}
  ${c.free?`<div class="eyeb">Standing free</div><div class="acts"><button class="btn" id="curot">Turn 90°</button>${c.grp?`<button class="btn dark" id="cuisl">Island settings</button><button class="btn" id="cuung">Take out of island</button>`:`<button class="btn dark" id="cumk">Make an island</button>`}</div>`:''}
@@ -3106,6 +3141,8 @@ function cuInsp(c){const t=c.t,cat=cuCat(c),G0=c.grp&&CGRP()[c.grp],single=['doo
  <p class="note">${c.free?'Drag the handles in 3D, or drag it on the plan, to move it. It snaps to the cabinets beside or behind it.':'Drag the blue arrow in 3D, or drag it on the plan, to slide it along the wall. Click an arrow head to jump it to the next stop that way: a corner, a door, or the next cabinet.'}</p>
  ${cuStyleHTML(c)}`;
  const ed2=f=>{const b=snapshot();if(f()===false){M=JSON.parse(b);toast('It does not fit there');return renderInsp()}commit(b)};
+ bindSeg('cuFridge',v=>{c.fridgeFace=v});bindSeg('cuGarage',v=>{c.bay=v});
+ bindSeg('cuPantry',v=>{c.pantryBase=v});bindSeg('cuSplash',v=>{c.splash=+v});
  if(t==='range'&&!c.free){
   bindKitchenCards(k=>ed2(()=>{if(k!==c.hood){c.hood=k;delete c.hoodFinish}}));
   bindSeg('hoodWidth',v=>{c.hoodExtra=+v});bindSeg('hoodHeight',v=>{c.hoodZ=+v});bindSeg('hoodFinish',v=>{c.hoodFinish=v})
@@ -3380,6 +3417,7 @@ function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuSt
    }
   };
   if(cat==='base'){
+   for(const [a,b,z] of splashStrips(c,G))boxW(G,a,b,0,.0625,3,z,top,true);
    if(t==='range'){const p=0,q=w;boxW(G,p+.02,q-.02,0,2.17,0,3,steel,true);boxW(G,p+.02,q-.02,.1,2.1,3,3.02,dark);boxW(G,p+.15,q-.15,2.17,2.2,.5,2.5,dark,true);boxW(G,p+.25,q-.25,2.2,2.26,2.38,2.44,steel);
     // Grates and controls scale with the range.
     const count=w>=3?3:2;
@@ -3413,6 +3451,25 @@ function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuSt
    fronts(G,{p:0,q:w,kind,T:tiles(kind,0,w,.33,2.875,'base')},.33,2.875,2,1,'base');
    if(t==='sink'){const m2=w/2,bw=Math.min(1.15,w/2-.3);boxW(G,m2-bw,m2+bw,.45,1.75,3,3.012,dark);boxW(G,m2-.04,m2+.04,.22,.3,3,3.9,metal);boxW(G,m2-.04,m2+.04,.22,.75,3.82,3.9,metal)}
    return}
+  if(t==='garage'){
+   const d=cuD(c),h=zt-cuCrownHeight(S),split=Math.min(h,5);
+   boxW(G,0,w,0,.055,3,split,body);
+   for(const a of [0,w-FT])boxW(G,a,a+FT,.055,d,3,split,body,true);
+   boxW(G,FT,w-FT,.055,d,split-FT,split,body,true);
+   if(c.bay==='roll'){
+    const count=Math.ceil((split-3)*10),step=(split-3)/count;
+    for(let i=0;i<count;i++)boxW(G,FT,w-FT,d-.04,d+.01,3+i*step,3+(i+1)*step-.006,body,true);
+    boxW(G,w/2-.25,w/2+.25,d+.01,d+.09,3.1,3.15,metal,true)
+   }else if(c.bay!=='open'){
+    const T=[{a:0,b:w/2,y0:3,y1:split,t:'door',h:'L'},{a:w/2,b:w,y0:3,y1:split,t:'door',h:'R'}];
+    fronts(G,{p:0,q:w,T},3,split,d,1,'base')
+   }
+   if(h>split+.01){
+    boxW(G,0,w,0,d,split,zt,body);
+    fronts(G,{p:0,q:w,T:tiles('cab',0,w,split,h,'upper')},split,h,d,-1,'upper')
+   }
+   return
+  }
   if(t==='uopen'){
    const {count,bottom,step}=shelfLayout(c);
    for(let i=0;i<count;i++){const z=bottom+i*step;boxW(G,0,w,0,cuD(c),z,z+SHELF_THICKNESS,body,true)}
@@ -3425,6 +3482,18 @@ function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuSt
    fronts(G,{p:0,q:w,kind,T:tiles(kind,0,w,z0,ztop,'upper')},z0,ztop,1,-1,'upper');return}
   /* tall */
   const z1=zt,ztop=z1-cuCrownHeight(S);
+  if(t==='fridge'&&c.fridgeFace==='panel'){
+   const h=Math.min(6.25,ztop),mid=w/2;
+   boxW(G,0,w,0,2,.33,z1,body,true);plinth(0,w,0,1.8);
+   const T=[{a:0,b:w,y0:.33,y1:2.35,t:'drawer'},{a:0,b:mid,y0:2.35,y1:h,t:'door',h:'L'},{a:mid,b:w,y0:2.35,y1:h,t:'door',h:'R'}];
+   if(ztop-h>.45)T.push(...tiles('cab',0,w,h,ztop,'upper').map(f=>({...f,upper:true})));else T[1].y1=T[2].y1=ztop;
+   fronts(G,{p:0,q:w,T},.33,ztop,2,1,'tall');return
+  }
+  if(t==='pantry'&&c.pantryBase==='drawers'){
+   boxW(G,0,w,0,2,.33,z1,body);plinth(0,w,0,1.75);
+   const T=[...tiles('drawers',0,w,.33,2.875,'base'),...tiles('cab',0,w,2.875,ztop,'upper').map(f=>({...f,upper:true}))];
+   fronts(G,{p:0,q:w,T},.33,ztop,2,1,'tall');return
+  }
   if(t==='fridge'){boxW(G,.02,w-.02,0,2.5,0,6.25,steel,true);boxW(G,.03,w/2-.01,2.5,2.53,2.4,6.24,steel,true);boxW(G,w/2+.01,w-.03,2.5,2.53,2.4,6.24,steel,true);boxW(G,.03,w-.03,2.5,2.53,.02,2.36,steel,true);for(const s of[w/2-.12,w/2+.12])boxW(G,s-.02,s+.02,2.53,2.6,3.4,5.2,dark);boxW(G,Math.min(.4,w*.2),w-Math.min(.4,w*.2),2.53,2.6,2.1,2.15,dark);
    if(z1>6.5){boxW(G,0,w,0,2,6.25,z1,body);fronts(G,{p:0,q:w,T:tiles('cab',0,w,6.25,ztop,'upper')},6.25,ztop,2,-1,'upper')}return}
   boxW(G,0,w,0,2,.33,z1,body);plinth(0,w,0,1.75);if(cuFill(t)){boxW(G,0,w,2,2.0625,.33,ztop,body,true);return}
@@ -4929,7 +4998,13 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  for(const o of M.openings){if(!BLOCKED.has(o.id))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},h=w.t/2+.35,c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},P=[[-.5,-1],[.5,-1],[.5,1],[-.5,1]].map(([a,b])=>toS({x:c.x+u.x*o.w*a+n.x*h*b,y:c.y+u.y*o.w*a+n.y*h*b}));
   g+=`<polygon points="${P.map(q=>N(q.x)+','+N(q.y)).join(' ')}" fill="rgba(214,58,47,.12)" stroke="#d63a2f" stroke-width="1.4" stroke-dasharray="4 3" pointer-events="none"/>`}
  if(!drawingPrint?.hide.includes('dims'))for(const d of DIMS()){const on=sel&&sel.kind==='dim'&&sel.id===d.id;g+=dimSVG(d,on?'#2f55d4':'#3a3c40',true)}
- if(!drawingPrint?.hide.includes('sections'))for(const sc of SECS())if(!sc.room||(sc.li||0)===curLv)g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id);if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
+ if(!drawingPrint?.hide.includes('sections')){
+  const groups=new Set();
+  for(const sc of SECS())if(!sc.room||(sc.li||0)===curLv){
+   if(sc.kind==='iel'&&sc.g&&sc.dir){if(!groups.has(sc.g))g+=ielSVG(sc.g,sel?.kind==='iel'&&sel.id===sc.g);groups.add(sc.g)}
+   else g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id)
+  }
+ }if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
  const b=bbox();if(b&&!drag){const ad=drawingPrint?.hide.includes('dims')||M.autoDims!==true?'':autoDims();if(ad)g+=`<g pointer-events="none">${ad}</g>`;else if(ad===null)g+=dimLine({x:b.x0,y:b.y0},{x:b.x1,y:b.y0},-34,fmt(b.x1-b.x0))+dimLine({x:b.x0,y:b.y1},{x:b.x0,y:b.y0},-34,fmt(b.y1-b.y0))}
  /* tags over the dimensions, each in a clear patch, so a dimension or extension line running through one breaks around it */if(!drawingPrint?.hide.includes('marks'))g+=tagsSVG();
  if(tool==='dim'){if(dimSnap){const S2=toS(dimSnap);g+=`<circle cx="${N(S2.x)}" cy="${N(S2.y)}" r="5" fill="none" stroke="#2f55d4" stroke-width="1.6" pointer-events="none"/>`}
@@ -5052,7 +5127,9 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  const ntg=t.closest&&t.closest('[data-note]');if(ntg){const id=ntg.dataset.note,was=sel&&sel.kind==='note'&&sel.id===id;sel={kind:'note',id};if(was&&NT(id))drag={type:'notemove',id,before:snapshot(),moved:false,off:{x:NT(id).x-p.x,y:NT(id).y-p.y}};changedSel();return}
  const shh=t.dataset&&t.dataset.sech;if(shh&&sel&&sel.kind==='section'){drag={type:'secend',id:sel.id,k:shh,before:snapshot(),moved:false};return}
  if(t.closest&&t.closest('[data-secflip]')&&sel&&sel.kind==='section'){const sc=SECN(sel.id);if(sc){const b=snapshot();sc.flip=!sc.flip;commit(b)}return}
- const ieg=t.closest&&t.closest('[data-iel]');if(ieg){sel={kind:'iel',id:ieg.dataset.iel};changedSel();return}
+ const ieg=t.closest&&t.closest('[data-iel]');if(ieg){sel={kind:'iel',id:ieg.dataset.iel};const sc=IELS().find(s=>s.g===sel.id),rm=M.rooms.find(r=>r.id===sc?.room);
+  if(rm)drag={type:'ielMark',sc,rm,start:p,initial:sc.marker||{x:.5,y:.27},before:snapshot(),moved:false};
+  changedSel();return}
  const scg=t.closest&&t.closest('[data-sec]');if(scg){const id=scg.dataset.sec,was=sel&&sel.kind==='section'&&sel.id===id,sc=SECN(id);sel={kind:'section',id};if(was&&sc)drag={type:'secmove',id,before:snapshot(),moved:false,p0:p,a0:{...sc.a},b0:{...sc.b}};changedSel();return}
  const spg=t.closest&&t.closest('[data-sep]');if(spg){const id=spg.dataset.sep,was=sel&&sel.kind==='sep'&&sel.id===id,q=SEPS().find(x=>x.id===id);sel={kind:'sep',id};if(was&&q)drag={type:'sepmove',id,before:snapshot(),moved:false,p0:p,a0:{...q.a},b0:{...q.b}};changedSel();return}
  const dmg=t.closest&&t.closest('[data-dim]');if(dmg){const id=dmg.dataset.dim,was=sel&&sel.kind==='dim'&&sel.id===id;sel={kind:'dim',id};if(was&&DMN(id))drag=t.dataset.witness?{type:'witness',d:DMN(id),key:t.dataset.witness,before:snapshot(),moved:false}:{type:'dimmove',id,before:snapshot(),moved:false};changedSel();return}
@@ -5096,6 +5173,13 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='secdraw'){drag.b=secSnap(drag.a,p,e.shiftKey);return draw()}
  if(drag&&drag.type==='secend'){const sc=SECN(drag.id);if(sc){const o=drag.k==='a'?sc.b:sc.a;sc[drag.k]=secSnap(o,p,e.shiftKey);drag.moved=true;draw()}return}
  if(drag&&drag.type==='secmove'){const sc=SECN(drag.id);if(sc){const dx=Math.round((p.x-drag.p0.x)*4)/4,dy=Math.round((p.y-drag.p0.y)*4)/4;sc.a={x:drag.a0.x+dx,y:drag.a0.y+dy};sc.b={x:drag.b0.x+dx,y:drag.b0.y+dy};drag.moved=true;draw()}return}
+ if(drag?.type==='ielMark'){
+  const {sc,rm,start,initial}=drag;
+  if(!drag.moved&&Math.hypot(p.x-start.x,p.y-start.y)*view.s<3)return;
+  const limit=x=>Math.max(.02,Math.min(.98,x));
+  sc.marker={x:limit(initial.x+(p.x-start.x)/rm.w),y:limit(initial.y+(p.y-start.y)/rm.h)};
+  drag.moved=true;draw();return
+ }
  if(drag?.type==='witness'){const sn=snapDim(p);if(sn.hit){planWitness(drag.d,drag.key,sn.p);drag.moved=true;draw()}return}
  if(drag?.type==='dimmove'){const d=DMN(drag.id);if(d){for(const o of DIMS())if(o===d||d.ch&&o.ch===d.ch)o.at=dimAt(o,p);drag.moved=true;draw()}return}
  if(tool==='cab'){if(islandDraft){cabGhost={island:true,...islandFit(p)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p);cabGhost=F?{id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
@@ -5152,9 +5236,9 @@ svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='sitedraw'){const a=drag.a,q=drag.b||a,k=drag.k;drag=null;if(Math.abs(q.x-a.x)<3||Math.abs(q.y-a.y)<3){toast(k==='lot'?'Drag out the lot, corner to corner':'Drag out the driveway, corner to corner');return draw()}const b=snapshot(),R={x0:Math.min(a.x,q.x),y0:Math.min(a.y,q.y),x1:Math.max(a.x,q.x),y1:Math.max(a.y,q.y)};if(k==='lot'){SITE().lot=R;if(!SITE().setb)SITE().setb={front:25,side:7.5,rear:20};sel={kind:'lot',id:'lot'}}else{const d2={id:uid('dr'),...R};(SITE().drives||(SITE().drives=[])).push(d2);sel={kind:'drive',id:d2.id}}commit(b);setTool('select');return}
  if(drag.type==='stairdraw'){const a=drag.a,bb=drag.b||a,dx=bb.x-a.x,dy=bb.y-a.y,dir=Math.hypot(dx,dy)<1?'n':Math.abs(dx)>Math.abs(dy)?(dx>0?'e':'w'):(dy>0?'s':'n');drag=null;const b=snapshot(),st={id:uid('s'),lv:curLv,x:a.x,y:a.y,w:TOPT.stair.w,dir,...(TOPT.stair.shape!=='straight'?{shape:TOPT.stair.shape}:{})};STAIRS().push(st);sel={kind:'stair',id:st.id};commit(b);setTool('select');if(!LVL()[curLv+1])toast('Stairs added. Add a level above and they will climb to it');return}
  if(drag.type==='secdraw'){const a=drag.a,q=drag.b;drag=null;if(Math.hypot(q.x-a.x,q.y-a.y)<2){toast('Drag across the plan to place the section');return draw()}
-  const b=snapshot(),sc={id:uid('sc'),name:secNextName(),a:{x:a.x,y:a.y},b:{x:q.x,y:q.y},flip:false},rm=fdnView?null:secRoomAt(sc.a,sc.b);if(rm){sc.room=rm.id;sc.li=curLv;const d0=secLive(sc).depth,d1=secLive({...sc,flip:true}).depth;if(d1>d0)sc.flip=true}SECS().push(sc);/* inside a room it looks across the room */commit(b);setTool('select');sel={kind:'section',id:sc.id};changedSel();toast(sc.name+(rm?` placed inside ${rm.name||'the room'}, cropped to it`:' placed')+' · double-click it, or pick it in the browser, to open the view');return}
+  const b=snapshot(),sc={id:uid('sc'),name:secNextName(),a:{x:a.x,y:a.y},b:{x:q.x,y:q.y},flip:false},rm=fdnView?null:secRoomAt(sc.a,sc.b);if(rm){sc.room=rm.id;sc.chains=true;sc.li=curLv;const d0=secLive(sc).depth,d1=secLive({...sc,flip:true}).depth;if(d1>d0)sc.flip=true}SECS().push(sc);/* inside a room it looks across the room */commit(b);setTool('select');sel={kind:'section',id:sc.id};changedSel();toast(sc.name+(rm?` placed inside ${rm.name||'the room'}, cropped to it`:' placed')+' · double-click it, or pick it in the browser, to open the view');return}
  if(drag.type==='secend'||drag.type==='secmove'){const b=drag.before,mv=drag.moved;drag=null;if(mv)commit(b);else draw();return}
- if(drag.type==='cusize'||drag.type==='end'||drag.type==='open'||drag.type==='cabend'||drag.type==='cabmove'||drag.type==='cgmove'||drag.type==='cabrot'||drag.type==='cgrot'||drag.type==='oend'||drag.type==='dmove'||drag.type==='objmove'||drag.type==='witness'||drag.type==='dimmove'||drag.type==='gird'||drag.type==='notemove'||drag.type==='sepmove'||drag.type==='redge'||drag.type==='pedge'||drag.type==='pstep'||drag.type==='pwrap'||drag.type==='fixmove'||drag.type==='dpart'||drag.type==='furnmove'||drag.type==='lightmove'){const b=drag.before,mv=drag.moved!==false;drag=null;if(mv)commit(b);else draw();return}
+ if(drag.type==='cusize'||drag.type==='end'||drag.type==='open'||drag.type==='cabend'||drag.type==='cabmove'||drag.type==='cgmove'||drag.type==='cabrot'||drag.type==='cgrot'||drag.type==='oend'||drag.type==='dmove'||drag.type==='objmove'||drag.type==='ielMark'||drag.type==='witness'||drag.type==='dimmove'||drag.type==='gird'||drag.type==='notemove'||drag.type==='sepmove'||drag.type==='redge'||drag.type==='pedge'||drag.type==='pstep'||drag.type==='pwrap'||drag.type==='fixmove'||drag.type==='dpart'||drag.type==='furnmove'||drag.type==='lightmove'){const b=drag.before,mv=drag.moved!==false;drag=null;if(mv)commit(b);else draw();return}
  if(drag.type==='pan'){const d=drag;drag=null;const mv=Math.hypot(view.tx-d.tx,view.ty-d.ty);if(svg.style.transform){svg.style.transform='';viewFast()}if(d.soft&&mv<4){sel=null;changedSel()}return}});
 svg.addEventListener('dblclick',e=>{if(tool==='wall'&&drag)return finishWall();const sg=e.target.closest&&e.target.closest('[data-sec]');if(sg&&SECN(sg.dataset.sec))elevOpen('sec:'+sg.dataset.sec);const ig=e.target.closest&&e.target.closest('[data-iel]');if(ig){const v=IELS().find(x=>x.g===ig.dataset.iel);if(v)elevOpen('sec:'+v.id)}});
 svg.addEventListener('pointerleave',()=>{cursor=null;ghost=null;cabGhost=null;dormGhost=null;hover=null;if(!drag)draw()});
@@ -5437,6 +5521,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if(n){insp.innerHTML='<h4>Dimension</h4>'+dimensionOptions(n);bindMeasurements(n);return}
  }
  if(drawingPanel())return;
+ if(interiorPanel())return;
  if(floorItemPanel())return;
  if(sel&&sel.kind==='ppost'){const[rid,xy]=String(sel.id).split('|'),rm=M.rooms.find(r=>r.id===rid);if(!rm){sel=null;return renderInsp0()}const gone=(rm.noPost||[]).length;
   insp.innerHTML=`<h4>Porch column</h4><div class="sub">${esc(rm.name)}</div><p class="note">The beam above stays in place, so you can open up a corner or a span. Deleting puts it back if you undo.</p><div class="acts"><button class="btn" id="ppor">Select whole porch</button>${gone?`<button class="btn" id="ppback">Bring back ${gone===1?'the removed column':'all '+gone+' removed columns'}</button>`:''}<button class="btn" id="del">Delete column</button></div>`;
@@ -5568,7 +5653,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <p class="note" style="margin-top:-2px">${(()=>{const n=L0.gx*L0.gy,{sw,sh}=liteSash(o),lw=sw/L0.gx,lh=sh/L0.gy;return(U.ux*U.uy>1?`${U.ux*U.uy} mulled units, ${U.uy>1&&o.uhs?`${fmt(uW)} wide`:`each ${fmt(uW)} × ${fmt(uH)}`} · `:'')+((o.style||'dh')==='dh'?((L=>`${L.gx*L.top} over ${L.gx*L.bot||'clear'} · ${L.gx*(L.top+L.bot)} lites`)(L0)):`per sash ${n} lite${n>1?'s':''}`)+` · lites about ${Math.round(lw*12)}" × ${Math.round(lh*12)}"`})()}. Type 3 6 for 3'-6".</p>`:''}
   ${(()=>{const wt=WT((W(o.wallId)||{}).type);if(!isMasonry(wt)||o.type==='opening'||(isW&&o.style==='round'))return'';/* a round window gets its rowlock ring, not a header and sill */const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
    return`<div class="f"><label for="ohdr">Header</label>${so('ohdr',HEADERS,hdrOf(o,wt))}</div>${isW?`<div class="f"><label for="osil">Sill</label>${so('osil',wt.finish.kind==='brick'?SILLS:SILLS.filter(x=>x[0]!=='rowlock'),sillOf(o,wt))}</div>`:''}<p class="note" style="margin-top:-2px">Set back ${fmtIn(veneerIn(wt))} into the ${wt.finish.kind==='stone'?'stone':wt.finish.kind==='brick'?'brick':'veneer'}, with no exterior trim. Solid headers and stone sills run 3" past each side.</p>`})()}
+  ${o.type==='opening'?kitchenField('caseStyle','Casing',[['','House default'],...CASE_STY],o.caseStyle||'')+kitchenField('caseWidth','Casing width',[['0','House default'],...[2.5,3.5,4.5,5.5,7.25].map(w=>[String(w),fmtIn(w)])],String(o.caseWidth||0)):''}
   <div class="acts">${o.type==='door'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
+  bindSeg('caseStyle',v=>{o.caseStyle=v});bindSeg('caseWidth',v=>{o.caseWidth=+v});
   bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindLanding(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});insp.querySelectorAll('[data-shc]').forEach(x=>x.onclick=()=>{const bb=snapshot();o.shc=x.dataset.shc;commit(bb)});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
   $('#ow').onchange=e=>{const v=parseLen(e.target.value);if(v>=1){const b=snapshot();o.w=v;clampO(o);if(o.w<v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`);if(o.style==='round'&&o.type==='window'){const head=o.sill+o.h;o.h=o.w;o.sill=Math.max(0,head-o.h)}commit(b)}else{toast("Width must be at least 1'");renderInsp()}};
   const cnt=(id,k,max,auto)=>{const el=$('#'+id);if(!el)return;el.onchange=e=>{const t=e.target.value.trim().toLowerCase();const b=snapshot();if(auto&&(t===''||t==='auto')){delete o[k];return commit(b)}const v=parseInt(t,10);if(!(v>=1&&v<=max)){toast(`Enter a whole number from 1 to ${max}${auto?', or leave it blank for auto':''}`);return renderInsp()}o[k]=v;if(!auto&&v===1)delete o[k];if(k==='uy'){delete o.uhs;delete o.ugy}commit(b)}};
@@ -5774,7 +5861,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#vpt').onchange=e=>{const b=snapshot();v.title=e.target.value.trim();if(!v.title)delete v.title;commit(b)};if($('#vpsc'))$('#vpsc').onchange=e=>{const b=snapshot();v.sc=+e.target.value;commit(b)};
   $('#vpopen').hidden=v.k.startsWith('std:');$('#vpopen').onclick=()=>{const k=v.k;sheetClose();if(k==='fdn'||k.startsWith('lv:'))pbGo(k);else if(drawing(k))openDrawing(k);else elevOpen(k)};$('#del').onclick=delSel;return}
  if(sel.kind==='iel'){const v=IELS().filter(x=>x.g===sel.id);if(!v.length){sel=null;return renderInsp()}const rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
-  insp.innerHTML=`<h4>${esc(rm?rm.name:'Interior elevations')}</h4><div class="sub">Four views from the middle of the room, one at each wall · they follow the room if it changes</div>
+  insp.innerHTML=`<h4>${esc(rm?rm.name:'Interior elevations')}</h4><div class="sub">The views follow the room. Drag the plan marker to reposition its references.</div>
   <div class="acts">${v.map(x=>`<button class="btn" data-open="${x.id}">${esc(IELD[x.dir])}</button>`).join('')}</div>
   <div class="acts"><button class="btn" id="del">Delete all four</button></div>`;insp.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>elevOpen('sec:'+b.dataset.open));$('#del').onclick=delSel;return}
  if(sel.kind==='section'){const sc=SECN(sel.id);if(!sc){sel=null;return renderInsp()}
@@ -6617,7 +6704,16 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      add(landing,elev?m.wall:fdnMat('stone',false),...point(G.c,t/2-G.d/2,-.13),-Math.atan2(u.y,u.x));
      }
      box(da,db,0,.03,m.frame,tb+.08,ob);
-    }else if(o.dws){/* a wall dormer's window runs down through this wall: line the jambs from sill to head in one piece, over the siding's edges */const zt=o.head!=null?(CLIP?o.head:Math.min(H,o.head)):H;if(zt>o.sill+.01){box(a,a+.012,o.sill,zt,m.wall,w.t+.004);box(b-.012,b,o.sill,zt,m.wall,w.t+.004)}}else if(isSel())box(a,b,0,top,m.sel,.02);}cur=g.b}
+    }else if(o.dws){/* a wall dormer's window runs down through this wall: line the jambs from sill to head in one piece, over the siding's edges */const zt=o.head!=null?(CLIP?o.head:Math.min(H,o.head)):H;if(zt>o.sill+.01){box(a,a+.012,o.sill,zt,m.wall,w.t+.004);box(b-.012,b,o.sill,zt,m.wall,w.t+.004)}}else{
+     if(o.type==='opening'){
+      const T=TRIM(),style=o.caseStyle||T.casing,cw=(o.caseWidth||T.cw)/12;
+      if(style!=='none'){
+       for(const sign of [-1,1])casingSet(box,m.frame,a,b,0,top,sign*(w.t/2+.03),style,cw,.06);
+       box(a,a+.04,0,top,m.frame,w.t,0,true);box(b-.04,b,0,top,m.frame,w.t,0,true);box(a,b,top-.04,top,m.frame,w.t,0,true)
+      }
+     }
+     if(isSel())box(a,b,0,top,m.sel,.02)
+    }}cur=g.b}
   TAG={kind:'wall',id:w.id};
   prism(cut(cur,null),WB0,H,m.wall);
   // outlines: long edges on both faces, corners only where the wall really turns or stops
@@ -7970,8 +8066,8 @@ let ELMD='';
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
 function captureElev(md,scaleIn,derived=null){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
  try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const site=siteSurface(),b=site?.b||bbox();if(!b)return null;const S2=derived?.depth!=null&&sec?{...secLive(sec),depth:derived.depth}:secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:site?Math.min(...site.heights,...site.breaks.map(p=>p.z),...site.pads.map(p=>p.z-.5),sec?lvZ(0)-2:0):FDN().type==='none'?0:-FDN().ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
-  let hw=wide/2+3;const hh=(top-lo)/2+1.5,cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
-  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,clip?{clip}:{});if(site&&!ie)drawGrade(R,o,site,S2);if(derived?.hide.includes('fine'))R.lines[1]=[];hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
+  let hw=wide/2+3;const pad=interiorPadding(sec),hh=(top-lo)/2+pad.y,cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
+  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,clip?{clip}:{});if(site&&!ie)drawGrade(R,o,site,S2);if(derived?.hide.includes('fine'))R.lines[1]=[];hw=Math.max(hw,-R.box.u0+pad.x,R.box.u1+pad.x);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
   const gy=(lo-cy)*k,gx0=(R.box.u0-1.5)*k,gx1=(R.box.u1+1.5)*k;
   const g=pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="#3a3c40" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
@@ -7982,30 +8078,124 @@ function captureElev(md,scaleIn,derived=null){if(!R3)return null;if(md==='roof')
  return out}
 
 /* ------------------------------------------------------------------ sections: a cut line on the plan, and its view drawn like an elevation with the cut in heavy line and poché */
-const SECS=()=>{const a=M.sections||(M.sections=[]);for(const x of a)if(x.kind==='iel'){delete x.kind;delete x.g;delete x.dir}return a},SECN=id=>SECS().find(s=>s.id===id);let SECREF={};
+const SECS=()=>M.sections||(M.sections=[]),SECN=id=>SECS().find(s=>s.id===id);let SECREF={};
 function secDir(s){const L=Math.hypot(s.b.x-s.a.x,s.b.y-s.a.y)||1,t={x:(s.b.x-s.a.x)/L,y:(s.b.y-s.a.y)/L},n=s.flip?{x:-t.y,y:t.x}:{x:t.y,y:-t.x};return{L,t,n}}
 const secTag=s=>{const m=/(\S+)\s*$/.exec(s.name||'');return m?m[1].slice(0,3):'?'};
 // interior elevations: four section views from a room's middle, each looking at one wall, cropped to the room and its floor-to-ceiling height
 const IELD={n:'North',e:'East',s:'South',w:'West'};
+const interiorRows={base:'Base and tall cabinets',upper:'Upper cabinets',openings:'Openings',overall:'Overall width',height:'Room height'};
+function interiorSection(key){
+ const sc=key?.startsWith('sec:')&&SECN(key.slice(4));
+ return sc?.room?sc:null
+}
+function rowStyle(sc,key){
+ const pos={base:-.98,upper:.9,openings:1.65,overall:-1.76,height:-1.18};
+ return {units:key==='height'||key==='overall'?'ft':'in',precision:16,offset:pos[key],...sc.dimRows?.[key]}
+}
+function interiorDims(sc){
+ if(!sc?.chains)return [];
+ const li=sc.li||0,walls=levelArr(li,'walls'),room=levelArr(li,'rooms').find(o=>o.id===sc.room);
+ if(!room)return [];
+ const cut=secLive(sc),{n}=secDir(cut),project=p=>-n.y*p.x+n.x*p.y,depth=p=>n.x*(p.x-cut.a.x)+n.y*(p.y-cut.a.y);
+ const floor=lvZ(li),ceil=floor+finishedHeight(li);
+ const rect=netRects(room,walls)[0],edges=[rect.x,rect.x+rect.w].flatMap(x=>[rect.y,rect.y+rect.h].map(y=>project({x,y})));
+ const left=Math.min(...edges),right=Math.max(...edges);
+ const rows={base:[],upper:[],openings:[],overall:[left,right],height:[floor,ceil]};
+ for(const c of levelArr(li,'cabs')){
+  if(!isU(c)||c.free||c.ux*(-n.y)+c.uy*n.x<.998||depth(c)<0||depth(c)>cut.depth+.01)continue;
+  const center=project(c);
+  if(center<left-.001||center>right+.001)continue;
+  const xs=[center-c.w/2,center+c.w/2];
+  if(cuCat(c)!=='upper')rows.base.push(...xs);
+  if(cuCat(c)==='upper')rows.upper.push(...xs)
+ }
+ for(const o of levelArr(li,'openings')){
+  const w=walls.find(x=>x.id===o.wallId);if(!w)continue;
+  const u=dir(w),p={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},x=project(p);
+  if(Math.abs(u.x*n.x+u.y*n.y)>.001||depth(p)<0||depth(p)>cut.depth+.01||x<left||x>right)continue;
+  rows.openings.push(x-o.w/2,x+o.w/2)
+ }
+ const out=[];
+ for(const [key,xs] of Object.entries(rows)){
+  const style=rowStyle(sc,key);if(style.hidden||!xs.length)continue;
+  const v=key==='height',base=v?left:['upper','openings'].includes(key)?ceil:floor,at=base+style.offset;
+  if(key==='openings')xs.push(left,right);
+  const stops=[];
+  for(const x of xs.sort((a,b)=>a-b))if(!stops.length||x-stops.at(-1)>1/384)stops.push(x);
+  for(let i=1;i<stops.length;i++){
+   const a=stops[i-1],b=stops[i];
+   const pts=v?[[base,a],[base,b],[at,b]]:[[a,base],[b,base],[b,at]];
+   out.push({...style,id:'auto-'+key+'-'+i,k:'dim',view:'sec:'+sc.id,o:v?'v':'h',pts,autoRow:key})
+  }
+ }
+ return out
+}
+function interiorPanel(){
+ if(sel||SV.kind!=='elev'||SHV.id||tool!=='select')return false;
+ const sc=interiorSection(SV.md);if(!sc)return false;
+ const key=EV.chainRow||'base',d=rowStyle(sc,key);
+ insp.innerHTML='<h4>'+esc(sc.name)+'</h4><div class="sub">Interior elevation · '+esc(LVL()[sc.li||0].name)+'</div>'+
+ kitchenField('ieChains','Live dimensions',[['on','On'],['off','Off']],sc.chains?'on':'off')+
+ (sc.chains?kitchenField('ieRow','Dimension string',Object.entries(interiorRows),key)+
+ kitchenField('ieVisible','Show string',[['on','Yes'],['off','No']],d.hidden?'off':'on')+
+ (d.hidden?'':dimensionOptions(d)+levelField('ieOffset','Offset from edge',Math.abs(d.offset)))+
+ '<p class="note">Select a dimension to edit its string. Drag the line to change its offset. Widths follow the model.</p>':'')+
+ '<div class="acts"><button class="btn" id="ieFit">Fit elevation</button></div>';
+ const edit=patch=>{const rows=sc.dimRows||(sc.dimRows={});rows[key]={...rows[key],...patch}};
+ bindSeg('ieChains',v=>sc.chains=v==='on');
+ bindSeg('ieRow',v=>{EV.chainRow=v;renderInsp();mkRender()});
+ bindSeg('ieVisible',v=>edit({hidden:v==='off'}));
+ bindSeg('measureUnits',v=>edit({units:v}));
+ bindSeg('measurePrecision',v=>edit({precision:+v}));
+ bindSeg('measureWitness',v=>edit({witness:v}));
+ if($('#ieOffset'))$('#ieOffset').onchange=e=>{
+  const value=tdParse(e.target.value)?.v;if(!Number.isFinite(value)||value<.1||value>8)return renderInsp();
+  const before=snapshot();edit({offset:Math.sign(d.offset)*value});commit(before)
+ };
+ $('#ieFit').onclick=elevFit;return true
+}
+function interiorPadding(sc){
+ let x=0,y=0;
+ if(sc?.chains)for(const k of Object.keys(interiorRows)){
+  const style=rowStyle(sc,k);if(style.hidden)continue;
+  if(k==='height')x=Math.abs(style.offset);else y=Math.max(y,Math.abs(style.offset))
+ }
+ return {x:Math.max(2,x+.65),y:Math.max(1.5,y+.5)}
+}
 function ielDefs(rm,li){const L=LVL()[li]||LVL()[0],z=L.z||0,h=L.h||M.wallH,cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,e=.45;
  return{n:{a:{x:rm.x-e,y:cy},b:{x:rm.x+rm.w+e,y:cy},depth:rm.h/2+e},s:{a:{x:rm.x+rm.w+e,y:cy},b:{x:rm.x-e,y:cy},depth:rm.h/2+e},e:{a:{x:cx,y:rm.y-e},b:{x:cx,y:rm.y+rm.h+e},depth:rm.w/2+e},w:{a:{x:cx,y:rm.y+rm.h+e},b:{x:cx,y:rm.y-e},depth:rm.w/2+e},z0:z-.35,z1:z+h+.6}}
 function ielLive(sc){return secLive(sc)}
 function ielLive0(sc){const rm=levelArr(sc.li,'rooms').find(r=>r.id===sc.room);if(!rm)return sc;const D=ielDefs(rm,sc.li),d=D[sc.dir];return{...sc,a:d.a,b:d.b,depth:d.depth,z0:D.z0,z1:D.z1}}
-function ielAdd(rm,li){const g=uid('ie'),D=ielDefs(rm,li);for(const d of['n','e','s','w'])SECS().push({id:uid('sc'),kind:'iel',g,room:rm.id,li,dir:d,name:`${rm.name||'Room'} ${IELD[d]}`,a:D[d].a,b:D[d].b,flip:false,depth:D[d].depth,z0:D.z0,z1:D.z1});return g}
+function ielAdd(rm,li){const g=uid('ie'),D=ielDefs(rm,li);for(const d of['n','e','s','w'])SECS().push({id:uid('sc'),kind:'iel',chains:true,g,room:rm.id,li,dir:d,name:`${rm.name||'Room'} ${IELD[d]}`,a:D[d].a,b:D[d].b,flip:false,depth:D[d].depth,z0:D.z0,z1:D.z1});return g}
 const IELS=()=>SECS().filter(x=>x.room),XSECS=()=>SECS().filter(x=>!x.room);
 // a section drawn inside a room is cropped to it: from wall to wall, floor to ceiling, and only as deep as the room, so it reads as an interior elevation
 function secRoomAt(a,b){const inR=(r,p)=>p.x>=r.x-.01&&p.x<=r.x+r.w+.01&&p.y>=r.y-.01&&p.y<=r.y+r.h+.01;return M.rooms.filter(r=>!r.porch&&inR(r,a)&&inR(r,b)).sort((p,q)=>p.w*p.h-q.w*q.h)[0]||null}
-function secLive(s){if(!s||!s.room)return s;const rm=levelArr(s.li||0,'rooms').find(r=>r.id===s.room);if(!rm)return s;const Lv=LVL()[s.li||0]||LVL()[0],z=Lv.z||0,h=Lv.h||M.wallH,{t,n}=secDir(s),e=.45;
+function secLive(s){if(!s||!s.room)return s;const rm=levelArr(s.li||0,'rooms').find(r=>r.id===s.room);if(!rm)return s;if(s.kind==='iel'&&IELD[s.dir])return ielLive0(s);const Lv=LVL()[s.li||0]||LVL()[0],z=Lv.z||0,h=Lv.h||M.wallH,{t,n}=secDir(s),e=.45;
  const X0=rm.x-e,X1=rm.x+rm.w+e,Y0=rm.y-e,Y1=rm.y+rm.h+e;let lo=-1e9,hi=1e9;
  for(const[p,d,mn,mx]of[[s.a.x,t.x,X0,X1],[s.a.y,t.y,Y0,Y1]]){if(Math.abs(d)<1e-9)continue;let u0=(mn-p)/d,u1=(mx-p)/d;if(u0>u1)[u0,u1]=[u1,u0];lo=Math.max(lo,u0);hi=Math.min(hi,u1)}
  if(!(hi>lo))return s;const a={x:s.a.x+t.x*lo,y:s.a.y+t.y*lo},b={x:s.a.x+t.x*hi,y:s.a.y+t.y*hi},cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;let dep=1e9;
  for(const[p,d,mn,mx]of[[cx,n.x,X0,X1],[cy,n.y,Y0,Y1]]){if(Math.abs(d)<1e-9)continue;dep=Math.min(dep,d>0?(mx-p)/d:(mn-p)/d)}
  return{...s,a,b,depth:Math.max(.5,dep),z0:z-.35,z1:z+h+.6}}
 function ielSVG(g,on){const v=IELS().filter(x=>x.g===g);if(!v.length||v[0].li!==curLv)return'';const L=ielLive(v[0]),rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
- const c=rm?toS({x:rm.x+rm.w/2,y:rm.y+rm.h/2}):toS({x:(L.a.x+L.b.x)/2,y:(L.a.y+L.b.y)/2}),col=on?'#2f55d4':'#2b2d31',r=9;let g2=`<g data-iel="${g}" style="cursor:pointer"><rect x="${N(c.x-r)}" y="${N(c.y-r)}" width="${2*r}" height="${2*r}" transform="rotate(45 ${N(c.x)} ${N(c.y)})" fill="#fff" stroke="${col}" stroke-width="1.3"/>`;
- for(const x of v){const dv={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]}[x.dir],tip={x:c.x+dv[0]*r*1.9,y:c.y+dv[1]*r*1.9},b1={x:c.x+dv[0]*r*.95-dv[1]*r*.7,y:c.y+dv[1]*r*.95+dv[0]*r*.7},b2={x:c.x+dv[0]*r*.95+dv[1]*r*.7,y:c.y+dv[1]*r*.95-dv[0]*r*.7};
-  g2+=`<path d="M${N(tip.x)} ${N(tip.y)}L${N(b1.x)} ${N(b1.y)}L${N(b2.x)} ${N(b2.y)}Z" fill="${col}"/>`}
- return g2+`<circle cx="${N(c.x)}" cy="${N(c.y)}" r="2.2" fill="${col}"/></g>`}
+ const {x,y}=v[0].marker||{x:.5,y:.27};
+ const c=rm?toS({x:rm.x+rm.w*x,y:rm.y+rm.h*y}):toS(L.a),col=on?'#2f55d4':'#2b2d31';
+ const refs=v.map(x=>drawingRef('sec:'+x.id)||(PRINT&&SECREF[x.id])),sheets=new Set(refs.filter(Boolean).map(r=>r[1])),single=sheets.size===1;
+ if(PRINT&&!sheets.size)return '';
+ const label=(x,y,t)=>'<text x="'+N(x)+'" y="'+N(y+2.7)+'" font-size="8" font-weight="600" text-anchor="middle" fill="'+col+'">'+esc(t)+'</text>';
+ let g2='<g data-iel="'+g+'" style="cursor:move"><circle cx="'+N(c.x)+'" cy="'+N(c.y)+'" r="12" fill="#fff" stroke="'+col+'" stroke-width="1.25"/>';
+ if(single)g2+=label(c.x,c.y,[...sheets][0]);
+ for(const [i,x] of v.entries()){
+  const ref=refs[i];if(PRINT&&!ref)continue;
+  const [dx,dy]={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]}[x.dir];
+  const pt=(r,s)=>N(c.x+dx*r-dy*s)+' '+N(c.y+dy*r+dx*s);
+  g2+='<path d="M'+pt(19,0)+'L'+pt(12,5)+'L'+pt(12,-5)+'Z" fill="'+col+'"/>';
+  if(ref){
+   const name=single?ref[0]:ref.join('/'),r=25+(single?0:Math.abs(dx)*11),cx=c.x+dx*r,cy=c.y+dy*r;
+   g2+='<rect x="'+N(cx-name.length*2.65-1)+'" y="'+N(cy-5)+'" width="'+(name.length*5.3+2)+'" height="10" fill="#fff"/>'+label(cx,cy,name)
+  }
+ }
+ return g2+'</g>'
+}
 function secNextName(){const used=new Set(SECS().map(secTag));for(let i=0;i<26;i++){const c=String.fromCharCode(65+i);if(!used.has(c))return'Section '+c}return'Section '+(SECS().length+1)}
 // the camera looks along the arrows from behind the cut; planes keep what is past the cut and between its ends ([nx,ny,nz,d], kept where n·p ≥ d)
 function secCam(S,o,cy){const{t,n}=secDir(S),mx=(S.a.x+S.b.x)/2,my=(S.a.y+S.b.y)/2;o.up.set(0,1,0);o.position.set(mx-n.x*600,cy,my-n.y*600);o.lookAt(mx,cy,my);o.updateMatrixWorld();
@@ -8043,7 +8233,7 @@ function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';re
  el.innerHTML=`<div class="pbh"><span>Project Browser</span><button class="pbx" id="pbclose" title="Hide the project browser" aria-label="Hide the project browser"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M10.5 6L8.5 8l2 2"/></svg></button></div><div class="pbtree" role="tree">`
   +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+L.map((l,i)=>it('lv:'+i,l.name,PBIC.plan)).join('')+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add')+(!mainLevel()?it('addlower','Create lower level',PBIC.add,' add'):''),L.length+1+(M.roofs.length?1:0))
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
-  +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add'),SECS().length)
+  +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add')+it('addiel','Room elevations',PBIC.add,' add'),SECS().length)
   +cat('drawings','Saved Views',drawings().map(d=>it('ev:'+d.id,d.name,PBIC.plan)).join('')+it('adddetail','New drafting detail',PBIC.add,' add')+it('saveview','Duplicate current view',PBIC.add,' add')+it('addcallout','New plan callout',PBIC.add,' add'),drawings().length)
   +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Project schedules',PBIC.sch),1)
@@ -8745,9 +8935,9 @@ function elevKey(){const n=M.enotes,sh=M.sheets;delete M.enotes;delete M.sheets;
 function mkKey(){return SV.kind==='elev'?SV.md:'plan:'+(fdnView?'fdn':curLv)}
 function mkActive(){return SV.kind==='elev'?MKT.includes(tool):(tool==='leader'||tool==='cloud')}
 function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browser does not support');if(SHV.id)sheetClose();const app=$('#app');if(app.classList.contains('m-3d'))setMode('plan');
- const was=SV.kind==='elev'?SV.md:null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(!['select','pan',...MKT].includes(tool))setTool('select');
- if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}elevSync()}
-function elevLeave(){if(SV.kind!=='elev')return;if(tool==='draft'){tool='select';EV.pen=null}SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw()}
+ const was=SV.kind==='elev'?SV.md:null;EV.chainRow=null;if(interiorSection(md))sel=null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(!['select','pan',...MKT].includes(tool))setTool('select');
+ if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}elevSync();if(interiorSection(md)||interiorSection(was))renderInsp()}
+function elevLeave(){if(SV.kind!=='elev')return;if(tool==='draft'){tool='select';EV.pen=null}const wasInterior=!!interiorSection(SV.md);SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();if(wasInterior)renderInsp()}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(md.startsWith('view:')&&!drawing(md))return elevLeave();if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevKey();
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -8773,7 +8963,7 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;if(drawing(md)
  const SG=[];for(const w of[2,3]){const a=d.R.lines[w];for(let i=0;i<a.length;i+=4){const ax=a[i]+d.off,az=a[i+1]+d.cy,bx=a[i+2]+d.off,bz=a[i+3]+d.cy,L=Math.hypot(bx-ax,bz-az);if(L<.15)continue;if(Math.abs(bz-az)<.01*L||Math.abs(bx-ax)<.01*L)SG.push(ax,az,bx,bz)}}
  for(const[,z]of lv)SG.push(h0-1,z,ex,z);if(d.R.grade){const a=d.R.grade;for(let i=0;i<a.length;i+=4)SG.push(a[i]+d.off,a[i+1]+d.cy,a[i+2]+d.off,a[i+3]+d.cy)}else SG.push(h0-2,d.lo,h1+2,d.lo);
  const sgrid=new Map(),CS=2;for(let i=0;i<SG.length;i+=4){const x0=Math.min(SG[i],SG[i+2]),x1=Math.max(SG[i],SG[i+2]),z0=Math.min(SG[i+1],SG[i+3]),z1=Math.max(SG[i+1],SG[i+3]);for(let gx=Math.floor(x0/CS);gx<=Math.floor(x1/CS);gx++)for(let gz=Math.floor(z0/CS);gz<=Math.floor(z1/CS);gz++){const k2=gx+','+gz;let c=sgrid.get(k2);if(!c)sgrid.set(k2,c=[]);c.push(i)}}
- EV.data[md]={g,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:{x0:h0-2.5,x1:ex+5,y0:-d.top-1.5,y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
+ EV.data[md]={g,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:d.ie?{x0:h0-interiorPadding(interiorSection(md)).x,x1:h1+2,y0:-d.top-interiorPadding(interiorSection(md)).y,y1:-d.lo+interiorPadding(interiorSection(md)).y}:{x0:h0-2.5,x1:ex+5,y0:-d.top-1.5,y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
 function elevMount(){const el=document.createElement('div');el.className='ev';el.hidden=true;
  el.innerHTML=`<svg class="evd" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><div class="evst"></div>`;
  stage.insertBefore(el,svg.nextSibling);EV.el=el;EV.svg=el.querySelector('svg');
@@ -9080,6 +9270,12 @@ mkSvg.addEventListener('wheel',e=>{if(SV.kind==='elev')elevWheel(e);else{e.preve
 mkSvg.addEventListener('pointerdown',e=>{if(e.button===2)return;if(e.button===0&&cheDown(e)){e.preventDefault();e.stopPropagation();return}e.preventDefault();e.stopPropagation();if(e.button===1){mkSvg.setPointerCapture(e.pointerId);EV.mpan={x:e.clientX,y:e.clientY,vb:EV.vb&&{...EV.vb},tx:view.tx,ty:view.ty};return}const a=e.target.closest('.an'),q=mkS2W(e);mkSvg.setPointerCapture(e.pointerId);
  if(document.activeElement&&document.activeElement.classList.contains('evin'))document.activeElement.blur();
  if(tool==='draft'&&drawing(SV.md))return draftClick(e,a);
+ if(a?.dataset.chain&&!mkActive()){
+  const sc=interiorSection(SV.md),key=a.dataset.chain;
+  EV.chainRow=key;EV.sel=null;sel=null;
+  EV.mdrag={chain:key,sc,q0:q,offset:rowStyle(sc,key).offset,before:snapshot()};
+  renderInsp();mkRender();return
+ }
  if(a&&!mkActive()){EV.sel=a.dataset.id;if(sel){sel=null;changedSel()}const n=ENOTES().find(x=>x.id===EV.sel);renderInsp();EV.mdrag={n,pt:e.target.dataset.draftpt,q0:q,orig:JSON.stringify(n.pts),moved:false,grp:n.k==='dim'&&n.ch?ENOTES().filter(x=>x.ch===n.ch&&x!==n).map(m=>[m,JSON.stringify(m.pts)]):[]};mkRender();return}
  const t=tool,sn=mkSnap(q,null),s=sn.q;if(t==='dim'&&!EV.draft&&!sn.s)return;
  if(t==='text'){elevAsk(s,'',txt=>{mkNew('text',[s],{text:txt});mkDone()});return}
@@ -9092,6 +9288,13 @@ mkSvg.addEventListener('pointerdown',e=>{if(e.button===2)return;if(e.button===0&
   {const b=snapshot();let last=null;for(let i=0;i+1<P.length;i++){last={id:'en'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),view:mkKey(),k:'dim',pts:[P[i],P[i+1],q],o:D.o,ch};ENOTES().push(last)}EV.sel=last.id;commit(b)}return}
  if(t==='cloud'){EV.draft={k:'cloud',pts:[q,q]};EV.cdrag=true;mkRender()}});
 mkSvg.addEventListener('pointermove',e=>{if(cheMove(e))return;const q=mkS2W(e),M2=EV.mdrag;
+ if(M2?.chain){
+  const {chain,sc,q0,offset}=M2,axis=chain==='height'?0:1,value=offset+q[axis]-q0[axis];
+  if(Math.abs(q[axis]-q0[axis])<.02&&!M2.moved)return;
+  const rows=sc.dimRows||(sc.dimRows={});M2.moved=true;
+  rows[chain]={...rows[chain],offset:Math.sign(offset)*Math.min(8,Math.max(.12,Math.round(value*Math.sign(offset)*48)/48))};
+  mkRender();return
+ }
  if(M2?.pt!=null){
   const p=draftSnap(q,M2.n.id,e.altKey);M2.n.pts[+M2.pt]=p;
   if(M2.n.k==='datum')M2.n.pts[1-(+M2.pt)][1]=p[1];
@@ -9107,6 +9310,7 @@ mkSvg.addEventListener('pointermove',e=>{if(cheMove(e))return;const q=mkS2W(e),M
  if(place){const s3=mkSnap(q,D.o);D.hov=s3.s&&mkRefNew(D,s3.q)?s3.q:null;EV.snap=D.hov?s3:null}
  if(D){D.cur=sn.q;D.snap=sn.s===1}else EV.hover=sn.s===1?sn.q:null;mkRender()});
 mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=null;return}const M2=EV.mdrag;EV.mdrag=null;
+ if(M2?.chain){if(M2.moved)commit(M2.before);return}
  if(M2&&M2.moved){const all=[[M2.n,M2.orig],...(M2.grp||[])],now=all.map(([m])=>JSON.stringify(m.pts));all.forEach(([m,o])=>m.pts=JSON.parse(o));const b=snapshot();all.forEach(([m],i)=>m.pts=JSON.parse(now[i]));if(M2.n.k==='material'&&M2.pt!=='1')M2.n.wall=materialWall(M2.n.view,M2.n.pts[0])?.id;commit(b)}
  if(EV.cdrag){EV.cdrag=false;const[a,b]=EV.draft.pts;EV.draft=null;if(Math.abs(b[0]-a[0])*mkScale()>8&&Math.abs(b[1]-a[1])*mkScale()>8)mkNew('cloud',[a,b]);mkDone()}});
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
@@ -9122,11 +9326,13 @@ function elevAsk(pt,val,done){const p=mkW2S(pt),vr=stage.getBoundingClientRect()
  let fin=false;const end=ok=>{if(fin)return;fin=true;const t=inp.value.trim();inp.remove();if(ok&&t)done(t);else{EV.draft=null;mkRender()}};
  inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)};setTimeout(()=>inp.onblur=()=>end(true),50)}
 // annotation drawing shared by the screen and the sheets: X,Y map model to target units, S is target units per foot
-function annSVG(key,X,Y,S,print,scr){/* on screen in dark mode the notes read light on dark; on sheets they are always ink */const ink=scr&&isDark()?'#e4e6ea':'#111214';let s='';for(const n of(M.enotes||[]))if(n.view===key)s+=annShape(n,X,Y,S,print,!print&&EV.sel===n.id?(scr&&isDark()?'#7d98f0':'#2f55d4'):ink,n.id);return s}
-function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.view)?.scale,ts=(scale ? .125/scale : EVTS)*S,F=`${FONT} font-size="${ts.toFixed(2)}" fill="${col}"`;
+function annSVG(key,X,Y,S,print,scr){/* on screen in dark mode the notes read light on dark; on sheets they are always ink */const ink=scr&&isDark()?'#e4e6ea':'#111214';let s='';const sc=interiorSection(key);
+ if(sc)for(const n of interiorDims(sc))s+=annShape(n,X,Y,S,print,!print&&EV.chainRow===n.autoRow?'#3156c9':ink,n.id);
+ for(const n of(M.enotes||[]))if(n.view===key)s+=annShape(n,X,Y,S,print,!print&&EV.sel===n.id?(scr&&isDark()?'#7d98f0':'#2f55d4'):ink,n.id);return s}
+function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.view)?.scale,ts=n.autoRow?(print?.1*DPI:Math.max(9,.2*S)):(scale ? .125/scale : EVTS)*S,F=`${FONT} font-size="${ts.toFixed(2)}" fill="${col}"`;
  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'),P=q=>[X(q[0]),Y(q[1])],tx=(x,y,t,anc='start',rot='')=>`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" ${F} text-anchor="${anc}"${rot}>${esc(t)}</text>`;
  if(isDraft(n))return draftShape(n,P,S,col,id,print);
- const hit=id?`<g class="an" data-id="${id}">`:'<g>';let s='';
+ const hit=n.autoRow&&!print?'<g class="an" data-chain="'+n.autoRow+'">':id?`<g class="an" data-id="${id}">`:'<g>';let s='';
  if(n.k==='text'){const[x,y]=P(n.pts[0]);const lines=String(n.text||'').split('\n');lines.forEach((l,i)=>s+=tx(x,y+i*ts*1.3,l));
   if(id&&!print){const w=Math.max(...lines.map(l=>l.length))*ts*.56;s=`<rect x="${x-ts*.2}" y="${y-ts*1.05}" width="${w+ts*.4}" height="${ts*1.3*lines.length+ts*.2}" fill="transparent"/>`+s}}
  else if(n.k==='leader'){const[a,b]=n.pts.map(P),dir=b[0]>=a[0]?1:-1,sh=b[0]+dir*.45*S,ang=Math.atan2(b[1]-a[1],b[0]-a[0]),L=.32*S,W=.11*S;
@@ -9142,7 +9348,10 @@ function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.
   const tick=q=>`M${q[0]-tk/2} ${q[1]+tk/2}L${q[0]+tk/2} ${q[1]-tk/2}`;
   s+=`<path d="${witnessOn(n,'a')?ln(e1):''}${witnessOn(n,'b')?ln(e2):''}" fill="none" stroke="${col}" stroke-width="${sw*.7}"/><path d="${dl}" fill="none" stroke="${col}" stroke-width="${sw}"/><path d="${tick(p1)}${tick(p2)}" fill="none" stroke="${col}" stroke-width="${sw*2}"/>`;
   const mx=(p1[0]+p2[0])/2,my=(p1[1]+p2[1])/2,t=n.text||measuredText(val,n).replace(/(\d+)'-(\d)/,"$1' - $2");
-  s+=v?tx(mx-ts*.45,my,t,'middle',` transform="rotate(-90 ${(mx-ts*.45).toFixed(2)} ${my.toFixed(2)})"`):tx(mx,my-ts*.45,t,'middle');
+  if(n.autoRow&&!v&&Math.abs(p2[0]-p1[0])<ts*(t.length*.6+.55)){
+   const shift=ts*(t.length*.35+.85),y=my-ts*1.55;
+   s+='<path d="M'+mx+' '+my+'l'+(-ts*.6)+' '+(-ts*1.26)+'h'+(-shift+ts*.6)+'" fill="none" stroke="'+col+'" stroke-width="'+(sw*.7)+'"/>'+tx(mx-shift,y,t,'middle')
+  }else s+=v?tx(mx-ts*.45,my,t,'middle',` transform="rotate(-90 ${(mx-ts*.45).toFixed(2)} ${my.toFixed(2)})"`):tx(mx,my-ts*.45,t,'middle');
   if(id&&!print)s+=`<path d="${dl}" fill="none" stroke="transparent" stroke-width="14" style="cursor:${v?'ew-resize':'ns-resize'}"/>`}
  else if(n.k==='cloud'){const[a,b]=n.pts.map(P),x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]),arc=.55*S;
   let d=`M${x0} ${y0}`;const run=(xa,ya,xb,yb)=>{const L=Math.hypot(xb-xa,yb-ya),k=Math.max(1,Math.round(L/arc)),r=L/k/2*1.08;for(let i=1;i<=k;i++)d+=`A${r} ${r} 0 0 1 ${xa+(xb-xa)*i/k} ${ya+(yb-ya)*i/k}`};
@@ -9213,7 +9422,7 @@ async function buildSheets(){await loadSheetLibs();const{T,O,S,big,W,H,mg,tbw,X0
  {const SS=XSECS();for(let i=0;i<SS.length;i+=2)plan.push({kind:'elev',v:SS.slice(i,i+2).map(sc=>'sec:'+sc.id),no:nx(),title:'Building sections'})}
  {const IE=IELS();for(let i=0;i<IE.length;i+=4)plan.push({kind:'elev',iel:true,cols:2,v:IE.slice(i,i+4).map(sc=>'sec:'+sc.id),no:nx(),title:'Interior elevations'})}
  // each section head on the plans names the drawing and the sheet it is on
- SECREF={};for(const q of plan)if(q.kind==='elev'&&!q.iel)q.v.forEach((v,i)=>{if(String(v).startsWith('sec:'))SECREF[v.slice(4)]=[String(i+1),q.no]});
+ SECREF={};for(const q of plan)if(q.kind==='elev')q.v.forEach((v,i)=>{if(String(v).startsWith('sec:'))SECREF[v.slice(4)]=[String(i+1),q.no]});
  const S0=schedule();if(hasSchedule(S0))plan.push({kind:'sched',no:nx(),title:'Schedules'});
  const planBody=c=>{const ox=X0+(aw-c.w)/2,oy=Y0+(ah-c.h)/2;return{ox,oy,g:`<svg x="${ox}" y="${oy}" width="${c.w}" height="${c.h}" viewBox="0 0 ${c.w} ${c.h}" overflow="hidden">${c.g}</svg>`}};
  // area tables and notes for the first floor sheet

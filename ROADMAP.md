@@ -30,12 +30,15 @@ Roof warnings are geometric review prompts. Near-corner valley gaps use a tolera
 - [x] Tag a wall finish or other layer, with an optional local override. Test live changes and isolate reusable templates from project wall IDs.
 - [x] Export the mixed-scale sheet with MIXED_PDF set in tests/drawings.cjs. On the 34 × 22 inch PDF, a 9 ft section height measured 2.25 inches, the 3 ft opening measured 1.502 inches, and the 6 ft detail measured 6 inches at 288 dpi.
 
-## 4. Schedules and interiors — in progress
+## 4. Schedules and interiors — regression scenario passed
 
 - [x] Assign stable project marks to openings and wall lights. Keep grouped quantities, add individual rows and make tags follow model IDs. Allow selection, column changes, sort, level grouping, manual row splits and CSV export.
 - [x] Generate door, window, room finish and light schedules from the same rows for both sheet workflows. Test a larger new window, resized existing window, changed floor, editable finish and fixture information, grouped continuation, selection and reopening in tests/schedules.cjs. Inspect the optional SCHEDULE_PDF export.
 - [x] Assign area categories independently of room names, aggregate wraparound porches, show unrounded values and flag discrepancies between rounded rows and the total. Test a two-level discrepancy, exclusion, rename, undo and both live plan tables. Existing projects initially retain the earlier garage and porch classifications. The table defaults to wall centers with an inside-face option.
-- [ ] Verify six dimensioned interior elevations after cabinet revisions.
+- [x] Add integrated refrigerator fronts, pantry drawers, appliance garages, countertop splashes and local casing profiles. Respect casing width when fitting cabinets.
+- [x] Restore grouped room elevations from the Project Browser. Generate editable width, opening, overall and height strings. Drag an upper string, change an offset, widen a base cabinet, undo, redo, save and reopen in tests/interiors.cjs. Export and inspect six half-inch views together using INTERIOR_PDF.
+
+Automatic dimensions are enabled on new room elevations. Existing views can opt in. The strings measure wall-facing cabinets and openings. Use manual annotations for freestanding islands, custom components and oblique conditions. Check label spacing at the final sheet scale.
 
 ## Remaining release checks
 
