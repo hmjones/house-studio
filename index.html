@@ -560,6 +560,60 @@ html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{background:#43464c}
 #insp .part-link span{color:var(--ink)}
 html.dark #insp{background:var(--panel)}
 @media(max-width:1100px){#insp{padding:14px}}
+/* Exterior material samples and the shared right-hand chooser */
+.ex-row,.ex-palette,.ex-card,.ex-icon,.ex-link,.ex-apply{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.ex-row,.ex-palette{display:flex;width:100%;align-items:center;text-align:left;border:1px solid var(--line);border-radius:11px;gap:12px;background:var(--panel);padding:8px 11px 8px 8px;margin:0 0 10px;line-height:1.3}
+.ex-row:hover,.ex-palette:hover,.ex-icon:hover{background:var(--inset)}
+.ex-row canvas,.ex-card canvas,.ex-palette i,.ex-sample{display:block;border-radius:7px;outline:1px solid #30260f18;outline-offset:-1px;flex:none}
+.ex-row canvas{width:57px;height:43px}
+.ex-row span,.ex-palette span{flex:1;min-width:0}
+.ex-row small,.ex-palette small,.ex-dialog small{display:block;color:var(--mut);font-size:11.5px;letter-spacing:0;font-weight:450}
+.ex-row strong,.ex-palette strong{font-size:13px;line-height:19px;font-weight:550;display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.ex-row::after,.ex-palette::after{content:"";width:6px;height:6px;transform:rotate(45deg);border-right:1.5px solid var(--mut);border-top:1.5px solid var(--mut);margin-right:3px}
+.ex-palette{margin-top:16px;padding:12px}
+.ex-palette i{width:40px;height:36px;display:grid;grid-template-columns:repeat(2,1fr);gap:2px;overflow:hidden}
+.ex-palette canvas{width:100%;height:17px}
+.ex-link{font-size:12px;font-weight:530;padding:5px 0;color:var(--mut)}
+.ex-link:hover{color:var(--ink);text-decoration:underline}
+.ex-dialog{position:fixed;inset:0 12px 0 auto;margin:auto 0;width:min(354px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);padding:0;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 46px #1c160f24,0 2px 9px #1c160f12;font-size:13px;line-height:1.4}
+.ex-dialog::backdrop{background:transparent}
+.ex-heading{position:sticky;top:0;z-index:1;background:var(--panel);display:flex;gap:8px;align-items:center;padding:17px 16px 12px;border-bottom:1px solid var(--line)}
+.ex-heading div{flex:1;min-width:0}
+.ex-heading h3{font-size:18px;font-weight:600;margin:2px 0 0;letter-spacing:-.45px}
+.ex-icon{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;padding:0}
+.ex-content{padding:15px 16px 16px}
+.ex-help{font-size:12px;color:var(--mut);margin:0 0 14px;line-height:1.45}
+.ex-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:2px 0 16px}
+.ex-card{position:relative;text-align:left;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.24;letter-spacing:-.15px;font-weight:500;padding:2px}
+.ex-card canvas{width:100%;height:64px;border-radius:8px}
+.ex-card:hover canvas,.ex-card:focus-visible canvas{outline:2px solid var(--mut);outline-offset:1px}
+.ex-card[aria-pressed=true] canvas{outline:2px solid var(--ink);outline-offset:1px}
+.ex-card[aria-pressed=true]::after{content:'✓';display:grid;place-items:center;position:absolute;top:7px;right:7px;width:19px;height:19px;font-size:12px;color:#fff;background:#242320;border-radius:50%}
+.ex-dialog details{border-top:1px solid var(--line);padding:12px 0 3px}
+.ex-dialog summary{font-size:13px;font-weight:550;cursor:pointer}
+.ex-dialog label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12.5px;margin:10px 0}
+.ex-dialog select,.ex-dialog input{font:inherit;color:inherit;max-width:62%;border:1px solid var(--line);border-radius:8px;background:var(--inset);padding:6px 8px}
+.ex-custom{border-top:1px solid var(--line);padding-top:12px}
+.ex-custom [hidden]{display:none}
+.ex-coat{display:flex;border-radius:10px;padding:3px;background:var(--inset);gap:3px;margin-bottom:12px}
+.ex-coat button{border:none;flex:1;font-size:12px;font-weight:500;padding:6px 2px;border-radius:8px;color:var(--mut)}
+.ex-coat [aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #382e221f}
+.ex-recent{display:flex;align-items:center;gap:6px;margin:8px 0;font-size:12px;color:var(--mut)}
+.ex-recent span{margin-right:auto}
+.ex-recent button{border:1px solid #8885;border-radius:7px;width:26px;height:26px;padding:0}
+.ex-recent button:hover{outline:1px solid var(--ink);outline-offset:1px}
+.ex-colors{display:flex;align-items:center;gap:6px}
+.ex-colors label{flex:1}
+.ex-dialog input[type=color]{width:54px;height:33px;padding:2px;cursor:pointer}
+.ex-colors input::-webkit-color-swatch-wrapper{padding:0}
+.ex-colors input::-webkit-color-swatch{border:1px solid #0001;border-radius:6px}
+.ex-colors #ex-hex{width:96px;font:13px ui-monospace,monospace;text-align:center;height:33px}
+.ex-colors #ex-hex:invalid{border-color:#b04134}
+.ex-apply:disabled{opacity:.5}
+.ex-apply{background:var(--ink);color:var(--panel);font-size:13px;border-radius:9px;width:100%;padding:9px;margin-top:5px}
+.ex-actions{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.ex-sample{width:100%;height:70px;margin:12px 0}
+.ex-divider{margin:16px 0 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 </style>
 <script>try{const t=localStorage.getItem('hs-theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
 </head>
@@ -1141,15 +1195,213 @@ function wallTypeFor(a,b){if(!WALLAUTO)return curWallType;const L=Math.hypot(b.x
  if(inside)return ct&&ct.fn==='int'?curWallType:(WT('wt-int4')?'wt-int4':curWallType);return ct&&ct.fn==='ext'?curWallType:houseExtType().id}
 // give every wall a type and keep its thickness in step with the type
 function ensureTypes(){WTS();for(const w of M.walls){let t=w.type&&WT(w.type);if(!t){t=WT(w.t>=.45?(WT(curWallType)&&WT(curWallType).fn==='ext'?curWallType:'wt-lap'):'wt-int4')||WTS()[0];w.type=t.id}const th=wtThick(t);if(Math.abs(w.t-th)>1e-6)w.t=th}}
-function syncType(t){const th=wtThick(t);for(const w of M.walls)if(w.type===t.id)w.t=th}
+function syncType(t){const th=wtThick(t);LVL().forEach((_,i)=>{for(const w of levelArr(i,'walls'))if(w.type===t.id)w.t=th})}
 // inches as typed: 5.5, 5 1/2, 5-1/2, 1/2, 5½, 3/4"
 function parseIn(v){let t=String(v).trim().replace(/["”]|in$/g,'').replace('½',' 1/2').replace('¼',' 1/4').replace('¾',' 3/4').trim();if(t==='')return NaN;let m=t.match(/^(\d+(?:\.\d+)?)?[\s-]*(?:(\d+)\/(\d+))?$/);if(!m||(!m[1]&&!m[2]))return NaN;return(+m[1]||0)+(m[2]?+m[2]/+m[3]:0)}
 function fmtIn(x){const w=Math.floor(x+1e-6),f=Math.round((x-w)*16);if(f===0)return w+'"';if(f===16)return(w+1)+'"';let n=f,d=16;while(n%2===0){n/=2;d/=2}return(w?w+' ':'')+n+'/'+d+'"'}
 // exterior finish textures, drawn on a canvas; uv is in feet so one tile = tw by th feet
+// Exterior finish choices live on the project, wall type or individual part.
+// A finish changes the surface only. Thickness, exposure and air space stay with construction.
+const EX_LABELS={brick:'Brick',stone:'Stone',roof:'Roof covering',lap:'Lap siding',bb:'Board and batten',shingle:'Shingle siding',stucco:'Stucco',paint:'Paint',trim:'Exterior trim',parged:'Parged block',deck:'Porch floor',frame:'Bracket finish'};
+const EX_CATALOG={
+ brick:[['Antique red','#94584a'],['Reclaimed','#874f3c','reclaimed'],['Old Virginia','#7a463a'],['Whitewashed','#d1bca8','wash'],['Painted white','#ebe7df','painted'],['Buff','#bea17e'],['Weathered taupe','#a18a7b'],['Charcoal','#514b47']],
+ stone:[['Limewashed fieldstone','#c9c2b4','lime'],['Tennessee fieldstone','#aa927a','field'],['Indiana limestone','#ded6c6','cut'],['Gray cobble','#a7a296','cobble'],['Sand ledgestone','#c8ad8e','ledge'],['Blue ledgestone','#85898c','ledge']],
+ roof:[['Weathered cedar','#766e65','cedar'],['Silver cedar','#8f8c85','cedar'],['Charcoal shingle','#494948','asphalt'],['Driftwood shingle','#796b5d','asphalt'],['Vermont slate','#545d68','slate'],['Graphite slate','#44474a','slate'],['Standing seam','#393c43','metal'],['Aged copper','#8b6450','metal'],['Zinc','#858b8f','metal']],
+ lap:[['Warm white','#f3f1ec'],['Linen','#e6e4dc'],['Faded sage','#c9cfc6'],['Slate blue','#4b5354'],['Iron','#2c2f31'],['Natural cedar','#b58b65','wood']],
+ bb:[['Warm white','#f3f1ec'],['Putty','#d9d6cc'],['Olive gray','#9aa69a'],['Harbor blue','#3f4a4d'],['Soft black','#232628'],['Stained oak','#977152','wood']],
+ shingle:[['Fresh cedar','#b89a7a'],['Weathered gray','#9b9b96'],['White oak','#c7ae8c'],['Milk paint','#f0ede6'],['Pewter','#5b5f5f'],['Walnut stain','#715340']],
+ stucco:[['Chalk','#efebe3'],['Limestone','#e4ddd0'],['Sand','#c9bfae'],['Mineral gray','#d4d6d2']],
+ parged:[['Natural','#b9b6b0'],['Lime white','#edeae3'],['Driftwood','#998d7f'],['Graphite','#646568']],
+ paint:[['Porcelain','#f1f2f3'],['Alabaster','#e8e6df'],['Fog','#d8dbd8'],['Ink','#303332']],
+ trim:[['Warm white','#f9f7f1'],['Linen','#e6e4dc'],['Putty','#c5bdad'],['Sage','#868f80'],['Bronze','#554b40'],['Iron','#303332']],
+ frame:[['Match trim','#f9f7f1','paint'],['Dark oak','#715340','wood'],['Charcoal','#292c32','black']]
+};
+const EX_MORTARS=[['Natural',''],['Warm white','#e9e1d3'],['Sand','#cfb999'],['Cool gray','#aaa9a5'],['Charcoal','#544f4c']];
+function exteriorOptions(kind){
+ const list=kind==='deck'?[['Standard','#bdb6aa',''],...Object.entries(FLOOR_FIN).filter(([id])=>id!=='carpet').map(([id,[col,name]])=>[name,col,id])]:EX_CATALOG[kind];
+ if(kind==='frame')return list.map(([name,color,pattern])=>({kind,name,color:pattern==='paint'?exProject('trim').value.color:color,pattern}));
+ return list.map(([name,color,pattern])=>({kind,name,color,pattern}))
+}
+let exPreview=null,exDialog=null;
+// Keep the many intermediate colors from dragging a picker out of the permanent GPU cache.
+const exPreviewCleanup=[],exSamples=new Map();
+function exProject(kind){
+ const base=exteriorOptions(kind)[0],key='project:'+kind;
+ const own=M.exteriorMaterials?.[kind];
+ return exChoice(key,kind,'Project '+EX_LABELS[kind].toLowerCase(),base,own,f=>{
+  if(f)(M.exteriorMaterials??={})[kind]=f;
+  else if(M.exteriorMaterials){delete M.exteriorMaterials[kind];if(!Object.keys(M.exteriorMaterials).length)delete M.exteriorMaterials}
+ },'Original finish')
+}
+function exChoice(key,kind,scope,base,own,set,source='Project '+EX_LABELS[kind].toLowerCase()){
+ if(own?.kind!==kind)own=null;
+ const active=exPreview?.key===key?exPreview.value:own;
+ return {key,kind,scope,base,own,set,source,value:active||base}
+}
+function exLocal(obj,field,kind,scope,base=exProject(kind).value,source){
+ return exChoice(field+':'+obj.id,kind,scope,base,obj[field],v=>{if(v)obj[field]=v;else delete obj[field]},source)
+}
+function exLegacy(kind,color){
+ if(!color||color===exteriorOptions(kind)[0].color)return null;
+ return exteriorOptions(kind).find(o=>o.color===color)||{kind,color,name:'Custom finish'}
+}
+function exType(t){
+ const f=t.finish,k=f.kind;
+ return exChoice('type:'+t.id,k,'Wall type',exProject(k).value,f.appearance||exLegacy(k,f.color),v=>{
+  if(v)f.appearance=v;else delete f.appearance;
+  f.color=(v||exteriorOptions(k)[0]).color
+ })
+}
+function exWall(w,t=WT(w.type)){
+ return exLocal(w,'wallFinish',t.finish.kind,'This wall',exType(t).value,'Wall type')
+}
+function exWallType(t,w){
+ if(!t?.finish||t.fn!=='ext'||!EX_CATALOG[t.finish.kind])return t;
+ return {...t,finish:{...t.finish,...(w?exWall(w,t):exType(t)).value}}
+}
+function exChimney(c){
+ const k=c.finish==='painted'?'brick':c.finish||'brick',old=c.finish==='painted'?'#ece9e2':c.color;
+ return exChoice('chimney:'+c.id,k,'This chimney',exProject(k).value,c.chimneyFinish||(c.finish==='painted'?{kind:k,color:old,name:'Painted white',pattern:'painted'}:exLegacy(k,old)),v=>{
+  if(c.finish==='painted')c.finish='brick';
+  if(v)c.chimneyFinish=v;else delete c.chimneyFinish;
+  c.color=(v||exteriorOptions(k)[0]).color
+ })
+}
+function exPorch(id){
+ const rooms=levelArr(0,'rooms'),p=rooms.find(r=>r.id===id);
+ return p?.wrapOf?rooms.find(r=>r.id===p.wrapOf)||p:p
+}
+function exPorchBase(p,k=FDN().face){return exLocal(p,'porchFinish',k,'This porch')}
+function exSteps(p,k=FDN().face){return exLocal(p,'stepFinish',k,'These steps',exPorchBase(p,k).value,'Porch foundation')}
+function exStem(q){
+ const k=q.face,porch=q.porchId&&exPorch(q.porchId);
+ const base=q.full?exWall(q.w).value:porch?exPorchBase(porch,k).value:exProject(k).value;
+ return exChoice('foundation:'+q.id,k,'This foundation wall',base,M.fdn?.parts?.[q.id]?.finish,v=>setFoundationEdit(q.id,{finish:v}),q.full?'Wall above':porch?'Porch foundation':undefined)
+}
+function exDeck(p){
+ const own=exteriorOptions('deck').find(x=>x.pattern&&x.pattern===p.deckFinish);
+ return exChoice('deck:'+p.id,'deck','This porch floor',exProject('deck').value,p.deckMaterial||own,v=>{
+  for(const r of porchGroup(p)){
+   if(v)r.deckMaterial=v;else delete r.deckMaterial;
+   if(v?.pattern)r.deckFinish=v.pattern;else delete r.deckFinish
+  }
+ })
+}
+function exFrame(p){
+ const list=exteriorOptions('frame'),style=p.brStyle==='steel'?'black':p.brStyle==='timber'?'wood':'paint';
+ return exChoice('frame:'+p.id,'frame','These brackets',list.find(x=>x.pattern===style),list.find(x=>x.pattern===p.brFinish),
+  v=>{for(const r of porchGroup(p))r.brFinish=v?.pattern||'auto'},'Bracket style')
+}
+function exRoof(r){
+ const porch=r.porchOf&&exPorch(r.porchOf);
+ if(!porch)return exLocal(r,'roofFinish','roof','This roof');
+ const bracket=r.type==='shed'&&porch.support==='brackets',steel=porch.brStyle==='steel';
+ const byStyle=bracket&&(porch.brCover==='metal'||((porch.brCover||'auto')==='auto'&&steel));
+ const slot=exLocal(porch,'roofFinish','roof','This porch roof',byStyle?exteriorOptions('roof').find(x=>x.pattern==='metal'):exProject('roof').value,byStyle?'Bracket style':'Project roof');
+ if(bracket&&(steel||porch.brCover==='metal')){
+  slot.linkLabel=byStyle?'Use project roof':'Use bracket style';
+  slot.link=()=>{slot.set(null);for(const r of porchGroup(porch))r.brCover=byStyle&&steel?'house':'auto'}
+ }
+ return slot
+}
+function exDormer(d){
+ const r=RF(d.roof);
+ return exLocal(d,'dormerFinish','roof','This dormer',r?exRoof(r).value:exProject('roof').value,'Main roof')
+}
+// A rowlock inherits brick and mortar, never the wall bond. The short ends
+// repeat along the run and the long sides extend across the top of the cap.
+function rowlockFinish(f){return {...f,kind:'rowlock'}}
+function mortarColor(f){
+ if(f.pattern==='painted')return shadeFinish(f.color,.84);
+ return f.mortar||(new THREE.Color(f.color).g>.67?shadeFinish(f.color,.84):'#bcae9e')
+}
+// A repeatable stone face with a separate lime joint. The same tile supplies
+// both the picker and model, so orbiting or repainting never moves a stone.
+const stoneTiles=new Map();
+function stoneTile(pattern){
+ if(stoneTiles.has(pattern))return stoneTiles.get(pattern);
+ const tile=document.createElement('canvas'),w=tile.width=1152,h=tile.height=720;
+ const c=tile.getContext('2d'),cut=pattern==='cut',ledge=pattern==='ledge',round=pattern==='cobble';
+ let seed=7306;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const courses=cut?[12,12,12,12,12]:ledge?[4,6,4,3,6,5,4,3,6,4,5,6,4]:[7,5,5,9,6,8,5,8,7];
+ const colors=['#b4b1aa','#d0c8be','#a4a19c','#d6d1c9','#b8ac98','#cbc2b2','#c4bbae','#aaa69d','#d4cfc7','#9d978e','#c7bba6','#bdbbb6'];
+ let y=0;
+ for(const height of courses){
+  const H=height*12,count=cut?4:ledge?5+Math.floor(rand()*3):round?10:6+Math.floor(rand()*3);
+  const widths=Array.from({length:count},()=>cut?1:.48+rand()*1.24),sum=widths.reduce((a,b)=>a+b);
+  let x=-rand()*w/count;
+  for(const width of widths){
+   const W=w*width/sum,j=cut?1.8:ledge?3:5+rand()*2;
+   const split=!cut&&!round&&H>82&&W>155&&rand()<.32;
+   const pieces=split?[[y,H*.5],[y+H*.5,H*.5]]:[[y,H]];
+   for(const [top,high] of pieces){
+    const a=x+j,b=top+j,r=x+W-j,d=top+high-j;
+    const size=Math.min(r-a,d-b),corner=()=>cut?0:size*(.045+rand()*.24);
+    const pts=[[a+corner(),b],[r-corner(),b],[r,b+corner()],[r,d-corner()],[r-corner(),d],[a+corner(),d],[a,d-corner()],[a,b+corner()]];
+    c.fillStyle=cut?shadeFinish('#c9c2b4',.94+rand()*.11):colors[Math.floor(rand()*colors.length)];
+    for(const offset of x<0?[0,w]:[0]){
+     c.beginPath();
+     if(round)c.roundRect(a+offset,b,r-a,d-b,size*.4);
+     else for(const [px,py] of pts)c.lineTo(px+offset,py);
+     c.closePath();c.fill()
+    }
+   }
+   x+=W
+  }
+  y+=H
+ }
+ // Periodic fields soften coursing and break up the edges without a seam
+ // where two copies meet. Work in texture space once per stone family.
+ function field(n){
+  const nx=8*n,ny=5*n,values=Float32Array.from({length:nx*ny},()=>rand()-.5),out=new Float32Array(w*h);
+  for(let j=0;j<h;j++){
+   const Y=j*ny/h,t=Y%1,v=t*t*(3-2*t),a=Math.floor(Y)*nx,b=(Math.floor(Y)+1)%ny*nx;
+   for(let i=0;i<w;i++){
+    const X=i*nx/w,l=Math.floor(X),r=(l+1)%nx,f=X-l,u=f*f*(3-2*f);
+    out[j*w+i]=(values[a+l]*(1-u)+values[a+r]*u)*(1-v)+(values[b+l]*(1-u)+values[b+r]*u)*v
+   }
+  }
+  return out
+ }
+ const dx=field(1),dy=field(1),coarse=field(4),chip=field(12),fine=field(37),grain=field(90);
+ const pixels=c.getImageData(0,0,w,h),src=pixels.data.slice(),dst=pixels.data;
+ const relief=cut?0:ledge?.32:1;
+ for(let i=0;i<w*h;i++){
+  const x=i%w,y=Math.floor(i/w);
+  const u=(Math.round(x+relief*(dx[i]*24+coarse[i]*11+chip[i]*5+grain[i]*2))+w)%w;
+  const v=(Math.round(y+relief*(dy[i]*25+coarse[i]*9+fine[i]*4+grain[i]*2))+h)%h;
+  const p=4*(v*w+u),a=i*4;
+  dst[a+3]=src[p+3];
+  if(!src[p+3])continue;
+  const edge=(src[(p+4*w+8)%src.length+3]-src[(p-4*w-8+src.length)%src.length+3])/9;
+  const tone=(cut?.45:1)*(edge+coarse[i]*32+chip[i]*35+fine[i]*39+grain[i]*34+(rand()-.5)*32);
+  for(let k=0;k<3;k++)dst[a+k]=src[p+k]+tone
+ }
+ c.putImageData(pixels,0,0);stoneTiles.set(pattern,tile);return tile
+}
+function stoneFace(c,f){
+ const {width:w,height:h}=c.canvas;
+ const pattern=f.pattern||'lime',tile=stoneTile(pattern);
+ c.clearRect(0,0,w,h);c.drawImage(tile,0,0,w,h);
+ const mortar=f.mortar||({lime:'#eeeae2',field:'#d4c8b5',cobble:'#ccc9bf',cut:'#c1bdb4',ledge:'#8e877c'})[pattern];
+ const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const tint=rgb(f.color).map((v,k)=>v/[201,194,180][k]),joint=rgb(mortar||'#eeeae2');
+ const img=c.getImageData(0,0,w,h),a=img.data;
+ for(let i=0;i<a.length;i+=4){
+  const mix=a[i+3]/255;
+  for(let k=0;k<3;k++)a[i+k]=joint[k]*(1-mix)+a[i+k]*tint[k]*mix;
+  a[i+3]=255
+ }
+ c.putImageData(img,0,0)
+}
+function shadeFinish(hex,k){
+ return '#'+[1,3,5].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k))).toString(16).padStart(2,'0')).join('')
+}
 let GHOSTW=false;const FTEX={};let LOOK=(()=>{try{return localStorage.getItem('houseStudio.look')||'line'}catch(e){return'line'}})();
 function finishTex(f,elev){const m0=finishTex0(f,elev);if(m0&&!Array.isArray(m0)){m0.userData=m0.userData||{};m0.userData.fk='f|'+f.kind+'|'+(f.kind==='lap'||f.kind==='shingle'?(f.exp||5):f.kind==='bb'?(f.exp||16):'')}return m0}
-function finishTex0(f,elev){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp||5)/12,key=[kind,col,f.exp,elev?1:0,LOOK].join('|');if(FTEX[key])return FTEX[key];if(!elev&&LOOK==='line')return FTEX[key]=lineTex(f);
- const PX=elev?160:200;let tw=1,th=1;if(kind==='rowlock'){tw=8/3;th=1}else if(kind==='lap'){tw=1;th=exp}else if(kind==='bb'){tw=(f.exp||16)/12;th=1}else if(kind==='shingle'){tw=4;th=exp*2}else if(kind==='brick'){tw=16/3;th=elev?2:8/3}else if(kind==='stone'){tw=6;th=3}else{tw=2;th=2}
+function finishTex0(f,elev,sample=false){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp||5)/12,key=[kind,col,f.exp,f.pattern,f.mortar,elev?1:0,LOOK].join('|');if(!sample&&FTEX[key])return FTEX[key];if(!sample&&!elev&&LOOK==='line')return FTEX[key]=lineTex(f);
+ const PX=sample?60:elev?160:kind==='stone'?144:200;let tw=1,th=1;if(kind==='rowlock'){tw=8/3;th=1}else if(kind==='lap'){tw=1;th=exp}else if(kind==='bb'){tw=(f.exp||16)/12;th=1}else if(kind==='shingle'){tw=4;th=exp*2}else if(kind==='brick'){tw=16/3;th=elev?2:8/3}else if(kind==='stone'){tw=8;th=5}else{tw=2;th=2}
  const cv=document.createElement('canvas');cv.width=Math.max(8,Math.round(tw*PX));cv.height=Math.max(8,Math.round(th*PX));const c=cv.getContext('2d'),W=cv.width,Hh=cv.height,px=PX/12;
  let s=7;const rnd=()=>{s=(s*16807)%2147483647;return(s-1)/2147483646};
  const base=elev?'#ffffff':col,ink=elev?'rgba(20,20,22,.85)':'rgba(0,0,0,.30)',hi=elev?'rgba(0,0,0,0)':'rgba(255,255,255,.18)',lw=elev?1.2:1.4;
@@ -1168,8 +1420,8 @@ function finishTex0(f,elev){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp|
   // An even number of courses keeps the running bond staggered at the repeat.
   const rowlock=kind==='rowlock',rows=rowlock?1:elev?9:12,cols=rowlock?12:8;
   const bh=Hh/rows,bl=W/cols,mo=.34*px;
-  const painted=new THREE.Color(col).g>.67;
-  if(!elev){c.fillStyle=painted?shade(col,.84):'#bcae9e';c.fillRect(0,0,W,Hh)}
+  const painted=f.pattern==='painted'||new THREE.Color(col).g>.67;
+  if(!elev){c.fillStyle=mortarColor(f);c.fillRect(0,0,W,Hh)}
   for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){
    const x=(i+(r%2)*.5)*bl,y=r*bh;
    if(elev){
@@ -1177,7 +1429,7 @@ function finishTex0(f,elev){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp|
     else{c.strokeRect(x+.5,y+.5,bl,bh);if(x+bl>W)c.strokeRect(x-W+.5,y+.5,bl,bh)}
     continue
    }
-   const tone=painted?.947+rnd()*.058:.84+rnd()*.245;
+   const tone=f.pattern==='wash'?.79+rnd()*.38:f.pattern==='reclaimed'?.67+rnd()*.54:painted?.947+rnd()*.058:.84+rnd()*.245;
    const draw=left=>{
     const a=left+mo/2,b=y+(rowlock?0:mo/2),w=bl-mo,h=bh-(rowlock?0:mo);
     c.fillStyle=shade(col,tone);c.beginPath();c.roundRect(a,b,w,h,rowlock?0:2.2);c.fill();
@@ -1190,12 +1442,27 @@ function finishTex0(f,elev){const kind=f.kind,col=f.color||'#f1f2f3',exp=(f.exp|
    draw(x);if(x+bl>W)draw(x-W)
   }
  }
- else if(kind==='stone'){if(!elev){c.fillStyle=shade(col,.8);c.fillRect(0,0,W,Hh)}let y=0;const mo=elev?0:2;
-  while(y<Hh-2){const ch=Math.min(Hh-y,(5+rnd()*9)*px);let x=-rnd()*20;while(x<W){const cw=(10+rnd()*20)*px;if(!elev){c.fillStyle=shade(col,.82+rnd()*.3);c.beginPath();c.roundRect?c.roundRect(x+mo,y+mo,cw-2*mo,ch-2*mo,3):c.rect(x+mo,y+mo,cw-2*mo,ch-2*mo);c.fill()}else{c.beginPath();c.roundRect?c.roundRect(x+.5,y+.5,cw,ch,4):c.rect(x+.5,y+.5,cw,ch);c.stroke()}x+=cw}y+=ch}}
+ else if(kind==='stone'&&!elev)stoneFace(c,f);
+ else if(kind==='stoneSlab'&&!elev){
+  // One sawn piece per tread or cap, with a fine mineral grain and no joints.
+  for(const size of [7,27,94]){
+   const grit=document.createElement('canvas');grit.width=grit.height=size;
+   const gc=grit.getContext('2d');
+   for(let i=0;i<size*size;i++){gc.fillStyle=shade(col,.66+rnd()*.68);gc.fillRect(i%size,Math.floor(i/size),1,1)}
+   c.globalAlpha=.24;c.drawImage(grit,0,0,W,Hh)
+  }
+  c.globalAlpha=1;surfaceGrain(c,W,Hh,rnd,.135)
+ }
  else if(kind==='stucco'){if(!elev){surfaceGrain(c,W,Hh,rnd,.07)}else{c.fillStyle='rgba(20,20,22,.35)';for(let i=0;i<W*Hh/900;i++)c.fillRect(rnd()*W,rnd()*Hh,1.2,1.2)}}
  if(!elev&&['brick','stone','rowlock','shingle','lap','bb'].includes(kind))surfaceGrain(c,W,Hh,rnd,kind==='lap'||kind==='bb'?.034:.12);
+ if(f.pattern==='wood'&&(kind==='lap'||kind==='bb')){
+  c.strokeStyle='rgba(58,34,16,.12)';c.lineWidth=PX/180;
+  for(let i=0;i<85;i++){c.beginPath();if(kind==='lap'){const y=rnd()*Hh;c.moveTo(0,y);c.quadraticCurveTo(W/2,y+3,W,y)}else{const x=rnd()*W;c.moveTo(x,0);c.quadraticCurveTo(x+3,Hh/2,x,Hh)}c.stroke()}
+ }
+ if(sample)return cv;
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);tx.anisotropy=8;if(!elev)tx.colorSpace=THREE.SRGBColorSpace;
  const mat=elev?new THREE.MeshBasicMaterial({map:tx,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({map:tx,color:'#f6f4f1',roughness:kind==='brick'||kind==='stone'||kind==='stucco'?.95:.85,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+ if(exPreview?.value?.custom)exPreviewCleanup.push(()=>{delete FTEX[key];tx.dispose();mat.dispose()});
  return FTEX[key]=mat}
 
 // Linework finishes: white surfaces with the material drawn in fine grey lines, like a hidden-line model with surface patterns
@@ -1420,7 +1687,7 @@ function porchRails(rm){if(!rm.rail||rm.rail==='none')return[];const posts=porch
 const COL_STY=[['square','Square'],['tapered','Tapered'],['round','Round'],['chamfer','Chamfered'],['pier','On a pier']];/* turned posts were dropped; any left in a project show as square */
 function colStyleOf(q){const v=colStyleOf0(q);return v==='turned'?'square':v}
 function colStyleOf0(q){if(q.style)return q.style;if(q.porch){const r=M.rooms.find(x=>x.id===q.porch);if(r&&r.colStyle)return r.colStyle}if(q.tag&&q.tag.kind==='ppost'){const id=String(q.tag.id).split('|')[0],r=M.rooms.find(x=>x.id===id);if(r&&r.colStyle)return r.colStyle}return'square'}
-function colBuild(q,fl,top,sz,capH,sty,ctx){const{add,m,elev}=ctx,F=m.frame,E='trim',X=q.x,Y=q.y,H=top-fl;
+function colBuild(q,fl,top,sz,capH,sty,ctx){const{add,m,elev}=ctx,F=m.extTrim,E='trim',X=q.x,Y=q.y,H=top-fl;
  const box=(w,z0,z1,mat=F)=>{if(z1-z0<.01)return;add(new THREE.BoxGeometry(w,z1-z0,w),mat,X,fl+(z0+z1)/2,Y,0,true,E)};
  /* a square frustum: a four-sided cylinder turned 45 degrees */
  const sqTaper=(wb,wt,z0,z1,mat=F)=>{if(z1-z0<.01)return;add(new THREE.CylinderGeometry(wt/Math.SQRT2,wb/Math.SQRT2,z1-z0,4,1),mat,X,fl+(z0+z1)/2,Y,Math.PI/4,true,E)};
@@ -4017,9 +4284,27 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    return area*F.fdp/27
   },block:Math.ceil(LF*Math.max(0,hgt)/.889*1.05),hgt};
   return R}finally{if(lv)exitLevel(lv)}}
-function fdnMat(face,elev){if(elev)return mats(true).wall;if(face==='brick')return finishTex({kind:'brick',color:'#94584a'},false);if(face==='stone')return finishTex({kind:'stone',color:'#c9c2b4'},false);
+function fdnMat(face,elev,f=exProject(face).value){
+ if(elev)return mats(true).wall;
+ if(face!=='parged')return finishTex(f,false);
+ if(LOOK==='color')return finishTex({...f,kind:'stucco'},false);
  return MAT.parge||(MAT.parge=new THREE.MeshStandardMaterial({color:new THREE.Color('#b9b6b0').convertSRGBToLinear(),roughness:.95}))}
-function rlEnds(g,force){/* rowlock cap end faces show one brick's side, so no joints across them */if(F_RL||force){const uv=g.attributes.uv;for(let k=0;k<8;k++)uv.setX(k,1/9);uv.needsUpdate=true}return g}
+function stoneSlab(surface,elev){
+ if(elev)return mats(true).wall;
+ return finishTex({kind:'stoneSlab',color:shadeFinish(surface.color,1.05)},false)
+}
+function rlEnds(g,force){
+ if(!force&&!F_RL)return g;
+ // Unwrap the tread and both edge faces in the same direction. Fit whole
+ // bricks across the run so no seam lands halfway across the end face.
+ const {position:p,uv}=g.attributes,w=g.parameters.width,unit=8/36;
+ const span=Math.max(1,Math.round(w/unit))*unit;
+ for(let k=0;k<p.count;k++){
+  const across=(p.getX(k)/w+.5)*span;
+  uv.setX(k,k<8?(p.getX(k)>0?span-unit/2:unit/2):across)
+ }
+ uv.needsUpdate=true;return g
+}
 var F_RL=false;
 function boxUV(w,h,d,u0=0,v0=0){const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,D=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]],O=[[0,v0],[0,v0],[0,0],[0,0],[u0,v0],[-u0-w,v0]];for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;uv.setXY(k,uv.getX(k)*D[f][0]+O[f][0],uv.getY(k)*D[f][1]+O[f][1])}uv.needsUpdate=true;return g}
 // Join the actual offset faces. At a return the adjoining wall can have a
@@ -5172,6 +5457,261 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 document.addEventListener('keydown',e=>{const x=document.querySelector('.sx.open');if(!x)return;const bs=[...x.querySelectorAll('.sxl [data-v]')],i=bs.indexOf(document.activeElement);
  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();sxClose();x.querySelector('.sxb').focus()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopImmediatePropagation();const n=bs[Math.max(0,Math.min(bs.length-1,i+(e.key==='ArrowDown'?1:-1)))];if(n)n.focus()}else if(e.key==='Tab')sxClose()},true);
 addEventListener('scroll',e=>{if(!(e.target.closest&&e.target.closest('.sxl')))sxClose()},true);addEventListener('resize',sxClose);
+function exSample(f,exp){
+ const cv=document.createElement('canvas');cv.width=220;cv.height=148;
+ cv.setAttribute('aria-hidden','true');
+ const c=cv.getContext('2d'),{kind,pattern}=f,key=[kind,f.color,pattern,f.mortar,exp].join('|');
+ if(exSamples.has(key)){c.drawImage(exSamples.get(key),0,0);return cv}
+ let src;
+ if(kind==='roof')src=coveringMap(f,true).image;
+ else if(kind==='deck')src=pattern&&floorMat(pattern)?.map?.image;
+ else if(kind!=='frame'&&kind!=='trim')src=finishTex0({...f,kind:kind==='parged'?'stucco':kind,exp},false,true);
+ if(!src){c.fillStyle=f.color;c.fillRect(0,0,cv.width,cv.height)}
+ else{
+  const scale=kind==='roof'?.49:kind==='deck'?.72:kind==='stone'?.91:kind==='brick'?1.02:1.22;
+  c.scale(scale,scale);c.fillStyle=c.createPattern(src,'repeat');c.fillRect(0,0,cv.width/scale,cv.height/scale)
+ }
+ if(exSamples.size>=64)exSamples.delete(exSamples.keys().next().value);
+ const saved=cv.cloneNode();saved.getContext('2d').drawImage(cv,0,0);
+ exSamples.set(key,saved);
+ return cv
+}
+function exRow(s,label,open,exp){
+ const b=document.createElement('button');b.type='button';b.className='ex-row';b.dataset.finish=s.key;
+ b.setAttribute('aria-haspopup','dialog');
+ const caption=label||EX_LABELS[s.kind];
+ b.innerHTML='<span><small>'+esc(caption)+'</small><strong>'+esc(s.value.name)+'</strong></span>';
+ b.prepend(exSample(s.value,exp));b.onclick=()=>open?open():openFinishes(s);
+ return b
+}
+function exPalette(){
+ const b=document.createElement('button');b.type='button';b.className='ex-palette';
+ b.innerHTML='<i></i><span><strong>Project materials</strong><small>Exterior finishes</small></span>';
+ for(const k of ['brick','roof','lap','stone'])b.firstChild.append(exSample(exProject(k).value));
+ b.onclick=()=>openFinishes();return b
+}
+function exButton(label,action,cls='ex-link'){
+ const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=action;return b
+}
+function openFinishes(initial){
+ if(exDialog)return;
+ sxClose();
+ const d=exDialog=document.createElement('dialog');
+ d.className='ex-dialog';d.setAttribute('aria-labelledby','ex-title');document.body.append(d);
+ let timer,shown=false;
+ const visible=()=>R3&&!hidden3d()&&view3.mode==='3d'&&!INK&&LOOK==='color';
+ function preview(s,value){
+  clearTimeout(timer);
+  if(!visible())return;
+  timer=setTimeout(()=>{
+   if(exDialog!==d)return;
+   exPreview=s?{key:s.key,value}:null;
+   shown=!!s;build3d()
+  },s?70:30)
+ }
+ function clear(){
+  clearTimeout(timer);exPreview=null;
+  if(shown&&visible())build3d();
+  shown=false
+ }
+ function close(s,value){
+  clearTimeout(timer);exPreview=null;exDialog=null;
+  d.close();d.remove();
+  if(s){
+   const before=snapshot();s.set(value);
+   if(value?.custom&&(value.pattern==='painted'||['lap','bb','shingle','paint','stucco','trim'].includes(value.kind))){
+    const {color,name}=value;
+    M.recentExteriorPaint=[{color,name},...(M.recentExteriorPaint||[]).filter(p=>p.color!==color)].slice(0,6)
+   }
+   recordChange(before);
+   if(before!==snapshot())return
+  }
+  if(visible()&&shown)build3d();else if(R3&&!hidden3d())applyHL(true)
+ }
+ d.addEventListener('cancel',e=>{e.preventDefault();close()});
+ d.addEventListener('keydown',e=>e.stopPropagation());
+ d.addEventListener('click',e=>{
+  const r=d.getBoundingClientRect();
+  if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))close()
+ });
+ function header(title,subtitle,back){
+  clear();
+  d.innerHTML='<div class="ex-heading"><div><small>'+esc(subtitle)+'</small><h3 id="ex-title">'+esc(title)+'</h3></div></div><div class="ex-content"></div>';
+  const h=d.firstChild;
+  const icon=(name,path,fn)=>{
+   const b=exButton('',fn,'ex-icon');b.setAttribute('aria-label',name);
+   b.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';return b
+  };
+  if(back)h.prepend(icon('Back','M13 4L7 10l6 6',back));
+  h.append(icon('Close materials','M5 5l10 10M5 15L15 5',()=>close()));
+  d.scrollTop=0;
+  return d.lastChild
+ }
+ function palette(){
+  const body=header('Project materials','Exterior finishes',initial?()=>picker(initial):null);
+  body.innerHTML='<p class="ex-help">Choose a finish to update all linked surfaces. Individual overrides stay in place.</p>';
+  for(const [title,keys]of [['Siding and trim',['trim','lap','bb','shingle','stucco','paint']],['Masonry',['brick','stone','parged']],['Roof and porch',['roof','deck']]]){
+   const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div);
+   for(const k of keys){const s=exProject(k);body.append(exRow(s,EX_LABELS[k],()=>picker(s,palette)))}
+  }
+ }
+ function picker(s,back){
+  const project=s.key.startsWith('project:'),k=s.kind;
+  const body=header(EX_LABELS[k],project?'Project materials':s.scope,back);
+  const help=document.createElement('p');help.className='ex-help';
+  help.textContent=k==='trim'?'Updates exterior casings, roof trim and painted porch trim throughout the project.':
+   project?'Applies to every linked '+(k==='roof'?'roof.':k==='brick'?'brick surface, including rowlocks.':EX_LABELS[k].toLowerCase()+' surface.'):
+   s.scope==='Wall type'?'Updates walls of this type that use the shared finish.':
+   s.own?'This finish is independent. Use '+s.source.toLowerCase()+' to restore the link.':'Using '+s.source.toLowerCase()+'. Choose a finish to override it here.';
+  body.append(help);
+  if(R3&&!hidden3d()&&view3.mode==='3d'&&!visible()){
+   body.append(exButton('Switch to Color for live previews',()=>{$('#lookbtn').click();picker(s,back)}))
+  }
+  const grid=document.createElement('div');grid.className='ex-grid';body.append(grid);
+  let draft={...s.value},custom=null,hovered=null;
+  const revert=()=>preview(custom&&custom.querySelector('.ex-draft')?.hidden===false&&(custom.tagName!=='DETAILS'||custom.open)?s:null,draft);
+  const choose=f=>close(s,f);
+  for(const f of exteriorOptions(k)){
+   const b=exButton(f.name,()=>choose(f),'ex-card');b.dataset.name=f.name;
+   b.setAttribute('aria-pressed',f.name===s.value.name&&f.color===s.value.color&&!s.value.mortar);
+   b.prepend(exSample(f));grid.append(b);
+   // Opening a dialog under a stationary pointer should keep the chosen finish.
+   b.onpointermove=()=>{if(hovered!==b){hovered=b;preview(s,f)}};
+   b.onpointerleave=()=>{if(hovered===b){hovered=null;revert()}};
+   b.onfocus=()=>preview(s,f);b.onblur=revert
+  }
+  if(k!=='deck'&&k!=='frame'){
+   const brick=k==='brick',stone=k==='stone',paint=['lap','bb','shingle','trim','paint','stucco'].includes(k);
+   custom=document.createElement(brick||paint?'div':'details');custom.className='ex-custom';
+   custom.innerHTML=(brick||paint?'':'<summary>'+(stone?'Color and mortar':'Customize finish')+'</summary>')+
+    (brick?'<div class="ex-coat"><button type="button" data-coat="bare">Natural brick</button><button type="button" data-coat="painted">Painted brick</button></div>':'')+
+    '<div class="ex-colors"><label for="ex-color">'+(paint||brick?'Paint color':'Color')+'</label>'+
+    '<input id="ex-color" type="color"><input id="ex-hex" aria-label="Hex color" maxlength="7" spellcheck="false" autocomplete="off"></div>'+
+    (brick||stone?'<label>Mortar<select id="ex-mortar">'+EX_MORTARS.map(([label,v])=>'<option value="'+v+'">'+label+'</option>').join('')+'</select></label>':'')+
+    '<div class="ex-draft" hidden><label>Finish name<input id="ex-name" maxlength="40" placeholder="Optional"></label></div>';
+   body.append(custom);
+   const find=q=>custom.querySelector(q),input=find('#ex-name'),color=find('#ex-color'),hex=find('#ex-hex'),mortar=find('#ex-mortar'),panel=find('.ex-draft');
+   if(s.value.custom)input.value=draft.name;
+   if(mortar)mortar.value=draft.mortar||'';
+   let painted=brick&&draft.pattern==='painted',sample;
+   const bare=painted?exteriorOptions('brick')[0]:s.value;
+   const apply=exButton('Apply finish',()=>{draft.name=input.value.trim()||draft.name;choose(draft)},'ex-apply');
+   panel.append(apply);
+   const recent=document.createElement('div');
+   if((paint||brick)&&M.recentExteriorPaint?.length){
+    recent.className='ex-recent';recent.innerHTML='<span>Recent colors</span>';
+    for(const p of M.recentExteriorPaint){
+     const b=exButton('',()=>{color.value=p.color;update()},'');
+     b.title=p.name+' · '+p.color;b.setAttribute('aria-label',b.title);b.style.backgroundColor=p.color;recent.append(b)
+    }
+    find('.ex-colors').after(recent)
+   }
+   function sync(){
+    hex.value=color.value.toUpperCase();hex.setCustomValidity('');apply.disabled=false;
+    if(brick){
+     recent.hidden=find('.ex-colors').hidden=!painted;mortar.parentElement.hidden=painted;
+     for(const b of custom.querySelectorAll('[data-coat]'))b.setAttribute('aria-pressed',(b.dataset.coat==='painted')===painted)
+    }
+   }
+   color.value=brick&&!painted?'#ebe7df':draft.color;sync();
+   function update(){
+    const base=brick&&!painted?bare:s.value;
+    draft={...base,custom:true,name:painted?'Painted brick':paint?'Custom '+EX_LABELS[k].toLowerCase():base.name};
+    if(!brick||painted)draft.color=color.value;
+    if(painted){draft.pattern='painted';delete draft.mortar}
+    else if(mortar)draft.mortar=mortar.value;
+    else if(paint)delete draft.pattern;
+    panel.hidden=false;sync();
+    sample?.remove();sample=exSample(draft);sample.className='ex-sample';panel.prepend(sample);
+    for(const b of grid.children)b.setAttribute('aria-pressed','false');
+    preview(s,draft)
+   }
+   for(const b of custom.querySelectorAll('[data-coat]'))b.onclick=()=>{
+    const next=b.dataset.coat==='painted';if(painted!==next){painted=next;update()}
+   };
+   color.oninput=update;
+   if(mortar)mortar.onchange=update;
+   hex.oninput=()=>{
+    const v=hex.value.trim().replace(/^#/,'');
+    if(!/^[\da-f]{6}$/i.test(v)){
+     hex.setCustomValidity('Enter a six-digit hex color');apply.disabled=true;return
+    }
+    color.value='#'+v;update()
+   };
+   hex.onfocus=()=>hex.select();
+   hex.onkeydown=e=>{if(e.key==='Enter'&&hex.reportValidity()&&!panel.hidden)apply.click()};
+   if(custom.tagName==='DETAILS')custom.ontoggle=()=>{if(!custom.open)preview(null);else revert()}
+  }
+  const actions=document.createElement('div');actions.className='ex-actions';
+  if(s.own){
+   const reset=exButton(project?'Restore original':'Use '+s.source.toLowerCase(),()=>close(s,null));
+   reset.dataset.reset='';reset.onpointerenter=()=>preview(s,null);reset.onpointerleave=revert;actions.append(reset)
+  }
+  if(s.link)actions.append(exButton(s.linkLabel,()=>close({...s,set:s.link})));
+  if(!back)actions.append(exButton('Project materials',palette));
+  if(actions.childElementCount)body.append(actions)
+ }
+ if(initial)picker(initial);else palette();
+ d.showModal();if(visible())applyHL(true)
+}
+function exteriorInspector(){
+ const slot=insp.querySelector('#ex-type');
+ if(slot){
+  const t=WT(typeEdit);slot.replaceWith(exRow(exType(t),'Wall type finish',null,t.finish.exp));return
+ }
+ const face=insp.querySelector('#fface');
+ if(face){
+  const f=FDN(),row=exRow(exProject(f.face),'Project '+EX_LABELS[f.face].toLowerCase());
+  face.closest('.f').after(row);
+  if(f.face==='brick')row.after(exHint('Linked porch walls, brick steps and rowlocks follow this brick.'));
+  row.after(exButton('Project materials',()=>openFinishes()));
+ }
+ if(!sel&&['select','pan'].includes(tool)&&!insp.querySelector('.ex-palette')&&insp.querySelector('h4'))insp.append(exPalette())
+}
+function exHint(text){
+ const el=document.createElement('p');el.className='ex-help';el.textContent=text;return el
+}
+function exteriorPages(materials,k,pr,whole){
+ const add=(s,title,exp)=>materials.append(exRow(s,title,null,exp));
+ if(k==='wall'){
+  const w=W(sel.id),t=w&&WT(w.type);
+  if(t?.fn==='ext'){
+   add(exWall(w,t),'This wall',t.finish.exp);
+   add(exType(t),'Wall type · '+EX_LABELS[t.finish.kind],t.finish.exp);
+   materials.append(exHint('The wall follows its type until you choose an individual finish.'))
+  }
+ }else if(k==='roof'&&RF(sel.id))add(exRoof(RF(sel.id)));
+ else if((k==='dormer'||k==='dgroup')&&DM(sel.id))add(exDormer(DM(sel.id)),'Dormer roof');
+ else if(k==='dwall'){
+  const [id,side]=sel.id.split(':'),dt=dormerT(DM(id)),t=side==='f'?dt.fty:dt.sty;
+  if(t?.fn==='ext')add(exType(t),'Wall type finish',t.finish.exp)
+ }else if(k==='gable'){
+  const [id,side]=sel.id.split('|'),r=RF(id),t=WT(r?.gableTypes?.[side]??r?.gableType);
+  if(t?.fn==='ext')add(exType(t),'Wall type finish',t.finish.exp)
+ }else if(k==='chim'&&CH(sel.id))add(exChimney(CH(sel.id)),'Chimney finish');
+ else if(k==='foundationPart'&&sel.part==='wall'){
+  const q=foundationPart(fdnCalc(),sel.id);
+  if(q){
+   add(exStem(q),'This wall · '+EX_LABELS[q.face]);
+   if(q.full)materials.append(exHint('Continuous veneer follows the wall above unless overridden here.'));
+   else add(exProject(q.face),'Project '+EX_LABELS[q.face].toLowerCase())
+  }
+ }else if(pr&&(whole||PORCH_PARTS[k])){
+  const p=porchMain(pr)||pr,roof=M.roofs.find(r=>r.porchOf===p.id);
+  if(roof&&(whole||['pceil','pbracket','pbeam'].includes(k)))add(exRoof(roof),'Porch roof');
+  if(whole||k==='pdeck')add(exDeck(p));
+  if(FDN().type!=='none'){
+   if(whole||k==='pdeck')add(exPorchBase(p),'Porch foundation');
+   if(k==='pstep'||whole&&porchStep(p))add(exSteps(p),'Step finish')
+  }
+  if(p.support==='brackets'&&p.roof!=='none'&&(whole||k==='pbracket'||k==='pbeam'))add(exFrame(p))
+ }
+ if(['opening','dwin'].includes(k)){
+  const o=k==='opening'&&M.openings.find(o=>o.id===sel.id);
+  if(k==='dwin'||o&&W(o.wallId)&&isExtW(W(o.wallId)))add(exProject('trim'),'Project exterior trim')
+ }else if(k==='ppost'||k==='post'||materials.querySelector('.ex-row')&&['wall','roof','gable','dgroup','dormer','dwall','room','pbeam','pbracket','prail'].includes(k))add(exProject('trim'),'Project exterior trim');
+ if(materials.querySelector('.ex-row'))materials.append(exPalette())
+}
 let typeEdit=null;
 // a wall section drawn to scale: exterior on top, interior below
 function wtSection(t,big){const tot=wtThick(t)*12||1,Wd=big?268:260,Hd=big?64:40,sc=Hd/Math.max(tot,4.5);let y=(Hd-tot*sc)/2,g='';
@@ -5184,17 +5724,16 @@ function wtSection(t,big){const tot=wtThick(t)*12||1,Wd=big?268:260,Hd=big?64:40
   if(l.fn==='finish'&&t.finish.kind==='stone'){for(let x=0;x<Wd;x+=31)g+=`<line x1="${x}" y1="${y.toFixed(2)}" x2="${x+5}" y2="${(y+h).toFixed(2)}" stroke="#16171a" stroke-width=".5" opacity=".6"/>`}
   y+=h}
  const cid='wsc'+Math.random().toString(36).slice(2,7);return`<svg class="wsec" viewBox="0 -12 ${Wd} ${Hd+24}" width="100%" aria-label="Wall section"><defs><clipPath id="${cid}"><rect x="0" y="0" width="${Wd}" height="${Hd}"/></clipPath></defs><text x="0" y="-3" class="wsl">${t.fn==='ext'?'Exterior':'Side A'}</text><text x="0" y="${Hd+10}" class="wsl">${t.fn==='ext'?'Interior':'Side B'}</text><g clip-path="url(#${cid})">${g}</g></svg>`}
-function renderTypeEditor(t){const used=M.walls.filter(w=>w.type===t.id).length,F=t.finish||(t.finish={kind:'paint',color:'#f1f2f3'});
+function renderTypeEditor(t){const used=LVL().reduce((n,_,i)=>n+levelArr(i,'walls').filter(w=>w.type===t.id).length,0),F=t.finish||(t.finish={kind:'paint',color:'#f1f2f3'});
  const fnSel=(i,v)=>`<select data-lf="${i}">${LAYER_FN.map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('')}</select>`;
- const sw=(FIN_COLORS[F.kind]||[]).map(c=>`<button class="swc" data-c="${c}" style="background:${c}" aria-pressed="${c===F.color}" aria-label="Color ${c}"></button>`).join('');
  insp.innerHTML=`<div class="eye">Wall type</div><h4>Edit type</h4><div class="sub">${used} wall${used===1?'':'s'} use this type · changes apply to all of them</div>
  <div class="f"><label for="tname">Name</label><input type="text" id="tname" value="${esc(t.name)}"></div>
  <div class="f"><label>Function</label>${segHTML('tfn',[['ext','Exterior'],['int','Interior']],t.fn)}</div>
  ${t.fn==='ext'?`<div class="f"><label for="tfin">Exterior finish</label><select id="tfin">${FINISHES.map(([k,l])=>`<option value="${k}"${k===F.kind?' selected':''}>${l}</option>`).join('')}</select></div>
  ${F.kind==='lap'||F.kind==='shingle'?`<div class="f"><label for="texp">Exposure</label><input type="text" id="texp" value="${esc(fmtIn(F.exp||5))}"></div>`:''}
  ${F.kind==='bb'?`<div class="f"><label for="texp">Batten spacing</label><input type="text" id="texp" value="${esc(fmtIn(F.exp||16))}"></div>`:''}
- <div class="f"><label>Color</label><div class="swrow">${sw}<label class="swc swpick" title="Custom color"><input type="color" id="tcol" value="${F.color}"></label></div></div>`:''}
- ${wtSection(t,true)}
+ <div id="ex-type"></div>`:''}
+ ${wtSection(exWallType(t),true)}
  <div class="lyh"><span>Layers, ${t.fn==='ext'?'exterior':'side A'} to ${t.fn==='ext'?'interior':'side B'}</span><span>${fmtIn(wtThick(t)*12)}</span></div>
  <div class="lys">${t.layers.map((l,i)=>`<div class="ly"><div class="lyr">${fnSel(i,l.fn)}<input type="text" data-lt="${i}" value="${esc(l.t?fmtIn(l.t):'0"')}" aria-label="Thickness"></div>
   <div class="lyr"><input type="text" data-lm="${i}" value="${esc(l.mat)}" aria-label="Material"><button class="ib" data-up="${i}" ${i?'':'disabled'} title="Move toward exterior">↑</button><button class="ib" data-dn="${i}" ${i<t.layers.length-1?'':'disabled'} title="Move toward interior">↓</button><button class="ib" data-rm="${i}" title="Remove layer">×</button></div></div>`).join('')}</div>
@@ -5203,10 +5742,16 @@ function renderTypeEditor(t){const used=M.walls.filter(w=>w.type===t.id).length,
  const edit=f=>{const b=snapshot();f();syncType(t);commit(b)};
  $('#tname').onchange=e=>edit(()=>{t.name=e.target.value.trim()||t.name});
  bindSeg('tfn',v=>{t.fn=v;if(v==='int')t.finish={kind:'paint',color:'#f1f2f3'};else if(t.finish.kind==='paint')t.finish={kind:'lap',color:'#f3f1ec',exp:5}});
- if($('#tfin'))$('#tfin').onchange=e=>edit(()=>{const k=e.target.value,oldL=(FINISHES.find(f=>f[0]===t.finish.kind)||[])[1],newL=(FINISHES.find(f=>f[0]===k)||[])[1];if(oldL&&t.name.endsWith(' · '+oldL))t.name=t.name.slice(0,-oldL.length)+newL;t.finish={kind:k,color:(FIN_COLORS[k]||['#f1f2f3'])[0],...(k==='lap'||k==='shingle'?{exp:5}:k==='bb'?{exp:16}:{})};const fl=t.layers.find(l=>l.fn==='finish');const nm={lap:['Fiber cement lap siding',.625],bb:['Board and batten',1.25],shingle:['Cedar shingles',.75],brick:['Modular brick veneer',3.625],stone:['Natural stone veneer',4],stucco:['Three-coat stucco',.875],paint:['Paint',0]}[k];if(fl&&nm){fl.mat=nm[0];fl.t=nm[1]}});
+ if($('#tfin'))$('#tfin').onchange=e=>edit(()=>{const previous=t.finish.kind,k=e.target.value,oldL=(FINISHES.find(f=>f[0]===t.finish.kind)||[])[1],newL=(FINISHES.find(f=>f[0]===k)||[])[1];if(oldL&&t.name.endsWith(' · '+oldL))t.name=t.name.slice(0,-oldL.length)+newL;t.finish={kind:k,color:(FIN_COLORS[k]||['#f1f2f3'])[0],...(k==='lap'||k==='shingle'?{exp:5}:k==='bb'?{exp:16}:{})};const fl=t.layers.find(l=>l.fn==='finish');const nm={lap:['Fiber cement lap siding',.625],bb:['Board and batten',1.25],shingle:['Cedar shingles',.75],brick:['Modular brick veneer',3.625],stone:['Natural stone veneer',4],stucco:['Three-coat stucco',.875],paint:['Paint',0]}[k];if(fl&&nm){
+   fl.mat=nm[0];fl.t=nm[1];
+   const gap=t.layers.find(l=>l.fn==='air'),standard=gap&&(gap.mat==='Air space'&&gap.t===1||gap.mat==='Rain screen furring'&&gap.t===.75);
+   const masonry=k==='brick'||k==='stone';
+   if((masonry||k==='bb')&&(!gap||standard)){
+    const air=masonry?{fn:'air',mat:'Air space',t:1}:{fn:'air',mat:'Rain screen furring',t:.75};
+    if(gap)Object.assign(gap,air);else t.layers.splice(t.layers.indexOf(fl)+1,0,air)
+   }else if(!masonry&&k!=='bb'&&standard&&['brick','stone','bb'].includes(previous))t.layers.splice(t.layers.indexOf(gap),1)
+  }});
  if($('#texp'))$('#texp').onchange=e=>{const v=parseIn(e.target.value),bb=F.kind==='bb';if(!(v>=(bb?6:2)&&v<=(bb?48:12))){toast(bb?'Batten spacing runs 6" to 48"':'Exposure runs 2" to 12"');return renderInsp()}edit(()=>{F.exp=v})};
- insp.querySelectorAll('.swc[data-c]').forEach(x=>x.onclick=()=>edit(()=>{F.color=x.dataset.c}));
- if($('#tcol'))$('#tcol').onchange=e=>edit(()=>{F.color=e.target.value});
  insp.querySelectorAll('[data-lf]').forEach(x=>x.onchange=()=>edit(()=>{t.layers[+x.dataset.lf].fn=x.value}));
  insp.querySelectorAll('[data-lm]').forEach(x=>x.onchange=()=>edit(()=>{t.layers[+x.dataset.lm].mat=x.value.trim()}));
  insp.querySelectorAll('[data-lt]').forEach(x=>x.onchange=()=>{const v=parseIn(x.value);if(!(v>=0&&v<=24)){toast('Type a thickness in inches, like 5 1/2');return renderInsp()}edit(()=>{t.layers[+x.dataset.lt].t=v})});
@@ -5215,7 +5760,7 @@ function renderTypeEditor(t){const used=M.walls.filter(w=>w.type===t.id).length,
  insp.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{if(t.layers.length<2)return toast('A wall type needs at least one layer');edit(()=>{t.layers.splice(+x.dataset.rm,1)})});
  $('#tadd').onclick=()=>edit(()=>{t.layers.push({fn:'gypsum',mat:'Gypsum board',t:.5})});
  if($('#tdel'))$('#tdel').onclick=()=>{const b=snapshot();M.wallTypes=WTS().filter(x=>x.id!==t.id);if(curWallType===t.id)curWallType='wt-lap';typeEdit=null;commit(b)};
- $('#tdone').onclick=()=>{typeEdit=null;renderInsp()}}
+ $('#tdone').onclick=()=>{typeEdit=null;renderInsp();applyHL(true)}}
 function pairFields(){const rows=[...insp.querySelectorAll(':scope > .f')];let i=0;
  const short=r=>{const inp=r.querySelector('input[type=text]');return inp&&r.children.length===2&&!r.querySelector('.seg,.sx,textarea,select')&&(r.querySelector('label').textContent.length<=18)};
  while(i<rows.length-1){const a=rows[i],b=rows[i+1];if(short(a)&&short(b)&&a.nextElementSibling===b){const w=document.createElement('div');w.className='f2';a.before(w);w.append(a,b);i+=2}else i++}}
@@ -5309,14 +5854,13 @@ function organizeInspector(){
   if(support&&pr.roof==='none')support.remove();
   else if(support){
    support.prepend(propSection('Supports'));
-   move('#pbrfinish,#pbrcover',materials);
    if(whole)details.append(support)
   }
   if(whole){
    const rail=find('[data-controls="prail"]');rail.prepend(propSection('Railing'));details.append(rail);
    const links=find('[data-porch-part]').parentElement;
    links.className='parts-list';links.removeAttribute('style');
-   const val={roof:M.roofs.find(q=>q.porchOf===pr.id)?.type,pstep:porchStep(pr)?.ends.some(e=>e.back)?'Wrap':({none:'None',wrap:'Flared'})[pr.st?.type]||'Straight',prail:rail.querySelector('#prail .sxb span')?.textContent,pbeam:pr.support==='brackets'?'Wall brackets':'Columns',pbracket:support.querySelector('#pbrstyle')?.selectedOptions[0]?.textContent,pdeck:pr.deckFinish?FLOOR_FIN[pr.deckFinish]?.[1]:'Standard',pceil:'Beadboard'};
+   const val={roof:M.roofs.find(q=>q.porchOf===pr.id)?.type,pstep:porchStep(pr)?.ends.some(e=>e.back)?'Wrap':({none:'None',wrap:'Flared'})[pr.st?.type]||'Straight',prail:rail.querySelector('#prail .sxb span')?.textContent,pbeam:pr.support==='brackets'?'Wall brackets':'Columns',pbracket:support.querySelector('#pbrstyle')?.selectedOptions[0]?.textContent,pdeck:exDeck(porchMain(pr)||pr).value.name,pceil:'Beadboard'};
    if(porchWings(pr).length&&pr.roof==='hip')val.roof='hip';
    for(const id of ['roof','pstep','pdeck','pbeam','pbracket','prail','pceil']){
     const b=links.querySelector('[data-porch-part="'+id+'"]');if(!b)continue;
@@ -5329,14 +5873,6 @@ function organizeInspector(){
   if(steps){
    steps.querySelector('.eyeb')?.remove();shapeOptions(steps.querySelector('#pst'));
    const dims=steps.querySelector('.f2');if(dims)dims.before(propSection('Dimensions'))
-  }
-  if(deck){
-   const floor=document.createElement('div');floor.className='f';
-   floor.innerHTML='<label>Porch floor</label>'+segHTML('deckFinish',[['','Standard'],...Object.entries(FLOOR_FIN).filter(([id])=>id!=='carpet').map(([id,v])=>[id,v[1]])],pr.deckFinish||'');
-   materials.prepend(floor);floor.querySelector('.sx').onclick=e=>{
-    if(e.target.dataset.v===undefined)return;const b=snapshot();
-    for(const p of porchGroup(pr))p.deckFinish=e.target.dataset.v;commit(b)
-   }
   }
  }else if(k==='roof'||k==='dormer'){
   shapeOptions(find('#rt,#dty'));
@@ -5359,6 +5895,7 @@ function organizeInspector(){
   move('.cu-materials',materials);move('.cu-details',details)
  }
  else if(k==='stair')move('.eyeb,#stbal,#stnw,#strl,#strr',details);
+ exteriorPages(materials,k,pr,whole);
  if(!materials.children.length&&!details.children.length)return;
  const tabs=document.createElement('div'),design=document.createElement('div');
  tabs.className='prop-tabs';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Properties');
@@ -5369,11 +5906,11 @@ function organizeInspector(){
  const show=name=>{propPage=name;sxClose();pages.forEach(([label,page],idx)=>{page.hidden=label!==name;tabs.children[idx].setAttribute('aria-pressed',label===name)})};
  for(const [name,page] of pages){
   page.className='prop-page';const btn=document.createElement('button');btn.type='button';btn.textContent=name;
-  btn.onclick=()=>{show(name);insp.scrollTop=0;if((k==='cab'||k==='cabgrp')&&R3)applyHL(true)};tabs.append(btn);insp.append(page)
+  btn.onclick=()=>{show(name);insp.scrollTop=0;if(R3&&!hidden3d())applyHL(true)};tabs.append(btn);insp.append(page)
  }
  show(pages.some(([name])=>name===propPage)?propPage:'Design')
 }
-function renderInsp(){renderInsp0();tidyInsp();pairFields();const h=insp.querySelector('h4');if(h&&!insp.querySelector('.eye')){const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),k=!sel?((tool!=='select'&&tool!=='pan'&&document.querySelector(`#ribbon .tool[data-tool="${tool==='fireplace'?'fireplace':tool}"]`)?.closest('.pane')?.querySelector('.dtitle')?.textContent)||'Project'):sel.kind==='cab'?'Cabinets':sel.kind==='cabgrp'?'Cabinets':sel.kind==='fix'?'Bath':sel.kind==='dwin'?'Window':sel.kind==='fdn'||sel.kind==='foundationPart'||sel.kind==='girder'?'Foundation':sel.kind==='lot'||sel.kind==='drive'?'Site':sel.kind==='gvent'?'Opening':sel.kind==='ppost'||PORCH_PARTS[sel.kind]?'Porch':sel.kind==='furn'?'Furniture':sel.kind==='vp'?'View on sheet':sel.kind==='sheet'?'Sheet':sel.kind==='note'?'Text':sel.kind==='dim'?'Dimension':sel.kind==='stair'?'Stairs':sel.kind==='sep'?'Rooms':sel.kind==='wall'&&fdnView?'Level 1 · Wall above':sel.kind==='gable'?'Gable wall':sel.kind==='post'?'Column':sel.kind==='chim'?'Chimney':sel.kind==='room'&&(M.rooms.find(x=>x.id===sel.id)||{}).porch?'Porch':o?(o.type==='opening'?'Cased opening':o.type[0].toUpperCase()+o.type.slice(1)):sel.kind[0].toUpperCase()+sel.kind.slice(1);h.insertAdjacentHTML('beforebegin',`<div class="eye">${k}</div>`)}organizeInspector();if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())}
+function renderInsp(){renderInsp0();tidyInsp();pairFields();const h=insp.querySelector('h4');if(h&&!insp.querySelector('.eye')){const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),k=!sel?((tool!=='select'&&tool!=='pan'&&document.querySelector(`#ribbon .tool[data-tool="${tool==='fireplace'?'fireplace':tool}"]`)?.closest('.pane')?.querySelector('.dtitle')?.textContent)||'Project'):sel.kind==='cab'?'Cabinets':sel.kind==='cabgrp'?'Cabinets':sel.kind==='fix'?'Bath':sel.kind==='dwin'?'Window':sel.kind==='fdn'||sel.kind==='foundationPart'||sel.kind==='girder'?'Foundation':sel.kind==='lot'||sel.kind==='drive'?'Site':sel.kind==='gvent'?'Opening':sel.kind==='ppost'||PORCH_PARTS[sel.kind]?'Porch':sel.kind==='furn'?'Furniture':sel.kind==='vp'?'View on sheet':sel.kind==='sheet'?'Sheet':sel.kind==='note'?'Text':sel.kind==='dim'?'Dimension':sel.kind==='stair'?'Stairs':sel.kind==='sep'?'Rooms':sel.kind==='wall'&&fdnView?'Level 1 · Wall above':sel.kind==='gable'?'Gable wall':sel.kind==='post'?'Column':sel.kind==='chim'?'Chimney':sel.kind==='room'&&(M.rooms.find(x=>x.id===sel.id)||{}).porch?'Porch':o?(o.type==='opening'?'Cased opening':o.type[0].toUpperCase()+o.type.slice(1)):sel.kind[0].toUpperCase()+sel.kind.slice(1);h.insertAdjacentHTML('beforebegin',`<div class="eye">${k}</div>`)}organizeInspector();exteriorInspector();if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())}
 function setGirderPosition(fd,i,v){
  if(!fd.girders.some(g=>g.gi===i&&fdnGirderInside(fd,v,g)))return false;
  setFoundationEdit(fd.girderKey(i),{offset:v-fd.autoPositions[i]||null});
@@ -5721,7 +6258,7 @@ function foundationSection(q){
  if(q.vt)layers.push({fn:'finish',mat:q.face==='brick'?'Brick veneer':'Stone veneer',t:(q.vt-q.gap)*12});
  if(q.gap)layers.push({fn:'air',mat:'Air gap',t:q.gap*12});
  layers.push({fn:'structure',mat:q.vt?'Concrete block':'Parged block',t:q.t*12,color:'#d6d5d2'});
- const finish=q.full?WT(q.w.type).finish:{kind:q.face,color:q.face==='brick'?'#94584a':'#c9c2b4'};
+ const finish=exStem(q).value;
  const ty={fn:'ext',finish,layers};
  return `<div class="fd-section">
   <div class="lyh"><strong>Construction</strong><span>${fmtIn(wtThick(ty)*12)} total</span></div>
@@ -5981,13 +6518,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${isExtW(w)&&LVL()[curLv+1]?`<div class="f"><label>Upstairs</label>${segHTML('wthru',[['own','Own wall above'],['thru','Runs through']],w.thru?'thru':'own')}</div><p class="note" style="color:var(--mut)">${w.thru?'One wall from this floor up through the next, like a two-storey foyer or a balloon-framed gable. A wall drawn on top of it upstairs is this wall carried up.':'Off: the floor above has its own wall here, so its type, thickness and height can differ.'}</p>`:''}
   ${w.on&&curLv>0?`<p class="note" style="color:var(--mut)">Stands on the wall below and moves with it. Move this one on its own and it stays where you put it.</p>`:''}
   <div class="f"><label for="wtype">Type</label><select id="wtype"><optgroup label="Exterior">${ext.map(opt).join('')}</optgroup><optgroup label="Interior">${int.map(opt).join('')}</optgroup></select></div>
-  ${wtSection(ty)}
+  ${wtSection(exWallType(ty,w))}
   <p class="note">${fmtIn(wtThick(ty)*12)} thick · ${same} wall${same>1?'s':''} use this type. Editing the type changes all of them.</p>
   <div class="acts"><button class="btn" id="wted">Edit type</button><button class="btn" id="wtdup">Duplicate type</button></div>
   ${ty.fn==='ext'?`<div class="acts"><button class="btn" id="wtall">Use on all exterior walls</button></div>`:''}
   <div class="acts"><button class="btn" data-go="door">Add door</button><button class="btn" data-go="window">Add window</button><button class="btn" id="del">Delete wall</button></div>`;
   $('#wtype').onchange=e=>{const b=snapshot();w.type=e.target.value;curWallType=w.type;syncType(WT(w.type));commit(b)};
-  $('#wted').onclick=()=>{typeEdit=ty.id;renderInsp()};
+  $('#wted').onclick=()=>{typeEdit=ty.id;renderInsp();applyHL(true)};
   bindSeg('wtop',v=>{if(v==='fixed')w.topFixed=true;else delete w.topFixed});
   $('#wtdup').onclick=()=>{const b=snapshot(),c=JSON.parse(JSON.stringify(ty));c.id=uid('wt');c.name=ty.name+' copy';WTS().push(c);w.type=c.id;curWallType=c.id;commit(b);typeEdit=c.id;renderInsp()};
   if($('#wtall'))$('#wtall').onclick=()=>{const b=snapshot();let k=0;for(const x of M.walls){const xt=WT(x.type);if(xt&&xt.fn==='ext'&&x.type!==ty.id){x.type=ty.id;k++}}syncType(ty);commit(b);toast(k?`${ty.name} is now on ${k} more wall${k>1?'s':''}`:'Every exterior wall already uses this type')};
@@ -6066,7 +6603,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const opt=t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`;
   insp.innerHTML=`<div class="eye">Dormer</div><h4>${part==='f'?'Front':part==='s1'?'Left':'Right'} wall</h4><div class="sub">${part==='f'?'Window height stays fixed':'Wall type applies to both sides'}</div>
   <div class="f"><label for="dwt">Type</label><select id="dwt"><optgroup label="Exterior">${WTS().filter(t=>t.fn==='ext').map(opt).join('')}</optgroup></select></div>
-  ${wtSection(ty)}
+  ${wtSection(exWallType(ty))}
   <p class="note">${fmtIn(wtThick(ty)*12)} thick.</p>
   <div class="acts"><button class="btn dark" id="dwall2">Select whole dormer</button></div><div class="acts"><button class="btn" id="dwted">Edit type</button></div>`;
   $('#dwt').onchange=e=>{const b=snapshot(),old=dm[key];if(e.target.value)dm[key]=e.target.value;else delete dm[key];if(!dormerOK(dm)){if(old===undefined)delete dm[key];else dm[key]=old;toast('No room on this roof face for walls that thick');return renderInsp()}commit(b)};
@@ -6195,7 +6732,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${isC?`<div class="f"><label>Floor framing</label>${segHTML('ffd',[[String(11.5/12),'2x10'],[String(13.5/12),'2x12'],[String(14.125/12),'11 7/8" I-joist']],String(F.fd))}</div>`:''}
   <div class="f"><label>Exposed face</label>${segHTML('fface',[['parged','Parged block'],['brick','Brick veneer'],['stone','Stone veneer']],F.face)}</div>
   ${F.base!=='none'?`<div class="f"><label for="fbtop">Masonry top above floor</label><input type="text" id="fbtop" value="${esc(fmt(F.baseTop))}"></div>
-  <div class="f"><label>Capped with</label>${segHTML('fcap',[['rowlock','Rowlock'],['cast','Cast stone sill'],['none','Nothing']],F.cap)}</div>`:''}
+  <div class="f"><label>Capped with</label>${segHTML('fcap',[['rowlock',F.face==='stone'?'Stone cap':'Rowlock'],['cast','Cast stone sill'],['none','Nothing']],F.cap)}</div>`:''}
   <div class="f"><label>Wall</label>${segHTML('fst',[[String(8/12),'8"'],[String(10/12),'10"'],[String(12/12),'12"']],String(F.st))}</div>
   ${isC?`<div class="f"><label>Max joist span</label>${segHTML('fspan',[['12',"12'"],['14',"14'"],['16',"16'"]],String(F.span))}</div>
   <div class="f"><label for="fsp">Piers every</label><input type="text" id="fsp" value="${esc(fmt(F.sp))}"></div>`:''}
@@ -6327,7 +6864,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const opt=t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`;
   insp.innerHTML=`<h4>Gable wall</h4><div class="sub">The ${side} gable of ${esc(r.name||'the roof')} · ${fmt(wid)} wide, ${fmt(ht)} tall above the plate</div>
   <div class="f"><label for="gtype">Type</label><select id="gtype"><option value=""${cur?'':' selected'}>Match the wall below</option><optgroup label="Exterior">${WTS().filter(t=>t.fn==='ext').map(opt).join('')}</optgroup></select></div>
-  ${wtSection(ty)}
+  ${wtSection(exWallType(ty))}
   <p class="note">${fmtIn(wtThick(ty)*12)} thick. It rises from the plate to the underside of the roof and follows the roof's shape, curves included.</p>
   <div class="acts"><button class="btn" id="gted">Edit type</button><button class="btn" id="groof">Select roof</button></div>`;
   $('#gtype').onchange=e=>{const b=snapshot();r.gableTypes={...(r.gableTypes||{})};if(e.target.value)r.gableTypes[k]=e.target.value;else{delete r.gableTypes[k];if(r.gableType)r.gableTypes[k]='';}commit(b)};
@@ -6339,14 +6876,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="del">Delete column</button></div>`;
   $('#psz').onchange=e=>{const v=parseIn(e.target.value);if(!(v>=3.5&&v<=24)){toast('Columns run 3 1/2" to 24"');return renderInsp()}const b=snapshot();q.s=v/12;commit(b)};$('#psty').onchange=e=>{const b=snapshot();q.style=e.target.value;commit(b)};$('#del').onclick=delSel;return}
  if(sel.kind==='chim'){const c=CH(sel.id);if(!c){sel=null;return renderInsp()}const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
-  const sw=(FIN_COLORS[c.finish]||[]).map(x=>`<button class="swc" data-c="${x}" style="background:${x}" aria-pressed="${x===c.color}" aria-label="Color ${x}"></button>`).join('');
   const st=chimStack(c);
   insp.innerHTML=`<h4>Chimney</h4><div class="sub">Drag to move, on the plan · top at ${fmt(chimTop(c))}, 2' above any roof within 10'</div>
   <div class="f"><label for="cw">Width</label><input type="text" id="cw" value="${esc(fmt(c.w))}"></div>
   <div class="f"><label for="cd">Depth</label><input type="text" id="cd" value="${esc(fmt(c.d))}"></div>
   <div class="f"><label for="cx">Extra height</label><input type="text" id="cx" value="${esc(fmt(c.extra||0))}"></div>
-  <div class="f"><label>Finish</label>${segHTML('cf',[['brick','Brick'],['painted','Painted brick'],['stone','Stone'],['stucco','Stucco']],c.finish)}</div>
-  ${sw&&c.finish!=='painted'?`<div class="f"><label>Color</label><div class="swrow">${sw}</div></div>`:''}
+  <div class="f"><label>Finish</label>${segHTML('cf',[['brick','Brick'],['painted','Painted brick'],['stone','Stone'],['stucco','Stucco']],exChimney(c).value.pattern==='painted'?'painted':c.finish)}</div>
   <div class="eyeb">Shape</div>
   <div class="acts" style="margin:-2px 0 10px"><button class="btn${CHE===c.id?' dark':''}" id="cshape">${CHE===c.id?'Done shaping':'Draw the shape'}</button>${c.shape||c.prof||(c.shd&&c.shd!=='none')?'<button class="btn" id="creset">Reset shape</button>':''}</div>
   ${CHE===c.id?`<p class="note" style="margin:-4px 0 10px">Drag a point to move it, or drag a box around several and move them together. Shift-click adds to the selection. Arrow keys nudge 1" (Shift for 6"). Click a + to add a point, Delete or double-click removes. Front and Rear shape the width, Right and Left the depth.</p>`:''}
@@ -6359,9 +6894,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    const ax=k==='w'?'x':'y',wa=chimWallSide(c,a),wb=chimWallSide(c,b2),S0=chimShapeOf(c),ea=c[ax]-S0[a][0][0],eb=c[ax]+S0[b2][0][0];
    if(c.shape){const r=v/(c[k]||v);for(const P of[c.shape[a],c.shape[b2]])P.forEach(p=>p[0]*=r)}c[k]=v;
    if(wa!==wb){const S1=chimShapeOf(c);c[ax]=wa?ea+S1[a][0][0]:eb-S1[b2][0][0]}commit(b)};dimIn('cw','w',1.5,10,'L','R');dimIn('cd','d',1.5,8,'F','B');len2('cx','extra',0,10);
-  bindSeg('cf',v=>{c.finish=v;if(FIN_COLORS[c.finish])c.color=FIN_COLORS[c.finish][0]});$('#cshape').onclick=()=>chimShape(c);if($('#creset'))$('#creset').onclick=()=>{const b=snapshot();delete c.prof;delete c.shape;delete c.shd;delete c.sw;delete c.sh;commit(b)};bindSeg('ccap',v=>{c.cap=v});bindSeg('cpot',v=>{c.pots=+v});
+  bindSeg('cf',v=>{delete c.chimneyFinish;c.finish=v;if(FIN_COLORS[c.finish])c.color=FIN_COLORS[c.finish][0]});$('#cshape').onclick=()=>chimShape(c);if($('#creset'))$('#creset').onclick=()=>{const b=snapshot();delete c.prof;delete c.shape;delete c.shd;delete c.sw;delete c.sh;commit(b)};bindSeg('ccap',v=>{c.cap=v});bindSeg('cpot',v=>{c.pots=+v});
 
-  insp.querySelectorAll('.swc[data-c]').forEach(x=>x.onclick=()=>{const b=snapshot();c.color=x.dataset.c;commit(b)});$('#del').onclick=delSel;return}
+  $('#del').onclick=delSel;return}
  if((sel.kind==='room'||PORCH_PARTS[sel.kind])&&(M.rooms.find(x=>x.id===sel.id)||{}).porch){const r=M.rooms.find(x=>x.id===sel.id),pp=porchPosts(r),hs=porchHouseSide(r),actualRoof=M.roofs.find(q=>q.porchOf===r.id&&q.edited&&!q.auto),roofStyle=actualRoof?.type||r.roof,own=['shed','gable','hip','flat'].includes(roofStyle),PA=porchAxes(r);
   const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
   const MAIN=porchMain(r)||r,isW=MAIN!==r,GRP=porchGroup(r),WS=isW?null:porchSides(r),wings=porchWings(r);
@@ -6382,8 +6917,6 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   </div><div data-controls="pbeam pbracket">
   <div class="f"><label for="psupport">Roof supports</label>${so('psupport',[['posts','Columns'],['brackets','Wall brackets']],br?'brackets':'posts')}</div>
   ${br?`<div class="f"><label for="pbrstyle">Bracket style</label>${so('pbrstyle',bracketStyles,r.brStyle||'curve')}</div>
-  <div class="f"><label for="pbrfinish">Frame finish</label>${so('pbrfinish',[['auto','By style'],['paint','Match trim'],['wood','Dark oak'],['black','Charcoal']],r.brFinish||'auto')}</div>
-  ${roofStyle==='shed'?`<div class="f"><label for="pbrcover">Roof finish</label>${so('pbrcover',[['auto','By style'],['house','Match house'],['metal','Standing seam']],r.brCover||'auto')}</div>`:''}
   <div class="f2"><div class="f"><label for="pbrdrop">Drop</label><input id="pbrdrop" type="text" value="${r.brDrop?esc(fmt(r.brDrop)):''}" placeholder="${layout.length?esc(fmt(layout[0].drop)):'Auto'}"></div>
   <div class="f"><label for="pbrinset">End inset</label><input id="pbrinset" type="text" value="${esc(fmt(r.brInset??.5))}"></div></div>
   <div class="f"><label for="pbrsize">Bracket width</label><input id="pbrsize" type="text" value="${r.brSize?esc(fmtIn(12*r.brSize)):''}" placeholder="${layout.length?esc(fmtIn(layout[0].size*12)):'Auto'}"></div>
@@ -6409,7 +6942,6 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#psupport').onchange=e=>ed(()=>{for(const x of GRP)x.support=e.target.value;if(sel.kind==="pbracket")sel={kind:"pbeam",id:r.id}});
   if(br){
    $('#pbrstyle').onchange=e=>ed(()=>{for(const x of GRP)x.brStyle=e.target.value});
-   for(const [id,key] of [['pbrfinish','brFinish'],['pbrcover','brCover']])if($('#'+id))$('#'+id).onchange=e=>ed(()=>{for(const x of GRP)x[key]=e.target.value});
    for(const [id,key,min,max] of [['pbrdrop','brDrop',1,6],['pbrinset','brInset',0,r[PA.wk]/2-.25],['pbrsize','brSize',1/12,.75]]){
     $('#'+id).onchange=e=>{
      const raw=e.target.value.trim();
@@ -6554,6 +7086,70 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
 // Color view. All distances are in model feet. Bake the fine grain once, so it
 // filters down to a quiet surface at a distance and stays put while orbiting.
+// Color textures are shared by all roofs with this finish. Material identity
+// remains separate from roof ownership for picking and linked highlights.
+const roofMaps=new Map();
+function coveringMap(f,sample=false){
+ const key=f.pattern+'|'+f.color;
+ if(roofMaps.has(key))return roofMaps.get(key);
+ const cedar=f.pattern==='cedar',metal=f.pattern==='metal',slate=f.pattern==='slate';
+ const tex=cedar?shakeTexture():new THREE.CanvasTexture(document.createElement('canvas'));
+ const cv=tex.image,c=cv.getContext('2d');
+ if(cedar){
+  if(f.color!=='#766e65'){
+   const img=c.getImageData(0,0,cv.width,cv.height),a=img.data;
+   const tint=[1,3,5].map((i,j)=>parseInt(f.color.slice(i,i+2),16)/[118,110,101][j]);
+   for(let i=0;i<a.length;i+=4)for(let j=0;j<3;j++)a[i+j]*=tint[j];
+   c.putImageData(img,0,0)
+  }
+ }else{
+  const w=cv.width=1024,h=cv.height=768;
+  let n=37;const rand=()=>((n=n*16807%2147483647)/2147483647);
+  c.fillStyle=shadeFinish(f.color,.46);c.fillRect(0,0,w,h);
+  if(metal){
+   const sw=w/8;
+   for(let i=0;i<8;i++){
+    const x=i*sw,g=c.createLinearGradient(x,0,x+sw,0);
+    for(const [p,v]of [[0,.45],[.02,1.45],[.04,.75],[.08,.96],[.6,1.03],[1,.97]])g.addColorStop(p,shadeFinish(f.color,v));
+    c.fillStyle=g;c.fillRect(x,0,sw,h)
+   }
+  }else{
+   const cols=slate?11:12,rows=slate?12:19,bw=w/cols,bh=h/rows;
+   for(let j=0;j<rows;j++)for(let i=-1;i<cols;i++){
+    const x=bw*(i+(j%2)*.5),y=j*bh;
+    const k=slate?.82+rand()*.36:.92+rand()*.16;
+    const g=c.createLinearGradient(x,y,x,y+bh);
+    g.addColorStop(0,shadeFinish(f.color,k*.6));g.addColorStop(.24,shadeFinish(f.color,k));g.addColorStop(1,shadeFinish(f.color,k*1.07));
+    c.fillStyle=g;c.fillRect(x,y,bw-(slate?2:.5),bh-2)
+   }
+   surfaceGrain(c,w,h,rand,slate?.16:.42)
+  }
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4
+ }
+ tex.needsUpdate=true;
+ if(sample&&f.custom)return tex;
+ if(exPreview?.value?.custom)exPreviewCleanup.push(()=>{roofMaps.delete(key);tex.dispose()});
+ roofMaps.set(key,tex);return tex
+}
+function coatRoof(mat,f){
+ mat.userData.covering=true;
+ if(f.pattern==='metal'){mat.roughness=.52;mat.metalness=.24}
+ colorSurface(mat,'cedar','uniform sampler2D shakes; uniform vec3 trimColor;',`
+  vec3 face=normalize(hsN)*(gl_FrontFacing?1.:-1.);
+  float pitch=length(face.xz);
+  vec2 down=pitch<.065?vec2(0.,1.):face.xz/pitch;
+  vec2 course=vec2(dot(hsP.xz,vec2(-down.y,down.x)),(hsP.y-dot(hsP.xz,down))*.707107);
+  vec3 cover=texture2D(shakes,course/vec2(11.,8.67)).rgb;
+  diffuseColor.rgb=face.y<.08?trimColor:cover;
+ `,'',{trimColor:{value:MAT.color.extTrim.color},shakes:{value:coveringMap(f)}});
+ return mat
+}
+function coveringMaterial(m,f){
+ if(m!==MAT.color||f.pattern==='cedar'&&f.color==='#766e65')return m.roof;
+ const key='cover|'+f.pattern+'|'+f.color;
+ if(!MAT[key]&&exPreview?.value?.custom)exPreviewCleanup.push(()=>{MAT[key].dispose();delete MAT[key]});
+ return MAT[key]||(MAT[key]=coatRoof(m.roof.clone(),f))
+}
 function shakeTexture(){
  const cv=document.createElement('canvas'),w=cv.width=1024,h=cv.height=1024,c=cv.getContext('2d');
  let seed=431;
@@ -6629,14 +7225,7 @@ float fb(vec2 p){return .52*no(p)+.28*no(p*2.1)+.14*no(p*4.3)+.06*no(p*8.9);}`;
  `);
  // The course direction follows the eave, including on hip and dormer roofs.
  // A fixed diagonal projection keeps courses continuous across flared slopes.
- colorSurface(m.roof,'cedar','uniform sampler2D shakes;',`
-  vec3 face=normalize(hsN)*(gl_FrontFacing?1.:-1.);
-  float pitch=length(face.xz);
-  vec2 down=face.xz/max(pitch,.001);
-  vec2 course=vec2(dot(hsP.xz,vec2(-down.y,down.x)),(hsP.y-dot(hsP.xz,down))*.707107);
-  vec3 cedar=texture2D(shakes,course/vec2(11.,8.67)).rgb;
-  diffuseColor.rgb=face.y<.08?vec3(.89,.85,.79):(pitch<.065?vec3(.12,.115,.11):cedar);
- `,'',{shakes:{value:shakeTexture()}});
+ coatRoof(m.roof,exteriorOptions('roof')[0]);
  // Soft, view-dependent reflected light. A grazing pane picks up more sky.
  colorSurface(m.glass,'glazing',noise,'',`
   vec3 eye=normalize(hsP-cameraPosition),pane=normalize(hsN);
@@ -6793,7 +7382,8 @@ const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['m
 function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
  const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
   edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})};
- if(k==='color')colorMaterials(m);
+ m.extTrim=k==='color'?m.frame.clone():m.frame;
+ if(k==='color'){m.extTrim.roughness=.65;colorMaterials(m)}
  return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
 const hidden3d=()=>$('#app').classList.contains('m-plan');
@@ -6841,6 +7431,10 @@ function build3d(){if(!(DG&&tool==='dormer'&&R3&&view3.mode==='3d'))return build
  render3()}
 function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0()}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
 function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
+ if(m===MAT.color){
+  for(const dispose of exPreviewCleanup.splice(0))dispose();
+  m.extTrim.color.set(exProject('trim').value.color)
+ }
  while(G.children.length){const c=G.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
  const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges&&m.edge.visible){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);GT.add(ed)}return me};
  let ATTF=null;const lines=pts=>{/* a wall that rises to the roof has no top edge of its own at the old height: the roof line is its top */
@@ -6906,13 +7500,13 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   const wall=W(o.wallId),entry=recGeo(o,wall,recH()),deck=entry&&entryDeck(wall,entry);
   if(deck)landings.set(o.id,deck)
  }
- for(const r of M.rooms){if(LI>0&&!r.porch)continue;TAG={kind:r.porch?'pdeck':'room',id:r.id};if(r.porch){const dk=MAT['deck'+(elev?1:0)]||(MAT['deck'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#bdb6aa').convertSRGBToLinear(),roughness:.95}));/* with a brick or stone base the rowlock border is the edge of the floor: the deck stops where it starts, so the two never share a surface */const fc=(FDN().face||'parged'),ins=fc==='brick'||fc==='stone'?7/12:0,entries=[...landings.values()].filter(e=>e.r===r),op=k=>{if(!ins||entries.some(e=>e.side===k))return 0;const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&r.deckFinish&&floorMat(r.deckFinish))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else for(const q of RRECTS(r))for(const p of entryFloorPieces(q,floorCuts)){
+ for(const r of M.rooms){if(LI>0&&!r.porch)continue;TAG={kind:r.porch?'pdeck':'room',id:r.id};if(r.porch){const deck=exDeck(porchMain(r)||r).value.pattern,dk=MAT['deck'+(elev?1:0)]||(MAT['deck'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#bdb6aa').convertSRGBToLinear(),roughness:.95}));/* with a brick or stone base the rowlock border is the edge of the floor: the deck stops where it starts, so the two never share a surface */const fc=(FDN().face||'parged'),ins=fc==='brick'||fc==='stone'?7/12:0,entries=[...landings.values()].filter(e=>e.r===r),op=k=>{if(!ins||entries.some(e=>e.side===k))return 0;const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&deck&&floorMat(deck))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else for(const q of RRECTS(r))for(const p of entryFloorPieces(q,floorCuts)){
    const geo=boxUV(p.w,.12,p.h);
    if(p!==q){const uv=geo.attributes.uv;for(let i=8;i<12;i++)uv.setXY(i,uv.getX(i)+p.x-q.x,uv.getY(i)+q.y+q.h-p.y-p.h)}
    add(geo,(!elev&&r.floor&&floorMat(r.floor,r.h>r.w))||m.floor,p.x+p.w/2,.06,p.y+p.h/2,0,false)
   }}TAG=null;
  /* gable vents */
- for(const v of GV()){const g=gvGeo(v,LI);if(!g)continue;TAG={kind:'gvent',id:v.id};const{w,P,c}=g,sd=P.sd,u=P.u,n=P.n,F=m.frame,dark=mmatC(elev,'#3a3c3f'),wty=WT(w.type),ry=-Math.atan2(u.y,u.x);
+ for(const v of GV()){const g=gvGeo(v,LI);if(!g)continue;TAG={kind:'gvent',id:v.id};const{w,P,c}=g,sd=P.sd,u=P.u,n=P.n,F=m.extTrim,dark=mmatC(elev,'#3a3c3f'),wty=WT(w.type),ry=-Math.atan2(u.y,u.x);
   /* a flat shape in the wall's plane: x along the wall from the vent's center, y up; q0 to q1 across, measured outward from the wall's centerline */
   const slab=(outer,holes,q0,q1,mat,edges)=>{const sh=new THREE.Shape(outer.map(p=>new THREE.Vector2(p[0],p[1])));for(const h of holes||[])sh.holes.push(new THREE.Path(h.slice().reverse().map(p=>new THREE.Vector2(p[0],p[1]))));const g2=new THREE.ExtrudeGeometry(sh,{depth:Math.abs(q1-q0),bevelEnabled:false,curveSegments:1}).toNonIndexed(),A=g2.attributes.position,UV=g2.attributes.uv;
    for(let i=0;i<A.count;i++){const x=A.getX(i),y=A.getY(i),zq=Math.min(q0,q1)+A.getZ(i),s=c+x;A.setXYZ(i,w.a.x+u.x*s+n.x*zq*sd,y,w.a.y+u.y*s+n.y*zq*sd);if(UV)UV.setXY(i,s,y)}
@@ -6924,7 +7518,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(!g.mas){const outer=polyOff(g.pts,g.tw);/* trim ring, the louver body set just behind it, then the slats */
    slab(outer,[g.pts],Q+.005,Q+.095,F,true);slab(g.pts,null,Q+.005,Q+.012,dark,false);slats(g.pts,Q+.012,Q+.075)}
   else{/* masonry: a brick or stone surround stands proud round the vent, so the louvers sit back in it like a window in its opening; a cast stone sill below */
-   const fm=elev?m.wall:finishTex(wty.finish,false),rd=.3,ring=polyOff(g.pts,.33),ys=g.pts.map(p=>p[1]),xs=g.pts.map(p=>p[0]),a=Math.min(...xs),b=Math.max(...xs),y0=Math.min(...ys);
+   const fm=elev?m.wall:finishTex(exWallType(wty,w).finish,false),rd=.3,ring=polyOff(g.pts,.33),ys=g.pts.map(p=>p[1]),xs=g.pts.map(p=>p[0]),a=Math.min(...xs),b=Math.max(...xs),y0=Math.min(...ys);
    slab(ring,[g.pts],Q,Q+rd,fm,true);slab(g.pts,null,Q,Q+.01,dark,false);slab(g.pts,[polyOff(g.pts,-.1)],Q+.01,Q+.1,F,true);slats(polyOff(g.pts,-.1),Q+.01,Q+.075);
    if(v.shape!=='round'&&v.shape!=='oct')slab([[a-.5,y0-.5],[b+.5,y0-.5],[b+.5,y0-.33],[a-.5,y0-.33]],null,Q,Q+rd+.1,mmatC(elev,'#d8d3c7'),true)}}
  TAG=null;
@@ -6957,8 +7551,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   for(const run of runs)for(let i=0;i<=24;i++){const p=run.P(run.a+(run.b-run.a)*i/24);if(hs&&(hs==='y0'?p.y-rm.y:hs==='y1'?rm.y+rm.h-p.y:hs==='x0'?p.x-rm.x:rm.x+rm.w-p.x)<2)continue;const ru=roofUnder(p.x,p.y,0,mine.length?mine:null);if(ru!=null&&ru>bd+1&&ru<=M.wallH+2.5)t=t==null?ru:Math.min(t,ru)}
   if(t==null)t=M.wallH;
   const rects=runs.map(run=>{const A=run.P(run.a),B2=run.P(run.b),hor=Math.abs(run.uy)<.5,ext=sz/2;return hor?[Math.min(A.x,B2.x)-(run.a<.01?0:ext),Math.max(A.x,B2.x)+(run.b>run.L-.01?0:ext),A.y-sz/2,A.y+sz/2]:[A.x-sz/2,A.x+sz/2,Math.min(A.y,B2.y)-(run.a<.01?0:ext),Math.max(A.y,B2.y)+(run.b>run.L-.01?0:ext)]});
-  const finish=br&&rm.brFinish&&rm.brFinish!=='auto'?rm.brFinish:steel?'black':br&&rm.brStyle==='timber'?'wood':'paint';
-  const beamMat=finish==='paint'?m.frame:mmatC(elev,finish==='wood'?'#715340':'#292c32');
+  const finish=br?exFrame(porchMain(rm)||rm).value.pattern:'paint';
+  const beamMat=finish==='paint'?m.extTrim:mmatC(elev,finish==='wood'?'#715340':'#292c32');
   {
    const bg=beamGeo(rects,bd);if(bg)add(bg,beamMat,0,t-bd,0,0,true,'trim');
    if(br)TAG={kind:'pbracket',id:rm.id};if(br)for(const q of bracketLayout(rm,hs))drawPorchBracket(q,t-bd,beamMat,add)
@@ -6967,7 +7561,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   {TAG={kind:'pceil',id:rm.id};const alongX=!hs||hs[0]==='y',cm=elev?m.wall:finishTex({kind:'lap',color:'#f3f1ec',exp:3.5},false),g=new THREE.BufferGeometry(),x0=rm.x,x1=rm.x+rm.w,y0=rm.y,y1=rm.y+rm.h,z=t-.02;
    g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y0,x1,z,y1,x0,z,y0,x1,z,y1,x0,z,y1],3));const uv=(x,y)=>alongX?[x,y]:[y,x];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y0),...uv(x1,y1),...uv(x0,y0),...uv(x1,y1),...uv(x0,y1)],2));g.computeVertexNormals();add(g,cm,0,0,0,0,false,false)}
   /* a shed porch roof climbs toward the house: above the side beams, siding closes the triangle up to the roof */
-  if(rm.roof==='shed'&&mine.length&&hs){const ew=M.walls.find(w=>isExtW(w)),ty=ew&&WT(ew.type),fmat=elev?m.wall:ty&&ty.finish?finishTex(ty.finish,false):m.wall,th=Math.min(sz,.45);
+  if(rm.roof==='shed'&&mine.length&&hs){const ew=M.walls.find(w=>isExtW(w)),ty=ew&&WT(ew.type),fmat=elev?m.wall:ty&&ty.finish?finishTex(exWallType(ty,ew).finish,false):m.wall,th=Math.min(sz,.45);
    for(const run of runs){if((run.k[0]==='y')===(hs[0]==='y'))continue;const P=[],U=[],N3=60;const ux=run.ux,uy=run.uy,nx=-uy,ny=ux;
     const pt=(s2,z,o)=>{const q=run.P(s2);return[q.x+nx*o,z,q.y+ny*o]};let prev=null;
     const others=M.roofs.filter(q=>!mine.includes(q)&&q.type!=='flat');
@@ -6998,20 +7592,20 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   for(const{A,B}of rs){const L=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/L,uy=(B.y-A.y)/L,ang=-Math.atan2(uy,ux),mx=(A.x+B.x)/2,my=(A.y+B.y)/2;
    if(rm.rail==='x'){/* farmhouse X panels: a top and bottom rail, a 4x4 post every 3'-6" or so, and a crossed pair of 2x4s filling each panel */
     const pt=.29,zb=.3,bh=.25,zt=3,th=.25,o0=zb+bh,o1=zt-th,np=Math.max(1,Math.round(L/3.5)),pw=(L-(np-1)*pt)/np,ph=o1-o0,dl=Math.hypot(pw,ph),tl=Math.atan2(ph,pw);
-    add(new THREE.BoxGeometry(L,th,.29),m.frame,mx,fl+zt-th/2,my,ang,true,'trim');add(new THREE.BoxGeometry(L,bh,.29),m.frame,mx,fl+zb+bh/2,my,ang,true,'trim');
-    for(let i=1;i<np;i++){const t=i*(pw+pt)-pt/2,px=A.x+ux*t,py=A.y+uy*t;add(new THREE.BoxGeometry(pt,zt+.2,pt),m.frame,px,fl+(zt+.2)/2,py,ang,true,'trim');add(new THREE.BoxGeometry(pt+.08,.08,pt+.08),m.frame,px,fl+zt+.24,py,ang,true,'trim')}
+    add(new THREE.BoxGeometry(L,th,.29),m.extTrim,mx,fl+zt-th/2,my,ang,true,'trim');add(new THREE.BoxGeometry(L,bh,.29),m.extTrim,mx,fl+zb+bh/2,my,ang,true,'trim');
+    for(let i=1;i<np;i++){const t=i*(pw+pt)-pt/2,px=A.x+ux*t,py=A.y+uy*t;add(new THREE.BoxGeometry(pt,zt+.2,pt),m.extTrim,px,fl+(zt+.2)/2,py,ang,true,'trim');add(new THREE.BoxGeometry(pt+.08,.08,pt+.08),m.extTrim,px,fl+zt+.24,py,ang,true,'trim')}
     for(let i=0;i<np;i++){const t=i*(pw+pt)+pw/2,cx=A.x+ux*t,cy=A.y+uy*t;for(const sg of[1,-1]){const g=new THREE.BoxGeometry(dl,.29,.125).toNonIndexed();g.rotateZ(sg*tl);g.rotateY(ang);g.translate(cx,fl+o0+ph/2,cy);P.push(...g.attributes.position.array);N2.push(...g.attributes.normal.array)}}
     continue}
    if(rm.rail==='board'){// wide horizontal boards, evenly spaced and open, the coastal way
-    for(let i=0;i<4;i++){const z0=.35+i*(3-.35-.45)/3;add(new THREE.BoxGeometry(L,.45,i===3?.14:.09),m.frame,mx,fl+z0+.225,my,ang,true,'trim')}continue}// four even boards, the top one a little thicker to stand as the rail
-   add(new THREE.BoxGeometry(L,.21,.29),m.frame,mx,fl+3-.105,my,ang,true,'trim');add(new THREE.BoxGeometry(L,.15,.22),m.frame,mx,fl+.42,my,ang,true,'trim');
+    for(let i=0;i<4;i++){const z0=.35+i*(3-.35-.45)/3;add(new THREE.BoxGeometry(L,.45,i===3?.14:.09),m.extTrim,mx,fl+z0+.225,my,ang,true,'trim')}continue}// four even boards, the top one a little thicker to stand as the rail
+   add(new THREE.BoxGeometry(L,.21,.29),m.extTrim,mx,fl+3-.105,my,ang,true,'trim');add(new THREE.BoxGeometry(L,.15,.22),m.extTrim,mx,fl+.42,my,ang,true,'trim');
    const n=Math.max(1,Math.round(L/.36)),sp=L/n;for(let i=1;i<n;i++){const t=i*sp;box(A.x+ux*t,fl+.495+(3-.21-.495)/2,A.y+uy*t,.125,3-.21-.495,.125,ang)}}
-  if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N2,3));add(g,m.frame,0,0,0,0,true,false)}}
+  if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N2,3));add(g,m.extTrim,0,0,0,0,true,false)}}
  TAG=null;
  for(const q of colsAt){TAG=q.tag;const fl=M.rooms.some(r=>r.porch&&q.x>=r.x-.01&&q.x<=r.x+r.w+.01&&q.y>=r.y-.01&&q.y<=r.y+r.h+.01)?-.25:0,ru=postRoofUnder(q.x,q.y,0),top=q.top??(ru!=null?ru:M.wallH),sz=q.s||.67;
   if(top-fl<1)continue;const capH=q.top==null?.4:0,sty=colStyleOf(q);colBuild(q,fl,top,sz,capH,sty,{add,m,elev})}
  // chimneys: masonry box with uv in feet, a cap, and two flue pots
- for(const c of LI===0?CHIMS():[]){TAG={kind:'chim',id:c.id};const top=chimTop(c),fin={kind:c.finish==='painted'?'brick':c.finish,color:c.finish==='painted'?'#ece9e2':c.color||'#94584a'},mat=elev?m.wall:finishTex(fin,false);
+ for(const c of LI===0?CHIMS():[]){TAG={kind:'chim',id:c.id};const top=chimTop(c),fin=exChimney(c).value,mat=elev?m.wall:finishTex(fin,false);
   const g4=new THREE.BoxGeometry(c.w,top,c.d),uv=g4.attributes.uv,dims=[[c.d,top],[c.d,top],[c.w,c.d],[c.w,c.d],[c.w,top],[c.w,top]];for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;uv.setXY(k,uv.getX(k)*dims[f][0],uv.getY(k)*dims[f][1])}uv.needsUpdate=true;
   const ST=chimStack(c),bx=(w,z0,z1)=>{const h=z1-z0;if(h<.01)return;const g=new THREE.BoxGeometry(w,h,c.d),u2=g.attributes.uv,dm=[[c.d,h],[c.d,h],[w,c.d],[w,c.d],[w,h],[w,h]];for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;u2.setXY(k,u2.getX(k)*dm[f][0],u2.getY(k)*dm[f][1])}u2.needsUpdate=true;add(g,mat,c.x,z0+h/2,c.y,0,true,true)};
   // shoulders: the body steps in to the stack with sloped weatherings, once or twice
@@ -7074,7 +7668,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  // two-part muntins, then exterior casing, a head block with drip cap, a projecting sill and apron, and interior casing with stool.
  // box(s0,s1,z0,z1,mat,depth,off,edges): off is the center offset toward the exterior.
  // doors in 3D, from the same leaf layouts the library draws
- doorParts=(a,b,top,o,box,T,xs,MS)=>{const t=dType(o),F=m.frame,D=m.entry&&(t.cat==='Exterior'||(!o.dt&&W(o.wallId)&&isExtW(W(o.wallId))))?m.entry:m.door,G=m.glass,th=.146,J=doorJambWidth,HE=.375,CT=.083,sd=o.side||1;
+ doorParts=(a,b,top,o,box,T,xs,MS)=>{const t=dType(o),outside=t.cat==='Exterior'||(!o.dt&&W(o.wallId)&&isExtW(W(o.wallId))),F=outside?m.extTrim:m.frame,D=m.entry&&outside?m.entry:m.door,G=m.glass,th=.146,J=doorJambWidth,HE=.375,CT=.083,sd=o.side||1;
   const LO=(o.lgx||o.lgy)?{gx:o.lgx,gy:o.lgy}:null,leaf=(s0,s1,z0,z1,sty,off,dth=th)=>{const L=leafLayout(sty,s1-s0,z1-z0,sty==='sidelite'?null:LO),X=x=>s0+x,Z=z=>z0+z;
    if(!L.panel.length&&!L.glass.length&&!L.board.length){box(s0,s1,z0,z1,D,dth,off,true);return}
    for(const f of L.frame)box(X(f[0]),X(f[1]),Z(f[2]),Z(f[3]),D,f[4]==='r'?dth+.04:dth,off,true);
@@ -7130,7 +7724,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     // an S-shaped shutter dog on the wall at the free edge holds it open
     const fx=sd<0?x0-.14:x1+.05;box(fx,fx+.09,q0+H*.25,q0+H*.25+.18,HW,.04,E+.04,false)}}
   const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,mmatC(elev,'#'+new THREE.Color(o.shc||'#2e3236').multiplyScalar(.55).getHexString()))};
- winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?E-MS.V-.1:E-.2,ed=true,F=m.frame;
+ winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?E-MS.V-.1:E-.2,ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
   if(st==='round'&&SH){if(FWD){const b0=box,s0=SH,P=T*.5+.3;box=(p,q,r,t,mt,th,off=0,e)=>b0(p,q,r,t,mt,th,off+P,e);SH=(S,c,mt,th,off=0,e)=>s0(S,c,mt,th,off+P,e)}const cx=(a+b)/2,cz=(z0+z1)/2,R=Math.min(b-a,z1-z0)/2,ring=(r0,r1)=>{const S=new THREE.Shape();S.absarc(0,cz,r1,0,Math.PI*2,false);if(r0>0){const h=new THREE.Path();h.absarc(0,cz,r0,0,Math.PI*2,true);S.holes.push(h)}return S};
    if(!FWD&&SH.face){const C=[[a,z0],[b,z0],[b,z1],[a,z1]],Hh=[];for(let i=0;i<64;i++){const t=-i/64*Math.PI*2;Hh.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}SH.face(C,Hh,1);SH.face(C,Hh,-1)}
@@ -7165,22 +7759,22 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   // interior trim
   {const TR=TRIM(),cw=TR.cw/12;casingSet(box,F,a,b,z0,z1,-E-.03,TR.casing,cw,.06);if(TR.casing!=='none'){box(a-cw-.08,b+cw+.08,z0-.07,z0,F,.28,-E-.1,ed);box(a-cw,b+cw,z0-.3,z0-.07,F,.05,-E-.025,ed)}}};
  const MM={};const mmat=(k,col)=>{if(LOOK!=='color'&&!elev)col='#f1f2f3';// without color, masonry trim reads as the wall does
-  return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear().multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
+  return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
  const shadeHex=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k))).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)};
  const X3=.25;// solid headers and stone sills run 3" past each side
  const masonryHead=(a,b,z1,box,E,MS)=>{const h=MS.hdr,V=MS.V,dep=V,off=E-V/2;
-  if(h==='soldier'){const md=8/36,n=Math.max(1,Math.round((b-a+2*X3)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar','#cfc9bf'),dep-.02,off-.01)}
+  if(h==='soldier'){const md=8/36,n=Math.max(1,Math.round((b-a+2*X3)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else if(h==='stone')box(a-X3,b+X3,z1,z1+8/12,mmat('stone','#d8d2c5'),dep+.02,off+.01,true);
   else if(h==='cast'){box(a-X3,b+X3,z1,z1+10/12,mmat('cast','#e4dfd3'),dep+.02,off+.01,true);const c=(a+b)/2;box(c-.25,c+.25,z1-.04,z1+11/12,mmat('cast','#e4dfd3'),dep+.07,off+.035,true)}
   else if(h==='cedar')box(a-X3,b+X3,z1,z1+8/12,mmat('cedar','#9a6a44'),dep+.06,off+.03,true)};
  const masonrySill=(a,b,z0,box,E,MS,fo)=>{const k=MS.sill,V=MS.V,back=fo-.15,front=E+.13,dep=front-back,off=(front+back)/2;if(k==='none')return;
-  if(k==='rowlock'){const md=8/36,n=Math.max(1,Math.round((b-a+.2)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar','#cfc9bf'),dep-.02,off-.01)}
+  if(k==='rowlock'){const md=8/36,n=Math.max(1,Math.round((b-a+.2)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else box(a-X3,b+X3,z0-.3,z0+.015,mmat(k==='cast'?'cast':'stone',k==='cast'?'#e4dfd3':'#d8d2c5'),dep,off,true)};
  const GEW=gableFaceWalls(),J=joins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=joins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  for(const w of M.walls){H=w.ht>0?w.ht:H0;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,0)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id&&!(h.sill!=null&&h.sill>=H-.05)).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,dm:h.dm,sill:h.sill,h:H-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>a.s-b.s),S=wallShape(w);
   const cut=(s0,s1)=>{let q=S.map(p=>[p.x,p.y,0]);if(s0!=null)q=clipPoly(q,-u.x,-u.y,u.x*w.a.x+u.y*w.a.y+s0);if(s1!=null)q=clipPoly(q,u.x,u.y,-(u.x*w.a.x+u.y*w.a.y)-s1);return q.map(p=>({x:p[0],y:p[1]}))};
-  const xs=extSide(w,n),wty=WT(w.type);WF=wty&&wty.fn==='ext'?{w,u,n,xs,runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;const box=(s0,s1,z0,z1,mat,th,off=0,edges=false)=>{const l=s1-s0,hh=z1-z0;if(l<.01||hh<.01)return;const c=(s0+s1)/2,k=off*xs;add(new THREE.BoxGeometry(l,hh,th),mat,w.a.x+u.x*c+n.x*k,z0+hh/2,w.a.y+u.y*c+n.y*k,-Math.atan2(u.y,u.x),true,edges?'trim':false)};
+  const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;const box=(s0,s1,z0,z1,mat,th,off=0,edges=false)=>{const l=s1-s0,hh=z1-z0;if(l<.01||hh<.01)return;const c=(s0+s1)/2,k=off*xs;add(new THREE.BoxGeometry(l,hh,th),mat,w.a.x+u.x*c+n.x*k,z0+hh/2,w.a.y+u.y*c+n.y*k,-Math.atan2(u.y,u.x),true,edges?'trim':false)};
   /* a flat shape drawn about c along the wall, at its true height, given a thickness through the wall */const shp=(S,c,mat,th,off=0,edges=false)=>{const g=new THREE.ExtrudeGeometry(S,{depth:th,bevelEnabled:false,curveSegments:40});g.translate(0,0,-th/2);const k=off*xs;add(g,mat,w.a.x+u.x*c+n.x*k,0,w.a.y+u.y*c+n.y*k,-Math.atan2(u.y,u.x),true,edges?'trim':false)};
   /* a flat face on one side of the wall, in (along, height), skinned like the wall there: the corners of a round window's square hole */shp.face=(C,Hh,sd)=>{const tri=THREE.ShapeUtils.triangulateShape(C.map(q=>new THREE.Vector2(q[0],q[1])),[Hh.map(q=>new THREE.Vector2(q[0],q[1]))]),P=[...C,...Hh],d=sd*xs*(w.t/2+(elev?.011:.0015)),V=[],U=[];
    for(const t of tri)for(const ord of[[0,1,2],[0,2,1]])for(const j of ord){const q=P[t[j]];V.push(w.a.x+u.x*q[0]+n.x*d,q[1],w.a.y+u.y*q[0]+n.y*d);U.push(q[0],q[1])}
@@ -7193,7 +7787,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const xs=[...new Set(g.ops.flatMap(o=>[o.s-o.w/2,o.s+o.w/2]))].sort((p,q)=>p-q);
    for(let i2=0;i2<xs.length-1;i2++){const a=xs[i2],b=xs[i2+1];if(b-a<1e-4)continue;const cov=g.ops.filter(o=>o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4).map(o=>[(o.type==='window'||o.dws||o.gvh)?o.sill:0,(o.type==='window'||o.dws||o.gvh)?o.sill+o.h:o.h]).sort((p,q)=>p[0]-q[0]);
     const mid=cut(a,b);let z=WB0;for(const[z0,z1]of cov){if(z0>z&&z<H)prism(mid,z,Math.min(z0,H),m.wall);z=Math.max(z,z1)}/* above a window that reaches past the plate, the wall still rises on to the roof; across a wall dormer's window the dormer's own face takes over there, so nothing rises across the glass */if(!g.ops.some(o=>o.dws&&o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4))prism(mid,z,H,m.wall)}
-   for(const o of g.ops){const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.frame,.3,fo,true);box(b-.15,b,0,top,m.frame,.3,fo,true);box(a,b,top-.15,top,m.frame,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
+   for(const o of g.ops){const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
      doorParts(da,db,D.h,D,(s0,s1,z0,z1,mat,th,off=0,edges=false)=>box(s0,s1,z0,z1,mat,th,off+ob,edges),tb,XS,null);
      // Keep the jamb walls solid in cutaways, but selectable with their door.
      const doorTag=TAG;
@@ -7276,9 +7870,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       for(const s of [G.a-tr,G.b])box(s,s+tr,porchDeckZ,0,m.wall,G.d,t/2-G.d/2)
      }else{
      const landing=boxUV(G.W,.26,G.d);
-     add(landing,elev?m.wall:fdnMat('stone',false),...point(G.c,t/2-G.d/2,-.13),-Math.atan2(u.y,u.x));
+     add(landing,elev?m.wall:stoneSlab(exProject('stone').value,false),...point(G.c,t/2-G.d/2,-.13),-Math.atan2(u.y,u.x));
      }
-     box(da,db,0,.03,m.frame,tb+.08,ob);
+     box(da,db,0,.03,m.extTrim,tb+.08,ob);
     }else if(o.dws){/* a wall dormer's window runs down through this wall: line the jambs from sill to head in one piece, over the siding's edges */const zt=o.head!=null?(CLIP?o.head:Math.min(H,o.head)):H;if(zt>o.sill+.01){box(a,a+.012,o.sill,zt,m.wall,w.t+.004);box(b-.012,b,o.sill,zt,m.wall,w.t+.004)}}else if(isSel())box(a,b,0,top,m.sel,.02);}cur=g.b}
   TAG={kind:'wall',id:w.id};
   prism(cut(cur,null),WB0,H,m.wall);
@@ -7368,7 +7962,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const ry=-Math.atan2(q.u.y,q.u.x);
     const piece=(s,e,z,h)=>{
      if(e<=s||h<=z)return;
-     const c=q.P((s+e)/2,off);add(boxUV(e-s,h-z,t),material,c.x,(z+h)/2,c.y,ry,true,edges)
+     const c=q.P((s+e)/2,off);const geo=boxUV(e-s,h-z,t);if(material.userData.fk?.startsWith('f|rowlock|'))rlEnds(geo,true);add(geo,material,c.x,(z+h)/2,c.y,ry,true,edges)
     };
     let at=a;
     for(const o of FD.holes.filter(o=>o.host===q.id).sort((a,b)=>a.s-b.s)){
@@ -7441,19 +8035,19 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const u=dir(o),ry=-Math.atan2(u.y,u.x),cx=(o.a.x+o.b.x)/2,cy=(o.a.y+o.b.y)/2;
     const piece=(s,y,w,h,t,mat)=>add(boxUV(w,h,t),mat,cx+u.x*s,y,cy+u.y*s,ry,true,true);
     const h=hi-lo,mid=(hi+lo)/2;
-    piece(0,mid,o.w,h,.09,o.kind==='window'?m.glass:o.kind==='door'?m.door:m.frame);
+    piece(0,mid,o.w,h,.09,o.kind==='window'?m.glass:o.kind==='door'?m.door:m.extTrim);
     for(const side of [-1,1]){
-     piece(side*(o.w/2-.05),mid,.1,h,o.t+.04,m.frame);
-     piece(0,mid+side*(h/2-.05),o.w,.1,o.t+.04,m.frame)
+     piece(side*(o.w/2-.05),mid,.1,h,o.t+.04,m.extTrim);
+     piece(0,mid+side*(h/2-.05),o.w,.1,o.t+.04,m.extTrim)
     }
-    if(o.kind==='vent')for(let i=1;i<4;i++)piece(0,lo+h*i/4,o.w,.04,o.t+.02,m.frame)
+    if(o.kind==='vent')for(let i=1;i<4;i++)piece(0,lo+h*i/4,o.w,.04,o.t+.02,m.extTrim)
    }
    TAG={kind:'fdn',id:'fdn'};
    const wallTag=q=>({kind:'foundationPart',id:q.id,part:'wall',porchId:q.porchId});
    /* a basement: a slab at its floor, and when finished, drywall on the inside of the foundation walls and a floor finish */
    if(BS&&!elev){const b=FD.box,fin=F.bfin;add(boxUV(b.X1-b.X0-1,.33,b.Y1-b.Y0-1),(fin&&F.bfloor&&floorMat(F.bfloor,false))||mmatC(false,'#b9b6b0'),(b.X0+b.X1)/2,-BD-.165,(b.Y0+b.Y1)/2,0,false,false);
     if(fin)for(const q of FD.stems){TAG=wallTag(q);foundationSpan(q,q.s0,q.s1,-BD,-F.fd,.04,q.c-q.t/2-.03,m.wall,false)}}
-   for(const q of FD.stems){const ry=-Math.atan2(q.u.y,q.u.x),wm=q.mas?(elev?m.wall:finishTex(WT(q.w.type).finish,false)):fm;
+   for(const q of FD.stems){const ry=-Math.atan2(q.u.y,q.u.x),surface=exStem(q).value,wm=fdnMat(q.face,elev,surface);
     TAG=wallTag(q);
     // Leave the floor clear through the stem and rim, including slab foundations.
     const spans=[];let cursor=q.s0;
@@ -7462,12 +8056,12 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      spans.push([a,b,porchDeckZ-.5]);cursor=b
     }
     if(cursor<q.s1)spans.push([cursor,q.s1,0]);
-    const stemMat=F.base==='none'?fm:fdnMat('parged',elev);
+    const stemMat=!q.vt?wm:fdnMat('parged',elev);
     for(const [a,b,z] of spans){
      const pt=q.P((a+b)/2,q.c),height=Math.min(z,stemTop)-g0;
      if(height>0)foundationSpan(q,a,b,g0,Math.min(z,stemTop),q.t,q.c,stemMat,false)
     }
-    if(q.vt){const vm=q.full?wm:elev?m.wall:finishTex({kind:F.base,color:F.base==='brick'?'#94584a':'#c9c2b4'},false),capM=F.cap==='cast'?mmatC(elev,'#d8d3c7'):F.base==='brick'&&!elev?finishTex({kind:'rowlock',color:'#94584a'},false):vm;F_RL=F.cap!=='cast'&&F.base==='brick'&&!elev;/* a brick rowlock cap reads as bricks stood on edge side by side, like the porch border */
+    if(q.vt){const vm=wm,capM=q.face==='stone'&&F.cap==='rowlock'?stoneSlab(surface,elev):F.cap==='cast'?mmatC(elev,'#d8d3c7'):q.face==='brick'&&!elev?finishTex(rowlockFinish(surface),false):vm;F_RL=F.cap!=='cast'&&q.face==='brick'&&!elev;/* a brick rowlock cap reads as bricks stood on edge side by side, like the porch border */
      // Turn each raised course into the entry. The front runs through the
      // outside corner, the side butts into it and the rear stops at the casing.
      const returns=(q.cuts||[]).filter(c=>c[4]);
@@ -7501,7 +8095,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       if(h<=.02)continue;const V=q.P((a+b)/2,q.out+(q.vt+q.gap)/2);add(boxUV(b-a,h,q.vt-q.gap),vm,V.x,g0+h/2,V.y,ry,true,false);
       if(sc){const capWidth=b-a+(recess?0:.33),Cp=q.P((a+b)/2,q.out+(q.vt+q.proj)/2);add(F.cap==='cast'?new THREE.BoxGeometry(capWidth,sc,q.vt+q.proj):rlEnds(boxUV(capWidth,sc,q.vt+q.proj)),capM,Cp.x,tp+sc/2,Cp.y,ry,true,false)}}}
     else if(crawl){// parged block: the siding laps down over the rim joist to the top of the block
-     const t0=q.out,t1=q.w.t/2,Lw=len(q.w),ty=WT(q.w.type),mt=elev?m.wall:ty&&ty.finish?finishTex(ty.finish,false):fm;
+     const t0=q.out,t1=q.w.t/2,Lw=len(q.w),ty=WT(q.w.type),mt=elev?m.wall:ty&&ty.finish?finishTex(exWallType(ty,q.w).finish,false):fm;
      /* the face runs right out to the corner on both walls (they meet edge to edge, nothing to show at the joint); a narrow underside closes it over the block */
      const a0=q.k0?-t1:q.s0,b0=q.k1?Lw+t1:q.s1,ba=q.k0?(q.s0<0?-t1:-q.out):q.s0,bb2=q.k1?(q.s1>Lw?Lw+t1:Lw+q.out):q.s1,o3=(sv,o,z)=>{const P=q.P(sv,o);return[P.x,z,P.y]},nx=q.P(0,1).x-q.P(0,0).x,ny=q.P(0,1).y-q.P(0,0).y;
      const quad=(A,B,C,D,uv,nrm)=>{const pos=[...A,...B,...C,...A,...C,...D],e1=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],e2=[C[0]-A[0],C[1]-A[1],C[2]-A[2]],cr=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]],U=[...uv[0],...uv[1],...uv[2],...uv[0],...uv[2],...uv[3]];
@@ -7514,33 +8108,38 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      add(quad(o3(ba,t0,-F.fd),o3(bb2,t0,-F.fd),o3(bb2,t1,-F.fd),o3(ba,t1,-F.fd),[[ba,0],[bb2,0],[bb2,t1-t0],[ba,t1-t0]],[0,-1,0]),mt,0,0,0,0,true,false)}}
    TAG={kind:'fdn',id:'fdn'};
    // The porch border bridges the cavity and keeps its original deck elevation.
-   const PCAP=4/12,PPR=1/12,RDEP=8/12,RLM=F.face==='brick'?(elev?m.wall:finishTex({kind:'rowlock',color:'#94584a'},false)):fm;
+   const PCAP=4/12,PPR=1/12,RDEP=8/12;
    for(const q of FD.skirts){
     const previousTag=TAG,top=q.vt?-.25-PCAP:-.75;
+    const surface=exStem(q).value,skirt=fdnMat(q.face,elev,surface);
+    const border=q.face==='stone'?stoneSlab(surface,elev):q.face==='brick'&&!elev?finishTex(rowlockFinish(surface),false):skirt;
     TAG=wallTag(q);
-    foundationSpan(q,q.s0,q.s1,g0,top,q.t,q.c,fdnMat('parged',elev),false);
+    foundationSpan(q,q.s0,q.s1,g0,top,q.t,q.c,q.vt?fdnMat('parged',elev):skirt,false);
     if(q.vt){
-     foundationSpan(q,q.vs0,q.vs1,g0,top,q.vt-q.gap,q.out+(q.vt+q.gap)/2,fm,false);
-     if(q.cap1>q.cap0)foundationSpan(q,q.cap0,q.cap1,top,-.25,RDEP,PPR-RDEP/2,RLM,false)
+     foundationSpan(q,q.vs0,q.vs1,g0,top,q.vt-q.gap,q.out+(q.vt+q.gap)/2,skirt,false);
+     if(q.cap1>q.cap0)foundationSpan(q,q.cap0,q.cap1,top,-.25,RDEP,PPR-RDEP/2,border,false)
     }
     TAG=previousTag
    }
    for(const st of FD.steps){const T0=TAG;if(st.rid)TAG={kind:'pstep',id:st.rid,part:'step'};/* brick steps get a rowlock on each tread, bricks on edge side by side, hanging a little past the riser and the ends */
-     const rl=F.face==='brick',RLs=rl?(elev?m.wall:finishTex({kind:'rowlock',color:'#94584a'},false)):null,ch=rl?Math.min(st.r*.85,3.6/12):0,ov=1/12,
+     const porch=exPorch(st.rid),surface=porch?exSteps(porch,F.face).value:exProject(F.face).value,stepMat=fdnMat(F.face,elev,surface);
+     const rl=F.face==='brick',tread=rl?(elev?m.wall:finishTex(rowlockFinish(surface),false)):F.face==='stone'?stoneSlab(surface,elev):null;
+     const ch=tread?Math.min(st.r*.85,(rl?3.6:2.25)/12):0,ov=1/12,
+      treadBox=(w,d)=>rl?rlEnds(boxUV(w,ch,d),true):boxUV(w,ch,d),
       W3=(t,q)=>st.ax==='x'?{x:st.mid+t,z:st.edge+st.o.y*q}:{x:st.edge+st.o.x*q,z:st.mid+t},alongW=st.ax==='x'?0:Math.PI/2,alongO=st.ax==='x'?Math.PI/2:0;
      for(let k=1;k<st.n;k++){const top=-.25-k*st.r,dep=k*st.tr,h=top-g0-ch;
      const [a,b]=st.ends,lo=-st.w/2-(a.flare?dep:0),hi=st.w/2+(b.flare?dep:0),sw=hi-lo,mid=(lo+hi)/2;
-     const block=(t,q,w,d)=>{const p=W3(t,q);add(boxUV(w,h,d),fm,p.x,g0+h/2,p.z,alongW,true,false)};
+     const block=(t,q,w,d)=>{const p=W3(t,q);add(boxUV(w,h,d),stepMat,p.x,g0+h/2,p.z,alongW,true,false)};
      block(mid,dep/2,sw,dep);
      for(const end of st.ends)if(end.back)block(end.sd*(st.w+dep)/2,-end.back/2,dep,end.back);
-     if(rl){const q0=(k-1)*st.tr,yc=top-ch/2,fp=W3(mid,(q0+dep+ov)/2);add(rlEnds(boxUV(sw+2*ov,ch,dep+ov-q0),true),RLs,fp.x,yc,fp.z,alongW,true,false);
+     if(tread){const q0=(k-1)*st.tr,yc=top-ch/2,fp=W3(mid,(q0+dep+ov)/2);add(treadBox(sw+2*ov,dep+ov-q0),tread,fp.x,yc,fp.z,alongW,true,false);
       for(const {sd,back,flare} of st.ends)if(flare&&q0+back>.001){
        const sp=W3(sd*(st.w/2+q0+(st.tr+ov)/2),(q0-back)/2);
-       add(rlEnds(boxUV(q0+back,ch,st.tr+ov),true),RLs,sp.x,yc,sp.z,alongO,true,false)
+       add(treadBox(q0+back,st.tr+ov),tread,sp.x,yc,sp.z,alongO,true,false)
       }
      }
     }TAG=T0}
-   for(const p of FD.pads)if(p.chim){const c=p.chim,fin={kind:c.finish==='painted'?'brick':c.finish,color:c.finish==='painted'?'#ece9e2':c.color||'#94584a'},h=-g0;add(boxUV(c.w,h,c.d),elev?m.wall:finishTex(fin,false),c.x,g0+h/2,c.y,0,true,true)}
+   for(const p of FD.pads)if(p.chim){const c=p.chim,fin=exChimney(c).value,h=-g0;add(boxUV(c.w,h,c.d),elev?m.wall:finishTex(fin,false),c.x,g0+h/2,c.y,0,true,true)}
    if(crawl){const gTop=-F.fd+.125,gd=.77;for(const q of FD.girders){const L=Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),ry=-Math.atan2(q.b.y-q.a.y,q.b.x-q.a.x);add(new THREE.BoxGeometry(L,gd,.375),m.frame,(q.a.x+q.b.x)/2,gTop-gd/2,(q.a.y+q.b.y)/2,ry,false)}
     for(const p of FD.piers){const h=gTop-gd-g0;add(boxUV(p.size,h,p.size),fdnMat('parged',elev),p.x,g0+h/2,p.y,0,false,true)}}
    if(elev){const bx=FD.box;TAG=null;add(new THREE.BoxGeometry(bx.X1-bx.X0+24,.08,bx.Y1-bx.Y0+24),MAT.gline||(MAT.gline=new THREE.MeshBasicMaterial({color:'#1d1e20'})),(bx.X0+bx.X1)/2,-F.ffh-.04,(bx.Y0+bx.Y1)/2,0,false)}
@@ -7566,10 +8165,10 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     pr(PT,[[-ov,zE+m*ov-th],[0,zs],[-ov,zs]],Wp,s0+dir*.06,s0-dir/12);// the panel always closes the end of the eave box, even where the drawn shape is narrower
 }}
   const mk=(A,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.computeVertexNormals();add(g,mt,0,0,0,0,true,false)};
-  const dbl=k=>MAT[k]||(MAT[k]=(()=>{const x=(k==='eeT'?m.frame:m.roof).clone();x.side=THREE.DoubleSide;return x})());mk(PT,elev?m.frame:dbl('eeT'));mk(PR,elev?m.roof:dbl('eeR'));TAG=null}
+  mk(PT,m.extTrim);mk(PR,coveringMaterial(m,exRoof(r).value));TAG=null}
  // exposed rafter tails under the eaves
  const buildTails=(r,B,faces,runs,rakes,TH)=>{const F=B.F||B.E,P=[],I=1/12;
-  const bw=1.5*I,D=(r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)*I,sp=(r.tsp||(DORS().includes(r)?16:24))*I,/* a dormer's short eaves get tails at 16" so they read as framed */mat=MAT['tail'+(elev?1:0)]||(MAT['tail'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85}));
+  const bw=1.5*I,D=(r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)*I,sp=(r.tsp||(DORS().includes(r)?16:24))*I,/* a dormer's short eaves get tails at 16" so they read as framed */mat=m===MAT.color?m.extTrim:MAT['tail'+(elev?1:0)]||(MAT['tail'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85}));
   const tailCut=(m,zt0,Dv,top)=>{const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
     :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
     :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()};// a concave quarter round
@@ -7656,7 +8255,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   // the underside of the deck between the tails reads as painted boards, not roofing
   if(!elev)for(const f of tailSplit(r,B,faces,runs,rakes).out)for(let i=1;i+1<f.length;i++)for(const p2 of[f[0],f[i],f[i+1]])P.push(p2[0],p2[2]-TDECK-.004,p2[1]);
   return P};
- const tailMat=()=>MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
+ const tailMat=()=>m===MAT.color?m.extTrim:MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
  const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
  for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,F0,elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75));TAG=null}
  // gutters and downspouts
@@ -7696,9 +8295,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  const ALLF=[],ALLE=[];
  for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roofWallClip(r,F01,B),faces=dormerHoleFaces(r,F00,elev),TR=r.tails&&r.tails!=='none'?eaveRuns(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
    return tailSlab(B,faces,TR,rakeEdges(r),r.th)})():slab(faces,r.th,B.E);if(!V.length)continue;for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl})}ALLE.push(...TE);
-  const porch=r.porchOf&&r.type==='shed'&&M.rooms.find(p=>p.id===r.porchOf&&p.support==='brackets');
-  const standing=porch&&(porch.brCover==='metal'||((porch.brCover||'auto')==='auto'&&porch.brStyle==='steel'));
-  const skin=standing&&!elev?(MAT.porchMetal||(MAT.porchMetal=Object.assign(mmatC(false,'#393c43').clone(),{side:THREE.DoubleSide}))):m.roof;
+  const cover=exRoof(r).value;
+  const standing=r.type==='shed'&&cover.pattern==='metal';
+  const skin=standing&&!elev&&LOOK==='line'?(MAT.porchMetal||(MAT.porchMetal=Object.assign(mmatC(false,'#393c43').clone(),{side:THREE.DoubleSide}))):coveringMaterial(m,cover);
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));geo.computeVertexNormals();add(geo,skin,0,0,0);
   if(standing){
    // Slice the finished roof faces so seams stop at clipped edges and roof joins.
@@ -7767,9 +8366,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       const[h0,h1,z0,z1,wl]=gh,N2=wl?24:1,top=q=>wl?Math.min(z1,Math.max(H,under(q))-.06):z1;hp.moveTo(fl*h0,z0);hp.lineTo(fl*h1,z0);for(let k=0;k<=N2;k++){const q=h1-(h1-h0)*k/N2;hp.lineTo(fl*q,Math.max(z0+.05,top(q)))}hp.closePath();sh.holes.push(hp)}
      const g3=new THREE.ExtrudeGeometry(sh,{depth:gth,bevelEnabled:false}),zm=Math.min(ev,eb),mx=new THREE.Matrix4();
      if(e.ax==='x')mx.set(0,0,1,zm,0,1,0,0,-1,0,0,0,0,0,0,1);else mx.set(1,0,0,0,0,1,0,0,0,0,1,zm,0,0,0,1);g3.applyMatrix4(mx);g3.computeVertexNormals();
-     add(g3,[gt2&&gt2.fn==='ext'&&!elev?finishTex(gt2.finish,elev):m.wall,m.wall],0,0,0)}
+     add(g3,[gt2&&gt2.fn==='ext'&&!elev?finishTex(exWallType(gt2).finish,elev):m.wall,m.wall],0,0,0)}
     else{const g3=new THREE.BufferGeometry();g3.setAttribute('position',new THREE.Float32BufferAttribute([...bpos,...fpos],3));g3.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(bpos.length/3*2).fill(0),...fuv],2));g3.computeVertexNormals();
-    g3.addGroup(0,bpos.length/3,0);g3.addGroup(bpos.length/3,fpos.length/3,1);add(g3,[m.wall,gt2&&gt2.fn==='ext'&&!elev?finishTex(gt2.finish,elev):m.wall],0,0,0)}
+    g3.addGroup(0,bpos.length/3,0);g3.addGroup(bpos.length/3,fpos.length/3,1);add(g3,[m.wall,gt2&&gt2.fn==='ext'&&!elev?finishTex(exWallType(gt2).finish,elev):m.wall],0,0,0)}
     if(elev&&gt2&&gt2.fn==='ext'&&gt2.finish.kind!=='paint'&&gt2.finish.kind!=='stucco'){const peak=under(mid),hs=ghole.skip?[]:hatch2d(gt2.finish,Math.min(...qs),Math.max(...qs),H,peak,ghole.map(g=>g.run?g.run.cells.map(c=>[c[0],c[1],c[2],c[3]]):[g]).flat(),q=>Math.max(H,under(q))),HP=[];
      for(let i=0;i<hs.length;i+=2){const z=hs[i+1],o2=ev+sgn*.012;HP.push(...(e.ax==='x'?[o2,z,hs[i]]:[hs[i],z,o2]))}const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}TAG={kind:'roof',id:roofOwner(r),rid:r.id}}}
  for(const dm of (cutaway&&!elev?[]:DORS())){const G3=dormerGeo(dm);if(!G3)continue;TAG={kind:'dormer',id:dm.id,dm:dm.id};const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
@@ -7779,10 +8378,10 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const Bd={E,F:Fd},runs=eaveRunsFB(faces,E,Fd),rakes=rakeEdgesFB(faces,E);return runs.length?{Bd,runs,rakes}:null})():null;
   const{V,L:LN,TE}=DT?tailSlab(DT.Bd,faces,DT.runs,DT.rakes,th*.7):slab(faces,th*.7,E);
   if(DT)tailMesh(buildTails(dm,DT.Bd,faces,DT.runs,DT.rakes,th*.7));
-  if(V.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));geo.computeVertexNormals();add(geo,m.roof,0,0,0);GT.add(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
+  if(V.length){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));geo.computeVertexNormals();add(geo,coveringMaterial(m,exDormer(dm).value),0,0,0);GT.add(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
   for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl});for(const p of f)top=Math.max(top,p[2])}ALLE.push(...TE);
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};
-  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,finM=ty=>elev||!ty||!ty.finish?m.wall:finishTex(ty.finish,false),mF=finM(DTY.fty),mS=finM(DTY.sty),
+  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,finM=ty=>elev||!ty||!ty.finish?m.wall:finishTex(exWallType(ty).finish,false),mF=finM(DTY.fty),mS=finM(DTY.sty),
    /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=elev?m.wall:finishTex({kind:'paint',color:'#f1f2f3'},false),inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
    FZ=lvZ(dormerLevel(G3)),qW=dormerReach(dm,G3,levelArr(dormerLevel(G3),'walls'),dormerLevel(G3)),qE=Math.max(tF+.3,Math.min(D,qW+.2)),qFl=Math.max(tF+.3,qW+.4),
    /* each inside face lines up with the end of the room's wall where that wall stops just short of it, so the wall turns the corner into the dormer with no notch */
@@ -7851,11 +8450,11 @@ function frameOrtho(){if(!R3)return;const b=bbox(),o=R3.ortho;if(!b)return;const
 // selection highlight swaps materials on the built meshes, so clicking something never rebuilds the model
 // the roofs a selected roof is tied to, either way: shown in a paler blue instead of spelled out in the panel
 function roofLinks(id){const r=RF(id),out=new Set();if(!r)return out;const ids=q=>[q.join,...(q.joins2||[]).map(j=>j.id)].filter(Boolean);for(const x of ids(r))out.add(x);for(const q of M.roofs)if(q!==r&&ids(q).includes(id))out.add(q.id);out.delete(id);return out}
-let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){render3();return}hlBuiltFor=key;const LINKS=sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
+let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){render3();return}hlBuiltFor=key;const LINKS=!exDialog&&propPage!=='Materials'&&sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
  const {sections,inPorch}=porchHighlight(sel);
  const porch=sections.size>0;
  // Keep the original part visible in blue without its merged surface competing for depth.
- const previewFinish=propPage==='Materials'&&(sel?.kind==='cab'||sel?.kind==='cabgrp');
+ const previewFinish=!!exDialog||propPage==='Materials'&&!!insp.querySelector('.prop-tabs')||!!typeEdit;
  const selected=t=>t&&sel&&!previewFinish&&(
   (sel.kind===t.kind&&sel.id===t.id&&(t.kind!=='foundationPart'||sel.part===t.part))||
   (sel.kind==='fdn'&&t.kind==='foundationPart'&&!t.porchId)||
@@ -7865,13 +8464,13 @@ let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,ke
   if(o.userData.merged){
    const t=o.userData.tag;
    if(mergeByPart(t))o.visible=!selected(t);
-   else if(t?.kind==='roof')o.visible=!(selected(t)||(LINKS.has(t.id)&&o.material===m.roof));
-   else if(o.userData.porchSection)o.visible=!sections.has(o.userData.porchSection);
+   else if(t?.kind==='roof')o.visible=!(selected(t)||(LINKS.has(t.id)&&(o.material===m.roof||o.material.userData.covering)));
+   else if(o.userData.porchSection)o.visible=previewFinish||!sections.has(o.userData.porchSection);
    return
   }
   if(!o.userData.base)return;const t=o.userData.tag,mat=o.userData.base,on=selected(t);
-  if(!on&&t&&t.kind==='roof'&&LINKS.has(t.id)&&mat===m.roof){o.material=m.linkRoof;if(o.userData.hid)o.visible=true;return}
-  o.material=on?(Array.isArray(mat)?m.sel:mat===m.roof?m.selRoof:mat===m.glass?m.selGlass:m.sel):mat;if(o.userData.hid)o.visible=!!on});render3()}
+  if(!on&&t&&t.kind==='roof'&&LINKS.has(t.id)&&(mat===m.roof||mat.userData?.covering)){o.material=m.linkRoof;if(o.userData.hid)o.visible=true;return}
+  o.material=on?(Array.isArray(mat)?m.sel:(mat===m.roof||mat.userData?.covering)?m.selRoof:mat===m.glass?m.selGlass:m.sel):mat;if(o.userData.hid)o.visible=!!on});render3()}
 /* ------------------------------------------------------------------ cut plane: everything above the cut height is cleared away, and walls sliced by it show solid */
 /* in a cutaway, whatever is above the cut is not drawn, so a click passes through it to what you can see */
 function footingsOnly(){return view3.cut&&view3.mode==='3d'&&R3?.cutMin<0&&view3.cutH<=R3.cutMin+.05}
