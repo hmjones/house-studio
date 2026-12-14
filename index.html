@@ -3925,10 +3925,16 @@ function porchStepsPlanSVG(){
    if(act){const c=Q(0,dep+1.2),off=rm.st?.off||0;g+=pill(c.x,c.y,drag.msg||(Math.abs(off)<.01?'Centered':fmt(Math.abs(off))+' off center'),true)}}}
  return g
 }
-function fdnPlanSVG(FD){let g=`<defs><pattern id="fdh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#dcdde0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#7d8086" stroke-width="1"/></pattern></defs>`;
+function fdnPlanSVG(FD){
+ let g=`<defs>${PLAN_SYMBOLS}${WLDEFS}</defs>`;
+ // Keep the grid outside the footprint, as on the level plans.
+ if(FD&&!PRINT)for(const room of M.rooms)for(const r of RRECTS(room)){
+  const a=toS(r);
+  g+=`<rect x="${N(a.x)}" y="${N(a.y)}" width="${N(r.w*view.s)}" height="${N(r.h*view.s)}" fill="#fff" pointer-events="none"/>`
+ }
  if(fdGuide||PRINT)for(const w of M.walls){
   const A=toS(w.a),B=toS(w.b);
-  g+='<line x1="'+N(A.x)+'" y1="'+N(A.y)+'" x2="'+N(B.x)+'" y2="'+N(B.y)+'" stroke="#b6bfcd" stroke-opacity=".65" stroke-width="'+N(Math.max(1.5,w.t*view.s))+'" data-ws="1" stroke-linecap="square" data-underlay="'+esc(w.id)+'" pointer-events="none"/>'
+  g+='<line x1="'+N(A.x)+'" y1="'+N(A.y)+'" x2="'+N(B.x)+'" y2="'+N(B.y)+'" stroke="#c4c6ca" stroke-opacity=".75" stroke-width="'+N(Math.max(1.5,w.t*view.s))+'" data-ws="1" stroke-linecap="square" data-underlay="'+esc(w.id)+'" pointer-events="none"/>'
  }
  if(!FD)return g+`<text x="24" y="70" font-size="13" fill="#5d6067">No foundation. Choose a type in the panel.</text>`;
  g+=fdDrawingSVG(FD,true);
@@ -3938,11 +3944,16 @@ function fdnPlanSVG(FD){let g=`<defs><pattern id="fdh" width="6" height="6" patt
  const line=(rings,fill,pen,width,dash='')=>'<path d="'+foundationPath(rings)+'" fill-rule="evenodd" fill="'+fill+'" stroke="'+pen+'" stroke-width="'+width+'" stroke-dasharray="'+(dash||'none')+'" pointer-events="none"/>';
  const pick=(q,k,r,cursor)=>PRINT?'':'<path d="'+foundationPath([r])+'" '+hit(q,k,cursor)+' fill="'+(selected(q,k)?'#7da5ff88':'transparent')+'" stroke="'+(selected(q,k)?blue:'transparent')+'" stroke-width="1.6"/>';
  const feet=all.map(q=>q.footRing||foundationBand(q,q.fwid)),walls=all.map(q=>q.wallRing||foundationBand(q,q.t));
- g+=line(feet,'#e4e5e8','#626570',1,'5 4');
+ g+=line(feet,'#fff','#5d6067',1,'5 4');
  all.forEach((q,i)=>g+=pick(q,'foot',feet[i]));
  const veneer=FD.stems.filter(q=>q.vt);
- if(veneer.length)g+=line(veneer.map(q=>q.veneerRing),F.base==='stone'?'#d6d0c3':'#c9a395','#1d1e20',1);
- g+=line(walls,'url(#fdh)','#1d1e20',1.5);
+ const facing=veneer.map(q=>q.veneerRing),outline=foundationPath([...walls,...facing]);
+ g+=planWallCut(outline,{rule:'evenodd',exterior:outline});
+ if(facing.length&&!PRINT&&DETAIL()!=='coarse'){
+  const fill=DETAIL()==='fine'?layerFill({fn:'finish',mat:F.base}):'#fff';
+  g+='<g class="wdet">'+line(facing,fill,col,.85)+'</g>'
+ }
+
  if(!PRINT){
   for(const q of veneer)g+=pick(q,'wall',q.veneerRing);
   all.forEach((q,i)=>g+=pick(q,'wall',walls[i],q.porchId?'pointer':Math.abs(q.u.x)>.7?'ns-resize':'ew-resize'))
@@ -3952,7 +3963,7 @@ function fdnPlanSVG(FD){let g=`<defs><pattern id="fdh" width="6" height="6" patt
  for(const p of FD.pads){
   g+=pad(p,p.w,p.d);
   const key=p.chim?'chim':'post',on=sel?.kind===(p.chim?'chim':'ppost')&&sel.id===(p.chim?p.chim.id:p.postId);
-  g+=sq(p,p.chim?.w||p.size,p.chim?.d||p.size,hit(p,key)+' stroke="'+(on?blue:col)+'" fill="'+(on?blue:p.chim?'url(#fdh)':col)+'"')
+  g+=sq(p,p.chim?.w||p.size,p.chim?.d||p.size,hit(p,key)+' stroke="'+(on?blue:col)+'" fill="'+(on?blue:p.chim?'url(#chimh)':col)+'"')
  }
  for(const gd of FD.girders){const A=toS(gd.a),B=toS(gd.b),son=sel&&sel.kind==='girder'&&sel.id===String(gd.gi),c2=son?'#2f55d4':'#1d1e20',vert=Math.abs(B.x-A.x)<1;
   // Place the label in the central clear bay instead of behind a pier.
@@ -3962,7 +3973,7 @@ function fdnPlanSVG(FD){let g=`<defs><pattern id="fdh" width="6" height="6" patt
   const score=b=>Math.min(6,b.width)*2-Math.abs(b.at-mid);
   const at=bays.sort((a,b)=>score(b)-score(a))[0].at,{x:mx,y:my}=toS({...gd.a,[axis]:at});
   g+=`<g data-gird="${gd.gi}" style="cursor:${son?(vert?'ew-resize':'ns-resize'):'pointer'}"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#000" stroke-opacity="0" stroke-width="14"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${c2}" stroke-width="${son?2.4:1.6}" stroke-dasharray="16 4 3 4" pointer-events="none"/>
-  <text transform="translate(${N(mx)} ${N(my)}) rotate(${vert?-90:0})" y="-7" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing=".12em" fill="${c2}" style="paint-order:stroke;stroke:#e4e5e8;stroke-width:3px" pointer-events="all">GIRDER${PRINT&&gd.bear.length&&bays[0].width*view.s>180?' · UNDER WALL':''}</text></g>`}
+  <text transform="translate(${N(mx)} ${N(my)}) rotate(${vert?-90:0})" y="-7" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" letter-spacing=".12em" fill="${c2}" style="paint-order:stroke;stroke:#fff;stroke-width:3px" pointer-events="all">GIRDER${PRINT&&gd.bear.length&&bays[0].width*view.s>180?' · UNDER WALL':''}</text></g>`}
  for(const p of FD.piers){
   g+=pad(p,p.w,p.w);
   g+=sq(p,p.size,p.size,hit(p,'pier',p.axis==='x'?'ew-resize':'ns-resize')+' fill="'+(selected(p,'pier')?blue:col)+'"')
@@ -3978,7 +3989,7 @@ function fdnPlanSVG(FD){let g=`<defs><pattern id="fdh" width="6" height="6" patt
  }
  if(fdGuide&&!PRINT){
   const loops=M.walls.filter(isExtW).map(w=>foundationBand(w,w.t));
-  g+='<path data-fd-overlay="above" d="'+foundationPath(loops)+'" stroke="#6b89ad" stroke-dasharray="5 5" opacity=".8" fill="none" pointer-events="none"/>'
+  g+='<path data-fd-overlay="above" d="'+foundationPath(loops)+'" stroke="#8b8e94" stroke-dasharray="5 5" opacity=".8" fill="none" pointer-events="none"/>'
  }
  return g+porchStepsPlanSVG()+fdDrawingSVG(FD,false)}
 function enterFdn(){if(curLv!==0)switchLevel(0);fdnView=true;showTab('layout');setTool('select');sel={kind:'fdn',id:'fdn'};if($('#app').classList.contains('m-3d'))setMode('plan');changedSel();renderLevels()}
@@ -4303,7 +4314,19 @@ function bindRecInsp(o){bindSeg('orec',v=>{if(v==='rec')o.rec={d:2,head:(o.rec&&
  const el=$('#orecd');if(el)el.onchange=e=>{const w=W(o.wallId),v=parseLen(e.target.value);if(!(v>0)){toast("Type a depth, like 2 for 2'-0\"");return renderInsp()}const mn=Math.ceil((w.t+.25)*12)/12;if(v<mn||v>8){toast(`The set back can be ${fmt(mn)} to 8'-0"`);return renderInsp()}const b=snapshot();o.rec.d=v;commit(b)}}
 
 /* ------------------------------------------------------------------ walls drawn by their construction, the way Revit shows them at medium and fine detail */
+const PLAN_SYMBOLS=`<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1e20"/></marker>
+<pattern id="exth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><line x1="0" y1="0" x2="0" y2="5" stroke="#55575c" stroke-width=".7"/></pattern>
+<pattern id="chimh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f4f3f0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#1d1e20" stroke-width="1"/></pattern>`;
 const DETAIL=()=>M.planDetail||'fine';
+// Level plans and foundations share the same wall weights, zoom behavior and sheet hatching.
+function planWallCut(d,{mask='',jambs='',rule='nonzero',exterior=''}={}){
+ const solid=`<path d="${d}" fill="#1d1e20" fill-rule="${rule}" pointer-events="none"${mask}/>`;
+ if(!PRINT&&DETAIL()==='coarse')return solid;
+ const hatch=PRINT&&exterior?`<path d="${exterior}" fill="url(#exth)" fill-rule="${rule}"/>`:'';
+ const detail=`<g${mask}><path d="${d}" fill="none" stroke="${PRINT?'#111214':'#1d1e20'}" stroke-width="${PRINT?2.2:3.2}" stroke-linejoin="miter"/></g>${jambs}<g${mask}><path d="${d}" fill="#fff" fill-rule="${rule}"/>${hatch}</g>`;
+ if(PRINT)return `<g pointer-events="none">${detail}</g>`;
+ return `<g class="wcoarse">${solid}</g><g class="wdet" pointer-events="none">${detail}</g>`
+}
 function syncDet(){const b=$('#zdet');if(b)b.textContent={coarse:'Coarse',medium:'Medium',fine:'Fine'}[DETAIL()]}
 setTimeout(()=>{const b=$('#zdet');if(!b)return;syncDet();b.onclick=e=>{const r=b.getBoundingClientRect();ctxMenu(r.left,r.top-110,[['coarse','Coarse, solid walls'],['medium','Medium, wall layers'],['fine','Fine, layers and materials']].map(([k,l])=>({label:(DETAIL()===k?'✓ ':'')+l,fn:()=>{const bf=snapshot();M.planDetail=k;commit(bf);syncDet()}})))}},0);
 const WLDEFS=`<pattern id="mBrick" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff"/><line x1="0" y1="0" x2="0" y2="6" stroke="#4a4c51" stroke-width=".7"/></pattern>
@@ -4436,7 +4459,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  if(!PR)for(const q of SEPS()){const on=sel&&sel.kind==='sep'&&sel.id===q.id,A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
  /* headroom under the roof up here: under 5' hatched (not floor area), 5' to 7' tinted */
  if(curLv>0&&!M.hideHead&&!PR){const HM=headroomMap();if(HM)for(const id in HM)for(const q of HM[id].runs){if(q.k===2)continue;const a=toS({x:q.x0,y:q.y0}),b=toS({x:q.x1,y:q.y1});g+=`<rect x="${N(Math.min(a.x,b.x))}" y="${N(Math.min(a.y,b.y))}" width="${N(Math.abs(b.x-a.x)+.4)}" height="${N(Math.abs(b.y-a.y)+.4)}" fill="${q.k===0?'url(#hdrh)':'rgba(47,85,212,.07)'}" pointer-events="none"/>`}}
- g=`<defs><pattern id="deck" width="${N(Math.max(4,view.s*.5))}" height="${N(Math.max(4,view.s*.5))}" patternUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="${PR?'#f7f6f3':'#e6e3dc'}"/><line x1="0" y1="0" x2="100%" y2="0" stroke="#d4d0c7" stroke-width="1"/></pattern><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1e20"/></marker><pattern id="hdrh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f1f2f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b9bcc4" stroke-width="1"/></pattern><pattern id="exth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><line x1="0" y1="0" x2="0" y2="5" stroke="#55575c" stroke-width=".7"/></pattern><pattern id="chimh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f4f3f0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#1d1e20" stroke-width="1"/></pattern></defs>`+g;
+ g=`<defs><pattern id="deck" width="${N(Math.max(4,view.s*.5))}" height="${N(Math.max(4,view.s*.5))}" patternUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="${PR?'#f7f6f3':'#e6e3dc'}"/><line x1="0" y1="0" x2="100%" y2="0" stroke="#d4d0c7" stroke-width="1"/></pattern>${PLAN_SYMBOLS}<pattern id="hdrh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f1f2f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b9bcc4" stroke-width="1"/></pattern></defs>`+g;
  // cabinets
  g+=cuTopsSVG();for(const c of CABS())if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);for(const c of CABS())if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);
  if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
@@ -4461,11 +4484,9 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
    for(const h of HO)for(const sd of[-1,1]){const t=sd*h.ti,A=toS(h.P(t,h.qIn-e-.02)),B2=toS(h.P(t,h.qEnd));HL+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${PR?'#111214':'#1d1e20'}" stroke-width="${PR?2.2:3.2}" stroke-linecap="square"/>`}}
   const HMA=HO.length?' mask="url(#dhole)"':'';
   if(curLv>0){const lw=LVL()[curLv-1].walls||[];let gp='';for(const w of lw){const A=toS(w.a),B2=toS(w.b);gp+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="#c4c6ca" stroke-width="${N(Math.max(2,w.t*view.s))}" data-ws="1" stroke-linecap="square"/>`}g=`<g pointer-events="none" opacity=".75">${gp}</g>`+g}
-  if(PR){// print: walls outlined, the outside walls hatched, the way the office sets draw them
-   let de='';for(const w of M.walls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
-   g+=`${HM}<g${HMA}><path d="${d}" fill="none" stroke="#111214" stroke-width="2.2" stroke-linejoin="miter" pointer-events="none"/></g><g pointer-events="none">${HL}</g><g${HMA}><path d="${d}" fill="#ffffff" fill-rule="nonzero" pointer-events="none"/>${de?`<path d="${de}" fill="url(#exth)" fill-rule="nonzero" pointer-events="none"/>`:''}</g>`}
-  else{const DT=DETAIL();if(DT==='coarse')g+=`${HM}<path d="${d}" fill="#1d1e20" fill-rule="nonzero" pointer-events="none"${HMA}/>`;
-   else g+=`${HM}<g class="wcoarse" pointer-events="none"><path d="${d}" fill="#1d1e20" fill-rule="nonzero"${HMA}/></g><g class="wdet" pointer-events="none"><g${HMA}><path d="${d}" fill="none" stroke="#1d1e20" stroke-width="3.2" stroke-linejoin="miter"/></g>${HL}<g${HMA}><path d="${d}" fill="#fff" fill-rule="nonzero"/></g></g>`}
+  let de='';
+  if(PR)for(const w of M.walls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
+  g+=HM+planWallCut(d,{mask:HMA,jambs:HL,exterior:de});
   for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=sel&&sel.kind==='stair'&&sel.id===st.id,col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
    const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
    for(const f of L.flights)body+=rp(flightRect(f,w));for(const q of L.landings)body+=rp(q);
@@ -5348,7 +5369,7 @@ function fdDrawingSVG(fd,background){
  for(const q of items){
   if(layer(q)!==background)continue;
   const k=q.kind,ghost=q.id===preview?.id,on=!PRINT&&(ghost||sel?.kind==='fdItem'&&sel.id===q.id&&(sel.index||0)===(q.index||0));
-  const ink=on?'#2f55d4':'#2c2d31',fill=on?'#dce7ff':'white';
+  const ink=on?'#2f55d4':'#1d1e20',fill=on?'#dce7ff':'#fff';
   const attrs=PRINT||ghost?'pointer-events="none"':'data-fd-item="'+esc(q.id)+'" '+(q.index?'data-fd-index="'+q.index+'"':'')+' style="cursor:move"';
   const text=(x,y,t)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" stroke="none" fill="'+ink+'" font-size="10">'+esc(t)+'</text>';
   g+='<g '+attrs+' stroke="'+ink+'" stroke-width="'+(on?1.6:1.1)+'" fill="'+fill+'" opacity="'+(ghost?.7:1)+'">';
@@ -5358,15 +5379,23 @@ function fdDrawingSVG(fd,background){
    if(k==='pier')g+=rect(q.size,q.size,'fill="'+ink+'"')
   }else if(layer(q)){
    const a=toS(q.a),b=toS(q.b),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x),h=Math.abs(a.y-b.y);
-   g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+(on?fill:k==='room'?'transparent':'#e6e6e6')+'" fill-opacity=".55" stroke-dasharray="6 3"/>';
-   g+=text(x+w/2,y+h/2,k==='room'?q.name:fmt(q.t)+' SLAB')
+   g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+(!on&&k==='room'?'transparent':fill)+'" fill-opacity=".55" stroke="'+(on?ink:'#8b8e94')+'" stroke-dasharray="5 4"/>';
+   if(k==='room')g+=`<text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" stroke="none" fill="${on?ink:'#16171a'}" font-size="${PRINT?12.5:13.5}" font-weight="${PRINT?700:500}" letter-spacing="-.01em">${esc(PRINT?q.name.toUpperCase():q.name)}</text>`;
+   else g+=text(x+w/2,y+h/2,fmt(q.t)+' SLAB')
   }else if(len(q)>.01){
    const a=toS(q.a),b=toS(q.b),L=len(q)*view.s,t=q.t*view.s;
    g+='<g transform="translate('+a.x+' '+a.y+') rotate('+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+')">';
    const band=(h,paint,dash='none')=>'<rect y="'+(-h/2)+'" width="'+L+'" height="'+h+'" fill="'+paint+'" stroke-dasharray="'+dash+'"/>';
-   if(q.fwid)g+=band(q.fwid*view.s,on?fill:'#e4e5e8','5 4');
-   if(k==='wall'||k==='partition')g+=band(t,on?fill:k==='wall'?'url(#fdh)':'#d6d6d6');
-   if(k==='foot')g+=band(t,on?fill:'#e4e5e8','5 4');
+   if(q.fwid)g+=band(q.fwid*view.s,fill,'5 4');
+   if(k==='wall'||k==='partition'){
+    if(on)g+=band(t,fill);
+    else {
+     const d=`M0 ${-t/2}h${L}v${t}H0Z`;
+     g+='<g stroke="none">'+planWallCut(d,{exterior:k==='wall'?d:''})+'</g>';
+     if(!PRINT)g+=`<path d="${d}" fill="transparent" stroke="none"/>`
+    }
+   }
+   if(k==='foot')g+=band(t,fill,'5 4');
    if(k==='girder')g+=band(t,on?fill:'transparent','12 4 3 4');
    if(fdIsHole(k)){
     g+=band(t+1,fill);

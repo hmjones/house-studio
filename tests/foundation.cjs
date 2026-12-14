@@ -32,6 +32,28 @@ const {chromium}=require('playwright')
   }
   await joined(8)
   assert.equal(await run("fdnCalc().stems.filter(q=>q.vt).length"),8)
+  // At rest, use the same ink and finish patterns as the level plans.
+  const checkPlanInk=markup=>{
+   const colors=new Set(markup.match(/#[\da-f]{6}\b/gi))
+   for(const color of colors){
+    const rgb=color.slice(1).match(/../g).map(v=>parseInt(v,16))
+    assert.ok(Math.max(...rgb)-Math.min(...rgb)<=12,'Unexpected plan color '+color)
+   }
+  }
+  for(const [face,pattern] of [['brick','mBrick'],['stone','mStone']]){
+   await run(`M.fdn.face='${face}';M.planDetail='fine';changed();draw()`)
+   checkPlanInk(await run('svg.innerHTML'))
+   assert.ok(await page.locator('#plan .wdet [fill="url(#'+pattern+')"]').count())
+   const sheet=await run('capturePlan(0,true,()=>[.25]).g')
+   checkPlanInk(sheet)
+   assert.match(sheet,/fill="url\(#exth\)"/)
+  }
+  await run("M.planDetail='medium';draw()")
+  assert.ok(await page.locator('#plan .wdet [fill="#fff"]').count())
+  assert.equal(await page.locator('#plan .wdet [fill="url(#mStone)"]').count(),0)
+  await run("M.planDetail='coarse';draw()")
+  assert.equal(await page.locator('#plan .wdet').count(),0)
+  assert.ok(await page.locator('#plan path[fill="#1d1e20"]').count())
   await run("M=blankModel();curLv=0;ensureTypes();addRoom(-18,-12,24,20,'Living');addRoom(6,-6,12,20,'Kitchen');addRoom(-6,8,12,6,'Foyer');changed();fit();pbGo('fdn')")
   await pause()
 
@@ -49,6 +71,7 @@ const {chromium}=require('playwright')
   const original=await run("JSON.stringify(M.walls)")
   await click(wall)
   assert.equal(await run("sel.part"),'wall')
+  assert.equal(await page.locator('[data-fd-grip] circle').getAttribute('fill'),'#2f55d4')
   await page.locator('[data-fd-grip]').click()
   assert.equal(await run("sel.part"),'wall')
   await input('t','10"')
