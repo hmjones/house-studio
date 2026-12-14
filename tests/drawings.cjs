@@ -53,8 +53,23 @@ const {chromium}=require('playwright')
    return r.width>10&&r.left>b.left&&r.right<b.right&&r.top>b.top&&r.bottom<b.bottom
   })()`),'door geometry must be visible within the enlarged view')
   await run(`ENOTES().push({view:SV.md,k:'text',id:'mark',pts:[[0,-9]],text:'Entry only'});changed()`)
+  const pen=k=>page.locator('#insp [data-pen='+k+']').click()
+  const point=async(x,z)=>{
+   const [a,b]=await run(`(()=>{const r=stage.getBoundingClientRect(),p=mkW2S([${x},${z}]);return [r.left+p.x,r.top+p.y]})()`)
+   await page.mouse.move(a,b);await page.mouse.click(a,b)
+  }
+  await pen('material');await point(-4,-10);await point(-3,-7)
+  assert.ok(await run('!!ENOTES().at(-1).wall'))
+  await run("materialWallById(ENOTES().at(-1).wall).type='wt-stone';changed()")
+  assert.ok(await run("drawingImage(drawings()[0],.5).inner.includes('Natural stone veneer')"))
+  await page.locator('#dvLayer .sxb').click()
+  await page.locator('#dvLayer [data-v=structure]').click()
+  assert.match(await run('materialText(ENOTES().at(-1))'),/studs/)
+  await page.fill('#dvMaterial','Stud wall')
+  await page.locator('#dvMaterial').blur()
+  assert.equal(await run('materialText(ENOTES().at(-1))'),'Stud wall')
   await page.locator('#dvCopy').click()
-  assert.equal(await run('ENOTES().filter(n=>n.view===SV.md).length'),1)
+  assert.equal(await run('ENOTES().filter(n=>n.view===SV.md).length'),2)
   await page.locator('#dvClean').click()
   assert.equal(await run('ENOTES().filter(n=>n.view===SV.md).length'),0)
   await run('sheetOpen("mix");sheetAddView(drawings()[0].id)')
@@ -79,11 +94,6 @@ const {chromium}=require('playwright')
   assert.deepEqual(await refs(),['1','A15'])
   await page.locator('[data-k=adddetail]').click()
   await page.waitForFunction(()=>window.check("!!EV.data[SV.md]"))
-  const pen=k=>page.locator('#insp [data-pen='+k+']').click()
-  const point=async(x,z)=>{
-   const [a,b]=await run(`(()=>{const r=stage.getBoundingClientRect(),p=mkW2S([${x},${z}]);return [r.left+p.x,r.top+p.y]})()`)
-   await page.mouse.move(a,b);await page.mouse.click(a,b)
-  }
   await pen('line');await point(1,1);await point(7,1)
   const ink=()=>run('ENOTES().filter(n=>n.view===SV.md)')
   assert.equal((await ink()).length,1)
@@ -122,6 +132,11 @@ const {chromium}=require('playwright')
   assert.ok(mix[1]&&!mix[2])
   assert.match(mix[3],/A[0-9.]+ [0-9.]+ 0 [01] [01]/)
   assert.equal(await run("drawingRef(drawings()[0].id)[1]"),'A10')
+  if(process.env.MIXED_PDF){
+   const download=page.waitForEvent('download',{timeout:30000})
+   await run(`(async()=>{const set=await buildMySheets();await exportPdf({...set,sheets:set.sheets.filter(sh=>sh.no==='A10')})})()`)
+   await (await download).saveAs(process.env.MIXED_PDF)
+  }
   await run(`sheetClose();elevLeave();setTool('select');
    const unit=addCab({u:2,t:'door',x:0,y:0,ux:1,uy:0,w:30.375/12});
    dimD={dir:'h',pts:cuPoly(unit).slice(0,2).map(p=>snapDim(p,.001).p)};

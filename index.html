@@ -8094,7 +8094,43 @@ function calloutUp(){
  makeDrawing('lv:'+curLv,c)
 }
 // Drafting geometry is kept on the drawing's own annotation layer in feet.
-const draftKinds=[['line','Line'],['arc','Arc'],['overhead','Overhead'],['hatch','Hatch'],['mask','Mask'],['erase','Hide edge'],['datum','Datum']];
+function materialWall(view,pt){
+ const parent=drawing(view)?.parent||'';
+ if(parent.startsWith('lv:')){
+  let nearest=null,best=Infinity;
+  for(const w of levelArr(+parent.slice(3),'walls')){
+   const u=dir(w),dx=pt[0]-w.a.x,dy=-pt[1]-w.a.y;
+   const s=Math.max(0,Math.min(len(w),dx*u.x+dy*u.y)),dist=Math.hypot(dx-s*u.x,dy-s*u.y);
+   if(dist<w.t/2+.08&&dist<best){best=dist;nearest=w}
+  }
+  return nearest
+ }
+ const hit=EV.data[view]?.materialPick?.(...pt);
+ return hit?.kind==='wall'?materialWallById(hit.id):null
+}
+function materialWallById(id){
+ for(let i=0;i<LVL().length;i++){
+  const w=levelArr(i,'walls').find(w=>w.id===id);
+  if(w)return w
+ }
+}
+function materialLayers(n){
+ const w=n.wall&&materialWallById(n.wall);
+ return w?WT(w.type)?.layers||[]:[]
+}
+function materialText(n){
+ if(n.label)return n.label;
+ const layers=materialLayers(n);
+ return n.wall?(n.layer?layers.find(l=>l.fn===n.layer):layers[0])?.mat||'Check material':'Material'
+}
+function materialOptions(n){
+ const layers=materialLayers(n),opts=[['auto','Outer layer']];
+ for(const l of layers)if(!opts.some(([key])=>key===l.fn))opts.push([l.fn,esc(l.mat)]);
+ return (layers.length?kitchenField('dvLayer','Wall layer',opts,n.layer||'auto'):'')+
+ '<div class="f"><label for="dvMaterial">Label</label><input id="dvMaterial" placeholder="'+esc(materialText({...n,label:''}))+'" value="'+esc(n.label||'')+'"></div>'+
+ '<p class="note">'+(layers.length?'Leave the label empty to follow the wall material.':'Enter the material name for this detail.')+'</p>'
+}
+const draftKinds=[['line','Line'],['arc','Arc'],['overhead','Overhead'],['hatch','Hatch'],['mask','Mask'],['erase','Hide edge'],['datum','Datum'],['material','Material']];
 const draftOps=[['offset','Offset'],['trim','Trim'],['extend','Extend']];
 const draftPrefs={weight:1,space:1/12};
 const isDraft=n=>n&&draftKinds.some(([k])=>k===n.k);
@@ -8126,6 +8162,12 @@ function draftShape(n,P,S,col,id,print){
  }else{
   const erase=n.k==='erase',ink=erase&&id&&!on?'white':col;
   g='<path d="'+path+'" stroke="'+ink+'" stroke-width="'+(erase?Math.max(3,sw*4):sw)+'" fill="none"'+(n.k==='overhead'||n.k==='datum'?' stroke-dasharray="9 4 2 4"':'')+'/>';
+  if(n.k==='material'){
+   const size=print?.105*DPI:.105*S/(drawing(n.view)?.scale||.25),dir=b[0]>=a[0]?1:-1;
+   const end=b[0]+dir*size*1.2;
+   g+='<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+size*.18+'" fill="'+col+'"/><path d="M'+b.join(' ')+'H'+end+'" stroke="'+col+'" stroke-width="'+sw+'"/>';
+   g+='<text x="'+(end+dir*size*.35)+'" y="'+(b[1]+size*.34)+'" font-size="'+size+'" text-anchor="'+(dir===1?'start':'end')+'" fill="'+col+'" '+FONT+'>'+esc(materialText(n))+'</text>'
+  }
   if(n.k==='datum'){
    const z=n.pts[0][1],label=(n.label||'Level')+'  '+fmtF(z);
    g+='<circle cx="'+b[0]+'" cy="'+b[1]+'" r="'+.11*S+'" fill="white" stroke="'+col+'"/><text x="'+(b[0]+.18*S)+'" y="'+(b[1]+.065*S)+'" font-size="'+.2*S+'" fill="'+col+'">'+esc(label)+'</text>'
@@ -8186,11 +8228,11 @@ function draftClick(e,a){
   if(op==='offset')ENOTES().push({...n,id:uid('an'),pts});else n.pts=pts;
   EV.boundary=null;EV.sel=null;commit(before);mkRender();return
  }
- if(!D){EV.draft={k:op,pts:[p],view:SV.md,weight:draftPrefs.weight,spacing:draftPrefs.space};mkRender();return}
+ if(!D){EV.draft={k:op,pts:[p],view:SV.md,weight:draftPrefs.weight,spacing:draftPrefs.space};if(op==='material')EV.draft.wall=materialWall(SV.md,p)?.id;mkRender();return}
  if(Math.hypot(p[0]-D.pts[0][0],p[1]-D.pts[0][1])<.001)return;
  if(op==='arc'&&D.pts.length===1){D.pts.push(p);mkRender();return}
  if(op==='arc'&&!draftArc(...D.pts,p))return toast('Pick a point off the chord to curve the arc.');
- EV.draft=null;const before=snapshot();ENOTES().push({...D,id:uid('an'),pts:[...D.pts,p],cur:undefined});EV.sel=null;commit(before);mkRender()
+ EV.draft=null;const before=snapshot();ENOTES().push({...D,id:uid('an'),pts:[...D.pts,p],cur:undefined});if(op==='material'){EV.pen=null;setTool('select');EV.sel=ENOTES().at(-1).id}else EV.sel=null;commit(before);mkRender();if(op==='material')renderInsp()
 }
 function detailLibrary(){
  try{return JSON.parse(localStorage.getItem('hs.details.1')||'[]')}catch{return []}
@@ -8206,7 +8248,7 @@ function copyDetailNotes(notes,id){
 function draftPanel(d){
  const active=tool==='draft'?EV.pen:null,selected=ENOTES().find(n=>n.id===EV.sel&&n.view===d.id);
  const tools=[...draftKinds,...draftOps];
- const help={arc:'Pick the two ends, then a point on the curve.',line:'Pick two endpoints. Hold Shift to draw horizontally or vertically.',overhead:'Pick two endpoints for a dashed line.',hatch:'Pick opposite corners of the hatch.',mask:'Pick opposite corners to cover linework.',erase:'Pick two points on the edge to hide it in this view.',datum:'Pick the level, then the label end.',offset:'Pick a line on the side to offset.',trim:'Pick a boundary, then the segment to remove.',extend:'Pick a boundary, then the line to extend.'};
+ const help={material:'Pick a wall or detail, then place the label. Choose a wall layer or enter your own text.',arc:'Pick the two ends, then a point on the curve.',line:'Pick two endpoints. Hold Shift to draw horizontally or vertically.',overhead:'Pick two endpoints for a dashed line.',hatch:'Pick opposite corners of the hatch.',mask:'Pick opposite corners to cover linework.',erase:'Pick two points on the edge to hide it in this view.',datum:'Pick the level, then the label end.',offset:'Pick a line on the side to offset.',trim:'Pick a boundary, then the segment to remove.',extend:'Pick a boundary, then the line to extend.'};
  const weight=isDraft(selected)&&!active?selected.weight:draftPrefs.weight,library=detailLibrary();
  return '<div class="eyeb">Drafting</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">'+
  tools.map(([k,label])=>'<button class="btn '+(active===k?'dark':'')+'" style="min-width:0;padding:5px 2px" data-pen="'+k+'">'+label+'</button>').join('')+
@@ -8214,6 +8256,7 @@ function draftPanel(d){
  (active?'<p class="note">'+help[active]+'</p>':'')+
  kitchenField('dvWeight','Line weight',[['0.5','Fine'],['1','Medium'],['2','Heavy'],['3','Cut']],String(weight||1))+
  (active==='offset'||active==='hatch'||selected?.k==='hatch'?levelField('dvSpace',active==='offset'?'Offset':'Spacing',!active&&selected?.spacing||draftPrefs.space):'')+
+  (selected?.k==='material'?materialOptions(selected):'')+
  (selected?.k==='datum'?'<div class="f"><label for="dvLabel">Datum</label><input id="dvLabel" value="'+esc(selected.label||'Level')+'"></div>':'')+
  (isDraft(selected)&&!active?'<div class="acts"><button class="btn" id="dvDeleteLine">Delete selected</button></div>':'')+
  '<details style="margin-top:10px"><summary>Office details</summary><p class="note">Saved in this browser. Inserted copies are editable.</p>'+
@@ -8231,6 +8274,8 @@ function bindDraftPanel(d,change){
  $('#dvWeight').onclick=e=>{const w=+e.target.dataset.v;if(!w)return;
   if(isDraft(selected)&&tool!=='draft')change(()=>selected.weight=w);else{draftPrefs.weight=w;if(EV.draft)EV.draft.weight=w;renderInsp()}
  };
+ if($('#dvMaterial'))$('#dvMaterial').onchange=e=>change(()=>selected.label=e.target.value.trim());
+ bindSeg('dvLayer',key=>{selected.layer=key==='auto'?null:key;selected.label=''});
  if($('#dvLabel'))$('#dvLabel').onchange=e=>change(()=>selected.label=e.target.value.trim());
  if($('#dvSpace'))$('#dvSpace').onchange=e=>{
   const p=tdParse(e.target.value);if(!p||p.rel||p.v<1/192||p.v>100)return renderInsp();
@@ -8241,7 +8286,7 @@ function bindDraftPanel(d,change){
  $('#dvStore').onclick=()=>{
   const notes=ENOTES().filter(n=>n.view===d.id);if(!notes.length)return toast('Add some lines or notes first.');
   const name=prompt('Name this detail or note group',d.name)?.trim();if(!name)return;
-  library.push({name,notes,box:d.crop||EV.data[d.id]?.box});save()
+  library.push({name,notes:notes.map(n=>n.k==='material'?{...n,label:materialText(n),wall:null,layer:null}:n),box:d.crop||EV.data[d.id]?.box});save()
  };
  for(const el of insp.querySelectorAll('[data-insert]'))el.onclick=()=>change(()=>{
   const item=library[+el.dataset.insert],src=item.box,b=d.crop||EV.data[d.id]?.box;
@@ -8299,7 +8344,7 @@ function removeDrawing(d){
 }
 function drawingImage(d,sc,screen=false){
  const k=sc*DPI;
- let g='',bounds,rv=null,ends=[];
+ let materialPick=null,g='',bounds,rv=null,ends=[];
  if(d.parent==='blank')bounds=d.crop;else if(d.parent.startsWith('lv:')||d.parent==='fdn'){
   const fd=d.parent==='fdn',li=fd?0:+d.parent.slice(3);
   if(!LVL()[li])return null;
@@ -8308,6 +8353,7 @@ function drawingImage(d,sc,screen=false){
   for(const w of levelArr(li,'walls'))for(const p of [w.a,w.b])ends.push(p.x,-p.y)
  }else{
   const im=captureElev(d.parent,sc,d);if(!im)return null;
+  if(im.R.pick)materialPick=(h,z)=>im.R.pick(h-im.off,z-im.cy);
   bounds={x0:im.off-im.w/2/k,x1:im.off+im.w/2/k,y0:-im.cy-im.h/2/k,y1:-im.cy+im.h/2/k};
   g='<g transform="translate('+(k*im.off)+' '+(-k*im.cy)+')">'+im.g+'</g>';
   rv=im.rv;for(const w of [2,3]){const line=im.R.lines[w]||[];for(let j=0;j<line.length;j+=2)ends.push(line[j]+im.off,line[j+1]+im.cy)}
@@ -8315,7 +8361,7 @@ function drawingImage(d,sc,screen=false){
  const box=d.crop||bounds,w=(box.x1-box.x0)*k,h=(box.y1-box.y0)*k,vb=[box.x0*k,box.y0*k,w,h];
  let inner=d.ink==='light'?'<g opacity=".45">'+g+'</g>':g;
  if(!screen)inner+=annSVG(d.id,x=>x*k,z=>-z*k,k,true);
- return {inner,vb,w,h,box,rv,ends:new Float64Array(ends)}
+ return {materialPick,inner,vb,w,h,box,rv,ends:new Float64Array(ends)}
 }
 function drawingCanvas(d,key){
  const im=drawingImage(d,d.scale,true);
@@ -8323,7 +8369,7 @@ function drawingCanvas(d,key){
  if(!im){EV.data[d.id]=null;elevRender();return}
  const {box,rv,ends}=im;
  const g='<svg x="'+box.x0+'" y="'+box.y0+'" width="'+(box.x1-box.x0)+'" height="'+(box.y1-box.y0)+'" viewBox="'+im.vb.join(' ')+'" overflow="hidden"><rect x="'+im.vb[0]+'" y="'+im.vb[1]+'" width="'+im.w+'" height="'+im.h+'" fill="#fff"/>'+im.inner+'</svg>';
- EV.data[d.id]={g,box,rv,ends,byKey:{}};elevRender()
+ EV.data[d.id]={g,box,rv,ends,materialPick:im.materialPick,byKey:{}};elevRender()
 }
 const VSCALES=[[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.375,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[.1875,'3/16" = 1\'-0"'],[.125,'1/8" = 1\'-0"'],[.0625,'1/16" = 1\'-0"']];
 const vpName=k=>k==='blank'?'Independent detail':k.startsWith('view:')?drawing(k)?.name||'Missing view':k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'])[+k.slice(3)]||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):k==='roof'?'Roof Plan':elevName(k);
@@ -8806,7 +8852,7 @@ mkSvg.addEventListener('pointermove',e=>{if(cheMove(e))return;const q=mkS2W(e),M
  if(place){const s3=mkSnap(q,D.o);D.hov=s3.s&&mkRefNew(D,s3.q)?s3.q:null;EV.snap=D.hov?s3:null}
  if(D){D.cur=sn.q;D.snap=sn.s===1}else EV.hover=sn.s===1?sn.q:null;mkRender()});
 mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=null;return}const M2=EV.mdrag;EV.mdrag=null;
- if(M2&&M2.moved){const all=[[M2.n,M2.orig],...(M2.grp||[])],now=all.map(([m])=>JSON.stringify(m.pts));all.forEach(([m,o])=>m.pts=JSON.parse(o));const b=snapshot();all.forEach(([m],i)=>m.pts=JSON.parse(now[i]));commit(b)}
+ if(M2&&M2.moved){const all=[[M2.n,M2.orig],...(M2.grp||[])],now=all.map(([m])=>JSON.stringify(m.pts));all.forEach(([m,o])=>m.pts=JSON.parse(o));const b=snapshot();all.forEach(([m],i)=>m.pts=JSON.parse(now[i]));if(M2.n.k==='material'&&M2.pt!=='1')M2.n.wall=materialWall(M2.n.view,M2.n.pts[0])?.id;commit(b)}
  if(EV.cdrag){EV.cdrag=false;const[a,b]=EV.draft.pts;EV.draft=null;if(Math.abs(b[0]-a[0])*mkScale()>8&&Math.abs(b[1]-a[1])*mkScale()>8)mkNew('cloud',[a,b]);mkDone()}});
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();

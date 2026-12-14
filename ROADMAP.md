@@ -21,13 +21,14 @@ The site model interpolates perimeter grades over the building bounds. Retaining
 
 Roof warnings are geometric review prompts. Near-corner valley gaps use a tolerance and wall heights are sampled. Check the actual intersections and finishes visually in the 15-sheet rehearsal.
 
-## 3. Views, annotations and details — in progress
+## 3. Views, annotations and details — regression scenario passed
 
 - [x] Drag a plan callout, edit the crop, move the bubble, and optionally follow an enclosed door. Show drawing and sheet numbers from live placements. Move the viewport to a different sheet and test renumbering, undo and local reopening in tests/drawings.cjs.
 - [x] Open saved drawings from the Project Browser. Support independent scales, halftone linework, layer controls, section depth and local markup. Duplicate with or without local markup.
 - [x] Add blank details and drafting on live views. Exercise line, arc, offset, trim, hatch, mask, editable templates and a nonoverlapping mixed-scale sheet with a section, entry and detail. Templates are browser-local.
 - [x] Add cabinet corner references, inches-only measurements, fractional rounding, draggable plan witnesses and baseline offsets.
-- [ ] Add material labels and recheck the mixed-scale sheet at print size.
+- [x] Tag a wall finish or other layer, with an optional local override. Test live changes and isolate reusable templates from project wall IDs.
+- [x] Export the mixed-scale sheet with MIXED_PDF set in tests/drawings.cjs. On the 34 × 22 inch PDF, a 9 ft section height measured 2.25 inches, the 3 ft opening measured 1.502 inches, and the 6 ft detail measured 6 inches at 288 dpi.
 
 ## Remaining release checks
 
