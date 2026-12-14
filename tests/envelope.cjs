@@ -117,6 +117,15 @@ const {chromium}=require('playwright')
   await run('elevLeave()')
   await run('switchLevel(1);build3dMain()')
   assert.deepEqual(await bearing(),[5,5,true,false])
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-16,-12,32,24,'Studio');
+    Object.assign(addRoofRect(-16,-12,16,12,'gable'),{ridge:'x',pitch:12});changed()`)
+  assert.equal(await run('gvPlace({x:0,y:-12})'),null)
+  assert.ok(await run(`(()=>{
+    const hit=gvPlace({x:-16,y:0});if(!hit)return false
+    changed();build3dMain()
+    const R=captureElev('left',.25).R
+    return Object.keys(R.byTag).some(i=>R.tags[i]?.id===hit.v.id&&R.byTag[i].length>0)
+  })()`))
   assert.deepEqual(errors,[])
   console.log('Roof and ceiling checks passed')
  }finally{await browser.close()}

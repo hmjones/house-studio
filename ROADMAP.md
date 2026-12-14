@@ -64,3 +64,5 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 - A13 — A lower wall was filling to the main roof through the middle of a kitchen. The refrigerator and both pantry units were hidden. Limit automatic lower wall fill to roofs on that level unless explicitly extended. Check wall height and cabinet visibility in tests/levels.cjs.
 - A2 and A4 — Link the outline of excluded main-floor slabs to the lower plan. Allow hiding each outline from the room inspector. Keep room tags clear of floor openings and stairs.
 - E2 — Follow the local slope below a flat ceiling cap. Test the mounting height and orientation of recessed trim on a pitched plane and preserve explicit height overrides.
+- A8 — Allow gable vents when the roof footprint ends at the wall centerline. Check visibility in elevation and reject eave walls.
+- A2 and A3 — Place outside dimension strings beyond the garage landings and porch treads. Include both projections in the printed plan bounds.

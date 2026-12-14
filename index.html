@@ -1785,7 +1785,7 @@ const GV=()=>M.gvents||(M.gvents=[]),GVN=id=>GV().find(v=>v.id===id);
 const GV_SHAPES=[['tri','Triangle'],['rect','Rectangle'],['round','Round'],['oct','Octagon'],['arch','Arched'],['half','Half-round']];
 /* the roof underside along the outside face of a wall, from the roofs that bear on this floor or above */
 function gvProfile(w,LI){const u=dir(w),n={x:-u.y,y:u.x},L=len(w),sd=extSide(w,n)||1,q=sd*Math.min(w.t/2,.2)/* just inside the face: a flush rake stops at the wall's outer face */,lz=lvZ(LI),RL=M.roofs.filter(r=>!r.porchOf&&Math.min(r.onLv||0,LVL().length-1)>=LI),rs=RL.length?RL:undefined;
- const at=s=>{const x=w.a.x+u.x*s+n.x*q,y=w.a.y+u.y*s+n.y*q,r=roofUnder(x,y,.5,rs,true);/* roofUnder answers from the level it is working on */return r==null?null:r+(typeof LVZ==='number'?LVZ:0)-lz};return{u,n,L,sd,q,at}}
+ const at=s=>{const x=w.a.x+u.x*s+n.x*q,y=w.a.y+u.y*s+n.y*q,r=roofUnder(x,y,.5,rs,true)??roofUnder(x-n.x*q,y-n.y*q,.5,rs,true) /* roof footprint may end at the wall centerline */;/* roofUnder answers from the level it is working on */return r==null?null:r+(typeof LVZ==='number'?LVZ:0)-lz};return{u,n,L,sd,q,at}}
 /* the vent's outline in wall coordinates (x along the wall from its center, y up from the level's floor), counterclockwise */
 function gvGeo(v,LI){const w=W(v.wallId);if(!w)return null;const P=gvProfile(w,LI),N=Math.max(8,Math.ceil(P.L/.1));let sp=0,zp=-1e9,zmin=1e9;
  for(let i=0;i<=N;i++){const s=P.L*i/N,z=P.at(s);if(z==null)continue;if(z>zp+1e-6){zp=z;sp=s}zmin=Math.min(zmin,z)}
@@ -4054,10 +4054,25 @@ function chainSVG(hz,vals,at,col){const P=v=>toS(hz?{x:v,y:at}:{x:at,y:v}),A=P(v
  let g=`<line x1="${N(A.x-ux*5)}" y1="${N(A.y-uy*5)}" x2="${N(B.x+ux*5)}" y2="${N(B.y+uy*5)}" stroke="${col}" stroke-width=".7"/>`;
  for(const v of vals){const q=P(v);g+=slash(q,ux,uy,col)+(hz?`<line x1="${N(q.x)}" y1="${N(q.y-5)}" x2="${N(q.x)}" y2="${N(q.y+5)}" stroke="${col}" stroke-width=".7"/>`:`<line x1="${N(q.x-5)}" y1="${N(q.y)}" x2="${N(q.x+5)}" y2="${N(q.y)}" stroke="${col}" stroke-width=".7"/>`)}
  for(let i=0;i<vals.length-1;i++){const a=vals[i],b=vals[i+1],t=fmt(b-a);if((b-a)*view.s<t.length*6.4+6)continue;const m=P((a+b)/2);g+=dimText(m.x,m.y,hz?0:-90,t,col)}return g}
+function porchStepRun(){
+ const rise=FDN().ffh-.25,tr=11/12,n=Math.max(1,Math.ceil(rise*12/7.5));
+ return rise>.2?{n,tr,dep:Math.max(1,n-1)*tr}:null
+}
+function planProjectionPoints(add){
+ if(mainLevel()&&!fdnView&&curLv<=mainLevel())for(const pad of garagePads(curLv))for(const p of pad.corners)add(p.x,p.y);
+ if(curLv!==mainLevel())return;
+ const run=porchStepRun();if(!run)return;
+ for(const r of M.rooms)if(r.porch){
+  const s=porchStep(r);if(s)for(const p of stepOutline(s,run.dep,true))add(p.x,p.y)
+ }
+}
 function autoDims(){const ew=M.walls.filter(isExtW);if(!ew.length)return null;const OUT=new Map(ew.map(w=>[w.id,dimLines(w).out])),ot=w=>OUT.get(w.id);let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
  for(const w of ew)for(const q of[w.a,w.b]){const h=ot(w);X0=Math.min(X0,q.x-h);X1=Math.max(X1,q.x+h);Y0=Math.min(Y0,q.y-h);Y1=Math.max(Y1,q.y+h)}
  const E={x0:X0,y0:Y0,x1:X1,y1:Y1};for(const r of M.rooms)if(r.porch){E.x0=Math.min(E.x0,r.x);E.y0=Math.min(E.y0,r.y);E.x1=Math.max(E.x1,r.x+r.w);E.y1=Math.max(E.y1,r.y+r.h)}
  for(const r of slabOutlines())for(const q of RRECTS(r)){E.x0=Math.min(E.x0,q.x);E.x1=Math.max(E.x1,q.x+q.w);E.y0=Math.min(E.y0,q.y);E.y1=Math.max(E.y1,q.y+q.h)}
+ planProjectionPoints((x,y)=>{
+  E.x0=Math.min(E.x0,x);E.x1=Math.max(E.x1,x);E.y0=Math.min(E.y0,y);E.y1=Math.max(E.y1,y)
+ });
  for(const c of CHIMS())if(c.x!=null){E.x0=Math.min(E.x0,c.x-(c.w||3)/2-.5);E.x1=Math.max(E.x1,c.x+(c.w||3)/2+.5);E.y0=Math.min(E.y0,c.y-(c.d||3)/2-.5);E.y1=Math.max(E.y1,c.y+(c.d||3)/2+.5)}
  const uniq=a=>{a.sort((p,q)=>p-q);return a.filter((v,i)=>!i||v-a[i-1]>.04)},col='#5d6067';let g='';
  for(const side of['n','s','w','e']){const hz=side==='n'||side==='s',sg=side==='n'||side==='w'?-1:1;
@@ -5215,7 +5230,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
    return `${attr}="${on?'#2f55d4':color}" data-prpart="${kind}" data-prid="${id}" style="cursor:pointer"`
   };
   for(const rm of M.rooms){if(!rm.porch)continue;for(const{A:ra,B:rb,run}of porchRails(rm))for(const k of[-.12,.12]){const A=toS({x:ra.x+run.nx*k,y:ra.y+run.ny*k}),B2=toS({x:rb.x+run.nx*k,y:rb.y+run.ny*k});g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" ${porchMark(rm,'prail')} stroke-width="1.2"/>`}}
-  if(curLv===mainLevel()){const FF=FDN();for(const rm of M.rooms){if(!rm.porch)continue;const SP=porchStep(rm);if(!SP)continue;const rise=FF.ffh-.25;if(rise<=.2)continue;const n=Math.max(1,Math.ceil(rise*12/7.5)),tr=11/12,dep=(n-1)*tr||tr,on=sel&&['room','pstep'].includes(sel.kind)&&sel.id===rm.id,act=drag&&drag.type==='pstep'&&drag.id===rm.id,col=on||act?'#2f55d4':'#1d1e20';
+  if(curLv===mainLevel()){const run=porchStepRun();if(run)for(const rm of M.rooms){if(!rm.porch)continue;const SP=porchStep(rm);if(!SP)continue;const {n,tr,dep}=run,on=sel&&['room','pstep'].includes(sel.kind)&&sel.id===rm.id,act=drag&&drag.type==='pstep'&&drag.id===rm.id,col=on||act?'#2f55d4':'#1d1e20';
    const Q=(t,q)=>toS(stepPoint(SP,t,q)),out=stepOutline(SP,dep,true).map(p=>toS(p));
    g+=`<polygon points="${out.map(p=>N(p.x)+','+N(p.y)).join(' ')}" fill="${on?'#dce6ff':'#fff'}" stroke="${col}" stroke-width="${on?1.4:1}" data-pstep="${rm.id}" style="cursor:${tool==='select'?(SP.ax==='x'?'ew-resize':'ns-resize'):'default'}"/>`;
    for(let k=1;k<n-1;k++){const pts=stepOutline(SP,k*tr).map(p=>toS(p));g+=`<polyline points="${pts.map(p=>N(p.x)+','+N(p.y)).join(' ')}" fill="none" stroke="${col}" stroke-width=".8" pointer-events="none"/>`}
@@ -8141,7 +8156,7 @@ function wrapText(t,px,wid,bold){_mc.font=`${bold?'bold ':''}${px}px Helvetica, 
 // everything drawn on a level's plan, in feet, with room for the dimension strings
 function planBox(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)};
  for(const w of M.walls){add(w.a.x,w.a.y);add(w.b.x,w.b.y)}for(const r of M.rooms){add(r.x,r.y);add(r.x+r.w,r.y+r.h)}for(const r of M.roofs){const E=roofBase(r).E;add(E.x0,E.y0);add(E.x1,E.y1)}
- if(mainLevel()&&!fdnView&&curLv<=mainLevel())for(const pad of garagePads(curLv))for(const pt of pad.corners)add(pt.x,pt.y);
+ planProjectionPoints(add);
   for(const r of slabOutlines())for(const q of RRECTS(r)){add(q.x,q.y);add(q.x+q.w,q.y+q.h)}
  if(!fdnView){
   for(const item of floorItems(curLv)){add(item.a.x,item.a.y);add(item.b.x,item.b.y)}

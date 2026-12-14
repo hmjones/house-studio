@@ -99,6 +99,11 @@ const {chromium}=require('playwright')
   close(Math.abs(await run('garagePads(0)[0].x')-first),1)
   await run('stashActive();M=JSON.parse(snapshot());changed();setMode("3d");build3dMain()')
   assert.deepEqual(await run('garagePads(0).map(p=>[p.depth,p.retains(1),p.retains(-1),p.z-lvZ(0)])'),[[10,true,true,-.375]])
+  assert.ok(await run(`(()=>{
+   const y=Math.min(...garagePads(0)[0].corners.map(p=>p.y))
+   const line=new DOMParser().parseFromString('<svg>'+autoDims()+'</svg>','image/svg+xml').querySelector('line')
+   return Math.abs(+line.getAttribute('y1')-(toS({x:0,y}).y-28))<.1
+  })()`))
   close(await run('siteSurface().at(garagePads(0)[0].x,-9)'),-9-14.75/12-.375-.04)
   assert.equal(await run('!!captureElev("rear",.25).R.grade'),true)
   assert.equal(await run('capturePlan(0,false,()=>[.25]).g.includes("data-open")'),true)
