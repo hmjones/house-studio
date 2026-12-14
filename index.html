@@ -887,16 +887,59 @@ function ceilingBreakSVG(lines=ceilingPlanLines()){
  return g
 }
 /* knee walls: inside an upper-floor room, along each line where the roof underside comes down to height h */
-function addKneeWalls(rm,h){const z0=lvZ(curLv),segs=[];const ity=(WTS().find(t=>t.fn==='int')||{}).id,inset=.05;
+function kneeWallPieces(rm,h,li,walls){const z0=lvZ(li),segs=[];
  for(const RR of RRECTS(rm)){const box=[[-1,0,RR.x],[1,0,-(RR.x+RR.w)],[0,-1,RR.y],[0,1,-(RR.y+RR.h)]];
   for(const r of M.roofs){if(r.porchOf)continue;for(const f of dormerHoleFaces(r,roofFaces(r).faces)){if(f.inner)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.02)continue;let q=f.map(p=>[...p]);for(const[a,b,c]of box){q=clipPoly(q,a,b,c);if(q.length<3)break}if(q.length<3)continue;
    const g=(x,y)=>pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0-h,P=[];for(let i=0;i<q.length;i++){const A=q[i],B=q[(i+1)%q.length],ga=g(A[0],A[1]),gb=g(B[0],B[1]);if(Math.abs(ga)<1e-6)P.push([A[0],A[1]]);else if(ga*gb<0){const t=ga/(ga-gb);P.push([A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t])}}
-   if(P.length>=2){let a=P[0],b=P[1],bd=0;for(const p of P)for(const p2 of P){const d=Math.hypot(p[0]-p2[0],p[1]-p2[1]);if(d>bd){bd=d;a=p;b=p2}}if(bd>1.5)segs.push([a,b])}}}}
+   if(P.length>=2){let a=P[0],b=P[1],bd=0;for(const p of P)for(const p2 of P){const d=Math.hypot(p[0]-p2[0],p[1]-p2[1]);if(d>bd){bd=d;a=p;b=p2}}if(bd>.001)segs.push([a,b])}}}}
  /* pieces on one line that touch become one wall */
  const out=[];for(const s0 of segs){const d=[s0[1][0]-s0[0][0],s0[1][1]-s0[0][1]],L=Math.hypot(...d),u=[d[0]/L,d[1]/L];const m=out.find(o=>{const t=s0.map(p=>(p[0]-o.a[0])*o.u[0]+(p[1]-o.a[1])*o.u[1]);return Math.max(...t)>=-.05&&Math.min(...t)<=o.L+.05&&Math.abs((s0[0][0]-o.a[0])*o.u[1]-(s0[0][1]-o.a[1])*o.u[0])<.05&&Math.abs(u[0]*o.u[1]-u[1]*o.u[0])<.01});
   if(m){const ts=[0,m.L,...[s0[0],s0[1]].map(p=>(p[0]-m.a[0])*m.u[0]+(p[1]-m.a[1])*m.u[1])],t0=Math.min(...ts),t1=Math.max(...ts);const a=[m.a[0]+m.u[0]*t0,m.a[1]+m.u[1]*t0];m.a=a;m.L=t1-t0}else out.push({a:s0[0],u,L})}
- let n=0;for(const o of out){const A={x:o.a[0],y:o.a[1]},B={x:o.a[0]+o.u[0]*o.L,y:o.a[1]+o.u[1]*o.L};/* not on top of a wall that's already there */if(M.walls.some(w=>{const d=dir(w),c=Math.abs((A.x-w.a.x)*d.y-(A.y-w.a.y)*d.x);const t=[A,B].map(p=>(p.x-w.a.x)*d.x+(p.y-w.a.y)*d.y);return Math.max(...t)>0&&Math.min(...t)<len(w)&&c<.4&&Math.abs(d.x*o.u[1]-d.y*o.u[0])<.05}))continue;
-  M.walls.push({id:uid('w'),a:A,b:B,t:.375,type:ity,ht:h,knee:true});n++}return n}
+ const pieces=[];for(const o of out){if(o.L<=1.5)continue;const A={x:o.a[0],y:o.a[1]},B={x:o.a[0]+o.u[0]*o.L,y:o.a[1]+o.u[1]*o.L};/* not on top of a wall that's already there */if(walls.some(w=>{const d=dir(w),c=Math.abs((A.x-w.a.x)*d.y-(A.y-w.a.y)*d.x);const t=[A,B].map(p=>(p.x-w.a.x)*d.x+(p.y-w.a.y)*d.y);return Math.max(...t)>0&&Math.min(...t)<len(w)&&c<.4&&Math.abs(d.x*o.u[1]-d.y*o.u[0])<.05}))continue;
+  pieces.push({a:A,b:B})}return pieces}
+const kneeEnds=w=>[w.a.x,w.a.y,w.b.x,w.b.y];
+function rememberKnees(r,h,parts){
+ r.kneeRun={h,parts:parts.map(w=>({id:w.id,ends:kneeEnds(w)}))}
+}
+function newKnee(p,h){
+ return {...p,id:uid('w'),ht:h,t:.375,type:WTS().find(t=>t.fn==='int')?.id,knee:true}
+}
+function addKneeWalls(r,h){
+ const parts=kneeWallPieces(r,h,curLv,M.walls).map(p=>newKnee(p,h));
+ if(parts.length){M.walls.push(...parts);rememberKnees(r,h,parts)}
+ return parts.length
+}
+function syncKneeWalls(){
+ LVL().forEach((l,li)=>{
+  for(const r of levelArr(li,'rooms')){
+   const run=r.kneeRun;if(!run)continue;
+   const walls=levelArr(li,'walls'),old=run.parts.map(p=>walls.find(w=>w.id===p.id));
+   // A hand edit, removal or hosted opening takes the run out of automation.
+   if(old.some((w,i)=>!w||!w.knee||w.ht!==run.h||
+     kneeEnds(w).some((x,j)=>Math.abs(x-run.parts[i].ends[j])>.0001)||
+     levelArr(li,'openings').some(o=>o.wallId===w.id))){
+    delete r.kneeRun;continue
+   }
+   const remaining=new Set(old);
+   const pieces=kneeWallPieces(r,run.h,li,walls.filter(w=>!remaining.has(w)));
+   const next=pieces.map(p=>{
+    let best=null,score=Infinity,flip=false;
+    const u=dir(p),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    for(const w of remaining){
+     const v=dir(w);if(Math.abs(u.x*v.y-u.y*v.x)>.01)continue;
+     const a=dist(p.a,w.a)+dist(p.b,w.b),b=dist(p.b,w.a)+dist(p.a,w.b);
+     if(Math.min(a,b)<score){best=w;score=Math.min(a,b);flip=b<a}
+    }
+    if(!best){const w=newKnee(p,run.h);walls.push(w);return w}
+    remaining.delete(best);
+    if(score>.0001){best.a=flip?p.b:p.a;best.b=flip?p.a:p.b}
+    return best
+   });
+   for(const w of remaining)walls.splice(walls.indexOf(w),1);
+   rememberKnees(r,run.h,next)
+  }
+ })
+}
 /* roofs over a spot that sit lower than this floor's ceiling would need: the upstairs room has no room under them */
 function lowRoofsOver(rm){const z0=lvZ(curLv),pts=[];for(const R of RRECTS(rm))for(const fx of[.25,.5,.75])for(const fy of[.25,.5,.75])pts.push([R.x+R.w*fx,R.y+R.h*fy]);const hits=new Map();
  for(const r of M.roofs){if(r.porchOf||Math.min(r.onLv||0,LVL().length-1)>=curLv)continue;let n=0;for(const[x,y]of pts){for(const f of roofFaces(r).faces){if(f.inner||!inPoly(f,x,y))continue;const pl=plane3(f[0],f[1],f[2]);if(pl&&pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0<5){n++;break}}}if(n>=pts.length*.34)hits.set(r,n)}
@@ -4757,7 +4800,12 @@ function dormerReach(dm,G,WS,LV){WS=WS||M.walls;LV=LV??curLv;const tw=dormerT(dm
 // floor area each room gains from the dormers that open into it (this level)
 function dormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
   if(rm)out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw)}return out}
-const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
+function roomArea(r,DA,gross){
+ const cuts=floorItems(curLv).filter(q=>q.kind==='opening'&&q.deduct).map(q=>rectOf([q.a,q.b]));
+ const rects=!gross&&NETA()&&!r.porch?netRects(r):RRECTS(r);
+ const area=rects.flatMap(q=>entryFloorPieces(q,cuts)).reduce((sum,q)=>sum+q.w*q.h,0);
+ return area+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r))
+}
 
 /* a dormer's walls in plan, as wall pieces: the front wall either side of the window and the two side walls, running up the roof to the
    wall they meet. They go into the same outline as the level's walls, so they join it cleanly, and they draw their layers like any wall. */
@@ -5339,6 +5387,8 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
   ({cx,cy,rw,rh}=tagSpot);
   const RT=drawingPrint?.hide.includes('rooms')?'off':M.roomTag||'size';if(RT==='off')continue;const wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;let big=PR?wpx>96:true;
   if(PR){
+   const voidTag=RT!=='area'&&overheadCuts(curLv).find(q=>centeredVoidRoom(q)===rm);
+   if(voidTag)continue; // The opening carries the room name in place of a flat ceiling height.
    const place=printedRoomTag(rm,tagSpot,tagObstacles,s,big);
    if(place)({cx,cy,big}=place)
   }
@@ -7745,7 +7795,7 @@ function slabOutlineSVG(){
 // Printed room names use paper-space text sizes. Keep the label block clear
 // of model symbols and visible section cuts without moving the room itself.
 function planTagObstacles(ceilingLines){
- const boxes=customCuts(curLv).concat(STAIRS().filter(st=>st.lv===curLv||st.lv===curLv-1).map(stairRect),CABS().flatMap(cabRects));
+ const boxes=customCuts(curLv).concat(overheadCuts(curLv),STAIRS().filter(st=>st.lv===curLv||st.lv===curLv-1).map(stairRect),CABS().flatMap(cabRects));
  // A seating overhang can reach well beyond the island cabinet boxes.
  if(CUN().some(c=>c.grp))for(const top of cuTops())if(top.grp)for(const loop of top.loops){
   const pts=loop.map(([x,y])=>cabPt(top.F,x,y)),xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);
@@ -7811,7 +7861,7 @@ function printedRoomTag(r,spot,boxes,s,big){
  return null
 }
 function roomTagSpot(rm,li){
- const cuts=customCuts(li).concat(STAIRS().filter(st=>st.lv===li||st.lv===li-1).map(stairRect));
+ const cuts=customCuts(li).concat(overheadCuts(li),STAIRS().filter(st=>st.lv===li||st.lv===li-1).map(stairRect));
  const cx=rm.x+rm.w/2,cy=rm.y+rm.h/2;
  if(!cuts.some(c=>cx>=c.x0-.7&&cx<=c.x1+.7&&cy>=c.y0-.55&&cy<=c.y1+.55))return {cx,cy,rw:rm.w,rh:rm.h};
  const pieces=RRECTS(rm).flatMap(r=>entryFloorPieces(r,cuts));
@@ -7841,6 +7891,9 @@ function bindSlab(r){
 let floorTool='opening';
 const floorKinds=[['opening','Floor opening'],['span','Span arrow'],['beam','Beam note']];
 const floorItems=i=>LVL()[i]?.floorItems||[];
+function overheadCuts(i){
+ return floorItems(i+1).filter(q=>q.kind==='opening'&&q.showBelow).map(q=>rectOf([q.a,q.b]))
+}
 function customCuts(i){
  return floorItems(i).filter(q=>q.kind==='opening').map(q=>rectOf([q.a,q.b]))
 }
@@ -7857,10 +7910,14 @@ function floorItemPanel(){
  const box=rectOf([item.a,item.b]);
  insp.innerHTML='<h4>'+floorKinds.find(k=>k[0]===kind)[1]+'</h4><div class="sub">'+esc(LVL()[curLv].name)+'</div>'+
   (open?levelField('voidWidth','Width',box.x1-box.x0)+levelField('voidDepth','Depth',box.y1-box.y0):levelField('spanLen','Length',len(item)))+
+  (open?kitchenField('showBelow','Plan below',[['hide','Hide'],['show','Open to above']],item.showBelow?'show':'hide')+
+   kitchenField('voidArea','Floor area',[['include','Include'],['deduct','Deduct opening']],item.deduct?'deduct':'include'):'')+
   '<div class="f"><label for="floorNote">Label</label><input id="floorNote" type="text" value="'+esc(item.note||'')+'"></div>'+
   '<div class="acts"><button id="del" class="btn">Delete</button></div>';
  $('#del').onclick=delSel;
  $('#floorNote').onchange=e=>{const b=snapshot();item.note=e.target.value.trim();commit(b)};
+ bindSeg('showBelow',v=>item.showBelow=v==='show');
+ bindSeg('voidArea',v=>item.deduct=v==='deduct');
  for(const [id,axis] of [['voidWidth','x'],['voidDepth','y'],['spanLen','']]){
   const el=$('#'+id);if(!el)continue;
   el.onchange=()=>{
@@ -7873,9 +7930,24 @@ function floorItemPanel(){
  }
  return true
 }
+function centeredVoidRoom(c){
+ if((c.x1-c.x0)*view.s<84||(c.y1-c.y0)*view.s<36)return null;
+ return M.rooms.find(r=>!r.porch&&r.x<=c.x0&&r.x+r.w>=c.x1&&r.y<=c.y0&&r.y+r.h>=c.y1&&
+  Math.abs(r.x+r.w/2-(c.x0+c.x1)/2)<(c.x1-c.x0)/2&&Math.abs(r.y+r.h/2-(c.y0+c.y1)/2)<(c.y1-c.y0)/2&&
+  r.name.length*10+8<=(c.x1-c.x0)*view.s)
+}
 function floorItemSVG(){
  const items=floorItems(curLv).slice();if(drag?.type==='floorNew')items.push(drag.item);
  let g='';
+ for(const c of overheadCuts(curLv)){
+  const a=toS({x:c.x0,y:c.y0}),b=toS({x:c.x1,y:c.y1}),w=b.x-a.x,h=b.y-a.y,F=Math.min(PRINT?9:12,w/5,h/3);
+  g+='<g pointer-events="none"><rect x="'+a.x+'" y="'+a.y+'" width="'+w+'" height="'+h+'" stroke="#53565c" stroke-dasharray="6 3" fill="none"/>';
+  const room=PRINT&&!drawingPrint?.hide.includes('rooms')&&!['off','area'].includes(M.roomTag)&&centeredVoidRoom(c);
+  const x=a.x+w/2,y=a.y+h/2;
+  if(room)g+='<text x="'+x+'" y="'+(y-1)+'" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111214">'+esc(room.name.toUpperCase())+'</text>';
+  if(F>=6)g+='<text x="'+x+'" y="'+(y+(room?12:F*.35))+'" font-size="'+F+'" text-anchor="middle" fill="#34363a" transform="rotate('+(w<F*8&&w<h?-90:0)+' '+x+' '+y+')" textLength="'+Math.min(Math.max(w,h)-4,8*F)+'" lengthAdjust="spacingAndGlyphs">OPEN TO ABOVE</text>';
+  g+='</g>'
+ }
  for(const q of items){
   const a=toS(q.a),b=toS(q.b),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);
   const on=sel?.kind==='floorItem'&&sel.id===q.id,col=on||!q.id?'#2f55d4':'#34363a',L=Math.hypot(w,h);
@@ -8226,7 +8298,7 @@ let lastSelCab=false;function changedSel(){
  // A 3D or elevation hit can belong to a different level. Switching clears selection.
  const picked=sel;activatePorchLevel(picked);sel=picked;
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});curLv=Math.min(M.curLv||0,LVL().length-1);try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}try{refitRooms()}catch(e){}markBook();classifyRooms();$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();refreshActs();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});curLv=Math.min(M.curLv||0,LVL().length-1);try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}try{refitRooms()}catch(e){}syncKneeWalls();markBook();classifyRooms();$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();refreshActs();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(SHV.id)sheetClose();if(b.dataset.pb){PBON=true;pbSave();pbApply();return}if(b.dataset.v3){elevLeave();setMode('3d');return}if($('#app').classList.contains('m-3d')){setMode('plan');if(!b.dataset.ev&&b.dataset.lv!=='add'&&b.dataset.lv!=='fdn'&&+b.dataset.lv===curLv&&!fdnView&&SV.kind!=='elev')return}if(b.dataset.ev){elevOpen(b.dataset.ev);return}if(SV.kind==='elev'){elevLeave();if(b.dataset.lv!=='add'&&b.dataset.lv!=='fdn'&&+b.dataset.lv===curLv&&!fdnView)return}if(b.dataset.lv==='add'){fdnView=false;addLevel()}else if(b.dataset.lv==='fdn')enterFdn();else{const i=+b.dataset.lv;const was=fdnView;fdnView=false;if(i===curLv){if(was){sel=null;changedSel()}renderLevels()}else switchLevel(i)}};
 $('#pname').onchange=e=>{const b=snapshot();M.name=e.target.value.trim()||'Untitled house';commit(b)};
 /* renaming happens in place: the name turns into a field until Enter, Esc or a click away */

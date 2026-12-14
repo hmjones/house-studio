@@ -40,7 +40,7 @@ Roof warnings are geometric review prompts. Near-corner valley gaps use a tolera
 
 Automatic dimensions are enabled on new room elevations. Existing views can opt in. The strings measure wall-facing cabinets and openings. Use manual annotations for freestanding islands, custom components and oblique conditions. Check label spacing at the final sheet scale.
 
-## 5. Lighting and publishing
+## 5. Lighting and publishing — regression scenario passed
 
 - [x] Add a lighting plan per level, halftone background, dedicated dimensions, ceiling beam outlines, mounting notes, fixture marks and independent symbols. Place pendants over an island and preview a grid centered within beam bays. Add ceiling fixtures, recessed lights and sconces to 3D and the fixture schedule.
 - [x] Exercise E1 and E2 through the canvas and sheet controls in tests/lighting.cjs. Move one pendant, undo, redo, reopen, change the wall and confirm the architectural dimensions remain unchanged. Inspect the two-page LIGHTING_PDF export.
@@ -50,11 +50,18 @@ Automatic dimensions are enabled on new room elevations. Existing views can opt 
 
 The grid uses the selected rectangular ceiling field, split at floor and stair openings. The user can adjust individual lights after placement. Check sloped ceilings, fixture clearances, host changes and note positions during the full rehearsal. Publishing warnings use browser text bounds and known view links. Review the final PDF for overlap and custom titles.
 
-## Remaining release checks
+## 6. Private drawing-set verification
 
-6. Build a private project from scratch, revise level height, dormer and sheet number, undo and redo, reopen and compare all 15 exported sheets.
+- [x] Author an independent three-level project from a blank model in an isolated browser. Save, reopen and export a 15-sheet set. Change the lower plate height, move a dormer and renumber a section sheet. Undo and redo each change. Repeat the save, reopen and export sequence.
+- [x] Check both sets against the title index, paper dimensions and the model's room, opening and lighting records. Compare changes across plans, elevations, sections, referenced drawings and lighting. Confirm that the typical details and interior drawing areas remain unchanged.
+- [x] Import the revised project file in a fresh profile. Check the office copy, site data, model records and sheet references again after saving and reopening. Keep the review files outside version control.
+
+The rehearsal exercises the model and drawing workflows through browser automation. It does not certify structural sizing or code compliance. Review project-specific dimensions, clearances, grades and construction notes before issuing drawings.
 
 ### Rehearsal findings
+
+- A3 and A4 — Select a floor opening to show a linked overhead outline on the plan below. Independently choose whether to deduct the opening from floor area. Existing openings keep the original display and totals. Check the changed width, deduction, visibility and reopening in tests/levels.cjs.
+- A4 — Recalculate newly generated knee walls with dormer and roof changes. Merge collinear pieces before filtering short fragments so a moved dormer retains its opening width. Preserve manually placed and legacy walls. Verify both ends of the opening after reopening the project.
 
 - A5 — Remove driveway and retaining wall meshes from roof plans so their outside edges cannot become stray lines. Retain those objects in plans, elevations, sections and 3D.
 - A1 through E2 — Let projects keep their own office details, logo and notes. The default follows the device. Confirm that importing a project copy into a fresh profile preserves its title blocks and leaves the receiving office settings unchanged. Recheck all 15 titles, the calibration span and all four published schedules after reopening.
@@ -72,11 +79,11 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 - A1 — Publishing directly from plan could give the hidden camera a zero aspect ratio and produce a white cover. Ignore zero-sized resize events, frame the full model at the cover aspect ratio and restore the renderer after capture. Check nonblank image pixels in tests/publishing.cjs.
 - A10 — Enlargements triggered false warnings for source labels entirely beyond the crop. Check source text crossing a crop edge and all local annotations. Verify both cases in tests/publishing.cjs.
 - A5 — Roof plans omitted building section references. Project section lines into the roof view and carry sheet numbers through renumbering. Test opening a section from its roof marker and hiding markers on a derived view.
-- First private draft saved, reopened and exported. All 15 page sizes and title blocks matched the index. Continue the visual comparison, model revisions and second export before signing off.
+- First private draft saved, reopened and exported. All 15 page sizes and title blocks matched the index.
 - A13 — A lower wall was filling to the main roof through the middle of a kitchen. The refrigerator and both pantry units were hidden. Limit automatic lower wall fill to roofs on that level unless explicitly extended. Check wall height and cabinet visibility in tests/levels.cjs.
 - A2 and A4 — Link the outline of excluded main-floor slabs to the lower plan. Allow hiding each outline from the room inspector. Keep room tags clear of floor openings and stairs.
 - E2 — Follow the local slope below a flat ceiling cap. Test the mounting height and orientation of recessed trim on a pitched plane and preserve explicit height overrides.
 - A8 — Allow gable vents when the roof footprint ends at the wall centerline. Check visibility in elevation and reject eave walls.
 - A2 and A3 — Place outside dimension strings beyond the garage landings and porch treads. Include both projections in the printed plan bounds.
 - A13 — Clip interior elevations at the finished floor. Keep the lower story out of the dimension margin. Check the bottom of rendered lines on all six walls.
-- Two private review sets passed preflight after save and reopen. Verified all four schedules by object ID, revised the lower height, dormer position and section number with undo and redo, and checked both 15-page exports for size and index agreement. A11 and A13 drawing areas now compare pixel for pixel. Continue the reference comparison and remaining phase checks.
+- Both private review sets passed preflight after save and reopen. Verified all four schedules by object ID and compared the printed entries against the model. A11 and A13 drawing areas matched pixel for pixel across revisions.
