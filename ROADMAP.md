@@ -5,8 +5,9 @@ Track implementation separately from the full drawing-set rehearsal. Keep custom
 ## 1. Levels, foundations and site — in progress
 
 - [x] Edit plate height, finished ceiling and floor assembly depth independently. Carry fractional heights through stacked floors, stair rise and elevation labels. Exercise undo, redo and JSON round-trip in tests/levels.cjs.
-- [ ] Create an editable lower level from a preview of the main footprint. Preserve existing views, roofs and level references. Support excluded areas, independent garage slabs, floor openings and plan underlays.
-- [ ] Coordinate grade points, driveway landings, retaining walls and foundation exposure in model and drawings. Add framing notes and span symbols.
+- [x] Preview and create an editable lower level, exclude bays, migrate references and control adjacent plan underlays. Set individual slab drops and thicknesses.
+- [x] Add walkout presets and four editable corner grades. Project grade into elevations and the 3D terrain. Test visibility and picking on all four sides.
+- [ ] Coordinate garage thresholds, driveway landings, retaining walls, stepped exposure and floor openings. Add framing notes and span symbols.
 - [ ] Verify a walkout house with two different garage conditions. Move a lower door, save, reopen and compare plan, section, driveway and rear elevation.
 
 ## Remaining release checks
