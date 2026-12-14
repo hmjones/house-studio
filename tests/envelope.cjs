@@ -62,6 +62,29 @@ const {chromium}=require('playwright')
   assert.equal(await run('DORS()[0].x'),-6)
   await run('redo()')
   assert.equal(await run('DORS()[0].x'),6)
+  await run(`setMode('plan');switchLevel(0);addOpening('door',0,14,3,{rec:{d:2,head:'round',ow:5,oh:8},h:7})
+    sel={kind:'opening',id:M.openings.at(-1).id};changed();changedSel()`)
+  await page.locator('#entryStone .sxb').click({timeout:3000})
+  await page.locator('#entryStone [data-v=limestone]').click({timeout:3000})
+  assert.equal(await page.getByText('Add stoop and steps',{exact:true}).count(),0)
+  await run("addPorch(-4,14,8,4).roof='none';changed()")
+  await run("view3.cut=false;setMode('3d');build3dMain()")
+  assert.ok(await run(`(()=>{let n=0;R3.group.traverse(m=>{if(m.isMesh&&MAT.limestone&&m.userData.base===MAT.limestone)n++});return n})()`)>4)
+  assert.ok(await run("captureElev('front',.25).g.length>500"))
+  const diagnostics=await run(`(()=>{
+   const roof=M.roofs[0];roof.tails='square'
+   const dm=DORS()[0];Object.assign(dm,{wall:true,x:-6,y:14})
+   const covers=x=>eaveRuns(roof).some(q=>q.o.y===1&&q.a<x&&q.b>x)
+   const previous=[covers(-6),covers(6)]
+   dm.x=6;const moved=[covers(-6),covers(6)]
+   M.roofs.push({...roof,id:'copy'})
+   levelArr(roof.onLv,'walls').push({id:'tall',a:{x:-5,y:2},b:{x:5,y:2},ht:32,t:.5})
+   return [previous,moved,reviewRoof(roof)]
+  })()`)
+  assert.deepEqual(diagnostics[0],[false,true])
+  assert.deepEqual(diagnostics[1],[true,false])
+  assert.match(diagnostics[2].join(' '),/coincident roof edge/)
+  assert.match(diagnostics[2].join(' '),/wall height/)
   assert.deepEqual(errors,[])
   console.log('Roof and ceiling checks passed')
  }finally{await browser.close()}

@@ -4402,10 +4402,28 @@ function entryFloorPieces(q,cuts){
  return pieces
 }
 function recArea(r){const C=recCuts();if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
+function stoneEntry(o,G,w,H){
+ if(o.rec?.surround!=='limestone')return null;
+ const nominal=o.rec.band||.75;
+ let clearance=Math.min(G.a,len(w)-G.b);
+ for(const q of M.openings)if(q!==o&&q.id!==o.id&&q.wallId===w.id)
+  clearance=Math.min(clearance,Math.abs(q.s-G.c)-q.w/2-G.W/2);
+ const band=Math.min(nominal,clearance-.01,H-G.apex-.01);
+ if(band<.05)return null;
+ const outer={...G,a:G.a-band,b:G.b+band,rise:G.rise+band,apex:G.apex+band};
+ return {band,outer,projection:1.5/12}
+}
+function entryDetails(o,G,w){
+ const stone=stoneEntry(o,G,w,recH()),lined=o.rec.surround==='limestone';
+ return kitchenField('entryStone','Surround',[['none','Wall finish'],['limestone','Limestone']],lined?'limestone':'none')+
+ (lined?levelField('stoneBand','Band width',o.rec.band||.75)+(!stone?'<p class="note">Allow more room above or beside this opening for stone.</p>':stone.band<(o.rec.band||.75)-.001?'<p class="note">Band limited to '+fmtF(stone.band)+' by available clearance.</p>':''):'')
+}
 function recInspHTML(o){const w=W(o.wallId),G=o.rec&&recGeo(o,w,recH());return`<div class="f"><label>Entry</label>${segHTML('orec',[['flush','In the wall'],['rec','Recessed']],o.rec?'rec':'flush')}</div>
-  ${G?`<div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><div class="f"><label for="orecw">Opening width</label><input type="text" id="orecw" value="${esc(fmt(G.W))}"></div>${G.W<G.requested-.001?`<p class="note" style="color:var(--muted)">Limited to ${esc(fmt(G.W))} here. Move the door farther from the junction to restore ${esc(fmt(G.requested))}.</p>`:""}<div class="f"><label for="orech2">Opening height</label><input type="text" id="orech2" value="${esc(fmt(G.apex))}"></div><div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div>`:''}`}
+  ${G?`<div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><div class="f"><label for="orecw">Opening width</label><input type="text" id="orecw" value="${esc(fmt(G.W))}"></div>${G.W<G.requested-.001?`<p class="note" style="color:var(--muted)">Limited to ${esc(fmt(G.W))} here. Move the door farther from the junction to restore ${esc(fmt(G.requested))}.</p>`:""}<div class="f"><label for="orech2">Opening height</label><input type="text" id="orech2" value="${esc(fmt(G.apex))}"></div><div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div>${entryDetails(o,G,w)}`:''}`}
 function bindRecInsp(o){bindSeg('orec',v=>{if(v==='rec')o.rec={d:2,head:(o.rec&&o.rec.head)||'square'};else delete o.rec});bindSeg('orech',v=>{if(o.rec)o.rec.head=v});
  const w0=W(o.wallId),top=recH()-.34,num=(id,ok,set)=>{const el=$('#'+id);if(el)el.onchange=e=>{const v=parseLen(e.target.value);if(!(v>0)){toast('Type a size, like 3 8 for 3\'-8"');return renderInsp()}const m=ok(v);if(m){toast(m);return renderInsp()}const b=snapshot();set(v);commit(b)}};
+ bindSeg('entryStone',v=>{if(o.rec)o.rec.surround=v});
+ num('stoneBand',v=>v>2||v<1/12?'Use a band from one inch to two feet.':'',v=>o.rec.band=v);
  num('orecw',v=>v<o.w-1e-6?`The opening can't be narrower than the door (${fmt(o.w)})`:v>o.w+6?`The opening can be up to ${fmt(o.w+6)} wide for this door`:'',v=>{o.rec.ow=v});
  num('orech2',v=>v<3?'The opening needs to be at least 3\'-0" tall':v>top+1e-6?`The opening can be up to ${fmt(top)} tall: that leaves 4" under the top of the wall`:'',v=>{o.rec.oh=v});
  const el=$('#orecd');if(el)el.onchange=e=>{const w=W(o.wallId),v=parseLen(e.target.value);if(!(v>0)){toast("Type a depth, like 2 for 2'-0\"");return renderInsp()}const mn=Math.ceil((w.t+.25)*12)/12;if(v<mn||v>8){toast(`The set back can be ${fmt(mn)} to 8'-0"`);return renderInsp()}const b=snapshot();o.rec.d=v;commit(b)}}
@@ -4442,6 +4460,11 @@ function openingSVG(o,cls=''){const g=openingGeo(o);if(!g)return'';const{w,u,n,p
  else if(o.type==='door'&&o.rec&&recGeo(o,w,recH())){const G=recGeo(o,w,recH()),xs=extSide(w,n),Pw=(s2,e)=>({x:w.a.x+u.x*s2+n.x*xs*e,y:w.a.y+u.y*s2+n.y*xs*e}),ins=.8/view.s,Q=[Pw(G.a+ins,G.eb+ins),Pw(G.b-ins,G.eb+ins),Pw(G.b-ins,w.t/2),Pw(G.a+ins,w.t/2)];
   /* a recessed entry: the hole through the wall is drawn with the walls; here its floor, the head overhead (dashed) and the door at the back */
   s=`<polygon points="${P(Q)}" fill="#efede8"/>`+L(Pw(G.a,w.t/2),Pw(G.b,w.t/2),.8,col,'stroke-dasharray="5 3"');
+  const stone=stoneEntry(o,G,w,recH());
+  if(stone)for(const [a,b] of [[G.a-stone.band,G.a],[G.b,G.b+stone.band]]){
+   const e=w.t/2,face=e+stone.projection;
+   s+='<polygon points="'+P([Pw(a,e),Pw(b,e),Pw(b,face),Pw(a,face)])+'" fill="#e7dfd2" stroke="'+col+'"/>'
+  }
   const g2=planOpeningGeo(o);
   for(const jamb of [g2.p0,g2.p1])s+=L(off(jamb,-G.tb/2),off(jamb,G.tb/2),1.2,col);
   s+=doorPlan(o,g2,L,off,col);if(cls)s+=`<polygon points="${P([Pw(G.a,w.t/2),Pw(G.b,w.t/2),Pw(G.b,G.eb),Pw(G.a,G.eb)])}" fill="none" stroke="#2f55d4" stroke-width="1.4"/>`;return s}
@@ -5423,6 +5446,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(sel.kind==='roof'){const r=RF(sel.id);if(!r){sel=null;return renderInsp()}const PR0=r.porchOf&&M.rooms.find(x=>x.id===r.porchOf),PRW=PR0&&porchGroup(PR0).length>1?porchMain(PR0):null;/* a wraparound's roof: its style is the porch's */const others=M.roofs.filter(q=>q.id!==r.id),T=r.join&&RF(r.join);
   insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub">${fmt(r.x1-r.x0)} × ${fmt(r.y1-r.y0)} over the walls</div>
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
+  ${reviewRoof(r).map(t=>'<p class="note" style="color:#935217">'+esc(t)+'</p>').join('')}
   ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Sits on</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
   <div class="f"><label>Type</label>${segHTML('rt',PRW?[['hip','Hip'],['shed','Shed'],['flat','Flat']]:[['gable','Gable'],['hip','Hip'],['shed','Shed'],['flat','Flat']],PRW?PRW.roof:r.type)}</div>${r.type==='shed'&&!PRW?`<div class="f"><label>High side</label>${segHTML('rhs',[['y0','Back'],['y1','Front'],['x0','Left'],['x1','Right']],r.high||'y0')}</div>`:''}${r.porchOf?`<p class="note">${r.edited?'Your edits to this porch roof are kept.':'This roof follows its porch until you change it.'} Delete it to leave the porch open.</p>${r.edited?'<div class="acts"><button class="btn" id="refit">Fit to the porch again</button></div>':''}`:''}
   ${r.type!=='flat'?(()=>{const B0=roofBase(r),mt=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false;return mt?`<div class="f"><label>Pitch</label><span class="val">${r.__pitch}/12, matching ${esc((RF(r.join)||{}).name||'the roof')}</span></div><div class="acts"><button class="btn" id="rpfree">Set its own pitch</button></div>`:`<div class="f"><label for="rpi">${(r.type==='gable'||r.type==='hip')&&!r.porchOf?'Main pitch':'Pitch'}</label><input type="text" id="rpi" value="${r.pitch}/12"></div>${r.__atEnd&&r.type==='gable'?`<div class="acts"><button class="btn" id="rpmatch">Match ${esc((RF(r.join)||{}).name||'the roof')}</button></div>`:''}`})():''}
@@ -6277,23 +6301,39 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      }
 
      TAG=doorTag;
+     const stone=stoneEntry(D,G,w,H);
+     const limestone=stone&&(elev?m.wall:(MAT.limestone||(MAT.limestone=new THREE.MeshStandardMaterial({color:new THREE.Color('#e2d8c6').convertSRGBToLinear(),side:THREE.DoubleSide,roughness:.88}))));
+     if(stone){
+      const {band,outer,projection}=stone,offset=t/2+projection/2;
+      const bottom=landings.has(D.id)?porchDeckZ:0;
+      for(const [a,b] of [[outer.a,G.a],[G.b,outer.b]])box(a,b,bottom,G.spring,limestone,projection,offset,true);
+      const outerPts=archPts(outer);
+      const rim=new THREE.Shape([...outerPts,...profile.slice().reverse()].map(([s,z])=>new THREE.Vector2(s-G.c,z)));
+      shp(rim,G.c,limestone,projection,offset,true);
+      // A thin liner turns the arch into the jamb returns, leaving the existing head intact.
+      if(!elev){
+       const inner=profile.map(([s,z])=>[G.c+(s-G.c)*(1-.014/G.W),z-.007]);
+       const soffit=new THREE.Shape([...profile,...inner.reverse()].map(([s,z])=>new THREE.Vector2(s-G.c,z)));
+       shp(soffit,G.c,limestone,G.d+projection,t/2+(projection-G.d)/2)
+      }
+     }
      // Stop the back finish at the actual jambs and header. The arch itself
      // hides the upper corners, even when the door is taller than the spring.
      const back=(s,z)=>point(s,eb+.005,z);
      const side=(s,sign)=>(e,z)=>point(s+sign*.005,e,z);
      if(!elev&&WF){
-      const panel=(map,x0,x1,z0,z1)=>{
+      const panel=(map,x0,x1,z0,z1,material=finish)=>{
        if(x1-x0<.001||z1-z0<.001)return;
        const geom=new THREE.BufferGeometry();
        const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
        geom.setAttribute('position',new THREE.Float32BufferAttribute(corners.flatMap(([x,z])=>map(x,z)),3));
        geom.setAttribute('uv',new THREE.Float32BufferAttribute(corners.flat(),2));
        geom.setIndex([0,1,2,0,2,3]);geom.computeVertexNormals();
-       add(geom,finish,0,0,0,0,false)
+       add(geom,material,0,0,0,0,false)
       };
       panel(back,G.a,da,0,H);panel(back,db,G.b,0,H);panel(back,da,db,D.h,H);
-      panel(side(G.a,1),eb,t/2,0,G.spring);
-      panel(side(G.b,-1),eb,t/2,0,G.spring)
+      panel(side(G.a,1),eb,t/2,0,G.spring,limestone||finish);
+      panel(side(G.b,-1),eb,t/2,0,G.spring,limestone||finish)
      }
      if(elev&&WF&&wty.finish){
       const courses=(map,x0,x1,z,holes)=>{
@@ -6305,8 +6345,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
        GT.add(new THREE.LineSegments(geo,m.hatch))
       };
       courses(back,G.a,G.b,G.apex,[[da-.24,db+.24,-1,D.h+.32]]);
-      courses(side(G.a,1),eb,t/2,G.spring,[]);
-      courses(side(G.b,-1),eb,t/2,G.spring,[])
+      if(!stone)courses(side(G.a,1),eb,t/2,G.spring,[]);
+      if(!stone)courses(side(G.b,-1),eb,t/2,G.spring,[])
      }
      if(landings.has(D.id)){
       // Close the short riser below the door and the two jamb returns.
@@ -7563,11 +7603,55 @@ function roofCourses(step=.42){const out=[];for(const r of M.roofs)for(const f o
 // one elevation as exact vector linework (hidden lines removed), three weights, roofs coursed
 // the roof plan: the house seen from straight above with hidden lines removed, a slope arrow and pitch on every roof face you can see, and the walls below dashed
 // where one roof's slope runs into another's (a valley, or a ridge meeting a slope): the line where their planes cross, kept where it lies on both
-function roofMeets(){const out=[],RS=M.roofs.filter(r=>r.type!=='flat').map(r=>({r,F:roofFaces(r).faces.map(f=>({f,q:plane3(f[0],f[1],f[2])})).filter(x=>x.q)}));
+// Diagnostics use model coordinates. Report candidates without modifying roof joins or wall heights.
+function reviewRoof(r){
+ const findings=[],faces=roofFaces(r).faces.filter(f=>!f.inner);
+ const endpoints=new Map(),edges=new Map();
+ const key=p=>p.map(v=>Math.round(v*192)).join('/');
+ for(const other of M.roofs)for(const f of (other===r?faces:roofFaces(other).faces)){
+  if(f.inner)continue;
+  for(let j=0;j<f.length;j++){
+   const a=f[j],b=f[(j+1)%f.length],ka=key(a),kb=key(b);if(ka===kb)continue;
+   const k=[ka,kb].sort().join('|');
+   if(!edges.has(k))edges.set(k,[]);
+   edges.get(k).push(other.id);
+   if(other===r)endpoints.set(ka,a)
+  }
+ }
+ const duplicate=[...edges.values()].filter(ids=>ids.includes(r.id)&&(ids.length>2||ids.some((id,i)=>i&&id!==ids[0]&&M.roofs.find(q=>q.id===id)?.join!==ids[0]&&M.roofs.find(q=>q.id===ids[0])?.join!==id)));
+ if(duplicate.length)findings.push('Check '+duplicate.length+' coincident roof edge'+(duplicate.length===1?'':'s')+' for duplicate geometry.');
+ const valleys=roofMeets(r);
+ let gap=false;
+ for(const line of valleys)for(const j of [0,3]){
+  const x=line[j],y=line[j+2],z=line[j+1]-.02;
+  for(const p of endpoints.values()){
+   const d=Math.hypot(p[0]-x,p[1]-y,p[2]-z);
+   const along=(p[0]-x)*(line[3]-line[0])+(p[1]-y)*(line[5]-line[2]);
+   if((j===0?along<0:along>0)&&d>.3&&d<.8&&Math.abs((p[0]-x)*(line[5]-line[2])-(p[1]-y)*(line[3]-line[0]))<.05*Math.hypot(line[5]-line[2],line[3]-line[0]))gap=true
+  }
+ }
+ if(gap)findings.push('Check the valley ends. An intersection stops near a roof corner.');
+ const li=Math.min(r.onLv||0,LVL().length-1);
+ for(const w of levelArr(li,'walls')){
+  if(!w.ht)continue;
+  const top=lvZ(li)+w.ht;
+  if(faces.some(f=>{
+   const pl=plane3(...f);if(!pl)return false;
+   for(const t of [.05,.25,.5,.75,.95]){
+    const x=w.a.x+(w.b.x-w.a.x)*t,y=w.a.y+(w.b.y-w.a.y)*t;
+    if(inPoly(f,x,y)&&pl.a*x+pl.b*y+pl.c<top-.05)return true
+   }
+   return false
+  })){findings.push('A custom wall height extends above the roof surface. Check the section.');break}
+ }
+ for(const dm of DORS())if(dm.roof===r.id&&!dormerGeo({...dm}))findings.push('A dormer no longer fits on this slope.');
+ return findings
+}
+function roofMeets(only){const out=[],RS=M.roofs.filter(r=>r.type!=='flat').map(r=>({r,F:roofFaces(r).faces.map(f=>({f,q:plane3(f[0],f[1],f[2])})).filter(x=>x.q)}));
  const inP=(f,x,y)=>{let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(c)return true;
   for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;if(!L2)continue;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L2));if(Math.hypot(a[0]+dx*t-x,a[1]+dy*t-y)<.06)return true}return false};
  const bb=f=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of f){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}return[x0,y0,x1,y1]};
- for(let i=0;i<RS.length;i++)for(let j=i+1;j<RS.length;j++)for(const A of RS[i].F)for(const B of RS[j].F){const a=bb(A.f),b=bb(B.f),X0=Math.max(a[0],b[0])-.1,Y0=Math.max(a[1],b[1])-.1,X1=Math.min(a[2],b[2])+.1,Y1=Math.min(a[3],b[3])+.1;if(X0>X1||Y0>Y1)continue;
+ for(let i=0;i<RS.length;i++)for(let j=i+1;j<RS.length;j++)if(!only||RS[i].r===only||RS[j].r===only)for(const A of RS[i].F)for(const B of RS[j].F){const a=bb(A.f),b=bb(B.f),X0=Math.max(a[0],b[0])-.1,Y0=Math.max(a[1],b[1])-.1,X1=Math.min(a[2],b[2])+.1,Y1=Math.min(a[3],b[3])+.1;if(X0>X1||Y0>Y1)continue;
   const da=A.q.a-B.q.a,db=A.q.b-B.q.b,dc=A.q.c-B.q.c;if(Math.hypot(da,db)<1e-3)continue;// parallel slopes never cross
   // the crossing line da·x + db·y + dc = 0, clipped to the overlap box
   const pts=[];if(Math.abs(db)>1e-9)for(const x of[X0,X1]){const y=-(da*x+dc)/db;if(y>=Y0-1e-6&&y<=Y1+1e-6)pts.push([x,y])}if(Math.abs(da)>1e-9)for(const y of[Y0,Y1]){const x=-(db*y+dc)/da;if(x>=X0-1e-6&&x<=X1+1e-6)pts.push([x,y])}

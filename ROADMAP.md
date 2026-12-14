@@ -13,11 +13,13 @@ Track implementation separately from the full drawing-set rehearsal. Keep custom
 
 The site model interpolates perimeter grades over the building bounds. Retaining walls are landing returns. Review nonrectangular setbacks, oblique walls and the actual sheet graphics separately during the private rehearsal.
 
-## 2. Roof and envelope — in progress
+## 2. Roof and envelope — regression scenario passed
 
 - [x] Add a room-level slope-to-flat ceiling, preview section, automatic plan breaks and a modeled flat lid. Split knee walls at dormer openings.
 - [x] Move a dormer across the ceiling break and change porch pitch. Inspect plan and roof output, all exterior captures, section and mark. Verify the old location returns to the slope and the new location reaches the flat lid.
-- [ ] Resolve stone entry surrounds and check roof intersections and exposed details.
+- [x] Add editable limestone surrounds and returns to recessed entries. Use the existing Porch tool for the landing. Check wall dormer eave runs at both locations, coincident edges and custom wall heights in tests/envelope.cjs.
+
+Roof warnings are geometric review prompts. Near-corner valley gaps use a tolerance and wall heights are sampled. Check the actual intersections and finishes visually in the 15-sheet rehearsal.
 
 ## Remaining release checks
 
