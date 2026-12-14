@@ -56,6 +56,8 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 
 ### Rehearsal findings
 
+- A2–A4 — Position printed room labels in available space away from fixtures, cabinets, door swings, opening marks, ceiling breaks and section lines. Verify that a tag returns to center when the obstruction is removed. Very tight rooms still require a visual check.
+
 - A3 and A12 — Add optional bold plan cuts and larger schedules to project print settings and office templates. Preserve existing print defaults. Reflow tables in order into columns when that allows larger text. Verified non-overlap, template restore and exported schedules with four tables. Tested 4:12, 6:12 and 15:12 together on A5.
 
 - A4, A6, A9 — Rendering a different floor could substitute its walls for the walls supporting a raised gable. This incorrectly suppressed upper windows and interrupted the siding. Fixed the level lookup and added a regression in tests/envelope.cjs that checks the bearing height and window from both floors.

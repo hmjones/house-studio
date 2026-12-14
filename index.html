@@ -873,14 +873,16 @@ function ceilingProfile(room){
  return levelField('flatHeight','Flat height',C.height)+(path?'<svg viewBox="0 0 240 104" role="img" aria-label="Ceiling section through room center"><path d="M10 94H230" stroke="#999"/><path d="'+path+'" fill="none" stroke="#345dcb" stroke-width="2"/></svg>':'')+
  '<p class="note">'+(!C.parts.length?'No roof reaches this height over the room.':!C.lines.length?'The flat ceiling has no slope break inside this room.':'Dashed lines show where the roof slope meets the flat ceiling.')+'</p>'
 }
-function ceilingBreakSVG(){
+function ceilingPlanLines(){
+ const lines=[];
+ for(const r of M.rooms)if(r.ceil==='cap'&&!r.porch)lines.push(...ceilingLayout(r,curLv).lines);
+ return lines
+}
+function ceilingBreakSVG(lines=ceilingPlanLines()){
  let g='';
- for(const r of M.rooms)if(r.ceil==='cap'&&!r.porch){
-  const layout=ceilingLayout(r,curLv);
-  for(const [a,b] of layout.lines){
+ for(const [a,b] of lines){
    const p=toS({x:a[0],y:a[1]}),q=toS({x:b[0],y:b[1]});
    g+='<path d="M'+N(p.x)+' '+N(p.y)+'L'+N(q.x)+' '+N(q.y)+'" fill="none" stroke="#666" stroke-width=".85" stroke-dasharray="7 4" pointer-events="none"/>'
-  }
  }
  return g
 }
@@ -4610,8 +4612,12 @@ function scheduleOpen(){
  }
  render()
 }
+function openingTagCenter(o,w){
+ const u=dir(w),n={x:-u.y,y:u.x},side=isExtW(w)?extSide(w,n):(o.type==='door'?-(o.side||1):1),offset=(w.t/2+19/view.s)*side;
+ return {x:w.a.x+u.x*o.s+n.x*offset,y:w.a.y+u.y*o.s+n.y*offset}
+}
 function tagsSVG(){if(!M.showTags)return'';const{marks}=schedule();let g='';
- for(const o of M.openings){const mk=marks[o.id],w=W(o.wallId);if(!mk||!w)continue;const u=dir(w),n={x:-u.y,y:u.x},c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},sd=isExtW(w)?extSide(w,n):(o.type==='door'?-(o.side||1):1),d=w.t/2+19/view.s/* just off the wall */,P=toS({x:c.x+n.x*d*sd,y:c.y+n.y*d*sd});
+ for(const o of M.openings){const mk=marks[o.id],w=W(o.wallId);if(!mk||!w)continue;const P=toS(openingTagCenter(o,w));
   g+=o.type==='door'?`<g pointer-events="none"><circle cx="${N(P.x)}" cy="${N(P.y)}" r="14" fill="#fff"/><circle cx="${N(P.x)}" cy="${N(P.y)}" r="10.5" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`:`<g pointer-events="none"><rect x="${N(P.x-15.5)}" y="${N(P.y-12)}" width="31" height="24" rx="5" fill="#fff"/><rect x="${N(P.x-12)}" y="${N(P.y-8.5)}" width="24" height="17" rx="3" fill="#fff" stroke="#1d1e20" stroke-width="1"/>`;
   g+=`<text x="${N(P.x)}" y="${N(P.y+3.5)}" text-anchor="middle" font-size="9.5" font-family="Geist Mono,ui-monospace,monospace" font-weight="500" fill="#16171a">${mk}</text></g>`}return g}
 
@@ -5294,10 +5300,15 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  {const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),gg=o&&planOpeningGeo(o);if(gg)for(const[k,p]of[[0,gg.p0],[1,gg.p1]]){const q=toS(p);g+=`<circle cx="${N(q.x)}" cy="${N(q.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-oend="${k}" style="cursor:${Math.abs(gg.u.x)>.5?'ew-resize':'ns-resize'}"/>`}}
  g+=dormerPlanSVG();
  // labels
- const DA0=dormerAreas();for(const rm of M.rooms){if(rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
+ const DA0=dormerAreas(),ceilingLines=ceilingPlanLines(),tagObstacles=PR?planTagObstacles(ceilingLines):null;for(const rm of M.rooms){if(rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
   const tagSpot=roomTagSpot(rm,curLv);if(!tagSpot)continue;
   ({cx,cy,rw,rh}=tagSpot);
-  const RT=drawingPrint?.hide.includes('rooms')?'off':M.roomTag||'size';if(RT==='off')continue;const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;const big=PR?wpx>96:true;
+  const RT=drawingPrint?.hide.includes('rooms')?'off':M.roomTag||'size';if(RT==='off')continue;const wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;let big=PR?wpx>96:true;
+  if(PR){
+   const place=printedRoomTag(rm,tagSpot,tagObstacles,s,big);
+   if(place)({cx,cy,big}=place)
+  }
+  const c=toS({x:cx,y:cy});
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
    const nm=esc(rm.name.toUpperCase()),clg=finishedHeight(curLv);g+=`<text x="${N(c.x)}" y="${N(c.y-(big?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
    if(big&&hpx>40)g+=`<text x="${N(c.x)}" y="${N(c.y+12)}" text-anchor="middle" font-size="9.5" fill="#111214">${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='cap'?fmtF(rm.flatHeight??clg)+' FLAT / SLOPE':rm.ceil==='vault'?'VAULTED':`${fmtF(clg).replace(/ /g,'')} CLG`}</text>`;continue}
@@ -5327,7 +5338,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  if(sel&&sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),q=o&&planOpeningGeo(o);if(q){g+=dimLine(q.p0,q.p1,(q.w.t/2*s+20)*(o.rec?extSide(q.w,q.n):1),fmt(o.w),'#2f55d4')}}
  // drawing previews
  g+='<g id="ovl">'+previewSVG()+'</g>';
- g+=ceilingBreakSVG()+floorItemSVG()+calloutsSVG();
+ g+=ceilingBreakSVG(ceilingLines)+floorItemSVG()+calloutsSVG();
  if(PR&&!drawingPrint)g+=annSVG('plan:'+(fdnView?'fdn':curLv),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
@@ -7690,6 +7701,69 @@ function slabOutlineSVG(){
     (!drawingPrint?.hide.includes('rooms')&&b.x-a.x>label.length*7&&b.y-a.y>28?'<text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" fill="#4c525b" stroke="white" stroke-width="4" paint-order="stroke" font-size="11" font-weight="600">'+label+'</text>':'')+'</g>'
  }
  return svg
+}
+// Printed room names use paper-space text sizes. Keep the label block clear
+// of model symbols and visible section cuts without moving the room itself.
+function planTagObstacles(ceilingLines){
+ const boxes=customCuts(curLv).concat(STAIRS().filter(st=>st.lv===curLv||st.lv===curLv-1).map(stairRect),CABS().flatMap(cabRects));
+ const box=(a,b)=>boxes.push({x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)});
+ const segment=(a,b)=>boxes.push({x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y),a,b});
+ for(const [a,b] of ceilingLines)segment({x:a[0],y:a[1]},{x:b[0],y:b[1]});
+ for(const f of FIX()){
+  const {P}=fixFrame(f);box(P(-f.w/2,0),P(f.w/2,f.d))
+ }
+ for(const o of M.openings){
+  if(M.showTags&&o.type!=='opening'&&!drawingPrint?.hide.includes('marks')){
+   const w=W(o.wallId);if(!w)continue;
+   const {x,y}=openingTagCenter(o,w),d=15/view.s;box({x:x-d,y:y-d},{x:x+d,y:y+d})
+  }
+  if(o.type!=='door')continue;
+  const g=planOpeningGeo(o),fam=dType(o).fam;
+  if(!g||!['swing','double','entry'].includes(fam))continue;
+  const d=(o.side||1)*o.w*(fam==='double'?.5:1);
+  box(g.p0,{x:g.p1.x+g.n.x*d,y:g.p1.y+g.n.y*d})
+ }
+ if(!drawingPrint?.hide.includes('sections'))for(const sc of SECS()){
+  if(sc.room&&(sc.li||0)!==curLv)continue;
+  if(sc.kind==='iel'){
+   const r=M.rooms.find(a=>a.id===sc.room);if(!r)continue;
+   const x=r.x+r.w*(sc.marker?.x??.5),y=r.y+r.h*(sc.marker?.y??.27),d=17/view.s;
+   box({x:x-d,y:y-d},{x:x+d,y:y+d})
+  }else{
+   const {a,b}=secLive(sc);
+   segment(a,b)
+  }
+ }
+ return boxes
+}
+function printedRoomTag(r,spot,boxes,s,big){
+ const {cx,cy}=spot;
+ for(const full of big?[true,false]:[false]){
+  _mc.font='bold '+(full?12.5:10)+'px Helvetica, Arial, sans-serif';
+  const width=_mc.measureText(r.name.toUpperCase()).width;
+  const dx=(Math.max(width,full?(r.ceil==='cap'||r.porch?93:64):0)/2+4)/s,dy=(full?17:9)/s;
+  let best=null,dist=Infinity;
+  for(const rect of netRects(r)){
+   const x0=rect.x+dx,x1=rect.x+rect.w-dx,y0=rect.y+dy,y1=rect.y+rect.h-dy;
+   if(x0>x1||y0>y1)continue;
+   const nearby=boxes.filter(q=>q.x1>x0-dx&&q.x0<x1+dx&&q.y1>y0-dy&&q.y0<y1+dy);
+   const xs=new Set([Math.max(x0,Math.min(x1,cx)),x0,x1]),ys=new Set([Math.max(y0,Math.min(y1,cy)),y0,y1]);
+   for(const q of nearby){xs.add(q.x0-dx);xs.add(q.x1+dx);ys.add(q.y0-dy);ys.add(q.y1+dy)}
+   for(const x of xs)for(const y of ys){
+    const d=(x-cx)**2+(y-cy)**2;
+    if(d>=dist||x<x0||x>x1||y<y0||y>y1)continue;
+    if(nearby.some(q=>{
+     if(x<=q.x0-dx||x>=q.x1+dx||y<=q.y0-dy||y>=q.y1+dy)return false;
+     if(!q.a)return true;
+     const u=q.b.x-q.a.x,v=q.b.y-q.a.y;
+     return Math.abs((x-q.a.x)*v-(y-q.a.y)*u)<Math.abs(v)*dx+Math.abs(u)*dy
+    }))continue;
+    best={cx:x,cy:y,big:full};dist=d
+   }
+  }
+  if(best)return best
+ }
+ return null
 }
 function roomTagSpot(rm,li){
  const cuts=customCuts(li).concat(STAIRS().filter(st=>st.lv===li||st.lv===li-1).map(stairRect));

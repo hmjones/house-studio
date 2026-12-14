@@ -169,6 +169,21 @@ const {chromium}=require('playwright')
   })()`)
   assert.equal(kitchen[0],true)
   close(kitchen[1],-1)
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-7,-6,14,12,'Bath');
+   M.sections=[{id:'sec',name:'Cross',a:{x:0,y:-8},b:{x:0,y:8}}];changed()`)
+  const tag=()=>run(`(()=>{
+   const plan=capturePlan(0,false,()=>[.25]),k=.25*DPI
+   const root=new DOMParser().parseFromString('<svg>'+plan.g+'</svg>','image/svg+xml')
+   const label=Array.from(root.querySelectorAll('text')).find(t=>t.textContent==='BATH')
+   return [+label.getAttribute('x')/k+plan.B.x0,(+label.getAttribute('y')+1)/k+plan.B.y0]
+  })()`)
+  assert.ok(Math.abs((await tag())[0])>1)
+  await run("M.sections=[];addFix({kind:'tub',rot:1,x:0,y:0,w:5,d:3});changed()")
+  const [tx,ty]=await tag()
+  assert.ok(Math.abs(tx)>2.8||Math.abs(ty)>3)
+  await run('M.fix=[];changed()')
+  const [cx,cy]=await tag()
+  close(cx,0);close(cy,0)
   assert.deepEqual(errors,[])
   console.log('Level assembly checks passed')
  }finally{await browser.close()}
