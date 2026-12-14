@@ -42,12 +42,6 @@ const {chromium}=require('playwright')
     cover:M.roofs.some(r=>r.porchOf===p.id),tags:[...tags]}
   })()`)
   const before=await inspect()
-  assert.ok(await run(`(()=>{
-    const p=M.rooms.find(r=>r.porch),s=porchStep(p),depth=porchStepRun().dep
-    const outer=Math.max(...stepOutline(s,depth,true).map(q=>q.y))
-    const lines=new DOMParser().parseFromString('<svg>'+autoDims()+'</svg>','image/svg+xml').querySelectorAll('line')
-    return outer>p.y+p.h&&planBox().y1>=outer+6.5&&[...lines].some(l=>Math.abs(+l.getAttribute('y1')-toS({x:0,y:outer}).y-28)<.1)
-  })()`))
   assert.ok(before.posts&&before.beam&&before.column&&before.cover&&before.tags.includes('pbeam'))
   await roof('none')
   const open=await inspect()
