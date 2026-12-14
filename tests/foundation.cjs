@@ -173,7 +173,89 @@ const {chromium}=require('playwright')
   assert.equal(await run('sel.id'),'left')
   await click('({x:7,y:0})')
   assert.equal(await run('sel.id'),'right')
-  console.log('Foundation joins, individual selections, linked supports, drag, nudge, reset and undo passed')
+  // Both ends of the porch front meet their returns, including the dashed
+  // footing beyond the deck. The veneer stays on the original deck edge.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Living');
+   addPorch(-9,-21,18,9);M.fdn={face:'brick'};M.planDetail='fine';fdGuide=false;changed();fit();pbGo('fdn')`)
+  await pause()
+  const porchCorners=()=>run(`(()=>{
+   const f=fdnCalc(),front=f.skirts.find(q=>q.o.y===-1),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
+   return [-1,1].every((sign,i)=>{
+    const side=f.skirts.find(q=>q.o.x===sign);
+    return same(front.footRing[i],{x:sign*(9+side.c+side.fwid/2),y:-21-front.c-front.fwid/2})&&
+     same((front.veneerRing||front.wallRing)[i],{x:sign*9,y:-21})&&
+     ['wallRing','footRing','gapRing','veneerRing'].every(k=>!front[k]||
+      same(front[k][i],side[k][0])&&same(front[k][3-i],side[k][3]))
+   })
+  })()`)
+  assert.ok(await porchCorners())
+  assert.equal(await run('fdnCalc().skirts.length'),3)
+  assert.ok(await run('(()=>{const f=fdnCalc();return [...f.stems,...f.skirts].every(q=>q.gap===1/12&&q.gapRing&&q.veneerRing)})()'))
+  assert.match(await run('capturePlan(0,true,()=>[.25]).g'),/fill="url\(#mBrick\)"/)
+  // Measure the actual front meshes through a slice clear of the steps.
+  const layers=await run(`(()=>{
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const spans=[];
+   R3.group.traverse(m=>{
+    if(!m.isMesh||m.userData.merged||!m.userData.tag?.porchId)return;
+    const {min,max}=new THREE.Box3().setFromObject(m);
+    if(min.x<6&&max.x>6&&min.y<-1.3&&max.y>-1.3&&min.z<-19)
+     spans.push([min.z,max.z].map(z=>(z+21)*12))
+   });
+   return spans.sort((a,b)=>a[0]-b[0])
+  })()`)
+  assert.equal(layers.length,2)
+  const expected=[0,3.625,4.625,12.625]
+  layers.flat().forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<.001))
+  const section=page.locator('#insp .fd-section')
+  await click('({x:-8.85,y:-17})')
+  assert.equal(await run('sel.part'),'wall')
+  assert.match(await page.locator('#insp h4').innerText(),/Porch foundation wall/)
+  assert.equal(await section.locator('svg.wsec').count(),1)
+  assert.match(await section.innerText(),/12 5\/8" total[\s\S]*Brick veneer\s*3 5\/8"\s*Air gap\s*1"\s*Concrete block\s*8"/)
+  await input('t','10"')
+  assert.match(await section.innerText(),/14 5\/8" total/)
+  assert.ok(await porchCorners())
+  await click(wall)
+  assert.match(await section.innerText(),/12 5\/8" total/)
+  await run("M.fdn.face='stone';changed();draw()")
+  await click('({x:-8.85,y:-17})')
+  assert.match(await section.innerText(),/Stone veneer\s*4"\s*Air gap\s*1"/)
+  assert.ok(await porchCorners())
+  await run("M.fdn.face='parged';changed();draw()")
+  await click(wall)
+  assert.match(await section.innerText(),/Parged block/)
+  assert.doesNotMatch(await section.innerText(),/Air gap|veneer/)
+  assert.ok(await porchCorners())
+  await run(`M.fdn.face='brick';M.fdn.drawn=[{kind:'wall',id:'manual',a:{x:-8,y:-6},b:{x:-2,y:-6},t:8/12,fwid:2}];changed();draw()`)
+  await click('({x:-5,y:-6.6})')
+  assert.equal(await run('sel.id'),'manual')
+  assert.match(await section.innerText(),/Brick veneer[\s\S]*Air gap/)
+  await page.locator('#fdFlip').click()
+  assert.ok(await run('fdnCalc().items[0].veneerRing.every(p=>p.y>-6)'))
+  await run('undo()')
+  assert.ok(await run('fdnCalc().items[0].veneerRing.every(p=>p.y<-6)'))
+  // Pick both the porch and house veneer through the actual 3D canvas.
+  await run("setMode('3d');setTool('select');build3dMain()")
+  await pause()
+  const click3=async(x,z)=>{
+   await run(`R3.userMoved=true;R3.controls.target.set(${x},-1.3,${z});
+    R3.persp.position.set(${x},.5,${z}-10);R3.controls.update();render3(true)`)
+   await pause()
+   const p=await run(`(()=>{const b=R3.renderer.domElement.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()`)
+   await page.mouse.click(...p);await pause()
+   assert.equal(await run('sel.part'),'wall')
+   assert.match(await section.innerText(),/Brick veneer[\s\S]*Air gap/)
+   assert.ok(await run('MESHES(R3.group).some(m=>m.userData.tag?.id===sel.id&&m.visible&&m.material===R3.m.sel)'))
+  }
+  await click3(6,-21)
+  assert.ok(await run('sel.porchId'))
+  await page.locator('#fdPorch').click()
+  assert.equal(await run('sel.kind'),'room')
+  assert.ok(await run('MESHES(R3.group).some(m=>m.userData.tag?.porchId===sel.id&&m.visible&&m.material===R3.m.sel)'))
+  await click3(9.65,-12)
+  assert.equal(await run('!!sel.porchId'),false)
+  console.log('Foundation joins, wall layers, porch corners, selections, linked supports, drag, nudge, reset and undo passed')
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
