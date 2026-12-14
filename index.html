@@ -549,8 +549,9 @@ html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{background:#43464c}
 #insp .prop-page>.sec:first-child{border:0;margin-top:0;padding-top:0}
 #insp .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:14px}
 #insp .hip-pitches{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 13px;font-size:12.5px}
-#insp .hip-pitches>label{display:flex;align-items:center;gap:7px;cursor:pointer}
-#insp .hip-pitches input[type=checkbox]{margin:0;accent-color:var(--acc);width:15px;height:15px;cursor:pointer}
+#insp .hip-pitches>label,#insp .dormer-flush{display:flex;align-items:center;gap:7px;cursor:pointer}
+#insp .dormer-flush{width:fit-content;margin:0 0 14px;font-size:12.5px}
+#insp :is(.hip-pitches,.dormer-flush) input[type=checkbox]{margin:0;accent-color:var(--acc);width:15px;height:15px;cursor:pointer}
 #insp .f2 .hip-pitches{align-self:end;min-height:35px;margin:0}
 #insp .choices.hip-profile{grid-template-columns:1fr 1fr}
 #insp .choices.hip-profile button{display:flex;align-items:center;justify-content:center;gap:9px;padding:6px}
@@ -3679,16 +3680,26 @@ const DM=id=>DORS().find(d=>d.id===id);
 function roofFaceAt(x,y,only){let best=null;for(const r of M.roofs){if(only&&r.id!==only)continue;for(const f of roofFaces(r).faces){const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
   let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}
   if(!c)continue;const h=pl.a*x+pl.b*y+pl.c;if(!best||h>best.h)best={r,f,pl,h}}}return best}
+const dormerRoofEdge=(r,d)=>r[d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0']*(d.x+d.y);
 /* where a wall dormer's face goes: the outside face of the house wall under that eave (or the roof's edge line when no wall is found), as a distance along the downhill direction d */
-function dormerWallLine(dm,r,d){const kk=d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0',edge=r[kk]*(d.x+d.y),lv=Math.min(r.onLv||0,LVL().length-1);let ws;try{ws=(lv===curLv&&!SWP)?M.walls:(LVL()[lv].walls||[])}catch(e){ws=M.walls}
- const tc=dm.x*-d.y+dm.y*d.x;let best=null,bd=1.25,bt=0;for(const w of ws){const wu=dir(w);if(Math.abs(wu.x*d.x+wu.y*d.y)>.05)continue;const c=w.a.x*d.x+w.a.y*d.y,ta=w.a.x*-d.y+w.a.y*d.x,tb=w.b.x*-d.y+w.b.y*d.x;if(tc<Math.min(ta,tb)-.1||tc>Math.max(ta,tb)+.1)continue;const f=c+w.t/2,dd=Math.abs(f-edge);if(dd<bd){bd=dd;best=f;bt=w.t}}if(bt)WALLT.set(dm,bt);return best??edge}
-function dormerGeo(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);if(!hit)return null;let{pl}=hit,g=Math.hypot(pl.a,pl.b);if(g<.15)return null;
+function dormerWallLine(dm,r,d,requireWall=false){const edge=dormerRoofEdge(r,d),lv=Math.min(r.onLv||0,LVL().length-1);let ws;try{ws=(lv===curLv&&!SWP)?M.walls:(LVL()[lv].walls||[])}catch(e){ws=M.walls}
+ const tc=dm.x*-d.y+dm.y*d.x;let best=null,bd=1.25,bt=0;for(const w of ws){const wu=dir(w);if(Math.abs(wu.x*d.x+wu.y*d.y)>.05)continue;const c=w.a.x*d.x+w.a.y*d.y,ta=w.a.x*-d.y+w.a.y*d.x,tb=w.b.x*-d.y+w.b.y*d.x;if(tc<Math.min(ta,tb)-.1||tc>Math.max(ta,tb)+.1)continue;const f=c+w.t/2,dd=Math.abs(f-edge);if(dd<bd){bd=dd;best=f;bt=w.t}}if(bt)WALLT.set(dm,bt);return requireWall?best:best??edge}
+// Outside face to outside face, including the clearance for casing on the tighter side.
+const dormerMinWidth=dm=>dm.w+2*(dormerT(dm).tS+4.5/12+Math.abs(dm.wo||0));
+function dormerGeo(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
+ // With no eave overhang the wall face may lie exactly on the roof polygon's boundary.
+ if(!hit&&dm.wall){
+  const r=RF(dm.roof);if(!r)return null;
+  const x=Math.max(r.x0+.001,Math.min(r.x1-.001,dm.x)),y=Math.max(r.y0+.001,Math.min(r.y1-.001,dm.y));
+  if(Math.hypot(x-dm.x,y-dm.y)<1.251)hit=roofFaceAt(x,y,dm.roof)
+ }
+ if(!hit)return null;let{pl}=hit,g=Math.hypot(pl.a,pl.b);if(g<.15)return null;
  // downhill direction snapped to the plan axes (roof faces here always slope along x or y)
  let d=Math.abs(pl.a)>Math.abs(pl.b)?{x:-Math.sign(pl.a),y:0}:{x:0,y:-Math.sign(pl.b)};const m=Math.abs(d.x?pl.a:pl.b);const u={x:-d.y,y:d.x};
  /* a wall dormer stays locked to the wall: its face is the house wall carried on up. Pulled well away from it, it is an ordinary dormer again */
  let wall=!!dm.wall;if(wall){const dist=dormerWallLine(dm,hit.r,d)-(dm.x*d.x+dm.y*d.y);if(Math.abs(dist)>1e-3){if(Math.abs(dist)<.75){dm.x=+(dm.x+d.x*dist).toFixed(4);dm.y=+(dm.y+d.y*dist).toFixed(4);const h2=roofFaceAt(dm.x,dm.y,dm.roof);if(h2){hit=h2;pl=h2.pl}}else{delete dm.wall;wall=false}}}
  const hP=pl.a*dm.x+pl.b*dm.y+pl.c,// each side: 4" cheek wall plus 5" inside for jack and king studs under the interior casing; above: 2x10 header plus a double top plate
- /* wide enough inside for 3-1/2" casing each side of the window plus 1" of drywall past it */W=Math.max(dm.dw||0,dm.w+2*(dormerT(dm).tS+4.5/12)+2*Math.abs(dm.wo||0)),wo=dm.wo||0,curb=wall?(dm.curb??.5):Math.max(1/3,dm.curb??.5),head=13/12,zt=hP+curb+dm.h+head,D=(zt-hP)/m,ovf=dm.ovf??.75,ovs=dm.ovs??1/3,/* side overhang 4" unless set */ov=ovf,th=hit.r.th||.75;
+ /* wide enough inside for 3-1/2" casing each side of the window plus 1" of drywall past it */W=Math.max(dm.dw||0,dormerMinWidth(dm)),wo=dm.wo||0,curb=wall?(dm.curb??.5):Math.max(1/3,dm.curb??.5),head=13/12,zt=hP+curb+dm.h+head,D=(zt-hP)/m,ovf=dm.ovf??.75,ovs=dm.ovs??1/3,/* side overhang 4" unless set */ov=ovf,th=hit.r.th||.75;
  const toW=(t,q,h)=>[dm.x+u.x*t-d.x*q,dm.y+u.y*t-d.y*q,h];
  const pd=dm.type==='shed'?(dm.pitch||3)/12:(dm.pitch||12)/12;let planes;
  if(dm.type==='shed')planes=[{A:0,B:pd,C:zt}];
@@ -3703,9 +3714,13 @@ function dormerGeo(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);if(!hit)return null
  const E={x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
  // keep only the true eave edges for fascia: the front, plus the sides for gable/hip
  const front=[toW(-T,-ovf,0),toW(T,-ovf,0)];
- // the whole dormer, overhangs included, must sit on this one roof face (no valleys, hips or ridges under it)
+ // A wall dormer's front overhang can project past the main eave. Test it at
+ // the wall line, keeping the full width and all hip, valley and ridge checks.
+ const limit=wall?Math.min(dm.x*d.x+dm.y*d.y,dormerRoofEdge(hit.r,d))-.001:Infinity;
  for(const f of faces){const cx=f.reduce((s,p)=>s+p[0],0)/f.length,cy=f.reduce((s,p)=>s+p[1],0)/f.length;
-  for(const P of [[cx,cy],...f.map(p=>[cx+(p[0]-cx)*.96,cy+(p[1]-cy)*.96])]){const h2=roofFaceAt(P[0],P[1]);if(!h2||h2.r!==hit.r||Math.abs(h2.pl.a-pl.a)+Math.abs(h2.pl.b-pl.b)+Math.abs(h2.pl.c-pl.c)>1e-3)return null}}
+  for(const P of [[cx,cy],...f.map(p=>[cx+(p[0]-cx)*.96,cy+(p[1]-cy)*.96])]){
+   const past=Math.max(0,P[0]*d.x+P[1]*d.y-limit),h2=roofFaceAt(P[0]-past*d.x,P[1]-past*d.y);
+   if(!h2||h2.r!==hit.r||Math.abs(h2.pl.a-pl.a)+Math.abs(h2.pl.b-pl.b)+Math.abs(h2.pl.c-pl.c)>1e-3)return null}}
  return{hit,d,u,m,hP,W,wo,zt,D,ov,ovs,ovf,T,th,pd,faces,E,toW,curb,head,front,wall,lvRef:wall?hP+curb+dm.h-1:hP}}
 /* a wall dormer: slid down until its front lines up with the outside face of the wall below. The house wall carries on up as its front, and the main roof's overhang is split there */
 function dormerWallSnap(dm,G0){const G=G0||dormerGeo(dm);if(!G)return;const d=G.d,r=G.hit.r,wl=dormerWallLine(dm,r,d),f=dm.x*d.x+dm.y*d.y,dist=wl-f;
@@ -4734,12 +4749,25 @@ function dormerHoles(lv,elev){const out=[];
  for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==lv)continue;const hit=dormerReachT(dm,G);if(!hit)continue;/* a wall dormer's own face wall is not a wall it opens through */if(G.wall&&hit.q<dormerT(dm).tF+.3)continue;const ti=G.W/2-dormerT(dm).tS+.04;
   for(const w of M.walls){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-hit.q)>.05)continue;
    const sAt=t=>{const p=G.toW(t,hit.q,0);return (p[0]-w.a.x)*wu.x+(p[1]-w.a.y)*wu.y};let s0=sAt(-ti),s1=sAt(ti);if(s0>s1)[s0,s1]=[s1,s0];s0=Math.max(s0,0);s1=Math.min(s1,len(w));/* the opening stops under the dormer's ceiling: the wall above it, up to whatever roof it meets, stays */const top=(dm.type==='shed'?G.zt+G.pd*Math.max(0,hit.q-hit.t/2):G.zt)-.6;if(s1-s0>.05)out.push({dm:dm.id,wallId:w.id,s0,s1,top})}}return out}
+// Share the front-wall grip's movement with the inspector. Keep the sill level
+// unless an ordinary dormer needs to clear the roof at its new position.
+function moveDormerFront(dm,G,k,flush){
+ dm.x+=G.d.x*k;dm.y+=G.d.y*k;
+ const curb=G.curb+G.m*k;
+ if(flush){
+  if(!G.wall&&k>0)dm.setback=k;
+  dm.wall=true;dm.curb=curb
+ }else{
+  delete dm.wall;delete dm.setback;dm.curb=Math.max(1/3,curb)
+ }
+}
 /* move one part of a dormer by k feet, level, along its own arrow: a side wall (op 's', side sd) out or in, the front wall (op 'f') out or in with the window holding its height, or the window (op 'w') along its wall. Returns what to tell the person, or null if it does not fit */
 function dormerPartMove(id,op,sd,k){const dm=DM(id),G=dm&&dormerGeo(dm);if(!G)return null;const inset=dormerT(dm).tS+5/12,wo=G.wo,hw=dm.w/2;let msg='';
  if(op==='s'){const L0=-G.W/2,R0=G.W/2;let L=L0,Rr=R0;if(sd>0)Rr=Math.max(wo+hw+inset,R0+k);else L=Math.min(wo-hw-inset,L0-k);const c=(L+Rr)/2;dm.dw=Rr-L;dm.x+=G.u.x*c;dm.y+=G.u.y*c;dm.wo=wo-c;if(Math.abs(dm.wo)<1e-6)delete dm.wo;msg=`Dormer ${fmt(dm.dw)} wide`}
- else if(op==='f'){const c0=G.curb;dm.x+=G.d.x*k;dm.y+=G.d.y*k;dm.curb=Math.max(1/3,c0+G.m*k);msg=k>=0?`Front wall out ${fmt(k)}`:`Front wall in ${fmt(-k)}`;
-  /* pulled out to the wall below: it locks flush and becomes a wall dormer, its face carrying on up from the wall */
-  {const r=G.hit.r,d=G.d,dist=dormerWallLine(dm,r,d)-(dm.x*d.x+dm.y*d.y);if(Math.abs(d.x)+Math.abs(d.y)>.99&&dist<.75&&dist>-.75){dm.x=+(dm.x+d.x*dist).toFixed(4);dm.y=+(dm.y+d.y*dist).toFixed(4);dm.curb=Math.max(1/3,dm.curb+G.m*dist);dm.wall=true;msg='Wall dormer: flush with the wall below'}else delete dm.wall}}
+ else if(op==='f'){
+  const d=G.d,dist=dormerWallLine(dm,G.hit.r,d)-(dm.x*d.x+dm.y*d.y),flush=Math.abs(dist-k)<.75;
+  moveDormerFront(dm,G,flush?dist:k,flush);
+  msg=flush?'Wall dormer: flush with the wall below':k>=0?`Front wall out ${fmt(k)}`:`Front wall in ${fmt(-k)}`}
  else if(op==='w'){const lim=Math.max(0,G.W/2-inset-hw);dm.wo=Math.max(-lim,Math.min(lim,wo+k));msg=Math.abs(dm.wo)<1e-6?'Window centered':`Window ${fmt(Math.abs(dm.wo))} off center`}
  return dormerOK(dm)?msg:null}
 function dormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
@@ -4779,6 +4807,56 @@ function dormerPlanSVG(){let g='<defs><marker id="darr" viewBox="0 0 10 10" refX
    g+=`<g pointer-events="none"><line x1="${N(A.x-ax.x*k)}" y1="${N(A.y-ax.y*k)}" x2="${N(A.x+ax.x*k)}" y2="${N(A.y+ax.y*k)}" stroke="#2f55d4" stroke-width="2" marker-end="url(#darr)" marker-start="url(#darr)"/></g>`}}
  return g}
 
+const dormerSummary=G=>G?fs(G.D)+' deep · '+fs(G.W+2*G.ovs)+' wide with overhangs':'Not on a sloped face';
+const dormerFlushField=G=>G?`<label class="dormer-flush"><input type="checkbox" id="dflush" ${G.wall?'checked':''}>Flush with wall</label>`:'';
+const dormerSizeFields=(dm,G)=>G?`${dormerFlushField(G)}
+ <div class="f" title="Measured between the outside faces of the side walls. Clear to fit the window."><label for="dwidth">Overall width</label><input type="text" id="dwidth" value="${esc(fmtF(G.W))}"></div>
+ ${headField(dm)}`:'';
+function bindDormerSize(dm,G){
+ if(!G)return;
+ const reject=msg=>{toast(msg);renderInsp()};
+ // Check a copy so a rejected edit cannot change the wall lock, the opening or undo history.
+ const fits=next=>{
+  const wall=!!next.wall,g=dormerOK(next);
+  return g&&g.faces.length&&g.d.x===G.d.x&&g.d.y===G.d.y&&g.wall===wall
+ };
+ const apply=next=>{
+  const idx=DORS().findIndex(d=>d.id===next.id);
+  if(idx<0||JSON.stringify(DORS()[idx])===JSON.stringify(next))return renderInsp();
+  const b=snapshot();DORS()[idx]=next;
+  commit(b)
+ };
+ $('#dflush').onchange=e=>{
+  const flush=e.target.checked,d=G.d,line=dormerWallLine(dm,G.hit.r,d,flush);
+  if(line==null)return reject('No wall under this part of the eave');
+  const dist=line-(dm.x*d.x+dm.y*d.y);
+  // Older wall dormers may have no previous setback. Start a foot up the slope.
+  const offsets=flush?[dist]:[dist-1];
+  if(!flush&&dm.setback>0&&dm.setback!==1)offsets.unshift(dist-dm.setback);
+  for(const k of offsets){
+   const next={...dm};moveDormerFront(next,G,k,flush);
+   if(!fits(next))continue;
+   apply(next);
+   if(next.curb>G.curb+G.m*k+1/96)toast('Window raised to clear the roof');
+   return
+  }
+  reject(flush?'No room for this dormer at the wall':'No room to move this dormer up the roof')
+ };
+ const width=$('#dwidth');
+ if(width)width.onchange=e=>{
+  const t=e.target.value.trim(),next={...dm};
+  if(!t)delete next.dw;
+  else{
+   const parsed=tdParse(t),v=parsed&&!parsed.rel?parsed.v:/^\d+[- ]\d+$/.test(t)?parseLen(t):NaN;
+   if(!Number.isFinite(v))return reject('Enter a width in feet or inches');
+   const min=dormerMinWidth(dm);
+   if(v<min-EPS)return reject(`The window and trim need at least ${fmtF(Math.ceil(min*192-EPS)/192)}`);
+   next.dw=v
+  }
+  if(!fits(next))return reject('That width crosses a roof edge or another dormer');
+  apply(next)
+ }
+}
 // Dormer head height: top of the window above the floor it opens into. Setting it slides the dormer up or down the roof.
 function dormerHead(dm){const G=dormerGeo(dm);if(!G)return null;return G.hP+G.curb+dm.h-lvZ(dormerLevel(G))}
 function setDormerHead(dm,head,wallSnap=.75){const G=dormerGeo(dm);if(!G)return false;const lz=lvZ(dormerLevel(G)),ox=dm.x,oy=dm.y,oc=dm.curb,ow=dm.wall;
@@ -7029,44 +7107,45 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    ['Right wall',T0.sty.name.replace(/^Exterior · /,''),'dwall',dm.id+':s-1']
   ];
   insp.innerHTML=`<div class="eye">${rf?esc(rf.name):'Roof'}</div><h4>Dormer</h4>
-  <div class="f"><label>Size</label><span class="val">${G?fs(G.W+2*G.ovs)+' wide · '+fs(G.D)+' deep':'Not on a sloped face'}</span></div>
-  ${headField(dm)}
+  <div class="sub">${dormerSummary(G)}</div>
+  ${dormerSizeFields(dm,G)}
   <div class="f"><label>Ceiling inside</label>${segHTML('dceil',[['flat','Flat'],['roof','Follows dormer roof']],dm.ceil||(dm.type==='shed'?'roof':'flat'))}</div>
   <div class="eyeb">Parts</div>
   ${parts.map(([label,value])=>`<button type="button" class="part-link"><span>${label}</span><strong>${esc(value)}</strong></button>`).join('')}
   <div class="acts"><button class="btn" id="ddup">Duplicate</button><button class="btn" id="del">Delete dormer</button></div>
   <p class="note">Drag the handles to move it along the roof. Click a part on its own to edit just that part.</p>`;
   $('#ddup').onclick=()=>duplicateDormer(dm);
-  bindHead(dm);bindSeg('dceil',v=>{dm.ceil=v});const go=(k,id)=>()=>{sel=k==='dwall'?{kind:k,id,dm:dm.id}:{kind:k,id};changedSel()};
+  bindDormerSize(dm,G);bindHead(dm);bindSeg('dceil',v=>{dm.ceil=v});const go=(k,id)=>()=>{sel=k==='dwall'?{kind:k,id,dm:dm.id}:{kind:k,id};changedSel()};
   insp.querySelectorAll('.part-link').forEach((button,i)=>{
    const [,,kind,id]=parts[i];
    button.onclick=go(kind,id);
   });
   $('#del').onclick=delSel;return}
- if(sel.kind==='dwall'){const[did,part]=sel.id.split(':'),dm=DM(did);if(!dm){sel=null;return renderInsp()}const T0=dormerT(dm),key=part==='f'?'fwt':'swt',ty=part==='f'?T0.fty:T0.sty,cur=ty.id;
+  if(sel.kind==='dwall'){const[did,part]=sel.id.split(':'),dm=DM(did);if(!dm){sel=null;return renderInsp()}const G=part==='f'?dormerGeo(dm):null,T0=dormerT(dm),key=part==='f'?'fwt':'swt',ty=part==='f'?T0.fty:T0.sty,cur=ty.id;
   const opt=t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`;
   insp.innerHTML=`<div class="eye">Dormer</div><h4>${part==='f'?'Front':part==='s1'?'Left':'Right'} wall</h4><div class="sub">${part==='f'?'Window height stays fixed':'Wall type applies to both sides'}</div>
+  ${dormerFlushField(G)}
   <div class="f"><label for="dwt">Type</label><select id="dwt"><optgroup label="Exterior">${WTS().filter(t=>t.fn==='ext').map(opt).join('')}</optgroup></select></div>
   ${wtSection(exWallType(ty))}
   <p class="note">${fmtIn(wtThick(ty)*12)} thick.</p>
   <div class="acts"><button class="btn dark" id="dwall2">Select whole dormer</button></div><div class="acts"><button class="btn" id="dwted">Edit type</button></div>`;
   $('#dwt').onchange=e=>{const b=snapshot(),old=dm[key];if(e.target.value)dm[key]=e.target.value;else delete dm[key];if(!dormerOK(dm)){if(old===undefined)delete dm[key];else dm[key]=old;toast('No room on this roof face for walls that thick');return renderInsp()}commit(b)};
-  $('#dwall2').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};$('#dwted').onclick=()=>{typeEdit=ty.id;renderInsp()};return}
+  bindDormerSize(dm,G);$('#dwall2').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};$('#dwted').onclick=()=>{typeEdit=ty.id;renderInsp()};return}
  if(sel.kind==='dormer'){const dm=DM(sel.id);if(!dm){sel=null;return renderInsp()}const G=dormerGeo(dm),rf=M.roofs.find(r=>r.id===dm.roof);
   const tname=dm.type[0].toUpperCase()+dm.type.slice(1);
-  insp.innerHTML=`<h4>${tname} dormer roof</h4><div class="sub">${G?fs(G.W+2*G.ovs)+' wide · '+fs(G.D)+' deep':'Not on a sloped face'}${rf?' · on '+esc(rf.name):''}</div>
+  insp.innerHTML=`<h4>${tname} dormer roof</h4><div class="sub">${dormerSummary(G)}${rf?' · on '+esc(rf.name):''}</div>
   <div class="f"><label>Roof</label>${segHTML('dty',[['shed','Shed'],['gable','Gable'],['hip','Hip']],dm.type)}</div>
   <div class="f"><label>Pitch</label>${dm.type==='shed'?segHTML('dpi',[[2,'2/12'],[3,'3/12'],[4,'4/12'],[6,'6/12']],dm.pitch):segHTML('dpi',[[8,'8/12'],[10,'10/12'],[12,'12/12'],[14,'14/12']],dm.pitch)}</div>
-  ${headField(dm)}
+  ${dormerSizeFields(dm,G)}
   <div class="f"><label for="dovs">Side overhang</label><input type="text" id="dovs" value="${esc(fmt(dm.ovs??1/3))}"></div>
   <div class="f"><label for="dovf">Front overhang</label><input type="text" id="dovf" value="${esc(fmt(dm.ovf??.75))}"></div>
   <div class="f"><label>Rafter tails</label>${segHTML('dtl',TAIL_STY,dm.tails||'none')}</div>${dm.tails&&dm.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('dtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],dm.tsz||'2x6')}</div><div class="f"><label>Spacing</label>${segHTML('dtp',[[16,'16" o.c.'],[24,'24" o.c.']],dm.tsp||24)}</div>`:''}
   <div class="acts"><button class="btn dark" id="dsall">Select whole dormer</button></div>
-  <p class="note">The dormer is sized by its window. Drag the handles to move the whole dormer along the roof, or drag the edge of its roof to set the overhang.</p>`;
+  <p class="note">Drag the handles to move the whole dormer along the roof, or drag the edge of its roof to set the overhang.</p>`;
   const safe=f=>v=>{const k=JSON.stringify(dm);f(v);if(!dormerOK(dm)){Object.assign(dm,JSON.parse(k));toast('No room on this roof face for that')}};
   bindSeg('dty',safe(v=>{const was=dm.type;dm.type=v;if((was==='shed')!==(v==='shed'))dm.pitch=v==='shed'?3:12}));bindSeg('dpi',safe(v=>{dm.pitch=+v}));bindSeg('dtl',v=>{dm.tails=v});bindSeg('dtz',v=>{dm.tsz=v});bindSeg('dtp',v=>{dm.tsp=+v});
   for(const[id,k]of[['dovs','ovs'],['dovf','ovf']])$('#'+id).onchange=e=>{const v=parseLen(e.target.value);if(!(v>=0&&v<=3)){toast('Overhang must be between 0 and 3\'');return renderInsp()}const b=snapshot(),old=dm[k];dm[k]=v;if(!dormerOK(dm)){if(old===undefined)delete dm[k];else dm[k]=old;toast('No room on this roof face for that overhang');return renderInsp()}commit(b)};
-  bindHead(dm);$('#dsall').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};return}
+  bindDormerSize(dm,G);bindHead(dm);$('#dsall').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};return}
  if(sel.kind==='dwin'){const dm=DM(sel.id);if(!dm){sel=null;return renderInsp()}const o={w:dm.w,h:dm.h,style:dm.style,gx:dm.gx,gy:dm.gy,ux:dm.ux,sashes:dm.sashes},Lt=lites(o),n=Lt.gx*Lt.gy;
   insp.innerHTML=`<h4>Dormer window</h4><div class="sub">Drag an edge to resize · the dormer follows</div>
   <div class="f"><label for="dww">Width</label><input type="text" id="dww" value="${esc(fmt(dm.w))}"></div>

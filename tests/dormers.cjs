@@ -1,0 +1,116 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  page.setDefaultTimeout(5000)
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const flush=page.getByRole('checkbox',{name:'Flush with wall'})
+  const width=page.getByLabel('Overall width',{exact:true})
+  const setWidth=async text=>{await width.fill(text);await width.press('Enter')}
+  const whole=()=>page.getByRole('button',{name:'Select whole dormer'}).click()
+  const part=name=>page.locator('.part-link').filter({hasText:name}).click()
+  const dormer=()=>run('DORS()[0]')
+  const head=()=>run('dormerHead(DORS()[0])')
+  const eaves=()=>run('eaveRuns(M.roofs[0]).filter(q=>q.o.y===1).map(q=>[q.a,q.b])')
+  const select=()=>run("sel={kind:'dgroup',id:DORS()[0].id};changedSel()")
+  // Roof on the upper level while the user is working from the lower level.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-17,-17,34,34,'Living');addLevel();
+   LVL()[1].h=M.wallH=3;
+   Object.assign(addRoofRect(-17.297,-17.297,17.297,17.297,'gable'),{onLv:1,ridge:'x',pitch:12});
+   switchLevel(0);addDormer({roof:M.roofs[0].id,x:0,y:15});
+   changed();fit();setMode('3d');setTool('select');sel={kind:'dormer',id:DORS()[0].id};changedSel();build3dMain()`)
+  const start=await dormer(),originalHead=await head(),auto=await width.inputValue()
+  const face=await run("17+levelArr(1,'walls').find(w=>w.a.y===17&&w.b.y===17).t/2")
+  assert.equal(await flush.isChecked(),false)
+  await flush.check()
+  assert.equal((await dormer()).y,face)
+  assert.equal(await head(),originalHead)
+  await whole()
+  assert.ok(await flush.isChecked())
+  await setWidth("14'")
+  const wide=await dormer()
+  assert.equal(wide.dw,14)
+  assert.equal(wide.w,start.w)
+  assert.equal(wide.x,start.x)
+  assert.equal(wide.wo,undefined)
+  assert.deepEqual((await eaves()).map(([a,b])=>b<0?b:a),[-7,7])
+  await run('undo()')
+  assert.equal((await dormer()).dw,undefined)
+  assert.equal((await dormer()).wall,true)
+  await run('redo()')
+  assert.deepEqual(await dormer(),wide)
+  await run('PID=newPID();saveNow();openProject(PID)')
+  await select()
+  assert.equal(await width.inputValue(),`14'-0"`)
+  assert.ok(await flush.isChecked())
+  await part('Front wall')
+  await flush.uncheck()
+  assert.equal((await dormer()).y,start.y)
+  assert.equal(await head(),originalHead)
+  assert.equal((await eaves()).length,1)
+  // Dragging the front or a single side must also update the inspector.
+  await run(`dormerPartMove(DORS()[0].id,'f',0,2.25);dormerPartMove(DORS()[0].id,'s',1,1);changed()`)
+  assert.ok(await flush.isChecked())
+  await whole()
+  assert.equal(await width.inputValue(),`15'-0"`)
+  const offset=await dormer()
+  await setWidth(`12'-6 1/2"`)
+  const resized=await dormer()
+  assert.equal(resized.dw,12+6.5/12)
+  assert.equal(resized.wo,offset.wo)
+  assert.equal(resized.x,offset.x)
+  await part('Roof')
+  await page.locator('#dovs').fill('6"')
+  await page.locator('#dovs').press('Enter')
+  assert.equal(await width.inputValue(),`12'-6 1/2"`)
+  // There is room for the original width and the neighbor, but not 18 feet.
+  await run("addDormer({roof:M.roofs[0].id,x:11,y:15});changed()")
+  const before=await run('[snapshot(),hist.length]')
+  for(const bad of ['5','18','60','abc']){
+   await setWidth(bad)
+   assert.deepEqual(await run('[snapshot(),hist.length]'),before,bad)
+  }
+  await setWidth('')
+  assert.equal((await dormer()).dw,undefined)
+  assert.notEqual(await width.inputValue(),auto,'automatic width also accommodates an offset window')
+  // A previously saved wall dormer has no remembered setback.
+  await run('delete DORS()[0].setback;changed()')
+  await flush.uncheck()
+  assert.equal((await dormer()).y,face-1)
+  // A projecting rake can pass the eave, even when there is no main overhang.
+  // Use the exact wall face on each side of a rotated roof.
+  await run(`M.dormers=[];addDormer({roof:M.roofs[0].id,x:15,y:0});
+   Object.assign(M.roofs[0],{ridge:'y',ov:0,x0:-${face},x1:${face}});changed()`)
+  await select()
+  await flush.check()
+  assert.equal((await dormer()).x,face)
+  await flush.uncheck()
+  await run('M.roofs[0].ov=.5;DORS()[0].x=-15;changed()')
+  await flush.check()
+  assert.equal((await dormer()).x,-face)
+  assert.equal((await dormer()).y,0)
+  await flush.uncheck()
+  // A freestanding roof edge is not a wall to snap to.
+  await run('M.roofs[0].x0=-20;changed()')
+  const free=await dormer()
+  await flush.click()
+  assert.equal(await flush.isChecked(),false)
+  assert.deepEqual(await dormer(),free)
+  assert.deepEqual(errors,[])
+  console.log('Dormer flush placement, width, eaves, part edits, validation, undo and save passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
