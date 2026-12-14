@@ -21,9 +21,14 @@ The site model interpolates perimeter grades over the building bounds. Retaining
 
 Roof warnings are geometric review prompts. Near-corner valley gaps use a tolerance and wall heights are sampled. Check the actual intersections and finishes visually in the 15-sheet rehearsal.
 
+## 3. Views, annotations and details — in progress
+
+- [x] Drag a plan callout, edit the crop, move the bubble, and optionally follow an enclosed door. Show drawing and sheet numbers from live placements. Move the viewport to a different sheet and test renumbering, undo and local reopening in tests/drawings.cjs.
+- [x] Open saved drawings from the Project Browser. Support independent scales, halftone linework, layer controls, section depth and local markup. Duplicate with or without local markup.
+- [ ] Extend dimension and drafting tools, add editable office details and verify a mixed-scale sheet.
+
 ## Remaining release checks
 
-3. Author linked crops, references, editable details, dimensions and annotations. Move a view between mixed-scale sheets and check references.
 4. Verify permanent marks, four live schedules, classified areas and six dimensioned interior elevations after revisions.
 5. Produce coordinated lighting views and publish a checked, indexed sheet set. Check full-size PDF scale.
 6. Build a private project from scratch, revise level height, dormer and sheet number, undo and redo, reopen and compare all 15 exported sheets.
