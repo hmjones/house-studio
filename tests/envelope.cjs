@@ -1,0 +1,68 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-20,-14,40,28,'Living');
+   addRoofRect(-20,-14,20,14,'gable').pitch=15;
+   addLevel();addRoom(-19,-13,38,26,'Loft');changed();fit();setTool('select');
+   sel={kind:'room',id:M.rooms.at(-1).id};changedSel()`)
+  await page.locator('#rceil .sxb').click({timeout:3000})
+  await page.locator('#rceil [data-v=cap]').click({timeout:3000})
+  await page.locator('#flatHeight').fill("8'")
+  await page.locator('#flatHeight').press('Tab')
+  await pause()
+  const layout=()=>run(`(()=>{const c=ceilingLayout(M.rooms.at(-1),1);return [c.lines.length,c.at(0,0),c.at(0,10)]})()`)
+  assert.deepEqual(await layout(),[2,8,4])
+  await run("setMode('3d');build3dMain();R3.group.updateMatrixWorld(true)")
+  const ray=()=>run(`new THREE.Raycaster(new THREE.Vector3(1,12,1),new THREE.Vector3(0,1,0)).intersectObject(R3.group,true).find(h=>h.object.isMesh)?.point.y`)
+  assert.ok(Math.abs(await ray()-18)<.001)
+  await run(`addDormer({x:-6,y:10,roof:M.roofs[0].id,pitch:6,h:3});changed();build3dMain()`)
+  assert.equal(await run('!!dormerGeo(DORS()[0])'),true)
+  await run(`switchLevel(0);addPorch(-6,-22,12,8).pitch=3;syncPorches();switchLevel(1);
+   M.sections=[{id:'cross',name:'Dormer section',a:{x:6,y:-17},b:{x:6,y:17}}];changed()`)
+  const check=()=>run(`(()=>{
+   const dm=DORS()[0],room=M.rooms.at(-1),c=ceilingLayout(room,1)
+   const a=capturePlan(1,false,()=>[.25]),b=captureRoof(.25)
+   const el=['front','rear','left','right','sec:cross'].map(k=>captureElev(k,.25))
+   return {mark:schedule().marks[dm.id],old:c.at(-6,9),next:c.at(6,9),breaks:c.lines.length,
+    slopes:b.g.match(/[^<>]{1,7}:12/g),valid:[a,b,...el].every(v=>v.g.length>100&&!/NaN|Infinity/.test(v.g)),
+    plan:a.g,roof:b.g,views:el.map(v=>v.g)}
+  })()`)
+  const before=await check()
+  await run(`(()=>{const b=snapshot();DORS()[0].x=6;switchLevel(0);M.rooms.find(r=>r.porch).pitch=4;syncPorches();switchLevel(1);commit(b)})()`)
+  const after=await check()
+  assert.ok(before.valid&&after.valid)
+  assert.equal(before.mark,after.mark)
+  assert.equal(after.breaks,4)
+  assert.equal(before.old,8)
+  assert.equal(after.next,8)
+  assert.ok(Math.abs(before.next-5.25)<.001&&Math.abs(after.old-5.25)<.001)
+  assert.ok(before.slopes.includes('3:12'))
+  assert.deepEqual([...new Set(after.slopes)].sort(),['15:12','4:12','6:12'])
+  assert.notEqual(before.plan,after.plan)
+  assert.notEqual(before.roof,after.roof)
+  assert.notEqual(before.views[4],after.views[4])
+  await run('undo()')
+  assert.equal(await run('DORS()[0].x'),-6)
+  await run('redo()')
+  assert.equal(await run('DORS()[0].x'),6)
+  assert.deepEqual(errors,[])
+  console.log('Roof and ceiling checks passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

@@ -13,9 +13,14 @@ Track implementation separately from the full drawing-set rehearsal. Keep custom
 
 The site model interpolates perimeter grades over the building bounds. Retaining walls are landing returns. Review nonrectangular setbacks, oblique walls and the actual sheet graphics separately during the private rehearsal.
 
+## 2. Roof and envelope — in progress
+
+- [x] Add a room-level slope-to-flat ceiling, preview section, automatic plan breaks and a modeled flat lid. Split knee walls at dormer openings.
+- [x] Move a dormer across the ceiling break and change porch pitch. Inspect plan and roof output, all exterior captures, section and mark. Verify the old location returns to the slope and the new location reaches the flat lid.
+- [ ] Resolve stone entry surrounds and check roof intersections and exposed details.
+
 ## Remaining release checks
 
-2. Resolve mixed pitches, slope-to-flat ceilings, dormer interiors and openings. Move a dormer and verify regenerated edges, marks and finishes.
 3. Author linked crops, references, editable details, dimensions and annotations. Move a view between mixed-scale sheets and check references.
 4. Verify permanent marks, four live schedules, classified areas and six dimensioned interior elevations after revisions.
 5. Produce coordinated lighting views and publish a checked, indexed sheet set. Check full-size PDF scale.
