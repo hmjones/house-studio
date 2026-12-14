@@ -7158,7 +7158,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));tg.setIndex(I);tg.computeVertexNormals();const tm=new THREE.Mesh(tg,gr?gr.material:m.floor);tm.receiveShadow=true;G.add(tm)}
    const hAt=(x,y)=>site?site.at(x,y):gz+(S.fall?lotGrade(x,y)*padBlend(x,y):0);
    for(const p of site?.pads||[]){
-    TAG={kind:'opening',id:p.id};
+    TAG={kind:'opening',id:p.id,siteOnly:true};
     const place=(a,width,h,base)=>{const q=p.point(a,p.start+p.depth/2);
      add(new THREE.BoxGeometry(width,h,p.depth),m.wall,q.x,base+h/2,q.y,-Math.atan2(p.u.y,p.u.x),true,true)};
     place(0,p.half*2,1/3,p.z-1/3);
@@ -7166,7 +7166,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    }
    for(const wall of site?.retaining||[]){
     const [a,,c]=wall.corners;
-    TAG={kind:'fdn',id:'fdn',retaining:wall.index};
+    TAG={kind:'fdn',id:'fdn',retaining:wall.index,siteOnly:true};
     add(new THREE.BoxGeometry(Math.abs(c.x-a.x),wall.top-wall.bottom,Math.abs(c.y-a.y)),m.wall,
      (a.x+c.x)/2,(wall.top+wall.bottom)/2,(a.y+c.y)/2,0,true,true)
    }
@@ -8262,9 +8262,20 @@ const OFFICE_DEF={firm:'PLANK & PILLOW',url:'www.plankandpillow.com/house-plans'
   h2:'Single Use License Agreement',p2:["Purchasing this stock house plan grants you a Single Use License. This license entitles the purchaser to construct one and only one dwelling from the plans, after which the license expires.",
   "This plan, its design, and all its associated copyrights and intellectual property rights remain the property of the original designer. You are not permitted to sell, lend, or distribute copies of the plans, whether modified or unmodified, to third parties. Unauthorized reproduction, sale, or transfer of the plans constitutes a violation of copyright law and may result in legal action.",
   "If you wish to build additional homes from this plan, you are required to purchase a new license for each additional build."]}]};
-// office settings live with the browser, so every project's sheets carry them
-function OFFICE(){try{return{...OFFICE_DEF,...JSON.parse(localStorage.getItem('hs-office')||'{}')}}catch(e){return{...OFFICE_DEF}}}
-function setOffice(o){try{localStorage.setItem('hs-office',JSON.stringify(o))}catch(e){toast('Office settings could not be saved. Check browser storage.')}}
+// Follow this device's office by default. A project copy can travel with an
+// issued model without overwriting the receiving designer's office settings.
+function OFFICE(){
+ if(M.tb?.office){
+  const o=structuredClone(M.tb.office);
+  if(o.logo&&!/^data:image\/[\w.+-]+;base64,[a-z0-9+/=]+$/i.test(o.logo))delete o.logo;
+  return o
+ }
+ try{return{...OFFICE_DEF,...JSON.parse(localStorage.getItem('hs-office')||'{}')}}catch(e){return{...OFFICE_DEF}}
+}
+function setOffice(o){
+ if(M.tb?.office){const b=snapshot();M.tb.office=structuredClone(o);commit(b);return}
+ try{localStorage.setItem('hs-office',JSON.stringify(o))}catch(e){toast('Office settings could not be saved. Check browser storage.')}
+}
 const xmlEsc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const pickScale=(wFt,hFt,wIn,hIn)=>SCALES.find(([s])=>wFt*s<=wIn&&hFt*s<=hIn)||SCALES[SCALES.length-1];
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(src));document.head.appendChild(s)});
@@ -8489,7 +8500,15 @@ function captureRoof(scaleIn,derived=null){if(!R3)return null;const keep=view3.m
   const cx=(x0+x1)/2,cz=(y0+y1)/2,sections=derived?.hide?.includes('sections')?[]:XSECS(),points=sections.flatMap(s=>[s.a,s.b]);
   const padding=Math.max(2,30/(DPI*Math.max(scaleIn,.125))),hw=Math.max((x1-x0)/2+4,...points.map(p=>Math.abs(p.x-cx)+padding)),hh=Math.max((y1-y0)/2+4,...points.map(p=>Math.abs(p.y-cz)+padding));o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.updateProjectionMatrix();o.up.set(0,0,-1);o.position.set(cx,600,cz);o.lookAt(cx,0,cz);o.updateMatrixWorld();
   // the ground pad drawn under elevations is not part of a roof plan
-  const gnd=[];R3.group.updateMatrixWorld(true);R3.group.traverse(x=>{if(x.isMesh&&x.visible&&!x.userData.tag){const bb=new THREE.Box3().setFromObject(x);if(bb.max.y<.2&&bb.max.y-bb.min.y<.3){x.visible=false;gnd.push(x)}}});
+  const gnd=[];R3.group.updateMatrixWorld(true);R3.group.traverse(x=>{
+   if(!x.isMesh||!x.visible)return;
+   if(x.userData.tag&&!x.userData.tag.siteOnly)return;
+   if(!x.userData.tag){
+    const bb=new THREE.Box3().setFromObject(x);
+    if(bb.max.y>=.2||bb.max.y-bb.min.y>=.3)return
+   }
+   x.visible=false;gnd.push(x)
+  });
   let Rr;try{Rr=hiddenLine(o,{roofPlan:true,extra:roofMeets()})}finally{for(const x of gnd)x.visible=true}const inv=o.matrixWorldInverse,P=new THREE.Vector3(),UV=(x,y,z)=>{P.set(x,y,z).applyMatrix4(inv);return[P.x,P.y]};
   // every upward roof surface, grouped by element and plane; labelled where it can be seen
   const G=new Map();R3.group.updateMatrixWorld(true);R3.group.traverse(m=>{if(!m.isMesh||!m.visible)return;const tg=m.userData.tag;if(!tg||!(tg.kind==='roof'||tg.kind==='dormer'||(tg.kind==='room'&&!0)))return;if(tg.kind==='room')return;
@@ -10210,6 +10229,8 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
    <div class="acts"><input id="tbname" placeholder="Template name" style="width:55%"><button class="btn" id="tbsave">Save</button></div>
    ${presets.length?`<div class="acts"><select id="tbpreset" style="width:55%">${presets.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select><button class="btn" id="tbapply">Apply</button><button class="btn" id="tbdelete">Delete</button></div>`:''}
    <h4>Project</h4>
+   <div class="f"><label for="tbOfficeSource">Office details</label><select id="tbOfficeSource"><option value="device">This device</option><option value="project" ${T2.office?'selected':''}>Project copy</option></select></div>
+   <p class="note">${T2.office?'Firm details, logo and notes travel with this project. Edits apply only here.':'Choose Project copy to include the current firm details, logo and notes when sharing this project.'}</p>
    <div class="f"><label for="tb_wallInk">Plan walls</label><select id="tb_wallInk" data-t="wallInk"><option value="hatch">Hatched</option><option value="bold" ${T2.wallInk==='bold'?'selected':''}>Bold cut</option></select></div>
    <div class="f"><label for="tb_scheduleFit">Schedules</label><select id="tb_scheduleFit" data-t="scheduleFit"><option value="standard">Standard</option><option value="large" ${T2.scheduleFit==='large'?'selected':''}>Enlarge to fit</option></select></div>
    <div class="f"><label>Cover image</label><button id="tbimage" class="btn">${T2.cover?'Replace':'Choose image'}</button>${T2.cover?'<button class="btn" id="tbmodel">Use model</button>':''}</div>
@@ -10232,6 +10253,10 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
   pn.querySelectorAll('[data-heading]').forEach(el=>el.onchange=()=>{notes[el.dataset.heading].h=el.value.trim();storeNotes()});
   pn.querySelectorAll('[data-body]').forEach(el=>el.onchange=()=>{notes[el.dataset.body].p=el.value.split(/\n\s*\n/).map(t=>t.trim()).filter(Boolean);storeNotes()});
   pn.querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{notes.splice(+el.dataset.remove,1);storeNotes();refresh()});
+  $('#tbOfficeSource').onchange=e=>{
+   upd(()=>{if(e.target.value==='project')TB().office=structuredClone(O2);else delete TB().office});
+   $('#shfirm').value=OFFICE().firm||'';refresh()
+  };
   $('#tbadd').onclick=()=>{notes.push({h:'Notes',p:[]});storeNotes();refresh();$('#shtbp [data-heading="'+(notes.length-1)+'"]').focus()};
   $('#tbimage').onclick=()=>$('#tbfile').click();
   $('#tbfile').onchange=async e=>{
@@ -10263,8 +10288,8 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
   if(presets.length){
    $('#tbdelete').onclick=()=>{if(confirm('Delete this template from this device?')){presets.splice(+$('#tbpreset').value,1);saveLibrary()}};
    $('#tbapply').onclick=()=>{
-    const p=presets[+$('#tbpreset').value];setOffice(p.office);
-    upd(()=>{M.tableOptions=p.tables;if(p.wallInk)TB().wallInk=p.wallInk;if(p.scheduleFit)TB().scheduleFit=p.scheduleFit;Object.assign(TB(),{size:p.size,aStart:p.aStart,eStart:p.eStart})});
+    const p=presets[+$('#tbpreset').value];if(!TB().office)setOffice(p.office);
+    upd(()=>{if(TB().office)TB().office=structuredClone(p.office);M.tableOptions=p.tables;if(p.wallInk)TB().wallInk=p.wallInk;if(p.scheduleFit)TB().scheduleFit=p.scheduleFit;Object.assign(TB(),{size:p.size,aStart:p.aStart,eStart:p.eStart})});
     $('#shfirm').value=OFFICE().firm||'';$('#shsize').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===p.size));refresh()
    }
   }

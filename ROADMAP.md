@@ -56,6 +56,9 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 
 ### Rehearsal findings
 
+- A5 — Remove driveway and retaining wall meshes from roof plans so their outside edges cannot become stray lines. Retain those objects in plans, elevations, sections and 3D.
+- A1 through E2 — Let projects keep their own office details, logo and notes. The default follows the device. Confirm that importing a project copy into a fresh profile preserves its title blocks and leaves the receiving office settings unchanged. Recheck all 15 titles, the calibration span and all four published schedules after reopening.
+
 - A13 — Set Depth past wall on one interior elevation to show a window through a cased opening. Verify the selected elevation alone changes depth, the opening dimensions remain on the original wall and the depth survives reopening.
 - A3 — Include the countertop seating overhang when finding clear space for a kitchen label. Verify the exported label clears the counter.
 

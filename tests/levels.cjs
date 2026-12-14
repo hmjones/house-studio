@@ -158,6 +158,8 @@ const {chromium}=require('playwright')
   assert.equal(await run('floorItems(1).length'),2)
   assert.equal(await run('siteSurface().breaks.length'),2)
   assert.equal(await run('garagePads(1)[0].z'),-.5)
+  assert.equal(await run('siteSurface().retaining.length'),1)
+  assert.equal(await run("captureRoof(.25).R.tags.some(tag=>tag?.siteOnly)"),false)
   for(const [side,i] of [['rear',0],['front',1]]){
    const result=await run(`(()=>{const d=captureElev('${side}',.25),p=garagePads(${i})[0],R=d.R;
     const id=Object.keys(R.byTag).find(k=>R.tags[k]?.id===p.id)

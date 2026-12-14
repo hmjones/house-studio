@@ -9,7 +9,8 @@ for i, page in enumerate(doc):
     number = f"A{i + 1}" if i < 13 else f"E{i - 12}"
     text = page.get_textpage().get_text_range().replace("\r", "")
     if not i:
-        index = text.split("TABLE OF CONTENTS")[1].split("Studio")[0].strip().splitlines()
+        assert "\nProject studio\n" in text and "\nOffice paragraph\n" in text
+        index = text.split("TABLE OF CONTENTS")[1].split("\nProject studio\n")[0].strip().splitlines()
         assert len(index) == len(doc)
     assert index[i] == f"{number} DRAWING {i}"
     assert f"\n{number}\n" in text and f"DRAWING {i}\n" in text
