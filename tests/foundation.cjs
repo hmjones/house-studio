@@ -176,7 +176,7 @@ const {chromium}=require('playwright')
   // Both ends of the porch front meet their returns, including the dashed
   // footing beyond the deck. The veneer stays on the original deck edge.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Living');
-   addPorch(-9,-21,18,9);M.fdn={face:'brick'};M.planDetail='fine';fdGuide=false;changed();fit();pbGo('fdn')`)
+   addPorch(-9,-21,18,9);M.fdn={face:'brick'};M.planDetail='fine';changed();fit();pbGo('fdn')`)
   await pause()
   const porchCorners=()=>run(`(()=>{
    const f=fdnCalc(),front=f.skirts.find(q=>q.o.y===-1),same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<1e-6;
