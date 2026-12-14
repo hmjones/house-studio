@@ -2,13 +2,16 @@
 
 Track implementation separately from the full drawing-set rehearsal. Keep customer drawings, sample models derived from them and output PDFs private.
 
-## 1. Levels, foundations and site — in progress
+## 1. Levels, foundations and site — regression scenario passed
 
 - [x] Edit plate height, finished ceiling and floor assembly depth independently. Carry fractional heights through stacked floors, stair rise and elevation labels. Exercise undo, redo and JSON round-trip in tests/levels.cjs.
 - [x] Preview and create an editable lower level, exclude bays, migrate references and control adjacent plan underlays. Set individual slab drops and thicknesses.
 - [x] Add walkout presets and four editable corner grades. Project grade into elevations and the 3D terrain. Test visibility and picking on all four sides.
-- [ ] Coordinate garage thresholds, driveway landings, retaining walls, stepped exposure and floor openings. Add framing notes and span symbols.
-- [ ] Verify a walkout house with two different garage conditions. Move a lower door, save, reopen and compare plan, section, driveway and rear elevation.
+- [x] Coordinate garage thresholds, door-linked driveway landings and side retaining walls. Support extra grade points with sloped or stepped approaches.
+- [x] Add rectangular floor openings, framing notes and span symbols. Cut the floor and ceiling below. Verify a clear opening and solid adjacent floor with 3D rays.
+- [x] Exercise two garage conditions, move a lower door, save locally, open another house and reopen. Check the floor plan, section cut, driveway heights and visible front and rear geometry in tests/levels.cjs.
+
+The site model interpolates perimeter grades over the building bounds. Retaining walls are landing returns. Review nonrectangular setbacks, oblique walls and the actual sheet graphics separately during the private rehearsal.
 
 ## Remaining release checks
 
