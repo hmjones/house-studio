@@ -5209,7 +5209,8 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
   if(!PR&&LVL()[curLv].trace!=='off'&&(curLv>0||mainLevel())){const lw=LVL()[curLv===0?1:curLv-1].walls||[];let gp='';for(const w of lw){const A=toS(w.a),B2=toS(w.b);gp+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="#c4c6ca" stroke-width="${N(Math.max(2,w.t*view.s))}" data-ws="1" stroke-linecap="square"/>`}g=`<g pointer-events="none" opacity=".75">${gp}</g>`+g}
   if(PR){// print: walls outlined, the outside walls hatched, the way the office sets draw them
    let de='';for(const w of M.walls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
-   g+=`${HM}<g${HMA}><path d="${d}" fill="none" stroke="#111214" stroke-width="2.2" stroke-linejoin="miter" pointer-events="none"/></g><g pointer-events="none">${HL}</g><g${HMA}><path d="${d}" fill="#ffffff" fill-rule="nonzero" pointer-events="none"/>${de?`<path d="${de}" fill="url(#exth)" fill-rule="nonzero" pointer-events="none"/>`:''}</g>`}
+   const bold=M.tb?.wallInk==='bold';
+   g+=`${HM}<g${HMA}><path d="${d}" fill="none" stroke="#111214" stroke-width="${bold?4.2:2.2}" stroke-linejoin="miter" pointer-events="none"/></g><g pointer-events="none">${HL}</g><g${HMA}><path d="${d}" fill="${bold?'#d2d2d2':'#ffffff'}" fill-rule="nonzero" pointer-events="none"/>${de?`<path d="${de}" fill="${bold?'#252525':'url(#exth)'}" fill-rule="nonzero" pointer-events="none"/>`:''}</g>`}
   else{const DT=DETAIL();if(DT==='coarse')g+=`${HM}<path d="${d}" fill="#1d1e20" fill-rule="nonzero" pointer-events="none"${HMA}/>`;
    else g+=`${HM}<g class="wcoarse" pointer-events="none"><path d="${d}" fill="#1d1e20" fill-rule="nonzero"${HMA}/></g><g class="wdet" pointer-events="none"><g${HMA}><path d="${d}" fill="none" stroke="#1d1e20" stroke-width="3.2" stroke-linejoin="miter"/></g>${HL}<g${HMA}><path d="${d}" fill="#fff" fill-rule="nonzero"/></g></g>`}
   for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=sel&&sel.kind==='stair'&&sel.id===st.id,col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
@@ -9152,6 +9153,38 @@ const SETS=()=>M.sheetSets||(M.sheetSets=[]),SETN=id=>SETS().find(x=>x.id===id);
 function hasSchedule(S){
  return S.doors.length||S.wins.length||LVL().some((l,i)=>levelArr(i,'lights').length||levelArr(i,'rooms').some(r=>!r.porch))
 }
+// Find the narrowest sequence of columns at each trial text size. Preserve
+// table and continuation order, reading each column from top to bottom.
+function scheduleColumns(blocks,aw,ah,gap){
+ const n=blocks.length;
+ if(!n||n>128)return null;
+ let best=null,lo=0,hi=1.5;
+ for(let trial=0;trial<15;trial++){
+  const scale=trial?(lo+hi)/2:hi,limit=ah/scale;
+  const width=[0],start=[];
+  for(let i=1;i<=n;i++){
+   width[i]=Infinity;
+   let w=0,h=0;
+   for(let j=i-1;j>=0;j--){
+    h+=blocks[j].h+(j===i-1?0:gap);if(h>limit)break;
+    w=Math.max(w,blocks[j].w);
+    const total=width[j]+(j?gap:0)+w;
+    if(total<width[i]){width[i]=total;start[i]=j}
+   }
+  }
+  if(width[n]*scale>aw){hi=scale;continue}
+  lo=scale;
+  const positions=[];let H=0;
+  for(let end=n;end>0;){
+   const j=start[end],x=width[j]+(j?gap:0);let y=0;
+   for(let i=j;i<end;i++){positions[i]={x,y};y+=blocks[i].h+gap}
+   H=Math.max(H,y-gap);end=j
+  }
+  best={W:width[n],H,scale,positions};
+  if(lo===hi)break
+ }
+ return best
+}
 function scheduleDrawing(S,aw,ah,kk){
  const fs=10*kk,rh=19*kk,gap=.32*DPI*kk,blocks=[];
  const colors={doors:'#d8bfd6',wins:'#c9ccd1',rooms:'#cbd8ce',lights:'#e0d5bc'};
@@ -9188,7 +9221,18 @@ function scheduleDrawing(S,aw,ah,kk){
   inner+='<g transform="translate('+x+' '+y+')">'+b.g+'</g>';
   W=Math.max(W,x+b.w);H=Math.max(H,y+b.h);band=Math.max(band,b.h);x+=b.w+gap
  }
- const fit=Math.min(1,aw/W,ah/H);
+ let fit=Math.min(1,aw/W,ah/H);
+ if(M.tb?.scheduleFit==='large'){
+  fit=Math.min(1.5,aw/W,ah/H);
+  const columns=scheduleColumns(blocks,aw,ah,gap);
+  if(columns&&columns.scale>fit){
+   ({W,H,scale:fit}=columns);
+   inner=blocks.map((b,i)=>{
+    const {x,y}=columns.positions[i];
+    return '<g transform="translate('+x+' '+y+')">'+b.g+'</g>'
+   }).join('')
+  }
+ }
  return {inner,vb:[0,0,W,H],w:W*fit,h:H*fit,std:true}
 }
 function openingNotes(li){
@@ -10038,6 +10082,8 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
    <div class="acts"><input id="tbname" placeholder="Template name" style="width:55%"><button class="btn" id="tbsave">Save</button></div>
    ${presets.length?`<div class="acts"><select id="tbpreset" style="width:55%">${presets.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('')}</select><button class="btn" id="tbapply">Apply</button><button class="btn" id="tbdelete">Delete</button></div>`:''}
    <h4>Project</h4>
+   <div class="f"><label for="tb_wallInk">Plan walls</label><select id="tb_wallInk" data-t="wallInk"><option value="hatch">Hatched</option><option value="bold" ${T2.wallInk==='bold'?'selected':''}>Bold cut</option></select></div>
+   <div class="f"><label for="tb_scheduleFit">Schedules</label><select id="tb_scheduleFit" data-t="scheduleFit"><option value="standard">Standard</option><option value="large" ${T2.scheduleFit==='large'?'selected':''}>Enlarge to fit</option></select></div>
    <div class="f"><label>Cover image</label><button id="tbimage" class="btn">${T2.cover?'Replace':'Choose image'}</button>${T2.cover?'<button class="btn" id="tbmodel">Use model</button>':''}</div>
    <input hidden type="file" id="tbfile" accept="image/jpeg,image/png">
    <div class="f"><label>First numbers</label>${['a','e'].map(k=>`<label>${k.toUpperCase()} <input style="width:58px" type="number" min="0" max="9999" data-start="${k}Start" value="${Number(T2[k+'Start']??1)}"></label>`).join('')}</div>
@@ -10084,13 +10130,13 @@ function sheetsOpen(thenPdf,setId){PSET=setId||null;const T=TB(),O=OFFICE();let 
   $('#tbsave').onclick=()=>{
    const name=$('#tbname').value.trim();if(!name)return toast('Name this template first');
    if(presets.some(p=>p.name===name)&&!confirm('Replace this office template?'))return;
-   presets=[{name,office:OFFICE(),size:TB().size||'ansid',aStart:TB().aStart??1,eStart:TB().eStart??1,tables:M.tableOptions||{}},...presets.filter(p=>p.name!==name)];saveLibrary()
+   presets=[{name,office:OFFICE(),size:TB().size||'ansid',aStart:TB().aStart??1,eStart:TB().eStart??1,wallInk:TB().wallInk||'hatch',scheduleFit:TB().scheduleFit||'standard',tables:M.tableOptions||{}},...presets.filter(p=>p.name!==name)];saveLibrary()
   };
   if(presets.length){
    $('#tbdelete').onclick=()=>{if(confirm('Delete this template from this device?')){presets.splice(+$('#tbpreset').value,1);saveLibrary()}};
    $('#tbapply').onclick=()=>{
     const p=presets[+$('#tbpreset').value];setOffice(p.office);
-    upd(()=>{M.tableOptions=p.tables;Object.assign(TB(),{size:p.size,aStart:p.aStart,eStart:p.eStart})});
+    upd(()=>{M.tableOptions=p.tables;if(p.wallInk)TB().wallInk=p.wallInk;if(p.scheduleFit)TB().scheduleFit=p.scheduleFit;Object.assign(TB(),{size:p.size,aStart:p.aStart,eStart:p.eStart})});
     $('#shfirm').value=OFFICE().firm||'';$('#shsize').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===p.size));refresh()
    }
   }

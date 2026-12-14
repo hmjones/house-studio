@@ -30,6 +30,19 @@ const {chromium}=require('playwright')
   assert.deepEqual(before,['D1','W1','W2'])
   assert.equal(await run('schedule().wins[0].qty'),2)
   const first=await sheet()
+  const layout=await run(`(()=>{
+    const blocks=[{w:700,h:730},{w:750,h:520},{w:650,h:880},{w:700,h:1430}]
+    const {W,H,scale,positions}=scheduleColumns(blocks,2780,1900,30)
+    const rects=blocks.map((b,i)=>({...b,...positions[i]}))
+    return [W*scale<=2780&&H*scale<=1900,scale>1.25,rects.every((a,i)=>a.x>=0&&a.y>=0&&
+     a.x+a.w<=W&&a.y+a.h<=H&&rects.slice(i+1).every(b=>a.x+a.w+30<=b.x||a.y+a.h+30<=b.y))]
+  })()`)
+  assert.deepEqual(layout,[true,true,true])
+  const ratio=()=>run("(()=>{const t=stdPart('std:sched');return t.w/t.vb[2]})()")
+  const standard=await ratio()
+  await run("TB().scheduleFit='large'")
+  assert.ok(await ratio()>standard)
+  await run('delete TB().scheduleFit')
   for(const name of ['DOOR','WINDOW','ROOM FINISH','LIGHTING'])assert.ok(first.includes(name+' SCHEDULE'),name)
   await run(`(()=>{const b=snapshot();M.openings[1].w=2.5;addOpening('window',0,-10,6,{h:6});commit(b)})()`)
   assert.deepEqual(await marks(),[...before,'W3'])
