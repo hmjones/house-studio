@@ -139,6 +139,8 @@ button,input,select{font:inherit;color:inherit}
 .sxl button{display:flex;align-items:center;width:100%;min-height:30px;padding:0 30px 0 10px;border:0;border-radius:7px;background:none;color:var(--ink);font:500 12.5px/1.2 inherit;text-align:left;cursor:pointer;position:relative;white-space:nowrap}
 .sxl button:hover,.sxl button:focus-visible{background:var(--soft);outline:none}.sxl button[aria-selected=true]{font-weight:600}
 .sxl button[aria-selected=true]::after{content:"";position:absolute;right:11px;top:50%;width:9px;height:5px;margin-top:-4px;border-left:1.6px solid var(--acc);border-bottom:1.6px solid var(--acc);transform:rotate(-45deg)}
+.garage-sample{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin:12px 0 16px;padding:12px 14px 14px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+.garage-sample svg{grid-column:1/-1;justify-self:center;max-width:100%;margin-bottom:6px}.garage-sample span{color:var(--mut);font-size:12px}
 .dtpick{display:flex;align-items:center;gap:12px;width:100%;margin:4px 0 14px;padding:8px 12px 8px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;text-align:left;color:var(--ink);font:inherit;transition:border-color .12s,box-shadow .12s}
 .dtpick:hover{border-color:var(--gb6b8bd)}.dtpick svg{flex:none}.dtpick span{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.dtpick b{font-size:13.5px;font-weight:600}.dtpick small{font:500 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .dtpick em{font-style:normal;font-size:12px;font-weight:500;color:var(--acc)}
@@ -647,7 +649,7 @@ html.dark #insp{background:var(--panel)}
   <button class="btn dark" id="renderbtn" title="Render with ArchRender"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10 2.5c.5 4 3.5 7 7.5 7.5-4 .5-7 3.5-7.5 7.5-.5-4-3.5-7-7.5-7.5 4-.5 7-3.5 7.5-7.5z"/></svg>Render</button>
   <button class="btn icon ghost" id="themebtn" title="Dark mode" aria-label="Dark mode" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path class="moon" d="M13.2 9.6A5.6 5.6 0 016.4 2.8a5.6 5.6 0 106.8 6.8z"/><g class="sun"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></g></svg></button>
 </header>
-<div class="ribbonbar" id="ribbonbar"><nav class="dock" id="ribbon" aria-label="Tools"><div class="pane" data-pane="site" hidden><span class="dtitle">Site</span><button class="tool" data-tool="lot" data-label="Lot" aria-label="Lot"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4.5l13.5-1.5 1 13.5-14 .5z" stroke-dasharray="2.4 1.6"/><rect x="7" y="7.5" width="6" height="5"/></svg></button><button class="tool" data-act="lotsel" data-label="Setbacks" aria-label="Setbacks"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="15" height="15"/><rect x="6" y="6" width="8" height="8" stroke-dasharray="2 1.6"/></svg></button><button class="tool" data-tool="drive" data-label="Driveway" aria-label="Driveway"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 2.5c0 6-4 9-4 15M13 2.5c0 6 4 9 4 15"/><path d="M10 5v2M10 10v2M10 15v2" stroke-width="1"/></svg></button><button class="tool" data-act="lotsel" data-label="North" aria-label="North"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 4l2.5 8H7.5z"/></svg></button></div><div class="pane" data-pane="layout"><span class="dtitle">Structure</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><button class="tool" data-tool="pan" data-label="Pan" data-key="H" aria-label="Pan"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 2.5v15M2.5 10h15M10 2.5L7.8 4.7M10 2.5l2.2 2.2M10 17.5l-2.2-2.2M10 17.5l2.2-2.2M2.5 10l2.2-2.2M2.5 10l2.2 2.2M17.5 10l-2.2-2.2M17.5 10l-2.2 2.2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="room" data-label="Room" data-key="R" aria-label="Room"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="4.5" width="13" height="11" rx=".5"/><path d="M3.5 4.5h13v11h-13z" stroke-width="2.6" opacity=".18"/></svg></button><button class="tool" data-tool="wall" data-label="Wall" data-key="W" aria-label="Wall"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="7.5" width="15" height="5" rx=".4"/><path d="M6 7.5v5M10 7.5v5M14 7.5v5" stroke-width="1"/></svg></button><button class="tool" data-tool="split" data-label="Split" aria-label="Split wall" title="Split wall: click a wall to break it in two there"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 7.5h5.5v5H2.5M17.5 7.5H12v5h5.5"/><path d="M10 3.5v13" stroke-dasharray="1.6 1.6"/></svg></button><span class="dsep"></span><button class="tool" data-act="detect" data-label="Detect" aria-label="Detect rooms" title="Make a room in every space the walls close off"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6.5V3h3.5M13.5 3H17v3.5M17 13.5V17h-3.5M6.5 17H3v-3.5"/><rect x="7" y="7" width="6" height="6" rx=".5"/></svg></button><button class="tool soon" data-soon="Plan image" data-label="Plan image" aria-label="Plan image"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="2.5" width="13" height="15" rx="1"/><path d="M6.5 6.5h7v7h-7z" stroke-dasharray="2 1.5"/></svg></button><span class="dsep"></span><button class="tool" data-tool="stair" data-label="Stairs" aria-label="Stairs"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 16.5h3.5v-3.5h3.5V9.5h3.5V6h4.5"/></svg></button><button class="tool" data-tool="post" data-label="Column" aria-label="Column"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3.5h8M6 16.5h8M8 3.5v13M12 3.5v13"/></svg></button><button class="tool" data-tool="porch" data-label="Porch" aria-label="Porch"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 8L10 3.5 18.5 8"/><path d="M4 8v8.5M16 8v8.5M10 8v8.5M2 16.5h16"/></svg></button><span class="dsep"></span><button class="tool" data-act="addlevel" data-label="Add level" aria-label="Add level"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 13l7.5 3.5 7.5-3.5M2.5 9.5l7.5 3.5 7.5-3.5L10 6z"/><path d="M15 2v4M13 4h4"/></svg></button><button class="tool" data-act="fdn" data-label="Foundation" aria-label="Foundation plan"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h16"/><rect x="4" y="8" width="12" height="8.5" stroke-dasharray="2 1.6"/></svg></button></div><div class="pane" data-pane="openings" hidden><span class="dtitle">Openings</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="door" data-label="Door" data-key="D" aria-label="Door"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 16h3M14 16h3"/><path d="M6 16V6"/><path d="M6 6a10 10 0 0110 10" stroke-dasharray="2 1.6"/></svg></button><button class="tool" data-tool="window" data-label="Window" data-key="N" aria-label="Window"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h4M14 8h4M2 12h4M14 12h4"/><path d="M6 8h8M6 12h8M6 10h8M6 8v4M14 8v4"/></svg></button><button class="tool" data-tool="gvent" data-label="Gable vent" aria-label="Gable vent" title="A louvered vent high in a gable end: click the gable wall"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3.5 16.5 15h-13Z"/><path d="M7.5 11.5h5M6.5 13.2h7M8.6 9.8h2.8"/></svg></button><button class="tool" data-tool="opening" data-label="Opening" data-key="O" aria-label="Opening"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 10h4M14 10h4"/><path d="M6 7.5v5M14 7.5v5" stroke-width="1.5"/></svg></button><span class="dsep"></span><button class="tool" data-tool="light" data-label="Light" aria-label="Exterior light"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 17h6M7.5 16.5V9h5v7.5M6 9h8M7.5 9l1.5-4h2l1.5 4M9.5 5V3h1v2"/><path d="M3 9v6" stroke-width="1.8"/></svg></button></div><div class="pane" data-pane="roof" hidden><span class="dtitle">Roof</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="roof" data-label="Roof" data-key="T" aria-label="Roof"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 11L10 4.5l7.5 6.5"/><path d="M4.5 9.5V16h11V9.5"/></svg></button><button class="tool act" data-act="autoroof" data-label="Over all walls" aria-label="Over all walls"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 10.5L10 3.5l8.5 7"/><rect x="4" y="9.5" width="12" height="7" stroke-dasharray="2 1.6"/></svg></button><button class="tool act" data-act="join" data-label="Join" aria-label="Join"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 12L7 6.5 12.5 12"/><path d="M9.5 9L13.5 5l5 5"/><path d="M7 15l2.5-3 2.5 3" stroke-width="1.2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="dormer" data-label="Dormer" data-key="M" aria-label="Dormer"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 15L10 5l8.5 10"/><path d="M7.5 12V9.5L10 7.5l2.5 2V12z"/></svg></button><button class="tool soon" data-soon="Skylight" data-label="Skylight" aria-label="Skylight"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 15L10 5l8 10z"/><path d="M8 11.5h4v2H8z"/></svg></button><button class="tool" data-tool="chim" data-label="Chimney" aria-label="Chimney"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 16L10 7l8 9"/><path d="M12.5 9.8V3.5h3V13"/></svg></button></div><div class="pane" data-pane="interior" hidden><span class="dtitle">Interior</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="cab" data-label="Cabinets" data-key="K" aria-label="Cabinets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="14" height="9.5" rx=".5"/><path d="M3 9.5h14M10 9.5v7M8.2 12.5v1.6M11.8 12.5v1.6"/><path d="M2 7h16" stroke-width="2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="bath" data-label="Bath" aria-label="Bath fixtures"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 10h15v2.5a3.5 3.5 0 01-3.5 3.5H6a3.5 3.5 0 01-3.5-3.5z"/><path d="M5 10V5a1.5 1.5 0 013 0"/></svg></button><button class="tool" data-tool="furn" data-label="Furniture" aria-label="Furniture"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9V6.5a1.5 1.5 0 011.5-1.5h9A1.5 1.5 0 0116 6.5V9"/><path d="M2.5 10.5a1.5 1.5 0 013 0V12h9v-1.5a1.5 1.5 0 013 0V15h-15z"/></svg></button><button class="tool" data-tool="fireplace" data-label="Fireplace" aria-label="Fireplace"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5.5h15M4 5.5V17h12V5.5"/><path d="M7 17v-5a3 3 0 016 0v5"/></svg></button><span class="dsep"></span><span class="dsep"></span><button class="tool" data-act="finishes" data-label="Flooring" aria-label="Flooring"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 16.5L6 5.5h11l-3.5 11z"/><path d="M8.2 16.5L11.5 5.5M5 11h10" stroke-width="1"/></svg></button><button class="tool" data-act="finishes" data-label="Ceiling" aria-label="Ceiling"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 9L10 4l7.5 5"/><path d="M2.5 9v7.5M17.5 9v7.5M6 6.7v2.8M14 6.7v2.8"/></svg></button><button class="tool" data-act="trim" data-label="Trim" aria-label="House trim" title="Casing, baseboard and crown for the whole house"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 16.5h14M3 13.5h14v3M5 13.5V5h10v8.5"/><path d="M5 5h10M4 3.5h12"/></svg></button></div><div class="pane" data-pane="annotate" hidden><span class="dtitle">Annotate</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="dim" data-label="Dimension" aria-label="Dimension"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 10h15M2.5 7v6M17.5 7v6M5 12l-1-1M16 9l1 1" stroke-linecap="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="text" data-key="X" data-label="Text" aria-label="Text"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5"/></svg></button><button class="tool" data-tool="leader" data-key="L" data-label="Leader" aria-label="Leader"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5L11 7h5.5"/><path d="M3.5 16.5l1-3.6 2.4 2z" fill="currentColor"/></svg></button><button class="tool" data-tool="cloud" data-key="C" data-label="Cloud" aria-label="Revision cloud"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 6a1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 010 3 1.6 1.6 0 010 3 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 010-3 1.6 1.6 0 010-3z"/></svg></button><button class="tool" data-tool="section" data-label="Section" aria-label="Section"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M10 6.5v8" stroke-dasharray="3 2"/><circle cx="10" cy="4" r="2.4"/><path d="M12.4 4h3.6l-3.6 2.6z" fill="currentColor"/><circle cx="10" cy="17" r="1.2"/></svg></button><span class="dsep"></span><button class="tool" data-act="sched" data-label="Schedule" aria-label="Door and window schedule"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M3 7.5h14M3 11h14M7.5 7.5v9" stroke-width="1"/></svg></button></div><div class="pane" data-pane="present" hidden><span class="dtitle">Present</span><button class="tool act" data-act="v3d" data-label="3D" aria-label="3D"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 2.5l7 3.9v7.8L10 17.5l-7-3.3V6.4z"/><path d="M3 6.4L10 10l7-3.6M10 10v7.5"/></svg></button><button class="tool act" data-act="vfront" data-label="Front" aria-label="Front"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6"/><path d="M4 8v8.5h12V8"/><path d="M8.5 16.5v-4h3v4"/></svg></button><button class="tool act" data-act="vright" data-label="Right" aria-label="Right"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5l4-3h8l4 3"/><path d="M3.5 8.4v8.1h13V8.4"/><path d="M6.5 11h2.5v2.5H6.5zM11 11h2.5v2.5H11z" stroke-width="1"/></svg></button><button class="tool act" data-act="vrear" data-label="Rear" aria-label="Rear"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6"/><path d="M4 8v8.5h12V8"/><path d="M6.5 11h3v3h-3zM11 11h3v3h-3z" stroke-width="1"/></svg></button><button class="tool act" data-act="vleft" data-label="Left" aria-label="Left"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5l4-3h8l4 3"/><path d="M3.5 8.4v8.1h13V8.4"/><path d="M9 11h2.5v5.5H9z" stroke-width="1"/></svg></button><span class="dsep"></span><button class="tool act" data-act="cut" data-label="Cutaway" aria-label="Cutaway"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6" stroke-dasharray="2 1.6"/><path d="M4 8v8.5h12V8"/><path d="M4 12.5h12" stroke-width="1"/></svg></button><button class="tool soon" data-soon="Sun study" data-label="Sun study" aria-label="Sun study"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg></button><span class="dsep"></span><button class="tool act" data-act="sheets" data-label="Sheets" aria-label="Sheets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="2.5" width="13" height="15" rx="1"/><path d="M3.5 13.5h13M11 13.5v4" stroke-width="1"/></svg></button><button class="tool act" data-act="pdf" data-label="Export PDF" aria-label="Export PDF"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3v9M6.5 8.5L10 12l3.5-3.5"/><path d="M3.5 13v3.5h13V13"/></svg></button><span class="dsep"></span><button class="tool act hero" data-act="render" data-label="Render" aria-label="Render"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 2.5c.5 4 3.5 7 7.5 7.5-4 .5-7 3.5-7.5 7.5-.5-4-3.5-7-7.5-7.5 4-.5 7-3.5 7.5-7.5z"/></svg></button></div></nav></div>
+<div class="ribbonbar" id="ribbonbar"><nav class="dock" id="ribbon" aria-label="Tools"><div class="pane" data-pane="site" hidden><span class="dtitle">Site</span><button class="tool" data-tool="lot" data-label="Lot" aria-label="Lot"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4.5l13.5-1.5 1 13.5-14 .5z" stroke-dasharray="2.4 1.6"/><rect x="7" y="7.5" width="6" height="5"/></svg></button><button class="tool" data-act="lotsel" data-label="Setbacks" aria-label="Setbacks"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="15" height="15"/><rect x="6" y="6" width="8" height="8" stroke-dasharray="2 1.6"/></svg></button><button class="tool" data-tool="drive" data-label="Driveway" aria-label="Driveway"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 2.5c0 6-4 9-4 15M13 2.5c0 6 4 9 4 15"/><path d="M10 5v2M10 10v2M10 15v2" stroke-width="1"/></svg></button><button class="tool" data-act="lotsel" data-label="North" aria-label="North"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 4l2.5 8H7.5z"/></svg></button></div><div class="pane" data-pane="layout"><span class="dtitle">Structure</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><button class="tool" data-tool="pan" data-label="Pan" data-key="H" aria-label="Pan"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 2.5v15M2.5 10h15M10 2.5L7.8 4.7M10 2.5l2.2 2.2M10 17.5l-2.2-2.2M10 17.5l2.2-2.2M2.5 10l2.2-2.2M2.5 10l2.2 2.2M17.5 10l-2.2-2.2M17.5 10l-2.2 2.2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="room" data-label="Room" data-key="R" aria-label="Room"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="4.5" width="13" height="11" rx=".5"/><path d="M3.5 4.5h13v11h-13z" stroke-width="2.6" opacity=".18"/></svg></button><button class="tool" data-tool="wall" data-label="Wall" data-key="W" aria-label="Wall"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="7.5" width="15" height="5" rx=".4"/><path d="M6 7.5v5M10 7.5v5M14 7.5v5" stroke-width="1"/></svg></button><button class="tool" data-tool="split" data-label="Split" aria-label="Split wall" title="Split wall: click a wall to break it in two there"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 7.5h5.5v5H2.5M17.5 7.5H12v5h5.5"/><path d="M10 3.5v13" stroke-dasharray="1.6 1.6"/></svg></button><span class="dsep"></span><button class="tool" data-act="detect" data-label="Detect" aria-label="Detect rooms" title="Make a room in every space the walls close off"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6.5V3h3.5M13.5 3H17v3.5M17 13.5V17h-3.5M6.5 17H3v-3.5"/><rect x="7" y="7" width="6" height="6" rx=".5"/></svg></button><button class="tool soon" data-soon="Plan image" data-label="Plan image" aria-label="Plan image"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="2.5" width="13" height="15" rx="1"/><path d="M6.5 6.5h7v7h-7z" stroke-dasharray="2 1.5"/></svg></button><span class="dsep"></span><button class="tool" data-tool="stair" data-label="Stairs" aria-label="Stairs"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 16.5h3.5v-3.5h3.5V9.5h3.5V6h4.5"/></svg></button><button class="tool" data-tool="post" data-label="Column" aria-label="Column"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3.5h8M6 16.5h8M8 3.5v13M12 3.5v13"/></svg></button><button class="tool" data-tool="porch" data-label="Porch" aria-label="Porch"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 8L10 3.5 18.5 8"/><path d="M4 8v8.5M16 8v8.5M10 8v8.5M2 16.5h16"/></svg></button><span class="dsep"></span><button class="tool" data-act="addlevel" data-label="Add level" aria-label="Add level"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 13l7.5 3.5 7.5-3.5M2.5 9.5l7.5 3.5 7.5-3.5L10 6z"/><path d="M15 2v4M13 4h4"/></svg></button><button class="tool" data-act="fdn" data-label="Foundation" aria-label="Foundation plan"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h16"/><rect x="4" y="8" width="12" height="8.5" stroke-dasharray="2 1.6"/></svg></button></div><div class="pane" data-pane="openings" hidden><span class="dtitle">Openings</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="door" data-label="Door" data-key="D" aria-label="Door"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 16h3M14 16h3"/><path d="M6 16V6"/><path d="M6 6a10 10 0 0110 10" stroke-dasharray="2 1.6"/></svg></button><button class="tool" data-tool="garage" data-label="Garage door" aria-label="Garage door"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1 3.5h18M2.5 17V5.5h15V17M5 8.5h2.3m1.5 0h2.4m1.5 0H15M5 11h10v5H5zM10 11v5"/></svg></button><button class="tool" data-tool="window" data-label="Window" data-key="N" aria-label="Window"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h4M14 8h4M2 12h4M14 12h4"/><path d="M6 8h8M6 12h8M6 10h8M6 8v4M14 8v4"/></svg></button><button class="tool" data-tool="gvent" data-label="Gable vent" aria-label="Gable vent" title="A louvered vent high in a gable end: click the gable wall"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3.5 16.5 15h-13Z"/><path d="M7.5 11.5h5M6.5 13.2h7M8.6 9.8h2.8"/></svg></button><button class="tool" data-tool="opening" data-label="Opening" data-key="O" aria-label="Opening"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 10h4M14 10h4"/><path d="M6 7.5v5M14 7.5v5" stroke-width="1.5"/></svg></button><span class="dsep"></span><button class="tool" data-tool="light" data-label="Light" aria-label="Exterior light"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 17h6M7.5 16.5V9h5v7.5M6 9h8M7.5 9l1.5-4h2l1.5 4M9.5 5V3h1v2"/><path d="M3 9v6" stroke-width="1.8"/></svg></button></div><div class="pane" data-pane="roof" hidden><span class="dtitle">Roof</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="roof" data-label="Roof" data-key="T" aria-label="Roof"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 11L10 4.5l7.5 6.5"/><path d="M4.5 9.5V16h11V9.5"/></svg></button><button class="tool act" data-act="autoroof" data-label="Over all walls" aria-label="Over all walls"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 10.5L10 3.5l8.5 7"/><rect x="4" y="9.5" width="12" height="7" stroke-dasharray="2 1.6"/></svg></button><button class="tool act" data-act="join" data-label="Join" aria-label="Join"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 12L7 6.5 12.5 12"/><path d="M9.5 9L13.5 5l5 5"/><path d="M7 15l2.5-3 2.5 3" stroke-width="1.2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="dormer" data-label="Dormer" data-key="M" aria-label="Dormer"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M1.5 15L10 5l8.5 10"/><path d="M7.5 12V9.5L10 7.5l2.5 2V12z"/></svg></button><button class="tool soon" data-soon="Skylight" data-label="Skylight" aria-label="Skylight"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 15L10 5l8 10z"/><path d="M8 11.5h4v2H8z"/></svg></button><button class="tool" data-tool="chim" data-label="Chimney" aria-label="Chimney"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 16L10 7l8 9"/><path d="M12.5 9.8V3.5h3V13"/></svg></button></div><div class="pane" data-pane="interior" hidden><span class="dtitle">Interior</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="cab" data-label="Cabinets" data-key="K" aria-label="Cabinets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="14" height="9.5" rx=".5"/><path d="M3 9.5h14M10 9.5v7M8.2 12.5v1.6M11.8 12.5v1.6"/><path d="M2 7h16" stroke-width="2"/></svg></button><span class="dsep"></span><button class="tool" data-tool="bath" data-label="Bath" aria-label="Bath fixtures"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 10h15v2.5a3.5 3.5 0 01-3.5 3.5H6a3.5 3.5 0 01-3.5-3.5z"/><path d="M5 10V5a1.5 1.5 0 013 0"/></svg></button><button class="tool" data-tool="furn" data-label="Furniture" aria-label="Furniture"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9V6.5a1.5 1.5 0 011.5-1.5h9A1.5 1.5 0 0116 6.5V9"/><path d="M2.5 10.5a1.5 1.5 0 013 0V12h9v-1.5a1.5 1.5 0 013 0V15h-15z"/></svg></button><button class="tool" data-tool="fireplace" data-label="Fireplace" aria-label="Fireplace"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5.5h15M4 5.5V17h12V5.5"/><path d="M7 17v-5a3 3 0 016 0v5"/></svg></button><span class="dsep"></span><span class="dsep"></span><button class="tool" data-act="finishes" data-label="Flooring" aria-label="Flooring"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 16.5L6 5.5h11l-3.5 11z"/><path d="M8.2 16.5L11.5 5.5M5 11h10" stroke-width="1"/></svg></button><button class="tool" data-act="finishes" data-label="Ceiling" aria-label="Ceiling"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 9L10 4l7.5 5"/><path d="M2.5 9v7.5M17.5 9v7.5M6 6.7v2.8M14 6.7v2.8"/></svg></button><button class="tool" data-act="trim" data-label="Trim" aria-label="House trim" title="Casing, baseboard and crown for the whole house"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 16.5h14M3 13.5h14v3M5 13.5V5h10v8.5"/><path d="M5 5h10M4 3.5h12"/></svg></button></div><div class="pane" data-pane="annotate" hidden><span class="dtitle">Annotate</span><button class="tool" data-tool="select" data-label="Select" data-key="V" aria-label="Select"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3l10 6.5-4.5 1.2L8.3 15z" stroke-linejoin="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="dim" data-label="Dimension" aria-label="Dimension"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 10h15M2.5 7v6M17.5 7v6M5 12l-1-1M16 9l1 1" stroke-linecap="round"/></svg></button><span class="dsep"></span><button class="tool" data-tool="text" data-key="X" data-label="Text" aria-label="Text"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5"/></svg></button><button class="tool" data-tool="leader" data-key="L" data-label="Leader" aria-label="Leader"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5L11 7h5.5"/><path d="M3.5 16.5l1-3.6 2.4 2z" fill="currentColor"/></svg></button><button class="tool" data-tool="cloud" data-key="C" data-label="Cloud" aria-label="Revision cloud"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 6a1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 013 0 1.6 1.6 0 010 3 1.6 1.6 0 010 3 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 01-3 0 1.6 1.6 0 010-3 1.6 1.6 0 010-3z"/></svg></button><button class="tool" data-tool="section" data-label="Section" aria-label="Section"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M10 6.5v8" stroke-dasharray="3 2"/><circle cx="10" cy="4" r="2.4"/><path d="M12.4 4h3.6l-3.6 2.6z" fill="currentColor"/><circle cx="10" cy="17" r="1.2"/></svg></button><span class="dsep"></span><button class="tool" data-act="sched" data-label="Schedule" aria-label="Door and window schedule"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M3 7.5h14M3 11h14M7.5 7.5v9" stroke-width="1"/></svg></button></div><div class="pane" data-pane="present" hidden><span class="dtitle">Present</span><button class="tool act" data-act="v3d" data-label="3D" aria-label="3D"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 2.5l7 3.9v7.8L10 17.5l-7-3.3V6.4z"/><path d="M3 6.4L10 10l7-3.6M10 10v7.5"/></svg></button><button class="tool act" data-act="vfront" data-label="Front" aria-label="Front"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6"/><path d="M4 8v8.5h12V8"/><path d="M8.5 16.5v-4h3v4"/></svg></button><button class="tool act" data-act="vright" data-label="Right" aria-label="Right"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5l4-3h8l4 3"/><path d="M3.5 8.4v8.1h13V8.4"/><path d="M6.5 11h2.5v2.5H6.5zM11 11h2.5v2.5H11z" stroke-width="1"/></svg></button><button class="tool act" data-act="vrear" data-label="Rear" aria-label="Rear"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6"/><path d="M4 8v8.5h12V8"/><path d="M6.5 11h3v3h-3zM11 11h3v3h-3z" stroke-width="1"/></svg></button><button class="tool act" data-act="vleft" data-label="Left" aria-label="Left"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5l4-3h8l4 3"/><path d="M3.5 8.4v8.1h13V8.4"/><path d="M9 11h2.5v5.5H9z" stroke-width="1"/></svg></button><span class="dsep"></span><button class="tool act" data-act="cut" data-label="Cutaway" aria-label="Cutaway"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 9.5L10 3.5l8 6" stroke-dasharray="2 1.6"/><path d="M4 8v8.5h12V8"/><path d="M4 12.5h12" stroke-width="1"/></svg></button><button class="tool soon" data-soon="Sun study" data-label="Sun study" aria-label="Sun study"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg></button><span class="dsep"></span><button class="tool act" data-act="sheets" data-label="Sheets" aria-label="Sheets"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="2.5" width="13" height="15" rx="1"/><path d="M3.5 13.5h13M11 13.5v4" stroke-width="1"/></svg></button><button class="tool act" data-act="pdf" data-label="Export PDF" aria-label="Export PDF"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3v9M6.5 8.5L10 12l3.5-3.5"/><path d="M3.5 13v3.5h13V13"/></svg></button><span class="dsep"></span><button class="tool act hero" data-act="render" data-label="Render" aria-label="Render"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 2.5c.5 4 3.5 7 7.5 7.5-4 .5-7 3.5-7.5 7.5-.5-4-3.5-7-7.5-7.5 4-.5 7-3.5 7.5-7.5z"/></svg></button></div></nav></div>
 <div class="app m-plan" id="app">
   <aside class="pb" id="pb" aria-label="Project browser"></aside>
   <section class="stage" id="stage">
@@ -1845,7 +1847,7 @@ function gvGeo(v,LI){const w=W(v.wallId);if(!w)return null;const P=gvProfile(w,L
  /* the whole vent, with its trim or masonry surround, has to sit inside the gable: under the rake, above where the rake meets the wall, and on the wall; a size that won't fit is brought down until it does */
  /* windows and doors below, in this wall or one running on in line with it: the vent keeps clear of their heads and trim */
  const OPS=[];for(const o of M.openings||[]){const ow=W(o.wallId);if(!ow)continue;const ou=dir(ow),cr=ou.x*P.u.y-ou.y*P.u.x,dd=(ow.a.x-w.a.x)*P.n.x+(ow.a.y-w.a.y)*P.n.y;if(Math.abs(cr)>.02||Math.abs(dd)>.3)continue;
-  const sx=ow.a.x+ou.x*o.s,sy=ow.a.y+ou.y*o.s,s0=(sx-w.a.x)*P.u.x+(sy-w.a.y)*P.u.y,top=o.type==='window'||o.dws?(o.sill||0)+o.h:o.h;OPS.push([s0-o.w/2-.5,s0+o.w/2+.5,top+.85])}
+  const sx=ow.a.x+ou.x*o.s,sy=ow.a.y+ou.y*o.s,s0=(sx-w.a.x)*P.u.x+(sy-w.a.y)*P.u.y,top=openingBottom(o)+o.h;OPS.push([s0-o.w/2-.5,s0+o.w/2+.5,top+.85])}
  const mg=mas?.45:tw+.12,clr=(x,y)=>OPS.every(([o0,o1,zt])=>c+x<o0||c+x>o1||y>=zt),dense=()=>{const o=[];for(let i=0;i<pts.length;i++){const a=pts[i],q=pts[(i+1)%pts.length];for(let j=0;j<6;j++)o.push([a[0]+(q[0]-a[0])*j/6,a[1]+(q[1]-a[1])*j/6])}return o},fits=()=>dense().every(p=>c+p[0]>=mg-.01&&c+p[0]<=P.L-mg+.01&&p[1]-mg>=zmin+.25&&p[1]<=rz(p[0])-rake+.01&&clr(p[0]-mg,p[1]-mg-(mas?.15:0))&&clr(p[0]+mg,p[1]-mg-(mas?.15:0)));
  const make=sc=>{pts=[];
  if(v.shape==='tri'){const top=zp-rake-(v.drop!=null?v.drop:.35)-tw*Math.sqrt(1+1/(k*k)),h=(v.h||Math.min(5,(zp-zmin)*.5))*sc;yt=top;yb=top-h;const hw=h/k;pts=[[-hw,yb],[hw,yb],[0,yt]];bw=2*hw;bh=h}
@@ -2931,7 +2933,7 @@ function cuTopsSVG(){let g='';for(const T of cuTops()){const on=sel&&((sel.kind=
  for(const[x,y]of T.legs){const q=toS(cabPt(T.F,x,y));g+=`<rect x="${N(q.x-view.s*.15)}" y="${N(q.y-view.s*.15)}" width="${N(view.s*.3)}" height="${N(view.s*.3)}" fill="#6b6e74" pointer-events="none"/>`}}return g}
 /* ── what each placing tool puts down: its options live in the right panel while the tool is on ── */
 function winExtra(){const W0=TOPT.win;return{style:W0.style,...(W0.ux>1?{ux:W0.ux}:{}),...(W0.style==='casement'&&W0.sashes>1?{sashes:W0.sashes}:{}),...(W0.shut&&W0.shut!=='none'?{shut:W0.shut}:{})}}
-const TOPT=(()=>{const d={win:{style:'casement',w:3,h:5,head:7.5,ux:1,sashes:1,shut:'none',p:'cs'},open:{w:4,h:7},gv:{shape:'tri'},post:{s:.67,style:'square'},chim:{finish:'brick',color:'#94584a',w:3.5,d:2.5},roof:{type:'auto',pitch:10,mode:'drag'},stair:{w:3.5,shape:'straight'}};try{const v=JSON.parse(localStorage.getItem('hs-topt2'));if(v)for(const k in d)d[k]={...d[k],...(v[k]||{})}}catch(e){}return d})();
+const TOPT=(()=>{const d={garage:{w:8,h:8},win:{style:'casement',w:3,h:5,head:7.5,ux:1,sashes:1,shut:'none',p:'cs'},open:{w:4,h:7},gv:{shape:'tri'},post:{s:.67,style:'square'},chim:{finish:'brick',color:'#94584a',w:3.5,d:2.5},roof:{type:'auto',pitch:10,mode:'drag'},stair:{w:3.5,shape:'straight'}};try{const v=JSON.parse(localStorage.getItem('hs-topt2'));if(v)for(const k in d)d[k]={...d[k],...(v[k]||{})}}catch(e){}return d})();
 const saveTO=()=>{try{localStorage.setItem('hs-topt2',JSON.stringify(TOPT))}catch(e){}syncTO()};
 function syncTO(){const W=TOPT.win;DEF.window.w=W.w;DEF.window.h=W.h;DEF.window.sill=Math.max(0,W.head-W.h);DEF.window.style=W.style;DEF.opening.w=TOPT.open.w;DEF.opening.h=TOPT.open.h}
 const WPRE=[['dh','Double hung',{style:'dh',w:3,h:5,head:7.5,ux:1}],['dhtall','Tall double hung',{style:'dh',w:2.67,h:6,head:8,ux:1}],['dh2','Pair, double hung',{style:'dh',w:6,h:5,head:7.5,ux:2}],['dh3','Three, double hung',{style:'dh',w:9,h:5,head:7.5,ux:3}],
@@ -2944,6 +2946,16 @@ const toLen=(id,fn,lo,hi,msg)=>{const el=$('#'+id);if(el)el.onchange=e=>{const v
 const toSeg=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;fn(v);saveTO();renderInsp();draw()}};
 const toNote=t=>`<p class="note" style="color:var(--mut)">${t}</p>`;
 function toolInsp(){const t=tool;
+ if(t==='garage'){
+  const size=TOPT.garage,style=DT(GARAGE_ID);
+  insp.innerHTML=`<h4>Garage door</h4>
+   <div class="garage-sample">${doorThumb({...style,...size},204,142)}<b>Paneled carriage</b><span>${fmt(size.w)} × ${fmt(size.h)}</span></div>
+   ${['w','h'].map(k=>`<div class="f"><label>${k==='w'?'Width':'Height'}</label>${segHTML('garage-'+k,DSIZES.garage[k].map(v=>[v,fmt(v)]),size[k])}</div>`).join('')}
+   ${garageOffsetHTML(size)}
+   ${toNote('Click a wall to place the door. You can fine-tune its size after placement.')}`;
+  for(const k of ['w','h'])toSeg('garage-'+k,v=>{size[k]=+v;ghost=null;T3.clearPreview?.();if(window.EV)EV.place=null});
+  bindGarageOffset(size);return true
+ }
  if(t==='window'){const W=TOPT.win;insp.innerHTML=`<h4>Windows</h4><div class="sub">${fmt(W.w)} × ${fmt(W.h)} · head at ${fmt(W.head)}</div>
   <div class="culib">${WPRE.map(([k,n,o])=>`<button class="cuc" data-wp="${k}" aria-pressed="${W.p===k}">${winThumb(o)}<b>${esc(n)}</b></button>`).join('')}</div>
   <div class="f"><label>Style</label>${segHTML('twst',[['dh','Double hung'],['casement','Casement'],['round','Round']],W.style)}</div>
@@ -3846,7 +3858,7 @@ const DSTY={slab:{name:'Flat slab'},shaker:{name:'Shaker',rows:[{k:'p',f:1}]},p2
  p5:{name:'5 panel',rows:[1,1,1,1,1].map(f=>({k:'p',f})),mr:.25},p6:{name:'6 panel',rows:[{k:'p',f:.5,c:2},{k:'p',f:1.25,c:2},{k:'p',f:1,c:2}]},
  craftsman:{name:'Craftsman',rows:[{k:'g',f:.85,gx:3,gy:1},{k:'p',f:2,c:2}],shelf:true},halflite:{name:'Half lite',rows:[{k:'g',f:1,gx:1,gy:1},{k:'p',f:1}]},
  halfdiv:{name:'Half lite, 9 lite',rows:[{k:'g',f:1,gx:3,gy:3},{k:'p',f:1}]},twothird:{name:'Two-thirds lite',rows:[{k:'g',f:2,gx:1,gy:1},{k:'p',f:1}]},twothirddiv:{name:'Two-thirds lite, divided',rows:[{k:'g',f:2,gx:2,gy:3},{k:'p',f:1}]},fulllite:{name:'Full lite',rows:[{k:'g',f:1,gx:1,gy:1}]},divlite:{name:'15 lite',rows:[{k:'g',f:1,gx:3,gy:5}]},
- plank:{name:'Plank',plank:true},gpanel:{name:'Raised panel',garage:'panel'},gcarriage:{name:'Carriage house',garage:'carriage'},gflush:{name:'Flush',garage:'flush'}};
+ plank:{name:'Plank',plank:true},gpaned:{name:'Paneled carriage',garage:'paned'},gpanel:{name:'Raised panel',garage:'panel'},gcarriage:{name:'Carriage house',garage:'carriage'},gflush:{name:'Flush',garage:'flush'}};
 const IN=v=>v/12;
 const DTYPES=[
  {id:'int-shaker',name:'Shaker',fam:'swing',sty:'shaker',cat:'Interior',w:2.667,h:6.667},
@@ -3880,6 +3892,7 @@ const DTYPES=[
  {id:'patio-french-23',name:'French patio, two-thirds lite',fam:'double',sty:'twothirddiv',cat:'Patio',w:6,h:6.667},
  {id:'patio-slider',name:'Sliding patio',fam:'slider',sty:'fulllite',cat:'Patio',w:6,h:6.667},
  {id:'patio-slider-div',name:'Sliding patio, divided',fam:'slider',sty:'divlite',cat:'Patio',w:6,h:6.667},
+ {id:'garage-paneled',name:'Paneled garage door',fam:'garage',sty:'gpaned',cat:'Garage',w:8,h:8},
  {id:'garage-panel',name:'Garage, raised panel',fam:'garage',sty:'gpanel',cat:'Garage',w:16,h:7},
  {id:'garage-carriage',name:'Garage, carriage house',fam:'garage',sty:'gcarriage',cat:'Garage',w:9,h:8},
  {id:'garage-flush',name:'Garage, flush',fam:'garage',sty:'gflush',cat:'Garage',w:9,h:7}];
@@ -3890,6 +3903,91 @@ const DCAT=['Interior','Exterior','Closet','Patio','Garage'];
 const DGONE={'barn-plank':'barn-shaker','ext-plank':'ext-p6'};// retired types open as their nearest kept type
 const DT=id=>DTYPES.find(t=>t.id===(DGONE[id]||id));
 // a door with no type is the flat slab swing door every older project has
+const GARAGE_ID='garage-paneled';
+const garageFinish=o=>exLocal(o,'garagePaint','trim','Garage door');
+const garageDoor=o=>o.type==='door'&&dType(o).fam==='garage';
+const openingBottom=o=>o.type==='window'||o.dws||o.gvh||garageDoor(o)?o.sill||0:0;
+const garageMaxHead=(w,li=curLv)=>w?.ht>0?w.ht:lvH(li);
+function garageLimit(o,w,z,li=curLv){
+ // A first-floor opening can continue down through the foundation. Keep the head on its wall.
+ return Math.max(li===0 ? .25-o.h : 0,Math.min(z,garageMaxHead(w,li)-o.h))
+}
+function garageOffsetHTML(o){
+ const z=o.sill||0,grade=curLv===0&&FDN().type!=='none';
+ const value=Math.abs(z*12-Math.round(z*12))<.0001?fmt(z):+(z*12).toFixed(3)+'"';
+ return `<div class="f"><label for="garage-offset">Bottom offset</label><input type="text" id="garage-offset" value="${esc(value)}"></div>
+  <div class="acts" style="margin:0 0 10px"><button class="btn" type="button" data-gz="0">At floor</button>${grade?`<button class="btn" type="button" data-gz="${-FDN().ffh}">At grade · ${fmt(-FDN().ffh)}</button>`:''}</div>
+  ${toNote('Measured from the level floor. Enter a negative offset to lower the door.')}`
+}
+function bindGarageOffset(o){
+ const field=$('#garage-offset');if(!field)return;
+ const update=z=>{
+  if(!Number.isFinite(z)){toast('Enter a distance such as −6" or 1\' 6"');renderInsp();return}
+  if(o===TOPT.garage){
+   o.sill=z;saveTO();ghost=null;T3.clearPreview?.();if(window.EV)EV.place=null;renderInsp();draw();return
+  }
+  const b=snapshot();o.sill=garageLimit(o,W(o.wallId),z);
+  if(Math.abs(o.sill-z)>.001)toast('Offset limited to '+fmt(o.sill)+' by the wall height');
+  commit(b)
+ };
+ field.onchange=()=>{
+  // Apply the sign to the whole measurement, including values like -0'-6".
+  const raw=field.value.trim().replace(/^−/,'-'),v=parseLen(raw.replace(/^[+-]\s*/,''));
+  update(raw.startsWith('-')?-v:v)
+ };
+ insp.querySelectorAll('[data-gz]').forEach(b=>b.onclick=()=>update(+b.dataset.gz))
+}
+const panelGarage=o=>o.type==='door'&&o.dt===GARAGE_ID;
+// Fit the entire opening in the nearest clear stretch of wall, keeping the chosen size.
+function garageAt(w,s,li=curLv){
+ const {w:width,h,sill=0}=TOPT.garage,L=len(w),edge=width/2+.6;
+ if(L<2*edge-1e-6||Math.abs(sill-garageLimit({h},w,sill,li))>.001)return null;
+ const target=Math.abs(s-L/2)<.3?L/2:Math.round(s*2)/2;
+ const gaps=levelArr(li,'openings').filter(o=>o.wallId===w.id&&(o.type!=='window'||o.sill<sill+h+.25))
+  .map(o=>{const d=(width+o.w)/2+(panelGarage(o)?1.25:1);return [o.s-d,o.s+d]}).sort((a,b)=>a[0]-b[0]);
+ let lo=edge,best=null;
+ const consider=hi=>{
+  if(hi<lo-1e-6)return;
+  const v=Math.max(lo,Math.min(target,hi));
+  if(best==null||Math.abs(v-target)<Math.abs(best-target))best=v
+ };
+ for(const [a,b] of gaps){consider(Math.min(a,L-edge));lo=Math.max(lo,b)}
+ consider(L-edge);
+ if(best==null)return null;
+ const o={type:'door',dt:GARAGE_ID,wallId:w.id,s:best,w:width,h,sill,side:1,hinge:0};
+ return li>0&&!opFits(o,w,wallRoofProfile(li))?null:o
+}
+function placeGarage(o,li=curLv){
+ if(!o){toast('Choose a clear wall or a smaller garage door');return}
+ if(li!==curLv)switchLevel(li);
+ const before=snapshot(),id=uid('o');
+ M.openings.push({...o,id});sel={kind:'opening',id};commit(before);setTool('select')
+}
+// Each pair of leaves has six upper lights and six tall, inset panels.
+// Repeat the proportions on a double-width door. Shared by the geometry and previews.
+function garageLayout(w,h){
+ const count=w>=13?4:2,leaf=w/count,rail=.735*h,parts=[];
+ for(let j=0;j<count;j++){
+  const x=j*leaf;
+  for(const glass of [false,true]){
+   const gap=leaf*(glass?.04:.085),width=(leaf*.74-2*gap)/3;
+   const holes=[0,1,2].map(i=>{
+    const a=x+.13*leaf+i*(width+gap);
+    return [a,a+width,(glass?.77:.075)*h,(glass?.955:.707)*h]
+   });
+   parts.push({x0:x,x1:x+leaf,z0:glass?rail:0,z1:glass?h:rail,glass,holes})
+  }
+ }
+ return parts
+}
+function garageSVG(w,h,rect){
+ let s='';
+ for(const p of garageLayout(w,h)){
+  s+=rect(p.x0,p.x1,p.z0,p.z1,'#fff',.75);
+  for(const hole of p.holes)s+=rect(...hole,p.glass?'#cbd6df':'#f8f7f4',.65)
+ }
+ return s
+}
 const DSLAB={id:'',name:'Swing door',fam:'swing',sty:'slab',cat:'Interior'};function dType(o){return DT(o.dt)||DSLAB}
 let DOORT={int:'int-shaker',ext:'ext-craftsman'};try{Object.assign(DOORT,JSON.parse(localStorage.getItem('hs-doort')||'{}'))}catch(e){}
 function pickDT(w){return DT(w&&isExtW(w)?DOORT.ext:DOORT.int)||DTYPES[0]}
@@ -3912,6 +4010,7 @@ function doorThumb(t,pw=64,ph=86){const W=t.w,H=t.h+(t.tr||0),k=Math.min((pw-8)/
   for(const g of L.glass){s+=R(x0+g[0],x0+g[1],g[2],g[3],'#dfe5ec',.7);for(let i=1;i<g[4];i++){const x=x0+g[0]+(g[1]-g[0])*i/g[4];s+=`<line x1="${X(x)}" y1="${Y(g[2])}" x2="${X(x)}" y2="${Y(g[3])}" stroke="#2a2c30" stroke-width=".6"/>`}for(let j=1;j<g[5];j++){const z=g[2]+(g[3]-g[2])*j/g[5];s+=`<line x1="${X(x0+g[0])}" y1="${Y(z)}" x2="${X(x0+g[1])}" y2="${Y(z)}" stroke="#2a2c30" stroke-width=".6"/>`}}
   if(L.shelf)s+=R(x0+L.shelf[0],x0+L.shelf[1],L.shelf[2],L.shelf[3],'#fff',.6)};
  const S=DSTY[t.sty]||{};
+ if(t.id===GARAGE_ID)return `<svg width="${pw}" height="${ph}" viewBox="0 0 ${pw} ${ph}" aria-hidden="true">${garageSVG(W,t.h,R)}</svg>`;
  if(t.fam==='garage'){s+=R(0,W,0,t.h,'#fff');const n=4,sh=t.h/n;for(let i=1;i<n;i++)s+=`<line x1="${X(0)}" y1="${Y(i*sh)}" x2="${X(W)}" y2="${Y(i*sh)}" stroke="#2a2c30" stroke-width=".6"/>`;
   if(S.garage==='panel'){const c=Math.max(2,Math.round(W/2.2));for(let i=0;i<n;i++)for(let j=0;j<c;j++){const x0=W/c*j+.25,x1=W/c*(j+1)-.25;s+=R(x0,x1,i*sh+.25,(i+1)*sh-.25,'#fff',.4)}}
   if(S.garage==='carriage'){for(let i=1;i<6;i++)s+=`<line x1="${X(W*i/6)}" y1="${Y(0)}" x2="${X(W*i/6)}" y2="${Y(t.h*.72)}" stroke="#2a2c30" stroke-width=".4"/>`;s+=R(.3,W-.3,t.h*.75,t.h-.3,'#dfe5ec',.6);s+=`<line x1="${X(W/2)}" y1="${Y(0)}" x2="${X(W/2)}" y2="${Y(t.h)}" stroke="#2a2c30" stroke-width=".8"/>`}
@@ -3938,7 +4037,7 @@ function doorFlyAway(e){if(e.target.closest('#dlfly')||e.target.closest('#dtpick
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dlfly')){e.stopImmediatePropagation();doorFlyClose()}},true);
 function bindDoorLib(root,onPick){root.querySelectorAll('[data-dlc]').forEach(b=>b.onclick=()=>{DLCAT=b.dataset.dlc;renderInsp()});root.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>onPick(b.dataset.dt))}
 // change a door's type: a new family brings its standard size, the same family keeps the door's size
-function applyDT(o,id){const t=DT(id);if(!t)return;const b=snapshot(),was=dType(o);o.dt=id;if(was.fam!==t.fam||!was.id){o.w=t.w;o.h=t.h}clampO(o);setDoorT(id);commit(b)}
+function applyDT(o,id){const t=DT(id);if(!t)return;const b=snapshot(),was=dType(o);o.dt=id;if(was.fam==='garage'&&t.fam!=='garage')o.sill=0;if(was.fam!==t.fam||!was.id){o.w=t.w;o.h=t.h}if(t.fam==='garage'){delete o.rec;delete o.lgx;delete o.lgy}else setDoorT(id);clampO(o);commit(b)}
 // plan symbol for each family; L(a,b,width,col) draws a line, off(p,k) steps across the wall
 function doorPlan(o,g,L,off,col){const{w,p0,p1}=g,t=dType(o),sd=o.side||1,T=w.t/2,du={x:(p1.x-p0.x)/o.w,y:(p1.y-p0.y)/o.w},at=(p,d)=>({x:p.x+du.x*d,y:p.y+du.y*d});let s='';
  const swing=(hp,op,lw)=>{const tip=off(hp,lw*sd),H=toS(hp),Tt=toS(tip),Q=toS(op),r=lw*view.s,cr=(Tt.x-H.x)*(Q.y-H.y)-(Tt.y-H.y)*(Q.x-H.x);return L(hp,tip,1.6,col)+`<path d="M${N(Tt.x)} ${N(Tt.y)}A${N(r)} ${N(r)} 0 0 ${cr>0?1:0} ${N(Q.x)} ${N(Q.y)}" fill="none" stroke="${col}" stroke-width=".8" stroke-dasharray="3 2.5"/>`};
@@ -3953,7 +4052,13 @@ function doorPlan(o,g,L,off,col){const{w,p0,p1}=g,t=dType(o),sd=o.side||1,T=w.t/
    for(const P of pts)for(let i=0;i+1<P.length;i++)s+=L(P[i],P[i+1],1.4,col);break}
   case'bypass':{const m=o.w/2;s+=L(off(p0,T*.35),off(at(p0,m+.1),T*.35),1.6,col)+L(off(at(p0,m-.1),-T*.35),off(p1,-T*.35),1.6,col);break}
   case'slider':{const m=o.w/2;s+=glassLine(off(p0,T*.3),off(at(p0,m+.1),T*.3))+glassLine(off(at(p0,m-.1),-T*.3),off(p1,-T*.3));const A=toS(off(at(p0,m*.5),-sd*(T+.35))),B=toS(off(at(p0,m*1.3),-sd*(T+.35)));s+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${col}" stroke-width=".8" marker-end="url(#arr)"/>`;break}
-  case'garage':{s+=L(off(p0,-sd*T),off(p1,-sd*T),.9,col).replace('/>',' stroke-dasharray="6 4"/>');break}
+  case'garage':{
+   if(!panelGarage(o)){s+=L(off(p0,-sd*T),off(p1,-sd*T),.9,col,'stroke-dasharray="6 4"');break}
+   const xs=extSide(w,g.n),front=xs*(T-Math.min(w.t-.12,.38)),back=front-xs*.15;
+   for(const d of [front,back])s+=L(off(p0,d),off(p1,d),1,col);
+   const mid=at(p0,o.w/2);s+=L(off(mid,front),off(mid,back),1,col);
+   s+=L(off(p0,xs*T),off(p1,xs*T),.8,col,'stroke-dasharray="5 3"');break
+  }
   case'entry':{const sl=t.sl||1.17,lw=o.w-2*sl,a=at(p0,sl),b=at(p1,-sl);s+=glassLine(p0,a)+glassLine(b,p1)+L(off(a,T),off(a,-T),1.2,col)+L(off(b,T),off(b,-T),1.2,col);const hp=o.hinge?b:a,op=o.hinge?a:b;s+=swing(hp,op,lw);break}
   default:{const hp=o.hinge?p1:p0,op=o.hinge?p0:p1;s+=swing(hp,op,o.w)}}
  return s}
@@ -4228,10 +4333,13 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    const vtop=mas?0:F.baseTop,vx=own?out+vt:out,vs0=k0?-vx:out,vs1=k1?L+vx:L-out;
    const fc=c,fwid=edit.fwid||F.fw,// footing always centered under the foundation wall; at 24" it leaves room for the veneer
    capH=F.cap==='rowlock'?4/12:F.cap==='cast'?3.5/12:0,proj=F.cap==='cast'?1.5/12:1/12;
-   const cuts=[],deckCuts=[],veneerCuts=vt&&!mas&&vtop+capH>0;for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec)){const bot=o.type==='window'?(o.sill||0):0,cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
+   const cuts=[],deckCuts=[],veneerCuts=vt&&!mas&&vtop+capH>0;for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
     const shared=recess&&entryDeck(src,recess);
+    if(garageDoor(o)&&bot<0)deckCuts.push([os-half,os+half,bot]);
     if(shared)deckCuts.push([os-half,os+half]);
-    if(vt&&(shared||veneerCuts&&bot<vtop)&&os+half>0&&os-half<L)cuts.push([os-half,os+half,bot,o.type==='window',recess&&{
+    // Let raised veneer and its cap die into the outer edge of the garage casing.
+    const jamb=panelGarage(o)&&!mas?.36-doorJambWidth:0;
+    if(vt&&(shared||(veneerCuts||garageDoor(o))&&bot<vtop)&&os+half>0&&os-half<L)cuts.push([os-half-jamb,os+half+jamb,bot,o.type==='window',recess&&{
      shared:!!shared,
      back:recess.eb,face:src.t/2,
      reveal:Math.max(0,half-o.w/2-exteriorCasingWidth(dType(o))+doorJambWidth)
@@ -4672,7 +4780,7 @@ function wallRoofProfile(li){
  }
 }
 function opFits(o,w,roofAt){
- const u=dir(w),head=(o.type==='window'?o.sill:0)+o.h;
+ const u=dir(w),head=openingBottom(o)+o.h;
  // Keep the same jamb inset and head clearance in the preview and the finished model.
  for(const k of[-.48,0,.48]){
   const s=o.s+k*o.w,z=roofAt(w.a.x+u.x*s,w.a.y+u.y*s,0);
@@ -5183,6 +5291,7 @@ const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pi
  pan:'Drag to move around the plan · scroll to zoom · <kbd>F</kbd> fits the house', dormer:'Click a sloped roof face in the 3D view to add a dormer · it faces downhill and is sized by its window',
  cab:'Pick a cabinet in the panel, then move along a wall and click to place it · it stops at corners, doors and the cabinets beside it',
  wall:'Click to start, click to add corners · <kbd>Shift</kbd> locks to 90° · <kbd>Enter</kbd> or double-click to finish',
+ garage:'Click a clear stretch of wall to place a garage door · Esc to cancel',
  door:'Hover a wall, on the plan or in 3D, and click to place a door · it slides clear of other openings · flip its swing in the panel',bath:'Pick a fixture in the panel, then click inside a room near the wall it backs onto · drag a selected fixture to move it',window:'Hover a wall, on the plan or in 3D, and click to place a window · it slides clear of other openings',gvent:'Click an outside wall that has a gable over it to add a gable vent · it centers under the peak',opening:'Hover a wall, on the plan or in 3D, and click to place a cased opening'};
 const default3dHint=$('#vcap').textContent;
 $('#zoom3').onclick=e=>{
@@ -5199,6 +5308,7 @@ function update3dHint(){
  $('#zoom3').hidden=mode!=='3d'||tool!=='select';
  $('#vcap').hidden=!$('#zoom3').hidden;
  $('#vcap').textContent=mode!=='3d'?`${mode[0].toUpperCase()+mode.slice(1)} elevation, generated from the model`:
+  tool==='garage'?HINT.garage:
   tool==='porch'?'Drag from a wall or the floor to the opposite corner · 3 ft minimum · Esc to cancel':
   tool==='dormer'&&PASTE?.type==='dormer'?'Click a clear roof slope to place the dormer copy · Esc to cancel':
   tool==='dormer'?'Click a sloped roof to place a dormer · Esc to finish':default3dHint;
@@ -5209,9 +5319,12 @@ function setHint(){
   $('#hint').textContent='Select a part to edit · click empty space for foundation settings';return
  }
  update3dHint();
+ if(tool==='garage'){$('#hint').textContent=HINT.garage;return}
  if(window.SV&&SV.kind==='elev'){$('#hint').innerHTML={dim:'Click a highlighted line or point, then another, keep clicking points to chain more, then click open space where the line goes · middle mouse pans',text:'Click where the note goes, type it, then <kbd>Enter</kbd>',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change'}[tool]||'Drag to pan · scroll to zoom · <kbd>F</kbd> to fit · use Annotate to mark up';return}$('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t){
+ if(t==='garage'&&fdnView&&pbCur()==='fdn'){toast('Choose a floor plan to place a garage door');return}
+ if(t==='door'&&DLCAT==='Garage')DLCAT=null;
  fdHover=null;
  if(fdnView&&pbCur()==='fdn'&&['wall','room','door','window','split','stair','opening'].includes(t)){
   const k=t==='opening'?'access':t;
@@ -5279,6 +5392,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(tool==='bath'){const g=fixPlace(fixKind,p);if(!g){toast('Click inside a room, near the wall it backs onto');return}const b=snapshot();const f=addFix(g);sel={kind:'fix',id:f.id};commit(b);fixGhost=null;return}
  if(tool==='dormer'){toast('Dormers go on the roof: click a roof face in the 3D view');setMode('3d');return}
  if(tool==='cab'){if(islandDraft)return placeIsland(p);const F=cuFit(CUTOOL.t,CUTOOL.w,p);if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
+ if(tool==='garage'){const hit=wallAt(p,1.2);placeGarage(hit&&garageAt(hit.w,hit.s));return}
  if(tool==='door'||tool==='window'||tool==='opening'){if(ghost){const b=snapshot();const{id,...g}=ghost;M.openings.push({...g,id:uid('o')});sel={kind:'opening',id:M.openings[M.openings.length-1].id};const wasPaste=!!PASTE;commit(b);setTool('select');if(wasPaste)toast(`Pasted · ${MOD}V again for another`)}return}
  // select
  {const td=e.target.closest&&e.target.closest('[data-tdim]');if(td&&sel&&sel.kind==='wall'){e.preventDefault();setTimeout(()=>tdimEdit(td),0);return}}
@@ -5364,6 +5478,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(tool==='roof'&&TOPT.roof.mode==='walls'){const h=wallAt(p,Math.max(.6,10/view.s)),id=h?h.w.id:null;if(id!==RPH){RPH=id;draw()}return}
  if(tool==='roof'){cursor=snapRoof(p);if(drag&&drag.type==='roofdraw')drag.end=cursor;return draw()}
  if(tool==='wall'){cursor=snap(p,drag&&drag.pts?drag.pts[drag.pts.length-1]:null,e.shiftKey);if(drag&&drag.type==='wallrect')drag.end=cursor;return drawPreview()}
+ if(tool==='garage'){const hit=wallAt(p,1.2),o=hit&&garageAt(hit.w,hit.s);ghost=o?{...o,id:'ghost'}:null;return draw()}
  if(tool==='door'||tool==='window'||tool==='opening'){const hit=wallAt(p,1.2);ghost=null;if(hit&&PASTE&&PASTE.type===tool){const o={...PASTE,id:'ghost',wallId:hit.w.id,s:Math.round(hit.s*2)/2};clampO(o);if(len(hit.w)>o.w+.4)ghost=o}else if(hit){const dt=tool==='door'?pickDT(hit.w):null;const o={id:'ghost',wallId:hit.w.id,type:tool,s:hit.s,w:dt?dt.w:DEF[tool].w,h:dt?dt.h:DEF[tool].h,sill:DEF[tool].sill||0,side:1,hinge:0,...(dt?{dt:dt.id}:{}),...(tool==='window'?winExtra():{})};o.s=Math.round(o.s*2)/2;clampO(o);if(len(hit.w)>o.w+.4)ghost=o}return draw()}
  if(drag&&drag.type==='end'){const q=snap(p,drag.fixed,e.shiftKey,drag.w);drag.al=q.al?{p:{x:q.x,y:q.y},al:q.al}:null;// square to the other end: snaps to 90° and 45°, Shift locks to 90°
  for(const{w,k}of drag.linked){w[k]={x:q.x,y:q.y}}// openings keep their place in the world, not their distance from the wall's start
@@ -5910,6 +6025,7 @@ function exteriorPages(materials,k,pr,whole){
  }
  if(['opening','dwin'].includes(k)){
   const o=k==='opening'&&M.openings.find(o=>o.id===sel.id);
+  if(o&&panelGarage(o))add(garageFinish(o),'Door paint');
   if(k==='dwin'||o&&W(o.wallId)&&isExtW(W(o.wallId)))add(exProject('trim'),'Project exterior trim')
  }else if(k==='ppost'||k==='post'||materials.querySelector('.ex-row')&&['wall','roof','gable','dgroup','dormer','dwall','room','pbeam','pbracket','prail'].includes(k))add(exProject('trim'),'Project exterior trim');
  if(materials.querySelector('.ex-row'))materials.append(exPalette())
@@ -6679,7 +6795,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#fxr'))$('#fxr').onclick=()=>ed(()=>{f.rot=((f.rot||0)+1)%4});$('#del').onclick=delSel;return}
  if(!sel&&tool==='door'){const ti=DOORT.int,te=DOORT.ext;insp.innerHTML=`<h4>Door library</h4><div class="sub">Pick a door, then click a wall to place it. Inside walls get your interior pick, outside walls your exterior pick.</div>
   <div class="dlnow"><div>${doorThumb(DT(ti),40,54)}<span><small>Interior</small>${esc(DT(ti).name)}</span></div><div>${doorThumb(DT(te),40,54)}<span><small>Exterior</small>${esc(DT(te).name)}</span></div></div>${doorLibHTML(DLCAT==='Exterior'||DLCAT==='Patio'||DLCAT==='Garage'?te:ti)}`;
-  bindDoorLib(insp,id=>{setDoorT(id);renderInsp();ghost=null;draw()});return}
+  bindDoorLib(insp,id=>{if(id===GARAGE_ID)return setTool('garage');setDoorT(id);renderInsp();ghost=null;draw()});return}
  if(!sel&&tool==='furn'){const gs=[...new Set(Object.values(FURNDEF).map(d=>d.g))];
   insp.innerHTML=`<h4>Furniture</h4><div class="sub">Pick a piece, then click on the plan · <kbd>R</kbd> turns it · near a wall its back goes to the wall</div>`+gs.map(g=>`<div class="fgrp"><div class="fgl">${g}</div><div class="fgr">${Object.entries(FURNDEF).filter(([,d])=>d.g===g).map(([k2,d])=>`<button class="fpick" data-fk="${k2}" aria-pressed="${k2===furnKind}" title="${esc(d.name)}">${furnThumb(k2)}<span>${esc(d.name)}</span></button>`).join('')}</div></div>`).join('');
   insp.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{furnKind=b.dataset.fk;furnGhost=null;renderInsp();draw()});return}
@@ -6742,15 +6858,16 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const isW=o.type==='window',U=unitsOf(o),L0=isW?lites(o):null,uW=o.w/U.ux,uH=unitHs(o)[U.uy-1];
   const dT=o.type==='door'?dType(o):null,dS=dT&&DSIZES[dT.fam];
   insp.innerHTML=`<h4>${o.type==='door'?esc(dT.name):isW?'Window':'Cased opening'}</h4><div class="sub">${o.type==='door'?`${DFAM[dT.fam]} · ${(DSTY[dT.sty]||{}).name||''}`:'Drag to slide · drag an edge to resize, on the plan or in 3D'}</div>
-  ${dT?`<button class="dtpick" id="dtpick" type="button">${doorThumb({...dT,w:o.w,h:o.h},40,54)}<span><b>${esc(dT.name)}</b><small>${DFAM[dT.fam]} · ${dT.cat||'Interior'}</small></span><em>${DLOPEN?'Done':'Change'}</em></button>${DLOPEN?doorLibHTML(dT.id):''}<div class="f"><label>Standard width</label>${segHTML('dsw',dS.w.map(v=>[v,fmt(v)]),(dS.w.find(v=>Math.abs(o.w-v)<.01)??''),'Custom, '+fmt(o.w))}</div><div class="f"><label>Standard height</label>${segHTML('dsh',dS.h.map(v=>[v,fmt(v)]),(dS.h.find(v=>Math.abs(o.h-v)<.01)??''),'Custom, '+fmt(o.h))}</div>${(()=>{const gr=((DSTY[dT.sty]||{}).rows||[]).find(r=>r.k==='g');if(!gr)return'';const LP=[[1,1],[2,2],[2,3],[3,1],[3,3],[3,5]];
+  ${dT?`<button class="dtpick" id="dtpick" type="button">${doorThumb({...dT,w:o.w,h:o.h},40,54)}<span><b>${esc(dT.name)}</b><small>${dT.fam==='garage'?`Overhead · ${fmt(o.w)} × ${fmt(o.h)}`:`${DFAM[dT.fam]} · ${dT.cat||'Interior'}`}</small></span><em>${DLOPEN?'Done':'Change'}</em></button>${DLOPEN?doorLibHTML(dT.id):''}<div class="f"><label>Standard width</label>${segHTML('dsw',dS.w.map(v=>[v,fmt(v)]),(dS.w.find(v=>Math.abs(o.w-v)<.01)??''),'Custom, '+fmt(o.w))}</div><div class="f"><label>Standard height</label>${segHTML('dsh',dS.h.map(v=>[v,fmt(v)]),(dS.h.find(v=>Math.abs(o.h-v)<.01)??''),'Custom, '+fmt(o.h))}</div>${(()=>{const gr=((DSTY[dT.sty]||{}).rows||[]).find(r=>r.k==='g');if(!gr)return'';const LP=[[1,1],[2,2],[2,3],[3,1],[3,3],[3,5]];
    const cx=o.lgx||gr.gx||1,cy=o.lgy||gr.gy||1;return`<div class="f"><label>Lites</label>${segHTML('dlp',LP.map(([x,y])=>[x+'x'+y,`${x} across × ${y} down`]),cx+'x'+cy,`${cx} across × ${cy} down`)}</div><div class="f"><label for="olgx">Lites across</label><input type="text" id="olgx" inputmode="numeric" value="${o.lgx??''}" placeholder="Auto (${gr.gx||1})"></div><div class="f"><label for="olgy">Lites down</label><input type="text" id="olgy" inputmode="numeric" value="${o.lgy??''}" placeholder="Auto (${gr.gy||1})"></div>`})()}`:''}
-  ${o.type==='door'&&isExtW(W(o.wallId))?recInspHTML(o):''}
+  ${o.type==='door'&&dT.fam!=='garage'&&isExtW(W(o.wallId))?recInspHTML(o):''}
   <div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>
   ${isW?`<div class="f"><label>Style</label>${segHTML('ost',[['dh','Double hung'],['casement','Casement'],['round','Round']],o.style||'dh')}</div>
   <div class="f"><label>Shutters</label>${segHTML('osh',SHUT_STY,o.shut||'none')}</div>
   ${o.shut&&o.shut!=='none'?`${shutOne(o)?`<div class="f"><label>Shutter side</label>${segHTML('oshs',[['left','Left'],['right','Right']],o.shside||'right')}</div>`:''}<div class="f"><label>Shutter color</label><div class="swrow">${SHUT_COL.map(x=>`<button class="swc" data-shc="${x}" style="background:${x}" aria-pressed="${x===(o.shc||'#2e3236')}" aria-label="Color ${x}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 10px">${(()=>{const PL=shutPlan(o,W(o.wallId)),n2=PL.reduce((x,q)=>x+q.ws.length,0),ux=unitsOf(o).ux,ok=shutFit(o,W(o.wallId)).length;const uy=unitsOf(o).uy;return ok?`${uy>1?`${n2>1?'A pair':'One shutter'} for each of the ${uy} stacked units, ${fmt(shutTot(PL[0]))} wide`:shutOne(o)?`One shutter, ${fmt(o.w-1/12)} wide, covers this narrow window`:`A pair, each ${fmt(o.w/2-1/12)} wide`}, ${fmt(o.h)} tall, hinged at the window opening.`:`No room for ${n2>1?'these shutters':'a shutter'} here: ${PL.map(q=>`${fmt(shutTot(q))} of clear wall on the ${q.sd<0?'left':'right'}`).join(' and ')}, past corners and other windows.`})()}</p>`:''}`:''}
   <div class="f"><label for="ow">Width</label><input type="text" id="ow" value="${esc(fmt(o.w))}" placeholder="3 6 = 3'-6&quot;"></div>
   <div class="f"><label for="oh">Height</label><input type="text" id="oh" value="${esc(fmt(o.h))}"></div>
+  ${garageDoor(o)?garageOffsetHTML(o):''}
   ${isW?`<div class="f"><label for="ohead">Head height</label><input type="text" id="ohead" value="${esc(fmt(o.sill+o.h))}"></div>
   ${(o.style||'dh')==='casement'?`<div class="f"><label for="osa">Sashes per unit</label><input type="text" id="osa" inputmode="numeric" value="${o.sashes||1}"></div>`:''}
   ${o.style==='round'?'':`<div class="f"><label for="oux">Units across</label><input type="text" id="oux" inputmode="numeric" value="${U.ux}"></div>
@@ -6759,10 +6876,11 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="ogx">Lites across</label><input type="text" id="ogx" inputmode="numeric" value="${o.gx??''}" placeholder="Auto (${L0.gx})"></div>
   ${U.uy>1?'':`<div class="f"><label for="ogy">Lites down</label><input type="text" id="ogy" inputmode="numeric" value="${o.gy??''}" placeholder="Auto (${L0.total})"></div>`}
   <p class="note" style="margin-top:-2px">${(()=>{const n=L0.gx*L0.gy,{sw,sh}=liteSash(o),lw=sw/L0.gx,lh=sh/L0.gy;return(U.ux*U.uy>1?`${U.ux*U.uy} mulled units, ${U.uy>1&&o.uhs?`${fmt(uW)} wide`:`each ${fmt(uW)} × ${fmt(uH)}`} · `:'')+((o.style||'dh')==='dh'?((L=>`${L.gx*L.top} over ${L.gx*L.bot||'clear'} · ${L.gx*(L.top+L.bot)} lites`)(L0)):`per sash ${n} lite${n>1?'s':''}`)+` · lites about ${Math.round(lw*12)}" × ${Math.round(lh*12)}"`})()}. Type 3 6 for 3'-6".</p>`:''}
-  ${(()=>{const wt=WT((W(o.wallId)||{}).type);if(!isMasonry(wt)||o.type==='opening'||(isW&&o.style==='round'))return'';/* a round window gets its rowlock ring, not a header and sill */const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
+  ${(()=>{const wt=WT((W(o.wallId)||{}).type);if(panelGarage(o)||!isMasonry(wt)||o.type==='opening'||(isW&&o.style==='round'))return'';/* a round window gets its rowlock ring, not a header and sill */const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
    return`<div class="f"><label for="ohdr">Header</label>${so('ohdr',HEADERS,hdrOf(o,wt))}</div>${isW?`<div class="f"><label for="osil">Sill</label>${so('osil',wt.finish.kind==='brick'?SILLS:SILLS.filter(x=>x[0]!=='rowlock'),sillOf(o,wt))}</div>`:''}<p class="note" style="margin-top:-2px">Set back ${fmtIn(veneerIn(wt))} into the ${wt.finish.kind==='stone'?'stone':wt.finish.kind==='brick'?'brick':'veneer'}, with no exterior trim. Solid headers and stone sills run 3" past each side.</p>`})()}
-  <div class="acts">${o.type==='door'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
-  bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});insp.querySelectorAll('[data-shc]').forEach(x=>x.onclick=()=>{const bb=snapshot();o.shc=x.dataset.shc;commit(bb)});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
+  <div class="acts">${o.type==='door'&&dT.fam!=='garage'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
+  if(garageDoor(o))bindGarageOffset(o);
+  bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});insp.querySelectorAll('[data-shc]').forEach(x=>x.onclick=()=>{const bb=snapshot();o.shc=x.dataset.shc;commit(bb)});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;if(DLOPEN)DLCAT=dT.cat;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v;if(garageDoor(o))o.sill=garageLimit(o,W(o.wallId),o.sill||0)});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
   $('#ow').onchange=e=>{const v=parseLen(e.target.value);if(v>=1){const b=snapshot();o.w=v;clampO(o);if(o.w<v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`);if(o.style==='round'&&o.type==='window'){const head=o.sill+o.h;o.h=o.w;o.sill=Math.max(0,head-o.h)}commit(b)}else{toast("Width must be at least 1'");renderInsp()}};
   const cnt=(id,k,max,auto)=>{const el=$('#'+id);if(!el)return;el.onchange=e=>{const t=e.target.value.trim().toLowerCase();const b=snapshot();if(auto&&(t===''||t==='auto')){delete o[k];return commit(b)}const v=parseInt(t,10);if(!(v>=1&&v<=max)){toast(`Enter a whole number from 1 to ${max}${auto?', or leave it blank for auto':''}`);return renderInsp()}o[k]=v;if(!auto&&v===1)delete o[k];if(k==='uy'){delete o.uhs;delete o.ugy}commit(b)}};
   if($('#ohdr'))$('#ohdr').onchange=e=>{const b=snapshot();o.header=e.target.value;commit(b)};if($('#osil'))$('#osil').onchange=e=>{const b=snapshot();o.msill=e.target.value;commit(b)};
@@ -6771,7 +6889,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
     if(t===''||t==='auto')a[i]=null;else{const v=parseInt(t,10);if(!(v>=1&&v<=6)){toast('Enter a whole number from 1 to 6, or leave it blank for auto');return renderInsp()}a[i]=v}
     if(a.every(x=>x==null))delete o.ugy;else o.ugy=a;commit(b)};const el=$('#ouh'+i);if(el)el.onchange=e=>{const v=parseLen(e.target.value);if(!(v>=.75)){toast("Each unit must be at least 9\"");return renderInsp()}
    const b=snapshot(),hs=unitHs(o),head=o.sill+o.h;hs[i]=v;const tot=hs.reduce((p,q)=>p+q,0);if(o.type==='window'&&tot>head){toast('Taller than the head height allows');return renderInsp()}o.uhs=hs;o.h=tot;if(o.type==='window')o.sill=head-tot;commit(b)}});cnt('ogx','gx',8,true);cnt('ogy','gy',6,true);
-  $('#oh').onchange=e=>{const v=parseLen(e.target.value);if(v>1){const b=snapshot();if(o.type==='window'){const head=o.sill+o.h;o.h=Math.min(v,head);o.sill=Math.max(0,head-o.h);if(o.style==='round'){o.w=o.h;clampO(o);if(o.w<o.h-.01){o.h=o.w;o.sill=head-o.h}}}else o.h=Math.min(v,M.wallH-.25);commit(b)}else renderInsp()};
+  $('#oh').onchange=e=>{const v=parseLen(e.target.value);if(v>1){const b=snapshot();if(o.type==='window'){const head=o.sill+o.h;o.h=Math.min(v,head);o.sill=Math.max(0,head-o.h);if(o.style==='round'){o.w=o.h;clampO(o);if(o.w<o.h-.01){o.h=o.w;o.sill=head-o.h}}}else if(garageDoor(o))o.h=Math.min(v,garageMaxHead(W(o.wallId))-openingBottom(o));else o.h=Math.min(v,M.wallH-.25);commit(b)}else renderInsp()};
   if($('#ohead'))$('#ohead').onchange=e=>{const v=parseLen(e.target.value),ww=W(o.wallId),lim=ww?winTop(o,ww,o.s):M.wallH-.25;// up to the plate, or higher where a gable rises over the wall
    if(v>=o.h&&v<=lim+1e-6){const b=snapshot();o.sill=v-o.h;commit(b)}else{toast(v<o.h?'Head height must be at least the window height':`Here the head can go up to ${fmt(lim)}, under the ${lim>M.wallH+.01?'roof':'plate'}`);renderInsp()}};
   if($('#flip')){$('#flip').onclick=()=>{const b=snapshot();o.side*=-1;commit(b)};$('#hinge').onclick=()=>{const b=snapshot();o.hinge=o.hinge?0:1;commit(b)}}
@@ -7694,6 +7812,12 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   TAG=null}
 
  const floorCuts=LI===0?recCuts(true):[];
+ if(LI===0)for(const o of M.openings){
+  if(!garageDoor(o)||openingBottom(o)>=.12)continue;
+  const g=openingGeo(o);if(!g||Math.min(Math.abs(g.u.x),Math.abs(g.u.y))>.001)continue;
+  const {p0,p1,n,w}=g;
+  floorCuts.push(rectOf([p0,p1].flatMap(p=>[-w.t/2,w.t/2].map(d=>({x:p.x+n.x*d,y:p.y+n.y*d})))))
+ }
  if(LI===0&&M.fdn?.type==='basement')for(const q of fdItems())if(q.kind==='stair'){
   const points=foundationBand(q,q.t);floorCuts.push(rectOf(points))
  }
@@ -7871,6 +7995,51 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  // two-part muntins, then exterior casing, a head block with drip cap, a projecting sill and apron, and interior casing with stool.
  // box(s0,s1,z0,z1,mat,depth,off,edges): off is the center offset toward the exterior.
  // doors in 3D, from the same leaf layouts the library draws
+ // Cased carriage door. Real openings in the stiles let the recessed panels and glass
+ // read correctly in both directions, including at an oblique viewing angle.
+ const garageParts=(a,b,h,box,shp,T,o)=>{
+  const trim=m.extTrim,J=doorJambWidth,W=b-a-2*J,H=h-J-.025,face=T/2,depth=.15;
+  // Give shallow recesses their own surface in Lines, even when all the paint matches.
+  const finish=garageFinish(o).value;
+  const painted=(part,shade=1)=>{
+   const key='garage|'+part+'|'+(m===MAT.color?finish.color:'');
+   if(!m[key]){
+    const mat=m[key]=trim.clone();mat.userData.fk='garage|'+part;
+    if(m===MAT.color){
+     mat.color.set(finish.color).multiplyScalar(shade);
+     if(exPreview?.value?.custom)exPreviewCleanup.push(()=>{mat.dispose();delete m[key]})
+    }
+   }
+   return m[key]
+  };
+  const facePaint=painted('face'),panelPaint=painted('panel',.91),band=m===MAT.color?trim:painted('band');
+  const inset=Math.min(T-.12,.38),center=face-inset-depth/2;
+  box(a,a+J,0,h,trim,T,0,true);box(b-J,b,0,h,trim,T,0,true);
+  box(a+J,b-J,h-J,h,trim,T,0,true);
+  // Flat casing, projecting frieze, bed mould and cap, also over brick veneer.
+  for(const x of [a+J-.36,b-J])box(x,x+.36,0,h-J,trim,.085,face+.0425,true);
+  let z=h-J;
+  for(const [ear,rise,projection,paint] of [[.46,.29,.11,band],[.52,.24,.16,trim],[.56,.055,.205,band],[.6,.055,.265,trim]]){
+   box(a-ear,b+ear,z,z+rise,paint,projection,face+projection/2,true);z+=rise
+  }
+  const rect=(x0,x1,z0,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1]].map(([x,z])=>new THREE.Vector2(x,z+.025+openingBottom(o)));
+  const frames=[],parts=garageLayout(W,H),gap=.005;
+  for(const p of parts){
+   const frame=new THREE.Shape(rect(p.x0+gap,p.x1-gap,p.z0+gap,p.z1-gap));
+   for(const hole of p.holes){
+    frame.holes.push(new THREE.Path(rect(...hole)));
+    const [x0,x1,z0,z1]=hole;
+    box(a+J+x0,a+J+x1,z0+.025,z1+.025,p.glass?m.glass:panelPaint,p.glass?.025:.062,center)
+   }
+   frames.push(frame)
+  }
+  shp(frames,a+J,facePaint,depth,center,true);
+  // Keep the fine meeting joints closed behind the face.
+  const seam=mmatC(elev,'#655f55');
+  for(const p of parts)if(!p.glass&&p.x0>0)box(a+J+p.x0-.012,a+J+p.x0+.012,.025,h-J,seam,.02,center);
+  box(a+J,b-J,H*.735+.013,H*.735+.037,seam,.02,center);
+  box(a+J,b-J,0,.03,seam,depth,center)
+ };
  doorParts=(a,b,top,o,box,T,xs,MS)=>{const t=dType(o),outside=t.cat==='Exterior'||(!o.dt&&W(o.wallId)&&isExtW(W(o.wallId))),F=outside?m.extTrim:m.frame,D=m.entry&&outside?m.entry:m.door,G=m.glass,th=.146,J=doorJambWidth,HE=.375,CT=.083,sd=o.side||1;
   const LO=(o.lgx||o.lgy)?{gx:o.lgx,gy:o.lgy}:null,leaf=(s0,s1,z0,z1,sty,off,dth=th)=>{const L=leafLayout(sty,s1-s0,z1-z0,sty==='sidelite'?null:LO),X=x=>s0+x,Z=z=>z0+z;
    if(!L.panel.length&&!L.glass.length&&!L.board.length){box(s0,s1,z0,z1,D,dth,off,true);return}
@@ -7988,9 +8157,13 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   let cur=null;const grp=[];for(const o of ops){if(RNDe(o))continue;const a=o.s-o.w/2,b=o.s+o.w/2,g=grp[grp.length-1];if(g&&a<g.b-1e-3){g.ops.push(o);g.b=Math.max(g.b,b)}else grp.push({a,b,ops:[o]})}
   for(const g of grp){TAG={kind:'wall',id:w.id};prism(cut(cur,g.a),WB0,H,m.wall);
    const xs=[...new Set(g.ops.flatMap(o=>[o.s-o.w/2,o.s+o.w/2]))].sort((p,q)=>p-q);
-   for(let i2=0;i2<xs.length-1;i2++){const a=xs[i2],b=xs[i2+1];if(b-a<1e-4)continue;const cov=g.ops.filter(o=>o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4).map(o=>[(o.type==='window'||o.dws||o.gvh)?o.sill:0,(o.type==='window'||o.dws||o.gvh)?o.sill+o.h:o.h]).sort((p,q)=>p[0]-q[0]);
+   for(let i2=0;i2<xs.length-1;i2++){const a=xs[i2],b=xs[i2+1];if(b-a<1e-4)continue;const cov=g.ops.filter(o=>o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4).map(o=>[openingBottom(o),openingBottom(o)+o.h]).sort((p,q)=>p[0]-q[0]);
     const mid=cut(a,b);let z=WB0;for(const[z0,z1]of cov){if(z0>z)prism(mid,z,Math.min(z0,H),m.wall,z0);z=Math.max(z,z1)}/* above a window that reaches past the plate, the wall still rises on to the roof; across a wall dormer's window the dormer's own face takes over there, so nothing rises across the glass */if(!g.ops.some(o=>o.dws&&o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4))prism(mid,z,H,m.wall)}
-   for(const o of g.ops){const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
+   const wallBox=box;
+   for(const o of g.ops){
+    const dz=garageDoor(o)?openingBottom(o):0;
+    const box=dz?(a,b,z0,z1,...args)=>wallBox(a,b,z0+dz,z1+dz,...args):wallBox;
+    const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(panelGarage(o)){garageParts(a,b,top,box,shp,w.t,o)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
      doorParts(da,db,D.h,D,(s0,s1,z0,z1,mat,th,off=0,edges=false)=>box(s0,s1,z0,z1,mat,th,off+ob,edges),tb,XS,null);
      // Keep the jamb walls solid in cutaways, but selectable with their door.
      const doorTag=TAG;
@@ -8081,14 +8254,19 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   prism(cut(cur,null),WB0,H,m.wall);
   // outlines: long edges on both faces, corners only where the wall really turns or stops
   const E=[],e0=JJ[w.id][0],e1=JJ[w.id][1],pt=(p,z,o)=>[p.x+o.x*.005,z,p.y+o.y*.005],mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2,roofed=RE.some(E2=>mx>=E2.x0-.05&&mx<=E2.x1+.05&&my>=E2.y0-.05&&my<=E2.y1+.05);
-  for(const[sd,A,B]of[[1,e0.L,e1.L],[-1,e0.R,e1.R]]){const o={x:n.x*sd,y:n.y*sd};for(const z of roofed?[0]:[0,H]){/* outside, a wall set on the one below reads as one face: no line at the floor */if(sd===xs&&(z===0?LI>0&&stackAdj(w,LI-1):stackAdj(w,LI+1)))continue;E.push(...pt(A,z,o),...pt(B,z,o))}
+  for(const[sd,A,B]of[[1,e0.L,e1.L],[-1,e0.R,e1.R]]){const o={x:n.x*sd,y:n.y*sd};for(const z of roofed?[0]:[0,H]){/* outside, a wall set on the one below reads as one face: no line at the floor */if(sd===xs&&(z===0?LI>0&&stackAdj(w,LI-1):stackAdj(w,LI+1)))continue;if(z===0&&ops.some(p=>garageDoor(p)&&openingBottom(p)<0)){
+    let spans=[[0,1]];const s0=(A.x-w.a.x)*u.x+(A.y-w.a.y)*u.y,ds=(B.x-A.x)*u.x+(B.y-A.y)*u.y;
+    for(const p of ops)if(garageDoor(p)&&openingBottom(p)<0)spans=subtract(spans,(p.s-p.w/2-s0)/ds,(p.s+p.w/2-s0)/ds);
+    const at=t=>pt({x:A.x+t*(B.x-A.x),y:A.y+t*(B.y-A.y)},z,o);
+    for(const [l,r] of spans)E.push(...at(l),...at(r))
+   }else E.push(...pt(A,z,o),...pt(B,z,o))}
    for(const[e,P2]of[[e0,A],[e1,B]])if(e.k==='free'||e.k==='miter'||e.k==='multi'){/* a wall end that stops at a dormer's side wall: on the dormer's side the two faces run on as one, so no line */
     if(DHC.some(h=>{const t=(P2.x-h.ox)*h.ux+(P2.y-h.oy)*h.uy,q=-((P2.x-h.ox)*h.dx+(P2.y-h.oy)*h.dy);return Math.abs(Math.abs(t)-h.ti)<.02&&Math.abs(q-h.qW)<w.t/2+.3&&((h.ox-P2.x)*o.x+(h.oy-P2.y)*o.y)>0}))continue;E.push(...pt(P2,0,o),...pt(P2,H,o))}
-   for(const op of ops)if(op.type!=='dhole')/* a dormer opening has no outline: the dormer's walls carry on from the room's */if(op.type==='rhole'){if(sd===xs){const G=op.R,k=sd*(w.t/2+.005),Q=(s2,z)=>[w.a.x+u.x*s2+n.x*k,z,w.a.y+u.y*s2+n.y*k],pl=[[G.a,0],...archPts(G),[G.b,0]];for(let i=0;i+1<pl.length;i++)E.push(...Q(...pl[i]),...Q(...pl[i+1]))}}else if(op.type==='window'&&op.style==='round'){/* a round hole is outlined round */const R=Math.min(op.w,op.h)/2,cz=op.sill+op.h/2,k=sd*(w.t/2+.005),P=t=>{const s2=op.s+Math.cos(t)*R;return[w.a.x+u.x*s2+n.x*k,cz+Math.sin(t)*R,w.a.y+u.y*s2+n.y*k]};for(let i=0;i<48;i++)E.push(...P(i/48*Math.PI*2),...P((i+1)/48*Math.PI*2))}else E.push(...rectAt(w,u,n,op.s-op.w/2,op.s+op.w/2,op.type==='window'?op.sill:0,op.type==='window'?op.sill+op.h:op.h,sd*(w.t/2+.005)))}
+   for(const op of ops)if(op.type!=='dhole')/* a dormer opening has no outline: the dormer's walls carry on from the room's */if(op.type==='rhole'){if(sd===xs){const G=op.R,k=sd*(w.t/2+.005),Q=(s2,z)=>[w.a.x+u.x*s2+n.x*k,z,w.a.y+u.y*s2+n.y*k],pl=[[G.a,0],...archPts(G),[G.b,0]];for(let i=0;i+1<pl.length;i++)E.push(...Q(...pl[i]),...Q(...pl[i+1]))}}else if(op.type==='window'&&op.style==='round'){/* a round hole is outlined round */const R=Math.min(op.w,op.h)/2,cz=op.sill+op.h/2,k=sd*(w.t/2+.005),P=t=>{const s2=op.s+Math.cos(t)*R;return[w.a.x+u.x*s2+n.x*k,cz+Math.sin(t)*R,w.a.y+u.y*s2+n.y*k]};for(let i=0;i<48;i++)E.push(...P(i/48*Math.PI*2),...P((i+1)/48*Math.PI*2))}else E.push(...rectAt(w,u,n,op.s-op.w/2,op.s+op.w/2,openingBottom(op),openingBottom(op)+op.h,sd*(w.t/2+.005)))}
   if(!roofed)for(const e of[e0,e1])if(e.k==='free')E.push(e.L.x,H,e.L.y,e.R.x,H,e.R.y);
   if(!GHOSTW)lines(E);
   if(!GHOSTW&&elev&&WF&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'){const ex=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
-   if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'){const G=o.R;return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=(o.type==='window'||o.dws)?o.sill:0,z1=(o.type==='window'||o.dws)?o.sill+o.h:o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(mas){const tr=hd==='none'?0:.26,sw=sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;if(String(o.id).startsWith('dw'))return[a,b,o.sill,1e3];return[a-tr,b+tr,o.type==='window'?z0-.35:-1,z1+(o.type==='window'?.52:.3)]});
+   if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'){const G=o.R;return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(panelGarage(o))return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;if(String(o.id).startsWith('dw'))return[a,b,o.sill,1e3];return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
     const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>{const a=Math.max(e0s,r0),b=Math.min(e1s,r1);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0,HT,holes,CLIP?(q=>{/* upper-floor walls stop under the roof, and so do their courses */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=ruF(px,py,-50,false);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null):[]}),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
     const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
@@ -8101,7 +8279,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     for(const[r0,r1]of FR){const a=Math.max(lo,r0),b=Math.min(hi,r1);if(b-a<.1)continue;const N2=Math.max(1,Math.ceil((b-a)/.25)),ss=[],tt=[],ttI=[];
      const rnd=(o,sc,cz)=>o.type==='window'&&o.style==='round'?{poly:[...Array(48).keys()].map(i=>{const t=i/48*Math.PI*2,R=Math.min(o.w,o.h)/2+.36;return[sc+Math.cos(t)*R,cz+Math.sin(t)*R]})}:null,hiO=[...ops.filter(o=>o.type==='window'&&o.sill+o.h>H&&!(elev&&o.style==='round'&&rndFacing(w))).map(o=>[o.s-o.w/2,o.s+o.w/2,o.sill+o.h,Math.max(H,o.sill)/* a window up in the gable: the gable is whole under its sill */,rnd(o,o.s,o.sill+o.h/2)]),/* a wall dormer's face replaces this wall from its floor up */...DHO.filter(h=>h.wallId===w.id&&h.sill!=null).map(h=>[h.s0,h.s1,1e3,Math.max(H,h.sill)])],cutsS=[];
      if(LVL()[LI+1])for(const o2 of (LVL()[LI+1].openings||[])){const w2=((LVL()[LI+1].walls)||[]).find(x=>x.id===o2.wallId);if(!w2||!borrowedWall(w2,LI+1))continue;if(!opFits(o2,w2,wallRoofProfile(LI+1)))continue;const u2=dir(w2),cx=w2.a.x+u2.x*o2.s,cy=w2.a.y+u2.y*o2.s,sc=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;
-      if(Math.abs((cx-w.a.x)*n.x+(cy-w.a.y)*n.y)>w.t/2+.1||sc<a-o2.w/2||sc>b+o2.w/2)continue;const zb=lvZ(LI+1)-lvZ(LI)+(o2.type==='window'?o2.sill:0);hiO.push([sc-o2.w/2,sc+o2.w/2,zb+o2.h,zb,rnd(o2,sc,zb+o2.h/2)])}for(let i=0;i<=N2;i++)cutsS.push(a+(b-a)*i/N2);for(const[o0,o1]of hiO)for(const c of[o0,o1])if(c>a&&c<b)cutsS.push(c);for(const[px,py]of WDE){const c=(px-w.a.x)*u.x+(py-w.a.y)*u.y;if(Math.abs((px-w.a.x)*n.x+(py-w.a.y)*n.y)<2&&c>a&&c<b)cutsS.push(c,c)}cutsS.sort((x,y)=>x-y);
+      if(Math.abs((cx-w.a.x)*n.x+(cy-w.a.y)*n.y)>w.t/2+.1||sc<a-o2.w/2||sc>b+o2.w/2)continue;const zb=lvZ(LI+1)-lvZ(LI)+openingBottom(o2);hiO.push([sc-o2.w/2,sc+o2.w/2,zb+o2.h,zb,rnd(o2,sc,zb+o2.h/2)])}for(let i=0;i<=N2;i++)cutsS.push(a+(b-a)*i/N2);for(const[o0,o1]of hiO)for(const c of[o0,o1])if(c>a&&c<b)cutsS.push(c);for(const[px,py]of WDE){const c=(px-w.a.x)*u.x+(py-w.a.y)*u.y;if(Math.abs((px-w.a.x)*n.x+(py-w.a.y)*n.y)<2&&c>a&&c<b)cutsS.push(c,c)}cutsS.sort((x,y)=>x-y);
      // where a wall on the floor above stands on this one, the fill stops at that floor: the upper wall carries on from there
      const UPA=(LVL()[LI+1]&&LVL()[LI+1].walls)||[],UPW=UPA.filter(o=>!borrowedWall(o,LI+1)),upZ=LVL()[LI+1]?lvZ(LI+1)-lvZ(LI):null,/* the wall above hangs down over the floor framing to this floor's plate (see WB0): the fill stops at the plate there, or the two would lie in one plane and flicker */upG=upZ!=null?upZ-(LVL()[LI].h||M.wallH):0,upTop=upG>.01&&upG<4?upZ-upG:upZ,upOn=(x,y)=>UPW.some(o=>{const ou=dir(o),L2=len(o);if(Math.abs(ou.x*u.x+ou.y*u.y)<.98)return false;// only a wall standing along this one, not one that ends against it
       t2=(x-o.a.x)*ou.x+(y-o.a.y)*ou.y;return t2>-o.t/2-.05&&t2<L2+o.t/2+.05&&Math.abs((x-o.a.x)*-ou.y+(y-o.a.y)*ou.x)<o.t/2+.45});
@@ -8249,19 +8427,20 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const wallTag=q=>({kind:'foundationPart',id:q.id,part:'wall',porchId:q.porchId});
    /* a basement: a slab at its floor, and when finished, drywall on the inside of the foundation walls and a floor finish */
    if(BS&&!elev){const b=FD.box,fin=F.bfin;add(boxUV(b.X1-b.X0-1,.33,b.Y1-b.Y0-1),(fin&&F.bfloor&&floorMat(F.bfloor,false))||mmatC(false,'#b9b6b0'),(b.X0+b.X1)/2,-BD-.165,(b.Y0+b.Y1)/2,0,false,false);
-    if(fin)for(const q of FD.stems){TAG=wallTag(q);foundationSpan(q,q.s0,q.s1,-BD,-F.fd,.04,q.c-q.t/2-.03,m.wall,false)}}
+   }
    for(const q of FD.stems){const ry=-Math.atan2(q.u.y,q.u.x),surface=exStem(q).value,wm=fdnMat(q.face,elev,surface);
     TAG=wallTag(q);
     // Leave the floor clear through the stem and rim, including slab foundations.
     const spans=[];let cursor=q.s0;
-    for(const [a,b] of q.deckCuts.sort((a,b)=>a[0]-b[0])){
+    for(const [a,b,bottom=porchDeckZ-.5] of q.deckCuts.sort((a,b)=>a[0]-b[0])){
      if(a>cursor)spans.push([cursor,a,0]);
-     spans.push([a,b,porchDeckZ-.5]);cursor=b
+     spans.push([a,b,bottom]);cursor=b
     }
     if(cursor<q.s1)spans.push([cursor,q.s1,0]);
     const stemMat=!q.vt?wm:fdnMat('parged',elev);
     for(const [a,b,z] of spans){
      const pt=q.P((a+b)/2,q.c),height=Math.min(z,stemTop)-g0;
+     if(BS&&!elev&&F.bfin)foundationSpan(q,a,b,-BD,Math.min(z,-F.fd),.04,q.c-q.t/2-.03,m.wall,false);
      if(height>0)foundationSpan(q,a,b,g0,Math.min(z,stemTop),q.t,q.c,stemMat,false)
     }
     if(q.vt){const vm=wm,capM=q.face==='stone'&&F.cap==='rowlock'?stoneSlab(surface,elev):F.cap==='cast'?mmatC(elev,'#d8d3c7'):q.face==='brick'&&!elev?finishTex(rowlockFinish(surface),false):vm;F_RL=F.cap!=='cast'&&q.face==='brick'&&!elev;/* a brick rowlock cap reads as bricks stood on edge side by side, like the porch border */
@@ -8308,7 +8487,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       const left=a===q.s0?a0:a,right=b===q.s1?b0:b;
       if(z>-F.fd)add(quad(o3(left,t1,-F.fd),o3(right,t1,-F.fd),o3(right,t1,z),o3(left,t1,z),[[left,-F.fd],[right,-F.fd],[right,z],[left,z]],[nx,0,ny]),mt,0,0,0,0,true,false)
      }
-     add(quad(o3(ba,t0,-F.fd),o3(bb2,t0,-F.fd),o3(bb2,t1,-F.fd),o3(ba,t1,-F.fd),[[ba,0],[bb2,0],[bb2,t1-t0],[ba,t1-t0]],[0,-1,0]),mt,0,0,0,0,true,false)}}
+     for(const [a,b,z] of spans)if(z>-F.fd){const left=a===q.s0?ba:a,right=b===q.s1?bb2:b;
+      add(quad(o3(left,t0,-F.fd),o3(right,t0,-F.fd),o3(right,t1,-F.fd),o3(left,t1,-F.fd),[[left,0],[right,0],[right,t1-t0],[left,t1-t0]],[0,-1,0]),mt,0,0,0,0,true,false)}}}
    TAG={kind:'fdn',id:'fdn'};
    // The porch border bridges the cavity and keeps its original deck elevation.
    const PCAP=4/12,PPR=1/12,RDEP=8/12;
@@ -8551,7 +8731,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     for(const w2 of cover)for(const o of levelArr(0,'openings')){if(o.wallId!==w2.id||o.type!=='window'||o.sill+o.h<=H+.05)continue;const u2=dir(w2),qc=w2.a[q2]+u2[q2]*o.s;ghole.push([qc-o.w/2,qc+o.w/2,Math.max(H,o.sill),o.sill+o.h])}
     // an upper-floor wall in this gable plane is the gable there (it is trimmed to the roof), so the gable steps around it
     for(let li=1;li<LVL().length;li++)for(const w2 of levelArr(li,'walls')){const p=e.ax,q=p==='x'?'y':'x';if(Math.abs(w2.a[p]-e.v)>w2.t/2+.45||Math.abs(w2.b[p]-e.v)>w2.t/2+.45)continue;
-     if(borrowedWall(w2,li)){const u2=dir(w2);for(const o of levelArr(li,'openings')){if(o.wallId!==w2.id||!opFits(o,w2,wallRoofProfile(li)))continue;const qc=w2.a[q]+u2[q]*o.s,zb=lvZ(li)+(o.type==='window'?o.sill:0);ghole.push([qc-o.w/2,qc+o.w/2,zb,zb+o.h])}continue}
+     if(borrowedWall(w2,li)){const u2=dir(w2);for(const o of levelArr(li,'openings')){if(o.wallId!==w2.id||!opFits(o,w2,wallRoofProfile(li)))continue;const qc=w2.a[q]+u2[q]*o.s,zb=lvZ(li)+openingBottom(o);ghole.push([qc-o.w/2,qc+o.w/2,zb,zb+o.h])}continue}
      const a=Math.max(lo,Math.min(w2.a[q],w2.b[q])+.05),b=Math.min(hi,Math.max(w2.a[q],w2.b[q])-.05),z0=lvZ(li),z1=w2.topFixed?lvZ(li)+lvH(li):1e4;if(b-a>.5)ghole.push([a,b,z0,z1,true,true])}
     /* a ground-floor wall in this plane fills up to the floor above it or to the roof: the gable does not lie over it */
     for(const w2 of cover){if(GEWS.has(w2.id))continue;const a=Math.max(lo,Math.min(w2.a[q2],w2.b[q2])+.05),b=Math.min(hi,Math.max(w2.a[q2],w2.b[q2])-.05);if(b-a>.5)ghole.push([a,b,H,1e4,true])}
@@ -9672,23 +9852,30 @@ function selTag(tg){if(!tg){if(sel){sel=null;changedSel()}return}const key={wall
  EV.sel=null;sel={...tg};changedSel()}
 const tagKey=t=>t?t.kind+':'+t.id:'';
 /* tools that place things on walls work right on an elevation: the click finds the wall under it, on whichever floor, and the point along it */
-const ELEVT=['door','window','opening','gvent','light'];
+const ELEVT=['door','garage','window','opening','gvent','light'];
 function elevWallPt(e){const tg=elevHit(e),d=EV.data[SV.md];if(!tg||!d||!d.rv)return null;let wid=null,li=-1;const L=LVL();
  for(let i=0;i<L.length&&!wid;i++){const walls=i===curLv?M.walls:(L[i].walls||[]),ops=i===curLv?M.openings:(L[i].openings||[]);if(tg.kind==='wall'&&walls.some(w=>w.id===tg.id)){wid=tg.id;li=i}else if(tg.kind==='opening'){const o=ops.find(x=>x.id===tg.id);if(o){wid=o.wallId;li=i}}}
  if(!wid)return null;const walls=li===curLv?M.walls:L[li].walls,w=walls.find(x=>x.id===wid),u=dir(w),k=u.x*d.rv.x+u.y*d.rv.z;if(Math.abs(k)<.2)return null;const p=elevPt(e.clientX,e.clientY),s2=(p.x-(w.a.x*d.rv.x+w.a.y*d.rv.z))/k;
  return{li,w,s:s2,x:w.a.x+u.x*s2,y:w.a.y+u.y*s2,z:-p.y}}
 /* what the tool would put there, drawn on the elevation at its real size while you move */
 function elevGhost(P){const d=EV.data[SV.md],w=P.w,u=dir(w),k=u.x*d.rv.x+u.y*d.rv.z,L=len(w),lz=lvZ(P.li),at=s2=>(w.a.x+u.x*s2)*d.rv.x+(w.a.y+u.y*s2)*d.rv.z;
+ if(tool==='garage'){
+  const o=garageAt(w,P.s,P.li);if(!o)return null;
+  const a=at(o.s-o.w/2),b=at(o.s+o.w/2);
+  return {k:'garage',width:o.w,height:o.h,x0:Math.min(a,b),x1:Math.max(a,b),z0:lz+o.sill,z1:lz+o.sill+o.h}
+ }
  if(tool==='window'||tool==='door'||tool==='opening'){const dt=tool==='door'?(P.li===curLv?pickDT(w):DT(DOORT.ext)):null,W0=TOPT.win,ow=tool==='window'?W0.w:dt?dt.w:DEF[tool].w,oh=tool==='window'?W0.h:dt?dt.h:DEF[tool].h,sill=tool==='window'?Math.max(0,W0.head-W0.h):0;if(L<ow+1.2)return null;
   const s2=Math.max(ow/2+.6,Math.min(L-ow/2-.6,Math.round(P.s*2)/2)),h0=at(s2-ow/2),h1=at(s2+ow/2);return{k:tool,x0:Math.min(h0,h1),x1:Math.max(h0,h1),z0:lz+sill,z1:lz+sill+oh,ux:tool==='window'?W0.ux||1:1,style:W0.style,sashes:W0.sashes||1}}
  if(tool==='light'){const D2=LTY(LTOOL.type),sc=LSZ[LTOOL.size||'m'],hw=D2.W/24*sc,hh=D2.H/12*sc,zc=lz+(typeof ltDefZ==='function'?ltDefZ(LTOOL.type,LTOOL.size):6),h=at(P.s);return{k:'light',x0:h-hw,x1:h+hw,z0:zc-hh/2,z1:zc+hh/2}}
  return null}
 function elevGhostSVG(G){const A='#2f55d4',a=mkW2S([G.x0,G.z1]),b=mkW2S([G.x1,G.z0]),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);if(G.k==='window'&&G.style==='round'){const r=Math.min(w,h)/2,cx=x+w/2,cy=y+h/2;return`<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(47,85,212,.12)" stroke="${A}" stroke-width="1.6"/><circle cx="${cx}" cy="${cy}" r="${r*.86}" fill="none" stroke="${A}" stroke-width=".9"/><line x1="${cx}" y1="${cy-r*.86}" x2="${cx}" y2="${cy+r*.86}" stroke="${A}" stroke-width=".8"/><line x1="${cx-r*.86}" y1="${cy}" x2="${cx+r*.86}" y2="${cy}" stroke="${A}" stroke-width=".8"/>`}let s=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(47,85,212,.12)" stroke="${A}" stroke-width="1.6"/>`;
+ if(G.k==='garage')return s+garageSVG(G.width,G.height,(l,r,lo,hi,fill)=>`<rect x="${x+w*l/G.width}" y="${y+h*(1-hi/G.height)}" width="${w*(r-l)/G.width}" height="${h*(hi-lo)/G.height}" stroke="${A}" stroke-width=".9" fill="${fill}" fill-opacity=".45"/>`);
  if(G.k==='window'){const f=Math.min(w,h)*.07,uw=w/G.ux;for(let i=0;i<G.ux;i++){const x0=x+i*uw;if(i)s+=`<line x1="${x0}" y1="${y}" x2="${x0}" y2="${y+h}" stroke="${A}" stroke-width="1.2"/>`;s+=`<rect x="${x0+f}" y="${y+f}" width="${uw-2*f}" height="${h-2*f}" fill="none" stroke="${A}" stroke-width=".9"/>`;
    if(G.style==='dh')s+=`<line x1="${x0+f}" y1="${y+h/2}" x2="${x0+uw-f}" y2="${y+h/2}" stroke="${A}" stroke-width="1.1"/>`;else for(let k2=1;k2<G.sashes;k2++)s+=`<line x1="${x0+uw*k2/G.sashes}" y1="${y+f}" x2="${x0+uw*k2/G.sashes}" y2="${y+h-f}" stroke="${A}" stroke-width="1.1"/>`}}
  if(G.k==='door'){const f=Math.min(w,h)*.06;s+=`<rect x="${x+f}" y="${y+f}" width="${w-2*f}" height="${h-f}" fill="none" stroke="${A}" stroke-width=".9"/><circle cx="${x+w*.82}" cy="${y+h*.55}" r="${Math.max(1.5,w*.03)}" fill="${A}"/>`}
  return s}
-function elevPlace(e){const P=elevWallPt(e);const how={door:'Click a wall to place a door',window:'Click a wall to place a window',opening:'Click a wall to place an opening',gvent:'Click an outside wall with a gable over it',light:'Click an outside wall to hang a light'}[tool];
+function elevPlace(e){const P=elevWallPt(e);const how={garage:'Click a wall to place a garage door',door:'Click a wall to place a door',window:'Click a wall to place a window',opening:'Click a wall to place an opening',gvent:'Click an outside wall with a gable over it',light:'Click an outside wall to hang a light'}[tool];
+ if(tool==='garage'){if(!P)return toast(how);EV.place=null;return placeGarage(garageAt(P.w,P.s,P.li),P.li)}
  if(!P){toast(how);return}if(P.li!==curLv)switchLevel(P.li);const b=snapshot(),p={x:P.x,y:P.y};
  if(tool==='gvent'){const r=gvPlace(p);if(!r){M=JSON.parse(b);toast(how);return}sel={kind:'gvent',id:r.v.id};commit(b);return}
  if(tool==='light'){const g=lightPlace(p,LTOOL.type,LTOOL.size);if(!g){toast(how);return}const l=addLight(g);sel={kind:'light',id:l.id};commit(b);return}
@@ -9762,20 +9949,20 @@ addEventListener('keydown',e=>{
  e.preventDefault();e.stopImmediatePropagation();EV.odrag=null;elevHL();setHint()
 },true);
 function opDragStart(o,e){const w=W(o.wallId),d=EV.data[SV.md];if(!w||!d.rv)return null;const u=dir(w),dot=d.rv.x*u.x+d.rv.z*u.y,p=elevPt(e.clientX,e.clientY);
- return{k:'op',o,w,dot,h0:p.x,z0:-p.y,s0:o.s,sill0:o.sill,moved:false,tx:0,ty:0}}
+ return{k:'op',o,w,dot,h0:p.x,z0:-p.y,s0:o.s,sill0:openingBottom(o),moved:false,tx:0,ty:0}}
 function opDragMove(D,e){if(D.k==='dormer')return dragElevationDormer(D,e);
  if(D.k==='cu'){const p=elevPt(e.clientX,e.clientY),dh=p.x-D.h0;if(!D.moved&&Math.abs(dh)<4*elevPx())return;D.moved=true;const c=D.c;cuMoveTo(c,{x:D.b0.x+dh*D.rv.x,y:D.b0.y+dh*D.rv.z},.35);const nb=cuBody(c);D.tx=(nb.x-D.b0.x)*D.rv.x+(nb.y-D.b0.y)*D.rv.z;D.ty=0;$('#hint').innerHTML=`Moved ${fmt(Math.abs(D.tx))} · release to place`;elevHL();return}if(D.k==='light'){const p=elevPt(e.clientX,e.clientY),dh=p.x-D.h0,dz=-p.y-D.z0;if(!D.moved&&Math.hypot(dh,dz)<4*elevPx())return;D.moved=true;const l=D.l,q=v=>Math.round(v*12)/12,hw=ltDims(l).W/2;
   if(Math.abs(D.dot)>.5)l.s=Math.max(hw+.1,Math.min(D.L-hw-.1,q(D.s0+dh/D.dot)));l.z=Math.max(1,q(D.zz0+dz));D.tx=(l.s-D.s0)*D.dot;D.ty=-(l.z-D.zz0);$('#hint').innerHTML=`${l.type.startsWith('g')?'Arm':'Center'} ${fmt(l.z)} up · release to place`;elevHL();return}
  if(D.k==='chim'){const p=elevPt(e.clientX,e.clientY),dh=Math.round((p.x-D.h0)*2)/2;if(!D.moved&&Math.abs(p.x-D.h0)<4*elevPx())return;D.moved=true;D.c.x=D.x0+dh*D.rv.x;D.c.y=D.y0+dh*D.rv.z;D.tx=dh;D.ty=0;$('#hint').innerHTML=`Moved ${fmt(Math.abs(dh))} · release to place`;elevHL();return}const p=elevPt(e.clientX,e.clientY),dh=p.x-D.h0,dz=-p.y-D.z0;if(!D.moved&&Math.hypot(dh,dz)<4*elevPx())return;D.moved=true;const o=D.o,L=len(D.w),q=v=>Math.round(v*12)/12;
  let s=D.s0;if(Math.abs(D.dot)>.5)s=Math.max(o.w/2,Math.min(L-o.w/2,q(D.s0+dh/D.dot)));
- let sill=D.sill0;if(o.type==='window'){const lim=winTop(o,D.w,s);sill=Math.max(0,Math.min(Math.floor((lim-o.h)*12+1e-6)/12,q(D.sill0+dz)))}
- o.s=s;if(o.type==='window')o.sill=sill;D.tx=(s-D.s0)*D.dot;D.ty=-(sill-D.sill0);
- $('#hint').innerHTML=(o.type==='window'?`Sill ${fmt(sill)} · `:'')+`${fmt(s-o.w/2)} from the wall end · release to place`;elevHL()}
+ let sill=D.sill0;if(garageDoor(o))sill=garageLimit(o,D.w,q(D.sill0+dz));else if(o.type==='window'){const lim=winTop(o,D.w,s);sill=Math.max(0,Math.min(Math.floor((lim-o.h)*12+1e-6)/12,q(D.sill0+dz)))}
+ o.s=s;if(o.type==='window'||garageDoor(o))o.sill=sill;D.tx=(s-D.s0)*D.dot;D.ty=-(sill-D.sill0);
+ $('#hint').innerHTML=(garageDoor(o)?`Bottom offset ${fmt(sill)} · `:o.type==='window'?`Sill ${fmt(sill)} · `:'')+`${fmt(s-o.w/2)} from the wall end · release to place`;elevHL()}
 function opDragEnd(D){if(D.k==='dormer'){
   if(D.move&&(Math.abs(D.tx)+Math.abs(D.ty)>.00001))applyDormerMove(D.dm,D.move);
   setHint();return
  }
- if(D.k==='cu'){if(!D.moved)return;EV.pend={key:'cab:'+D.c.id,tx:D.tx,ty:0};commit(D.before);setHint();return}if(D.k==='light'){if(!D.moved)return;const l=D.l,ns=l.s,nz=l.z;EV.pend={key:'light:'+l.id,tx:D.tx,ty:D.ty};l.s=D.s0;l.z=D.zz0;const b=snapshot();l.s=ns;l.z=nz;commit(b);setHint();return}if(D.k==='chim'){if(!D.moved)return;EV.pend={key:'chim:'+D.c.id,tx:D.tx,ty:0};const nx=D.c.x,ny=D.c.y;D.c.x=D.x0;D.c.y=D.y0;const b=snapshot();D.c.x=nx;D.c.y=ny;commit(b);setHint();return}const o=D.o,ns=o.s,nl=o.sill;if(!D.moved)return;EV.pend={key:'opening:'+o.id,tx:D.tx,ty:D.ty};o.s=D.s0;o.sill=D.sill0;const b=snapshot();o.s=ns;if(o.type==='window')o.sill=nl;commit(b);setHint()}
+ if(D.k==='cu'){if(!D.moved)return;EV.pend={key:'cab:'+D.c.id,tx:D.tx,ty:0};commit(D.before);setHint();return}if(D.k==='light'){if(!D.moved)return;const l=D.l,ns=l.s,nz=l.z;EV.pend={key:'light:'+l.id,tx:D.tx,ty:D.ty};l.s=D.s0;l.z=D.zz0;const b=snapshot();l.s=ns;l.z=nz;commit(b);setHint();return}if(D.k==='chim'){if(!D.moved)return;EV.pend={key:'chim:'+D.c.id,tx:D.tx,ty:0};const nx=D.c.x,ny=D.c.y;D.c.x=D.x0;D.c.y=D.y0;const b=snapshot();D.c.x=nx;D.c.y=ny;commit(b);setHint();return}const o=D.o,ns=o.s,nl=o.sill;if(!D.moved)return;EV.pend={key:'opening:'+o.id,tx:D.tx,ty:D.ty};o.s=D.s0;o.sill=D.sill0;const b=snapshot();o.s=ns;if(o.type==='window'||garageDoor(o))o.sill=nl;commit(b);setHint()}
 /* ------------------------------------------------------------------ chimney shape: draw each face's outline right on the elevation */
 var CHE=null,CHEDBL=null,CHS=new Set();
 function chimShape(c){CHS.clear();if(CHE===c.id){CHE=null;renderInsp();mkRender();return}CHE=c.id;{// open the side view: the one that sees the chimney in profile, standing out from its wall
@@ -9856,7 +10043,7 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
    return
   }
   if(k==='opening'){const o=M.openings.find(x=>x.id===id),w=o&&W(o.wallId);if(o&&w){const u=dir(w),L=len(w);let ds=px*u.x+py*u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;if(Math.abs(ds)>1e-9){o.s=Math.max(o.w/2+.6,Math.min(L-o.w/2-.6,o.s+ds));done=true}
-    if(vert&&dz&&o.type==='window'){const lim=winTop(o,w,o.s);o.sill=Math.max(0,Math.min(lim-o.h,Math.round((o.sill+dz)*48)/48));done=true}if(!done)why='That way runs across the wall'}}
+    if(vert&&dz&&garageDoor(o)){o.sill=garageLimit(o,w,Math.round((openingBottom(o)+dz)*48)/48);done=true}else if(vert&&dz&&o.type==='window'){const lim=winTop(o,w,o.s);o.sill=Math.max(0,Math.min(lim-o.h,Math.round((o.sill+dz)*48)/48));done=true}if(!done)why='That way runs across the wall'}}
   else if(k==='wall'&&!elev){const w=W(id);if(w){const u=dir(w),d=px*-u.y+py*u.x;if(Math.abs(d)>1e-9){done=moveSeg(id,d);if(!done){M=JSON.parse(b);why='The wall cannot move that far'}}else why='Walls nudge across their length'}}
   else if(k==='light'){const l=LT(id),F=l&&lightFrame(l);if(F){let ds=px*F.u.x+py*F.u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;const hw=ltDims(l).W/2,L=len(F.w);if(Math.abs(ds)>1e-9){l.s=Math.max(hw+.1,Math.min(L-hw-.1,l.s+ds));done=true}if(vert&&dz){l.z=Math.max(1,l.z+dz);done=true}if(!done)why='That way runs across the wall'}}
   else if(['chim','post','stair','note','fix'].includes(k)){const o=k==='chim'?CH(id):k==='post'?PS(id):k==='stair'?ST(id):k==='note'?NOTES().find(x=>x.id===id):FX(id);if(o&&(px||py)){o.x+=px;o.y+=py;done=true}}
@@ -10368,7 +10555,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  // where on a window or door the pointer is: along-wall s and height z, plus which edge is near
  function facePt(w,pt){const{n}=wallFrame(w),cp=cam().position,sg=Math.sign((cp.x-w.a.x)*n.x+(cp.z-w.a.y)*n.y)||1,q=new THREE.Vector3(w.a.x+n.x*w.t/2*sg,0,w.a.y+n.y*w.t/2*sg);return onPlane(new THREE.Vector3(n.x,0,n.y),q)||pt}
  function openingHit(o,pt){const w=W(o.wallId);if(!w)return null;pt=facePt(w,pt);const{u}=wallFrame(w),s=(pt.x-w.a.x)*u.x+(pt.z-w.a.y)*u.y,z=pt.y;
-  const s0=o.s-o.w/2,s1=o.s+o.w/2,z0=o.type==='window'?o.sill:0,z1=z0+o.h,tol=Math.max(.4,Math.min(o.w,o.h)*.16);
+  const s0=o.s-o.w/2,s1=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,tol=Math.max(.4,Math.min(o.w,o.h)*.16);
   let edge=null;if(Math.abs(s-s0)<tol)edge='l';else if(Math.abs(s-s1)<tol)edge='r';else if(Math.abs(z-z1)<tol)edge='t';else if(o.type==='window'&&Math.abs(z-z0)<tol)edge='b';
   return{w,s,z,edge}}
  // the wall under the pointer on any level (or the wall an existing door or window sits in), with that level's openings
@@ -10467,7 +10654,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  canvas.addEventListener('pointerleave',()=>{if(!draft)T3.cancelPorch()});
  window.addEventListener('blur',T3.cancelPorch);
  R3.controls.addEventListener('change',()=>{if(!draft)T3.cancelPorch()});
- function openingNear(wid,pt){for(const o of M.openings){if(o.wallId!==wid)continue;const oh=openingHit(o,pt);if(!oh)continue;const t=.35,z0=o.type==='window'?o.sill:0;if(oh.s>o.s-o.w/2-t&&oh.s<o.s+o.w/2+t&&oh.z>z0-t&&oh.z<z0+o.h+t)return o}return null}
+ function openingNear(wid,pt){for(const o of M.openings){if(o.wallId!==wid)continue;const oh=openingHit(o,pt);if(!oh)continue;const t=.35,z0=openingBottom(o);if(oh.s>o.s-o.w/2-t&&oh.s<o.s+o.w/2+t&&oh.z>z0-t&&oh.z<z0+o.h+t)return o}return null}
  let D=null,raf=0;const live=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;build3d();draw()})};
  // Screen-space controls use the same world anchors and drag planes as the model.
  const ARM=new THREE.MeshBasicMaterial({color:'#2f55d4',toneMapped:false,depthTest:false,depthWrite:false});
@@ -10636,7 +10823,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  const hndAt0=()=>{if(tool!=='select'||view3.mode!=='3d'||!sel)return null;const lz=(LVL()[curLv]||{}).z||0;
   if(sel.kind==='wall'){const w=W(sel.id);if(!w)return null;const{n}=wallFrame(w),sg=camSide(w),L=len(w),f=w.t/2+.75;
    /* lying across the top of the wall, so it reads from above and is never pointed straight at the camera */return{kind:'wall',w,list:[{p:new THREE.Vector3((w.a.x+w.b.x)/2,lz+M.wallH+.45,(w.a.y+w.b.y)/2),ax:new THREE.Vector3(n.x,0,n.y)}]}}
-  if(sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),w=o&&W(o.wallId);if(!w)return null;const{u,n}=wallFrame(w),sg=camSide(w),z1=(o.type==='window'?o.sill:0)+o.h;
+  if(sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),w=o&&W(o.wallId);if(!w)return null;const{u,n}=wallFrame(w),sg=camSide(w),z1=(openingBottom(o))+o.h;
    return{kind:'opening',o,w,list:[{p:new THREE.Vector3(w.a.x+u.x*o.s+n.x*(w.t/2+.12)*sg,lz+z1+.6,w.a.y+u.y*o.s+n.y*(w.t/2+.12)*sg),ax:new THREE.Vector3(u.x,0,u.y)}]}}
   if(sel.kind==='dormer'||sel.kind==='dwall'||sel.kind==='dwin'||sel.kind==='dgroup'){const dm=DM(String(sel.id).split(':')[0]),G=dm&&dormerGeo(dm);if(!G)return null;const pl=G.hit.pl,at=(x,y)=>pl.a*x+pl.b*y+pl.c,f=(G.ovf||.75)+.9,cx=dm.x+G.d.x*f,cy=dm.y+G.d.y*f,z=at(cx,cy)+.35;
    /* a dormer's walls move one at a time, level, like any wall: a side wall out or in to make it wider or narrower, the front wall out or in with the window holding its height. The window slides along its wall; the whole dormer slides across the roof, never down it */
@@ -10696,6 +10883,10 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(tool==='select'&&tg.kind==='opening'&&isSel('opening')){const o=M.openings.find(x=>x.id===tg.id),oh=o&&openingHit(o,h.point);if(!oh||!oh.edge)return;/* the middle of it no longer slides: use the cone */const{n}=wallFrame(oh.w);
    D={type:oh.edge?'oedge':'oslide',id:o.id,edge:oh.edge,nrm:new THREE.Vector3(n.x,0,n.y),pt:facePt(oh.w,h.point).clone(),before:snapshot(),x:e.clientX,y:e.clientY,moved:false,s0:oh.s,os:o.s};
    R3.controls.enabled=false;R3.userMoved=true;canvas.setPointerCapture(e.pointerId);return}
+  if(tool==='garage'&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){
+   const pl=T3.place;ghost.visible=false;R3.consumed=true;
+   placeGarage(pl?.garage,pl?.li);return
+  }
   if((tool==='door'||tool==='window'||tool==='opening')&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')&&T3.place){const pl=T3.place;if(pl.li!==curLv)switchLevel(pl.li);const b=snapshot(),n0=M.openings.length;if(PASTE&&PASTE.type===tool){const{id,wallId,s:_s,...pp}=PASTE;addOpening(tool,pl.x,pl.y,pp.w,{...pp,...(pl.ex?{h:pl.ex.h,sill:pl.ex.sill}:{})})}else if(pl.ex)addOpening(tool,pl.x,pl.y,pl.ex.w,{h:pl.ex.h,sill:pl.ex.sill});else addOpening(tool,pl.x,pl.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(o){sel={kind:'opening',id:o.id};clampO(o)}const wasPaste=!!PASTE;PASTE=null;commit(b);if(wasPaste)toast(`Pasted · ${MOD}V again for another`);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
   if(tool==='dormer'){if(tg.kind!=='roof'){toast('Click a sloped roof face');R3.consumed=true;return}const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(!hf||Math.hypot(hf.pl.a,hf.pl.b)<.15){toast('Click a sloped roof face');R3.consumed=true;return}
    const b=snapshot(),copy=PASTE?.type==='dormer';DG=null;
@@ -10732,10 +10923,10 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(d!==D.d){M=JSON.parse(D.before);if(D.whole?moveWall(D.id,d):moveSeg(D.id,d))D.d=d;else M=JSON.parse(D.before),D.whole?moveWall(D.id,D.d):moveSeg(D.id,D.d);sel={kind:'wall',id:D.id};live()}return}
    const v=onPlane(D.nrm,D.pt);if(!v)return;M=JSON.parse(D.before);const o=M.openings.find(x=>x.id===D.id),w=o&&W(o.wallId);if(!w)return;const{u}=wallFrame(w),s=(v.x-w.a.x)*u.x+(v.z-w.a.y)*u.y,z=v.y;
    if(D.type==='oslide'){o.s=snap(D.os+(s-D.s0));clampO(o)}
-   else{const s0=o.s-o.w/2,s1=o.s+o.w/2,z0=o.type==='window'?o.sill:0,z1=z0+o.h,L=len(w);
+   else{const s0=o.s-o.w/2,s1=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,L=len(w);
     if(D.edge==='l'){const a=Math.max(.6,Math.min(s1-1.5,snap(s)));o.w=s1-a;o.s=(a+s1)/2}
     if(D.edge==='r'){const b=Math.min(L-.6,Math.max(s0+1.5,snap(s)));o.w=b-s0;o.s=(s0+b)/2}
-    if(D.edge==='t'){const t=Math.min(M.wallH-.25,Math.max(z0+1,snap(z)));o.h=t-z0}
+    if(D.edge==='t'){const t=Math.min(garageDoor(o)?garageMaxHead(w):M.wallH-.25,Math.max(z0+1,snap(z)));o.h=t-z0}
     if(D.edge==='b'){const bt=Math.max(0,Math.min(z1-1,snap(z)));o.sill=bt;o.h=z1-bt}
     clampO(o);toast(D.edge==='l'||D.edge==='r'?`Width ${fmt(o.w)}`:D.edge==='t'?`Head ${fmt(o.sill+o.h)}`:`Sill ${fmt(o.sill)} · height ${fmt(o.h)}`)}
    sel={kind:'opening',id:D.id};live();return}
@@ -10743,11 +10934,22 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   {const hg=hndHit(e);setHot(hg);if(hg||rotHit(e)){clearPreview();canvas.style.cursor=hg?'grab':CUROTC;return}}
   ghost.visible=false;for(const board of ghost.children)board.visible=false;T3.place=null;
   if(tool==='select'&&tg){cur=tg.part==='step'?'grab':'pointer';let ao=tg.kind==='wall'&&openingNear(tg.id,h.point);if(ao&&!(sel&&sel.kind==='opening'&&sel.id===ao.id))ao=null;if((tg.kind==='opening'&&sel&&sel.kind==='opening'&&sel.id===tg.id)||ao){const o=ao||M.openings.find(x=>x.id===tg.id),oh=o&&openingHit(o,h.point);if(oh&&oh.edge)cur=oh.edge==='l'||oh.edge==='r'?'ew-resize':'ns-resize'}}
+  if(tool==='garage'&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){
+   const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));cur='not-allowed';
+   if(F){
+    const {w,li}=F,u=dir(w),o=garageAt(w,(h.point.x-w.a.x)*u.x+(h.point.z-w.a.y)*u.y,li);
+    if(o){
+     ghost.scale.set(o.w,o.h,w.t+.12);ghost.position.set(w.a.x+u.x*o.s,lvZ(li)+o.sill+o.h/2,w.a.y+u.y*o.s);
+     ghost.rotation.set(0,-Math.atan2(u.y,u.x),0);ghost.material.color.set('#2f55d4');ghost.visible=true;
+     T3.place={li,garage:o};cur='copy'
+    }
+   }
+  }
   if((tool==='door'||tool==='window'||tool==='opening')&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));if(F){const{w,li,ops}=F,{u}=wallFrame(w),L=len(w),Dd=PASTE&&PASTE.type===tool?PASTE:DEF[tool],lz=LVL()[li]&&LVL()[li].z||0,PH=li===curLv?M.wallH:(LVL()[li].h||M.wallH);
     // pointing up into a gable above this floor's plate: a smaller gable window in the wall below, at the pointer's height, under the rake
     const gab=tool==='window'&&h.point.y>lz+PH+.3,hh=gab?3:Dd.h,ww=Math.min(gab&&Dd!==PASTE?2.5:Dd.w,L-1.2);if(ww>=1){
     let sill=gab?Math.max(PH+.75,Math.round((h.point.y-lz-hh/2)*4)/4):(Dd.sill||0);
-    const lo=ww/2+.6,hi=L-ww/2-.6,free=v=>!ops.some(o=>o.wallId===w.id&&Math.abs(o.s-v)<(o.w+ww)/2+.25&&(o.type==='window'?o.sill:0)<sill+hh+.25&&(o.type==='window'?o.sill:0)+o.h>sill-.25);
+    const lo=ww/2+.6,hi=L-ww/2-.6,free=v=>!ops.some(o=>o.wallId===w.id&&Math.abs(o.s-v)<(o.w+ww)/2+.25&&openingBottom(o)<sill+hh+.25&&openingBottom(o)+o.h>sill-.25);
     const roofAt=wallRoofProfile(li),fits=v=>(li===0&&!gab)||opFits({type:tool,s:v,w:ww,h:hh,sill},w,roofAt);
     let s0=(h.point.x-w.a.x)*u.x+(h.point.z-w.a.y)*u.y;s0=Math.max(lo,Math.min(hi,Math.round(s0*2)/2));let s=null;
     const look=()=>{for(let k=0;k<=4*L;k++){for(const v of[s0+k*.25,s0-k*.25])if(v>=lo-1e-6&&v<=hi+1e-6&&free(v)&&fits(v))return v}return null};
