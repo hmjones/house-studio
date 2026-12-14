@@ -590,7 +590,7 @@ html.dark #insp{background:var(--panel)}
   </section>
   <aside class="side">
     <section class="model">
-      <div class="mh"><h3>Model</h3><div class="seg" id="vseg"><button data-v="3d" aria-pressed="true">3D</button><button data-v="front">Front</button><button data-v="right">Right</button><button data-v="rear">Rear</button><button data-v="left">Left</button></div><span class="sp"></span><div class="seg"><button id="lookbtn" aria-pressed="false" title="Show finishes in color instead of linework">Color</button><button id="inkbtn" aria-pressed="false" title="Linework, like the elevations">Lines</button><button id="cutbtn" aria-pressed="false" title="Cut the model at a height, like a plan cut">Cutaway</button></div></div>
+      <div class="mh"><h3>Model</h3><div class="seg" id="vseg"><button data-v="3d" aria-pressed="true">3D</button><button data-v="front">Front</button><button data-v="right">Right</button><button data-v="rear">Rear</button><button data-v="left">Left</button></div><span class="sp"></span><div class="seg"><button id="lookbtn" aria-pressed="false" title="Show finishes in color instead of linework">Color</button><button id="inkbtn" aria-pressed="false" title="Linework, like the elevations">Lines</button><button id="cutbtn" aria-pressed="false" title="Cut the model at a height, like a plan cut">Cutaway</button><button id="footingsbtn" aria-pressed="false" title="Show concrete footings below grade">Footings</button></div></div>
       <div class="view" id="view"><canvas id="gl"></canvas><div id="cutbar" hidden title="Cut height · drag or scroll"><div class="cbhd" id="cbv"></div><div class="cbk" id="cbk"><div class="cbh" id="cbh"></div><div class="cbt" id="cbt"></div></div></div><div id="zoom3" role="group" aria-label="3D view" hidden>
        <button title="Zoom out" aria-label="Zoom out" data-scale="1.25"><svg viewBox="0 0 20 20"><path d="M3 10H17"/></svg></button>
        <button title="Zoom in" aria-label="Zoom in" data-scale=".8"><svg viewBox="0 0 20 20"><path d="M3 10H17M10 3V17"/></svg></button>
@@ -3835,7 +3835,7 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
       R.piers.push({...P(at),id,gi,axis,home,at,lo:a,hi:b,size:edit.size||16/12,w:edit.w||2})
      }
     }})}
-  for(const r of M.rooms){if(!r.porch)continue;for(const [j,p] of porchPosts(r).entries())R.pads.push({id:"post:"+r.id+":"+j,postId:ppostId(r,p),size:p.s,x:p.x,y:p.y,w:2,d:2,post:true});
+  for(const r of M.rooms){if(!r.porch)continue;
    const E=[[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:0,y:-1}],[{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:1,y:0}],[{x:r.x,y:r.y+r.h},{x:r.x+r.w,y:r.y+r.h},{x:0,y:1}],[{x:r.x,y:r.y},{x:r.x,y:r.y+r.h},{x:-1,y:0}]];
    const outE=E.filter(([a,b,o])=>{const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},qx=m.x+o.x*.6,qy=m.y+o.y*.6;return!inRoom(qx,qy)&&!M.rooms.some(o2=>o2.porch&&o2!==r&&qx>o2.x&&qx<o2.x+o2.w&&qy>o2.y&&qy<o2.y+o2.h)});
    for(const[a,b,o]of outE){const id="skirt:"+r.id+":"+o.x+":"+o.y,edit=F.parts?.[id]||{},t=edit.t||F.st,i=t/2,nq={id,fwid:edit.fwid||F.fw,porchId:r.wrapOf||r.id,a:{x:a.x-o.x*i,y:a.y-o.y*i},b:{x:b.x-o.x*i,y:b.y-o.y*i},t,o};
@@ -3846,9 +3846,15 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
   for(const p of R.pads){const edit=F.parts?.[p.id];if(edit){p.w=edit.w||p.w;p.d=edit.d||p.d}}
   fdComponents(R);
   const extraWalls=R.items.filter(q=>q.kind==='wall');
-  const volume=R.items.reduce((sum,q)=>sum+(q.kind==='wall'?len(q)*q.fwid:q.kind==='foot'?len(q)*q.t:q.kind==='pad'?q.w*q.d:q.kind==='pier'?q.w*q.w:0),0)+R.supports.reduce((s,q)=>s+q.w*q.w,0);
+  // Count concrete only once where strips and pads meet. Skip polygon work
+  // when a caller only needs support locations or wall dimensions.
+  let footprint;
+  R.footings=()=>footprint??=foundationUnion([...R.stems,...R.skirts,...R.pads,...R.piers,...R.items,...R.supports].map(footingRing).filter(Boolean));
   const LF=extraWalls.reduce((s,q)=>s+len(q),0)+R.stems.reduce((t,q)=>t+Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),0)+R.skirts.reduce((t,q)=>t+Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),0),hgt=(F.type==='basement'?(F.bd||9.5):F.ffh+F.frost)-F.fd*(F.type==='crawl'||F.type==='basement'?1:0)-F.fdp;
-  R.stats={lf:LF,cy:(volume*F.fdp+[...R.stems,...R.skirts].reduce((s,q)=>s+len(q)*q.fwid,0)*F.fdp+R.piers.reduce((s,p)=>s+p.w*p.w*F.fdp,0)+R.pads.reduce((t,p)=>t+p.w*p.d*F.fdp,0))/27,block:Math.ceil(LF*Math.max(0,hgt)/.889*1.05),hgt};
+  R.stats={lf:LF,get cy(){
+   const area=R.footings().reduce((sum,poly)=>sum+poly.reduce((a,ring,i)=>a+(i?-1:1)*Math.abs(loopArea(ring)),0),0);
+   return area*F.fdp/27
+  },block:Math.ceil(LF*Math.max(0,hgt)/.889*1.05),hgt};
   return R}finally{if(lv)exitLevel(lv)}}
 function fdnMat(face,elev){if(elev)return mats(true).wall;if(face==='brick')return finishTex({kind:'brick',color:'#94584a'},false);if(face==='stone')return finishTex({kind:'stone',color:'#c9c2b4'},false);
  return MAT.parge||(MAT.parge=new THREE.MeshStandardMaterial({color:new THREE.Color('#b9b6b0').convertSRGBToLinear(),roughness:.95}))}
@@ -3901,12 +3907,37 @@ function foundationBand(q,t){
  const u=dir(q),v={x:-u.y*t/2,y:u.x*t/2};
  return [[q.a,1],[q.b,1],[q.b,-1],[q.a,-1]].map(([p,k])=>({x:p.x+k*v.x,y:p.y+k*v.y}))
 }
-function foundationPath(rings){
- if(!rings.length)return '';
- const polys=rings.map(r=>[r.map(p=>[Math.round(p.x*1e5)/1e5,Math.round(p.y*1e5)/1e5])]);
+function footingRing(q){
+ if(q.footRing)return q.footRing;
+ if(q.fwid||q.kind==='foot')return foundationBand(q,q.fwid||q.t);
+ if(!q.chim&&!q.axis&&!fdPoint(q.kind))return null;
+ const w=q.w/2,d=(q.d||q.w)/2;
+ return [{x:q.x-w,y:q.y-d},{x:q.x+w,y:q.y-d},{x:q.x+w,y:q.y+d},{x:q.x-w,y:q.y+d}]
+}
+function foundationPolygon(ring){
+ return [ring.map(p=>[Math.round(p.x*1e5)/1e5,Math.round(p.y*1e5)/1e5])]
+}
+function foundationUnion(rings){
+ if(!rings.length)return [];
+ const polys=rings.map(foundationPolygon);
  let merged=polys;
  try{merged=window.polygonClipping.union(...polys)}catch(err){console.warn('Foundation outline',err)}
+ return merged
+}
+function foundationPath(rings){return foundationOutline(foundationUnion(rings))}
+function foundationOutline(merged){
  return merged.flat().map(r=>'M'+r.map(([x,y])=>{const p=toS({x,y});return N(p.x)+' '+N(p.y)}).join('L')+'Z').join('')
+}
+function footingTop(F){return F.type==='basement'?-(F.bd||9.5)-.35:-F.ffh-.3}
+function footingGeometry(polys,depth){
+ const points=ring=>ring.map(([x,y])=>new THREE.Vector2(x,-y));
+ const shapes=polys.map(([outer,...holes])=>{
+  const shape=new THREE.Shape(points(outer));
+  for(const hole of holes)shape.holes.push(new THREE.Path(points(hole)));
+  return shape
+ });
+ const geo=new THREE.ExtrudeGeometry(shapes,{depth,bevelEnabled:false});
+ return geo.rotateX(-Math.PI/2)
 }
 function foundationPart(fd,id){
  return fd&&[...fd.stems,...fd.skirts,...fd.piers,...fd.pads].find(q=>q.id===id)
@@ -3943,9 +3974,10 @@ function fdnPlanSVG(FD){
  const hit=(q,k,cursor='pointer')=>PRINT?'pointer-events="none"':'data-foundation="'+esc(q.id)+'" data-part="'+k+'" style="cursor:'+cursor+'"';
  const line=(rings,fill,pen,width,dash='')=>'<path d="'+foundationPath(rings)+'" fill-rule="evenodd" fill="'+fill+'" stroke="'+pen+'" stroke-width="'+width+'" stroke-dasharray="'+(dash||'none')+'" pointer-events="none"/>';
  const pick=(q,k,r,cursor)=>PRINT?'':'<path d="'+foundationPath([r])+'" '+hit(q,k,cursor)+' fill="'+(selected(q,k)?'#7da5ff88':'transparent')+'" stroke="'+(selected(q,k)?blue:'transparent')+'" stroke-width="1.6"/>';
- const feet=all.map(q=>q.footRing||foundationBand(q,q.fwid)),walls=all.map(q=>q.wallRing||foundationBand(q,q.t));
- g+=line(feet,'#fff','#5d6067',1,'5 4');
- all.forEach((q,i)=>g+=pick(q,'foot',feet[i]));
+ const walls=all.map(q=>q.wallRing||foundationBand(q,q.t));
+ // Draw one dashed perimeter. Separate transparent targets retain editing at every joint.
+ g+=`<path data-footings="" d="${foundationOutline(FD.footings())}" fill-rule="evenodd" fill="#fff" stroke="#5d6067" stroke-width="1" stroke-dasharray="5 4" pointer-events="none"/>`;
+ for(const q of all)g+=pick(q,'foot',footingRing(q));
  const veneer=FD.stems.filter(q=>q.vt);
  const facing=veneer.map(q=>q.veneerRing),outline=foundationPath([...walls,...facing]);
  g+=planWallCut(outline,{rule:'evenodd',exterior:outline});
@@ -3959,11 +3991,11 @@ function fdnPlanSVG(FD){
   all.forEach((q,i)=>g+=pick(q,'wall',walls[i],q.porchId?'pointer':Math.abs(q.u.x)>.7?'ns-resize':'ew-resize'))
  }
  const sq=(p,w,d,attrs)=>{const A=toS({x:p.x-w/2,y:p.y-d/2});return`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(w*view.s)}" height="${N(d*view.s)}" ${attrs}/>`};
- const pad=(p,w,d)=>sq(p,w,d,hit(p,'pad')+' stroke-dasharray="5 4" stroke="'+(selected(p,'pad')?blue:'#5d6067')+'" fill="'+(selected(p,'pad')?'#dce6ff':'transparent')+'"');
+ const pad=(p,w,d)=>PRINT?'':sq(p,w,d,hit(p,'pad')+' stroke="none" fill="'+(selected(p,'pad')?'#7da5ff88':'transparent')+'"');
  for(const p of FD.pads){
   g+=pad(p,p.w,p.d);
-  const key=p.chim?'chim':'post',on=sel?.kind===(p.chim?'chim':'ppost')&&sel.id===(p.chim?p.chim.id:p.postId);
-  g+=sq(p,p.chim?.w||p.size,p.chim?.d||p.size,hit(p,key)+' stroke="'+(on?blue:col)+'" fill="'+(on?blue:p.chim?'url(#chimh)':col)+'"')
+  const on=sel?.kind==='chim'&&sel.id===p.chim.id;
+  g+=sq(p,p.chim.w||3,p.chim.d||3,hit(p,'chim')+' stroke="'+(on?blue:col)+'" fill="'+(on?blue:'url(#chimh)')+'"')
  }
  for(const gd of FD.girders){const A=toS(gd.a),B=toS(gd.b),son=sel&&sel.kind==='girder'&&sel.id===String(gd.gi),c2=son?'#2f55d4':'#1d1e20',vert=Math.abs(B.x-A.x)<1;
   // Place the label in the central clear bay instead of behind a pier.
@@ -3991,7 +4023,7 @@ function fdnPlanSVG(FD){
   const loops=M.walls.filter(isExtW).map(w=>foundationBand(w,w.t));
   g+='<path data-fd-overlay="above" d="'+foundationPath(loops)+'" stroke="#8b8e94" stroke-dasharray="5 5" opacity=".8" fill="none" pointer-events="none"/>'
  }
- return g+porchStepsPlanSVG()+fdDrawingSVG(FD,false)}
+ return g+fdDrawingSVG(FD,false)}
 function enterFdn(){if(curLv!==0)switchLevel(0);fdnView=true;showTab('layout');setTool('select');sel={kind:'fdn',id:'fdn'};if($('#app').classList.contains('m-3d'))setMode('plan');changedSel();renderLevels()}
 
 
@@ -4653,7 +4685,6 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   if(fdTool())return fdDrawStart(p);
   const item=e.target.closest('[data-fd-item]');
   if(item)return fdSelectDrawn(item,p);
- {const ps=e.target.closest('[data-pstep]');if(ps&&tool==='select'){const rm=M.rooms.find(r=>r.id===ps.dataset.pstep);if(rm){sel={kind:'pstep',id:rm.id};changedSel();drag={type:'pstep',id:rm.id,before:snapshot(),moved:false,g:p[porchStep(rm).ax]-porchStep(rm).mid,start:p,sp:porchStep(rm),i:ps.dataset.end,turn:ps.dataset.turn==='1'};return}}}
   foundationPick(e,p);return
  }
  if(joinFrom){const from=RF(joinFrom);let best=null,ba=1e9;for(const r of M.roofs){if(r.id===joinFrom)continue;const E=roofBase(r).E;if(p.x>=E.x0&&p.x<=E.x1&&p.y>=E.y0&&p.y<=E.y1){const a=(E.x1-E.x0)*(E.y1-E.y0);if(a<ba){ba=a;best=r}}}
@@ -5370,12 +5401,15 @@ function fdDrawingSVG(fd,background){
   if(layer(q)!==background)continue;
   const k=q.kind,ghost=q.id===preview?.id,on=!PRINT&&(ghost||sel?.kind==='fdItem'&&sel.id===q.id&&(sel.index||0)===(q.index||0));
   const ink=on?'#2f55d4':'#1d1e20',fill=on?'#dce7ff':'#fff';
+  // The union owns the linework. Keep the original footprint for picking
+  // and a translucent highlight so selecting a run doesn't hide its neighbors.
+  const footingAttrs='stroke="'+(ghost?ink:'none')+'" stroke-dasharray="5 4" fill="'+(on?'#7da5ff88':'transparent')+'"';
   const attrs=PRINT||ghost?'pointer-events="none"':'data-fd-item="'+esc(q.id)+'" '+(q.index?'data-fd-index="'+q.index+'"':'')+' style="cursor:move"';
   const text=(x,y,t)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" stroke="none" fill="'+ink+'" font-size="10">'+esc(t)+'</text>';
   g+='<g '+attrs+' stroke="'+ink+'" stroke-width="'+(on?1.6:1.1)+'" fill="'+fill+'" opacity="'+(ghost?.7:1)+'">';
   if(fdPoint(k)){
    const a=toS(q),rect=(w,h,extra)=>'<rect x="'+(a.x-w*view.s/2)+'" y="'+(a.y-h*view.s/2)+'" width="'+w*view.s+'" height="'+h*view.s+'" '+extra+'/>';
-   g+=rect(q.w,q.d||q.w,'stroke-dasharray="5 3" fill="'+(on?fill:'transparent')+'"');
+   if(!PRINT)g+=rect(q.w,q.d||q.w,footingAttrs);
    if(k==='pier')g+=rect(q.size,q.size,'fill="'+ink+'"')
   }else if(layer(q)){
    const a=toS(q.a),b=toS(q.b),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x),h=Math.abs(a.y-b.y);
@@ -5386,7 +5420,10 @@ function fdDrawingSVG(fd,background){
    const a=toS(q.a),b=toS(q.b),L=len(q)*view.s,t=q.t*view.s;
    g+='<g transform="translate('+a.x+' '+a.y+') rotate('+Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+')">';
    const band=(h,paint,dash='none')=>'<rect y="'+(-h/2)+'" width="'+L+'" height="'+h+'" fill="'+paint+'" stroke-dasharray="'+dash+'"/>';
-   if(q.fwid)g+=band(q.fwid*view.s,fill,'5 4');
+   if(!PRINT&&(q.fwid||k==='foot')){
+    const h=(q.fwid||q.t)*view.s;
+    g+=`<rect y="${-h/2}" width="${L}" height="${h}" ${footingAttrs}/>`
+   }
    if(k==='wall'||k==='partition'){
     if(on)g+=band(t,fill);
     else {
@@ -5395,7 +5432,6 @@ function fdDrawingSVG(fd,background){
      if(!PRINT)g+=`<path d="${d}" fill="transparent" stroke="none"/>`
     }
    }
-   if(k==='foot')g+=band(t,fill,'5 4');
    if(k==='girder')g+=band(t,on?fill:'transparent','12 4 3 4');
    if(fdIsHole(k)){
     g+=band(t+1,fill);
@@ -5475,8 +5511,7 @@ function foundationPick(e,p){
   sel={kind:'girder',id:gird};
   drag={type:'gird',gi:+gird,before:snapshot(),start:p,moved:false}
  }else if(q){
-  if(part==='post')sel={kind:'ppost',id:q.postId};
-  else if(part==='chim')sel={kind:'chim',id:q.chim.id};
+  if(part==='chim')sel={kind:'chim',id:q.chim.id};
   else{
    sel={kind:'foundationPart',id,part};
    const motion=foundationMotion(fd,q,part);
@@ -5506,10 +5541,10 @@ function foundationPanel(){
   note='Drag along the girder or use the arrow keys. The pad follows.';to='pad'
  }else{
   fields=field('w',q.axis?'Square width':'Width',q.w)+(q.axis?'':field('d','Depth',q.d));
-  note='Centered under the '+(q.post?'porch post':q.chim?'chimney':'pier')+'.';
+  note='Centered under the '+(q.chim?'chimney':'pier')+'.';
   if(q.axis)to='pier'
  }
- const desc=q.a?fmt(len(q))+' long':q.axis?'Girder '+(q.gi+1):q.post?'Porch post':'Chimney';
+ const desc=q.a?fmt(len(q))+' long':q.axis?'Girder '+(q.gi+1):'Chimney';
  insp.innerHTML='<h4>'+labels[part]+'</h4><div class="sub">'+desc+' · '+(custom?'Custom':'Automatic')+'</div>'+fields+
   '<p class="note" style="color:var(--mut)">'+note+'</p><div class="acts">'+(to?'<button class="btn" id="fdOther">Select '+labels[to].toLowerCase()+'</button>':'')+
   (custom?'<button class="btn" id="fdReset">Reset to automatic</button>':'')+
@@ -5852,7 +5887,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="fsp">Piers every</label><input type="text" id="fsp" value="${esc(fmt(F.sp))}"></div>`:''}
   ${FD?`<div class="stats"><div><b>${Math.round(FD.stats.lf)}</b><span>ft of foundation wall</span></div>${isC?`<div><b>${FD.piers.length+FD.supports.length+FD.items.filter(q=>q.kind==='pier').length}</b><span>piers</span></div>`:''}<div><b>${FD.stats.cy.toFixed(1)}</b><span>cu yd of footing concrete</span></div>${F.face!=='parged'&&false?'':`<div><b>${FD.stats.block.toLocaleString()}</b><span>8x16 blocks, about</span></div>`}</div>`:''}
   ${isC&&FD&&FD.manual?`<div class="acts"><button class="btn" id="greset">Put girders back automatically</button></div>`:''}
-  <p class="note">${isC?`Joists span the short way. Girders go where a span would pass ${fmt(F.span)}, and they move under a Level 1 bearing wall, or a Level 2 wall above, when one is within 2'-6". Piers and footings follow the girders; porch posts and the chimney get their own footings.`:`A slab on grade with a thickened edge. Porches get a skirt wall and steps.`} Brick and stone are laid up off the footing, on the ledge outside the centered foundation wall.</p>`}`);
+  <p class="note">${isC?`Joists span the short way. Girders go where a span would pass ${fmt(F.span)}, and they move under a Level 1 bearing wall, or a Level 2 wall above, when one is within 2'-6". Piers and pads follow the girders.`:`A slab on grade with a thickened edge.`} Porches use continuous footings. Chimneys have their own pads. Turn on Footings in 3D to see the concrete below grade.</p>`}`);
   if(gi!=null){
    $('#gback').onclick=()=>{sel={kind:'fdn',id:'fdn'};changedSel()};
    $('#gpos').onchange=e=>{
@@ -6169,7 +6204,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
 
 /* ------------------------------------------------------------------ 3D */
-let R3=null;const view3={mode:'3d',cut:false};
+let R3=null;const view3={mode:'3d',cut:false,footings:false};
 function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<div class="nogl">The 3D view could not load here.</div>');return}
  const canvas=$('#gl');let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})}catch(e){$('#view').insertAdjacentHTML('beforeend','<div class="nogl">3D needs WebGL, which this browser has turned off.</div>');return}
  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
@@ -6737,10 +6772,20 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     }
     for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};light3d(l,lc)}}TAG=null}
  }finally{exitLevel(_lv);GT=G;CLIP=false;GHOSTW=false}}
- {const FD=fdnCalc(),gr=R3.scene.userData.ground;if(gr){gr.position.y=FD?-FD.F.ffh-.02:-.02;/* with a basement and the cut at the first floor, the ground lifts away so you can see down into it */gr.visible=!(FD&&FD.F.type==='basement'&&view3.cut&&view3.cutH<1.5)}
+ {const FD=fdnCalc(),gr=R3.scene.userData.ground;
+  const showFootings=!!(FD&&!elev&&view3.footings);
+  if(!EVcap){
+   $('#footingsbtn').hidden=elev||!FD;
+   if(!elev){
+    // The bottom stop isolates the concrete from the walls bearing on it.
+    R3.cutMin=showFootings?footingTop(FD.F):0;
+    if(view3.cutH<R3.cutMin)view3.cutH=R3.cutMin
+   }
+  }
+  if(gr){gr.position.y=FD?-FD.F.ffh-.02:-.02;/* with a basement and the cut at the first floor, the ground lifts away so you can see down into it */gr.visible=!elev&&!showFootings&&!(FD&&FD.F.type==='basement'&&view3.cut&&view3.cutH<1.5)}
   /* the site in 3D: the ground graded across the lot (flat round the house), driveways, and the lot line */
   {const S=SITE(),L=S.lot,gz=FD?-FD.F.ffh:0;GT=G;TAG=null;
-   if(L&&S.fall&&!elev){if(gr)gr.visible=false;const pad=60,x0=L.x0-pad,x1=L.x1+pad,y0=L.y0-pad,y1=L.y1+pad,st=2,nx=Math.ceil((x1-x0)/st),ny=Math.ceil((y1-y0)/st),P=[],I=[];
+   if(L&&S.fall&&!elev&&!showFootings){if(gr)gr.visible=false;const pad=60,x0=L.x0-pad,x1=L.x1+pad,y0=L.y0-pad,y1=L.y1+pad,st=2,nx=Math.ceil((x1-x0)/st),ny=Math.ceil((y1-y0)/st),P=[],I=[];
     for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const x=x0+i*st,y=y0+j*st;P.push(x,gz-.02+lotGrade(x,y)*padBlend(x,y),y)}
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;I.push(a,c,b,b,c,d)}
     const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));tg.setIndex(I);tg.computeVertexNormals();const tm=new THREE.Mesh(tg,gr?gr.material:m.floor);tm.receiveShadow=true;G.add(tm)}
@@ -6751,7 +6796,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    if(L&&!elev){const E2=[],seg=(a,b)=>{const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2));for(let i=0;i<n;i++){const p=i/n,q=(i+1)/n,A={x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p},B={x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q};E2.push(A.x,hAt(A.x,A.y)+.05,A.y,B.x,hAt(B.x,B.y)+.05,B.y)}};
     seg({x:L.x0,y:L.y0},{x:L.x1,y:L.y0});seg({x:L.x1,y:L.y0},{x:L.x1,y:L.y1});seg({x:L.x1,y:L.y1},{x:L.x0,y:L.y1});seg({x:L.x0,y:L.y1},{x:L.x0,y:L.y0});const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(E2,3));G.add(new THREE.LineSegments(lg,MAT.lotLine||(MAT.lotLine=new THREE.LineBasicMaterial({color:'#6f6a5e'}))))}
    TAG=null}
-  if(FD){GT=G;TAG={kind:'fdn',id:'fdn'};const F=FD.F,fm=fdnMat(F.face,elev),BS=F.type==='basement',BD=F.bd||9.5,g0=elev?-F.ffh:BS?-BD-.35:-F.ffh-.3,/* in 3D it runs a little into the ground; in elevation nothing below grade is drawn */crawl=F.type==='crawl'||BS,stemTop=crawl?-F.fd:0;
+  if(FD){GT=G;TAG={kind:'fdn',id:'fdn'};const F=FD.F,fm=fdnMat(F.face,elev),BS=F.type==='basement',BD=F.bd||9.5,g0=elev?-F.ffh:footingTop(F),/* in 3D it runs a little into the ground; in elevation nothing below grade is drawn */crawl=F.type==='crawl'||BS,stemTop=crawl?-F.fd:0;
    // Use the same hosted openings for the stem, veneer and inside finish.
    const fdBase=BS?-BD:-F.ffh;
    function foundationSpan(q,a,b,low,high,t,off,material,edges){
@@ -6772,6 +6817,32 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     }
     piece(at,b,low,high)
    }
+   if(showFootings){
+    const concrete=floorMat('concrete',false),base=g0-F.fdp;
+    let rest=FD.footings();
+    // Give drawn runs and pads their own pickable portion of the same
+    // concrete surface, without stacking coincident faces at intersections.
+    const pour=(polys,tag)=>{
+     if(!polys.length)return;
+     TAG=tag;
+     add(footingGeometry(polys,F.fdp),concrete,0,base,0).userData.footing=true
+    };
+    for(const q of [...FD.items,...FD.supports]){
+     const ring=footingRing(q);
+     if(!ring||!rest.length||!window.polygonClipping)continue;
+     const poly=foundationPolygon(ring);
+     let piece;
+     try{
+      piece=polygonClipping.intersection(rest,poly);
+      rest=polygonClipping.difference(rest,poly)
+     }catch(err){
+      // Keep the entire remaining pour if a split is numerically degenerate.
+      console.warn('Could not separate footing',q.id,err);continue
+     }
+     pour(piece,{kind:'fdItem',id:q.id,index:q.index})
+    }
+    pour(rest,{kind:'fdn',id:'fdn'})
+   }
    for(const q of [...FD.items,...FD.supports]){
     const k=q.kind;
     if(k==='room'||fdIsHole(k))continue;
@@ -6785,12 +6856,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      const P=(s,o)=>({x:q.a.x+u.x*s-u.y*o,y:q.a.y+u.y*s+u.x*o});
      foundationSpan({...q,P,u,s0:0},0,len(q),k==='partition'?Math.max(fdBase,g0):g0,stemTop,q.t,0,k==='partition'?m.wall:fm,true)
     }
-    if((q.fwid||k==='foot')&&!elev)run(q.fwid||q.t,g0-F.fdp,g0,fm);
     if(k==='girder')run(q.t,stemTop-.645,stemTop+.125,m.frame);
-    if(fdPoint(k)){
-     if(!elev)block(q.x,q.y,q.w,q.d||q.w,g0-F.fdp,g0,fm);
-     if(k==='pier')block(q.x,q.y,q.size,q.size,g0,stemTop-(q.index?.645:0),fm)
-    }
+    if(k==='pier')block(q.x,q.y,q.size,q.size,g0,stemTop-(q.index?.645:0),fm);
     if(k==='slab'&&!elev)block((q.a.x+q.b.x)/2,(q.a.y+q.b.y)/2,Math.abs(q.b.x-q.a.x),Math.abs(q.b.y-q.a.y),fdBase-q.t,fdBase+.005,fm);
     if(k==='stair'&&!elev){
      const n=Math.ceil(BD*12/7.5),d=len(q)/n;
@@ -7198,7 +7265,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    for(let i=0;i<=N;i++){const ok=i<N&&vis((i+.5)/N);if(ok&&run===null)run=i;if(!ok&&run!==null){const a=P(run/N),c=P(i/N);LS.push(a[0],a[2],a[1],c[0],c[2],c[1]);run=null}}}
   if(LS.length){const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LS,3));GT.add(new THREE.LineSegments(lg,m.edge))}}
  TAG=null;lastTop=top;
- R3.ground.visible=!elev;R3.scene.background=new THREE.Color(elev?'#eceded':BG3D());if(!elev)R3.ground.material.color.set(GND3D());R3.hemi.intensity=(elev?1:.8)*Math.PI;
+ R3.scene.background=new THREE.Color(elev?'#eceded':BG3D());if(!elev)R3.ground.material.color.set(GND3D());R3.hemi.intensity=(elev?1:.8)*Math.PI;
  if(b){const cx=(b.x0+b.x1)/2,cz=(b.y0+b.y1)/2,sz=Math.max(b.x1-b.x0,b.y1-b.y0);R3.sun.position.set(cx-sz*.6,sz*1.1,cz+sz*.9);R3.sun.target.position.set(cx,0,cz);const sc=R3.sun.shadow.camera;sc.left=-sz;sc.right=sz;sc.top=sz;sc.bottom=-sz;sc.near=1;sc.far=sz*4;sc.updateProjectionMatrix();
   if(!R3.userMoved){const rad=.5*Math.hypot(b.x1-b.x0,b.y1-b.y0,H*2.2),vf=R3.persp.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*R3.persp.aspect),d=rad/Math.sin(Math.min(vf,hf))*1.08,dirv=new THREE.Vector3(.62,.5,.9).normalize();
    R3.controls.target.set(cx,H*.45,cz);R3.persp.position.set(cx+dirv.x*d,H*.45+dirv.y*d,cz+dirv.z*d);R3.controls.update()}}
@@ -7230,7 +7297,8 @@ let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,ke
   o.material=on?(Array.isArray(mat)?m.sel:mat===m.roof?m.selRoof:mat===m.glass?m.selGlass:m.sel):mat;if(o.userData.hid)o.visible=!!on});render3()}
 /* ------------------------------------------------------------------ cut plane: everything above the cut height is cleared away, and walls sliced by it show solid */
 /* in a cutaway, whatever is above the cut is not drawn, so a click passes through it to what you can see */
-function belowCut(h){return!(view3.cut&&view3.mode==='3d')||h.point.y<=(view3.cutH??4)+1e-3}
+function footingsOnly(){return view3.cut&&view3.mode==='3d'&&R3?.cutMin<0&&view3.cutH<=R3.cutMin+.05}
+function belowCut(h){if(footingsOnly())return !!h.object.userData.footing;return!(view3.cut&&view3.mode==='3d')||h.point.y<=(view3.cutH??4)+1e-3}
 function cutPlane(){const P=R3.cutP||(R3.cutP=new THREE.Plane(new THREE.Vector3(0,-1,0),0));P.constant=view3.cutH??4;return P}
 const POCHE_KINDS={wall:1,gable:1,fdn:1,chim:1,chimney:1};/* dormer cheeks are built as two-sided skins, so their inner face is not a cut */
 function pocheRender(col){const r=R3.renderer,sc=R3.scene,pm=R3.pocheMat||(R3.pocheMat=new THREE.MeshBasicMaterial({side:THREE.BackSide,color:'#5b5e66',depthFunc:THREE.LessEqualDepth}));pm.color.set(col||(isDark()?'#8a8f99':'#5b5e66'));
@@ -7239,12 +7307,12 @@ function pocheRender(col){const r=R3.renderer,sc=R3.scene,pm=R3.pocheMat||(R3.po
  const hid=[],bb=new THREE.Box3();sc.traverse(o=>{if(o===sc||!o.visible)return;const t=o.userData&&o.userData.tag;if(o.isMesh&&t&&(POCHE_KINDS[t.kind]||t.recessWall)){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);if(bb.min.y<ch-.01&&bb.max.y>ch+.01)return}if(o.isMesh||o.isLine||o.isLineSegments||o.isSprite||o.isPoints){hid.push(o);o.visible=false}});
  const bg=sc.background,ac=r.autoClear;sc.background=null;r.autoClear=false;sc.overrideMaterial=pm;r.render(sc,R3.persp);sc.overrideMaterial=null;sc.background=bg;r.autoClear=ac;for(const o of hid)o.visible=true}
 /* the cut-height bar: a scale on the right of the 3D view, ticks every foot, a line at each floor, and a handle to drag the cut up or down. Heights read from the Level 1 floor */
-let CBK=null;function cutRange(){let hi=0;for(let i=0;i<LVL().length;i++)hi=Math.max(hi,lvZ(i)+lvH(i));if(R3&&R3.group){const b=new THREE.Box3().setFromObject(R3.group);if(isFinite(b.max.y))hi=Math.max(hi,b.max.y)}return{lo:0,hi:Math.ceil(hi+1)}}
+let CBK=null;function cutRange(){let hi=0;for(let i=0;i<LVL().length;i++)hi=Math.max(hi,lvZ(i)+lvH(i));if(R3&&R3.group){const b=new THREE.Box3().setFromObject(R3.group);if(isFinite(b.max.y))hi=Math.max(hi,b.max.y)}return{lo:R3?.cutMin??0,hi:Math.ceil(hi+1)}}
 function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;$('#view').classList.toggle('cutx',!!on);document.body.classList.toggle('cutx',!!on);if(!on)return;
- const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=lo;f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
+ const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=Math.ceil(lo);f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
   LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<em style="top:${y}%" title="${esc(L.name)} floor">${esc(L.name.replace(/^Level\s*/,'L'))}</em>`});document.getElementById('cbt').innerHTML=t}
  const lo=+bar.dataset.lo,hi=+bar.dataset.hi,v=Math.max(lo,Math.min(hi,view3.cutH??4));document.getElementById('cbh').style.top=(1-(v-lo)/(hi-lo))*100+'%';
- let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6&&Math.abs(lvZ(lv))>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
+ let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${footingsOnly()?'Footings':esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6&&Math.abs(lvZ(lv))>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
 function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.dataset.on)return;bar.dataset.on=1;
  const setY=y=>{const r=document.getElementById('cbk').getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
   /* the floors and 4' above each (the usual plan cut) catch the handle */for(let i=0;i<LVL().length;i++)for(const z of[lvZ(i),lvZ(i)+4])if(Math.abs(v-z)<.25)v=z;view3.cutH=v;render3(true)};
@@ -7252,13 +7320,20 @@ function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.d
   const mv=ev=>setY(ev.clientY),up=()=>{bar.classList.remove('drag');bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up)};
   bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up)});
  bar.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();view3.cutH=Math.round(((view3.cutH??4)+(e.deltaY<0?.5:-.5))*2)/2;const lo=+bar.dataset.lo,hi=+bar.dataset.hi;view3.cutH=Math.max(lo,Math.min(hi,view3.cutH));render3(true)},{passive:false})}
-function render3(camOnly){if(!R3)return;if(R3.updHandle)R3.updHandle();{const sm=R3.renderer.shadowMap;sm.autoUpdate=false;if(R3.shDirty||camOnly!==true){sm.needsUpdate=true;R3.shDirty=false}}const CUTON=view3.cut&&view3.mode==='3d';R3.renderer.clippingPlanes=CUTON?[cutPlane()]:[];/* clipping does not apply to the sun's shadows, so in a cutaway whatever reaches above the cut stops casting them, and the sun comes into the rooms */
- {const key=(CUTON?1:0)+'|'+(view3.cutH??4)+'|'+BUILDN;if(R3.cutShKey!==key){R3.cutShKey=key;const ch=(view3.cutH??4)+.02;R3.scene.traverse(o=>{if(!o.isMesh||o.userData.overlay)return;if(o.userData.__cs===undefined)o.userData.__cs=o.castShadow;if(!CUTON){o.castShadow=o.userData.__cs;return}if(o.userData.__ym===undefined){const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();o.updateWorldMatrix(true,false);o.userData.__ym=new THREE.Box3().copy(g.boundingBox).applyMatrix4(o.matrixWorld).max.y}o.castShadow=o.userData.__cs&&o.userData.__ym<=ch});R3.renderer.shadowMap.needsUpdate=true}}try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON)pocheRender()}}finally{}cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}
+function render3(camOnly){if(!R3)return;if(R3.updHandle)R3.updHandle();{const sm=R3.renderer.shadowMap;sm.autoUpdate=false;if(R3.shDirty||camOnly!==true){sm.needsUpdate=true;R3.shDirty=false}}const CUTON=view3.cut&&view3.mode==='3d';const solo=footingsOnly();R3.renderer.clippingPlanes=CUTON&&!solo?[cutPlane()]:[];/* clipping does not apply to the sun's shadows, so in a cutaway whatever reaches above the cut stops casting them, and the sun comes into the rooms */
+ {const key=(CUTON?1:0)+'|'+(view3.cutH??4)+'|'+BUILDN;if(R3.cutShKey!==key){R3.cutShKey=key;const ch=(view3.cutH??4)+.02;R3.scene.traverse(o=>{if(!o.isMesh||o.userData.overlay)return;if(o.userData.__cs===undefined)o.userData.__cs=o.castShadow;if(!CUTON){o.castShadow=o.userData.__cs;return}if(o.userData.__ym===undefined){const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();o.updateWorldMatrix(true,false);o.userData.__ym=new THREE.Box3().copy(g.boundingBox).applyMatrix4(o.matrixWorld).max.y}o.castShadow=o.userData.__cs&&o.userData.__ym<=ch});R3.renderer.shadowMap.needsUpdate=true}}
+ const hidden=[];
+ if(solo)R3.group.traverse(o=>{
+  if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
+ });
+ try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender()}}
+ finally{for(const o of hidden)o.visible=true}
+ cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}
 $('#lookbtn').setAttribute('aria-pressed',LOOK==='color');$('#lookbtn').onclick=()=>{LOOK=LOOK==='color'?'line':'color';try{localStorage.setItem('houseStudio.look',LOOK)}catch(e){}$('#lookbtn').setAttribute('aria-pressed',LOOK==='color');schedule3d()};
 /* Lines: the model in white with its edges and finish patterns drawn dark and no shadows, then turned over to light linework on dark, the same treatment the drawing canvases get in dark mode */
 let INK=(()=>{try{return localStorage.getItem('houseStudio.ink')==='1'}catch(e){return false}})(),INKLOOK=null;
 function inkApply(){if(!R3)return;const on=INK&&view3.mode==='3d';$('#view').classList.toggle('ink',on);$('#inkbtn').setAttribute('aria-pressed',on);$('#lookbtn').disabled=on;
- if(view3.mode==='3d'){R3.sun.castShadow=!on;R3.ground.visible=!on;R3.sun.intensity=(on?.55:1.15)*Math.PI}if(on){R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
+ if(view3.mode==='3d'){R3.sun.castShadow=!on;if(on)R3.ground.visible=false;R3.sun.intensity=(on?.55:1.15)*Math.PI}if(on){R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
  /* every surface gets the number of its material, so the line pass can tell one finish from another */
  if(on){const ids=R3.inkIds||(R3.inkIds=new Map());R3.group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}render3()}
 /* two pieces with the same finish get the same number even when they are separate material objects: colour plus the pattern's picture */
@@ -7318,6 +7393,12 @@ function inkRender(cam){const r=R3.renderer,sz=r.getDrawingBufferSize(new THREE.
 $('#inkbtn').setAttribute('aria-pressed',INK);$('#inkbtn').onclick=()=>{INK=!INK;try{localStorage.setItem('houseStudio.ink',INK?'1':'0')}catch(e){}
  if(INK){INKLOOK=LOOK;LOOK='line'}else if(INKLOOK){LOOK=INKLOOK;INKLOOK=null}build3d()};
 if(INK){INKLOOK=LOOK;LOOK='line'}
+$('#footingsbtn').onclick=()=>{
+ view3.footings=!view3.footings;
+ $('#footingsbtn').setAttribute('aria-pressed',view3.footings);
+ $('#footingsbtn').title=view3.footings?'Hide concrete footings':'Show concrete footings below grade';
+ build3d()
+};
 cutBarInit();$('#cutbtn').onclick=()=>{view3.cut=!view3.cut;if(view3.cut&&view3.cutH==null)view3.cutH=lvZ(curLv)+4;$('#cutbtn').setAttribute('aria-pressed',view3.cut);schedule3d()};
 $('#vseg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;view3.mode=v;$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  update3dHint();if(R3)R3.controls.enabled=v==='3d';build3d()});
