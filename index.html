@@ -1420,7 +1420,7 @@ function porchStepTo(rm,v,tol){const SP=porchStep(rm);if(!SP)return false;const 
  const off=Math.round(SP.sg*(v-c)*1000)/1000,st=rm.st||(rm.st={});if(SP.ends.some(a=>a.back)||st.full||st.off===off)return false;st.off=off;return true}
 // railings run between the columns on a porch's open sides, leaving the bay where the steps come up open
 function porchRails(rm){if(!rm.rail||rm.rail==='none')return[];const posts=porchPosts(rm),runs=porchRuns(rm),hs=porchHouseSide(rm),opp={y0:'y1',y1:'y0',x0:'x1',x1:'x0'};
- if(rm.support==='brackets')return bracketRails(rm,runs);
+ if(!porchHasColumns(rm))return bracketRails(rm,runs);
  let se=hs?opp[hs]:null;if(!se){let best=0;for(const r of runs)if(r.b-r.a>best){best=r.b-r.a;se=r.k}}
  const out=[];for(const run of runs){const on=posts.map(q=>({q,t:(q.x-run.x0-run.nx*(rm.colS||.67)/2)*run.ux+(q.y-run.y0-run.ny*(rm.colS||.67)/2)*run.uy})).filter(o=>Math.abs((o.q.x-run.P(o.t).x))+Math.abs(o.q.y-run.P(o.t).y)<.05).sort((a,b)=>a.t-b.t);
   const bays=[];for(let i=0;i<on.length-1;i++)bays.push([on[i].t+on[i].q.s/2,on[i+1].t-on[i+1].q.s/2]);
@@ -1901,7 +1901,8 @@ function drawPorchBracket(q,top,mat,add){
   }
  }
 }
-function porchPosts(rm,all){if(rm.support==='brackets')return [];const s=rm.colS||.67,mx=rm.colMax||8,pts=[],inO=p=>M.rooms.some(o=>o.porch&&o!==rm&&p.x>o.x+.01&&p.x<o.x+o.w-.01&&p.y>o.y+.01&&p.y<o.y+o.h-.01);for(const r of porchRuns(rm)){const a=r.a+(inO(r.P(r.a-.3))?0:s/2),b=r.b-(inO(r.P(r.b+.3))?0:s/2),n=Math.max(1,Math.ceil((b-a)/mx));for(let i=0;i<=n;i++){const p=r.P(a+(b-a)*i/n);if(!pts.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<s*1.2))pts.push({x:p.x,y:p.y,s,porch:rm.id})}}
+function porchHasColumns(rm){return rm.roof!=='none'&&rm.support!=='brackets'}
+function porchPosts(rm,all){if(!porchHasColumns(rm))return [];const s=rm.colS||.67,mx=rm.colMax||8,pts=[],inO=p=>M.rooms.some(o=>o.porch&&o!==rm&&p.x>o.x+.01&&p.x<o.x+o.w-.01&&p.y>o.y+.01&&p.y<o.y+o.h-.01);for(const r of porchRuns(rm)){const a=r.a+(inO(r.P(r.a-.3))?0:s/2),b=r.b-(inO(r.P(r.b+.3))?0:s/2),n=Math.max(1,Math.ceil((b-a)/mx));for(let i=0;i<=n;i++){const p=r.P(a+(b-a)*i/n);if(!pts.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<s*1.2))pts.push({x:p.x,y:p.y,s,porch:rm.id})}}
  /* columns the user took out stay out */return all?pts:pts.filter(p=>!(rm.noPost||[]).some(([x,y])=>Math.hypot(p.x-x,p.y-y)<.4))}
 const ppostId=(rm,q)=>rm.id+'|'+q.x.toFixed(2)+','+q.y.toFixed(2);
 // the side of a porch that meets the house: the edge with the most wall along it
@@ -4602,7 +4603,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
     g+=`<g transform="translate(${N(c.x)} ${N(c.y)}) rotate(${(axis==='x'?0:90)+(dir<0?180:0)})" data-pstep="${rm.id}" data-end="${a.sd<0?0:1}" data-turn="${turn?1:0}" style="cursor:${axis==='x'?'ew':'ns'}-resize"><circle r="8" fill="#2f55d4" stroke="white"/><path d="M-1 -3 L2 0 -1 3" stroke="white" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/><title>${turn?'Wrap steps around this corner':'Change step width'}</title></g>`
    }
    if(act){const c=Q(0,dep+1.2),off=rm.st?.off||0;g+=pill(c.x,c.y,drag.msg||(Math.abs(off)<.01?'Centered':fmt(Math.abs(off))+' off center'),true)}}}
-  for(const rm of M.rooms){if(!rm.porch)continue;for(const run of porchRuns(rm)){const A=toS(run.P(run.a)),B2=toS(run.P(run.b));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" ${porchMark(rm,'pbeam')} stroke-width="1" stroke-dasharray="2 3"/>`}if(rm.support==='brackets')for(const q of bracketLayout(rm)){const A=toS(q.at(0)),B=toS(q.at(q.reach));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" ${porchMark(rm,'pbracket','stroke',rm.id,'#565963')} stroke-width="${N(Math.max(1,q.size*view.s))}" stroke-dasharray="4 3"/>`}for(const q of porchPosts(rm)){const A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q),rd=(rm.colStyle==='round'||rm.colStyle==='turned');g+=rd?`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`:`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`}}
+  for(const rm of M.rooms){if(!rm.porch||rm.roof==='none')continue;for(const run of porchRuns(rm)){const A=toS(run.P(run.a)),B2=toS(run.P(run.b));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" ${porchMark(rm,'pbeam')} stroke-width="1" stroke-dasharray="2 3"/>`}if(rm.support==='brackets')for(const q of bracketLayout(rm)){const A=toS(q.at(0)),B=toS(q.at(q.reach));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" ${porchMark(rm,'pbracket','stroke',rm.id,'#565963')} stroke-width="${N(Math.max(1,q.size*view.s))}" stroke-dasharray="4 3"/>`}for(const q of porchPosts(rm)){const A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q),rd=(rm.colStyle==='round'||rm.colStyle==='turned');g+=rd?`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`:`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`}}
   for(const q of POSTS()){const on=sel&&sel.kind==='post'&&sel.id===q.id,A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q);if(q.style==='round'||q.style==='turned'){g+=`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`;continue}g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`}
   // each wall's layers inside its outline, cut back where another wall tees into it
   if(!PR&&DETAIL()!=='coarse'){let cl='',ln='';const JN=joins(),cuts={},fine=DETAIL()==='fine';
@@ -5100,7 +5101,8 @@ function organizeInspector(){
     })
    }
   }
-  if(support){
+  if(support&&pr.roof==='none')support.remove();
+  else if(support){
    support.prepend(propSection('Supports'));
    move('#pbrfinish,#pbrcover',materials);
    if(whole)details.append(support)
@@ -5626,7 +5628,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
   const MAIN=porchMain(r)||r,isW=MAIN!==r,GRP=porchGroup(r),WS=isW?null:porchSides(r),wings=porchWings(r),wrapOpts=isW||!WS?[]:[['left',WS.left],['right',WS.right]].filter(([,k])=>k&&!wings.some(b=>b.wrapAt===k)&&wrapPlan(r,k));
   const br=r.support==='brackets',layout=br?bracketLayout(r,hs):[];
-  insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub"><span data-size="pw">${fmt(r[PA.wk])}</span> wide × <span data-size="pd">${fmt(r[PA.dk])}</span> deep · ${br?layout.length+' wall bracket'+(layout.length===1?'':'s'):pp.length+' column'+(pp.length===1?'':'s')}</div>
+  insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub"><span data-size="pw">${fmt(r[PA.wk])}</span> wide × <span data-size="pd">${fmt(r[PA.dk])}</span> deep · ${r.roof==='none'?'Open porch':br?layout.length+' wall bracket'+(layout.length===1?'':'s'):pp.length+' column'+(pp.length===1?'':'s')}</div>
   <div data-controls="pdeck">
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f2"><div class="f"><label for="pw">${isW?'Length':'Width'}</label><input type="text" id="pw" value="${esc(fmt(r[PA.wk]))}"></div><div class="f"><label for="pd">Depth</label><input type="text" id="pd" value="${esc(fmt(r[PA.dk]))}"></div></div>
@@ -5657,7 +5659,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f2">${SP.ends.filter(a=>a.limit).sort((a,b)=>(a.sd-b.sd)*SP.sg).map(a=>`<div class="f"><label for="${a.key}">${a.sd*SP.sg<0?'Left':'Right'} return</label><input type="text" id="${a.key}" value="${a.back?esc(fmt(a.back)):''}" placeholder="None"></div>`).join('')}</div>
   <p class="note" style="color:var(--mut)">Drag an end to a corner, then pull the new handle toward the wall.</p>`:''}`})()}
   </div>
-  ${br?'':`<p class="note">${hs?'Meets the house on one side. ':''}Columns go at the corners and no more than the spacing apart; the header runs around the open sides at ${fmt(M.wallH)} for the rafters to bear on.${own?' Its roof follows the porch when you resize it.':''}</p>`}
+  ${br||r.roof==='none'?'':`<p class="note">${hs?'Meets the house on one side. ':''}Columns go at the corners and no more than the spacing apart; the header runs around the open sides at ${fmt(M.wallH)} for the rafters to bear on.${own?' Its roof follows the porch when you resize it.':''}</p>`}
   <div class="acts"><button class="btn" id="del">Delete porch</button></div>`;
   const ed=f=>{const b=snapshot();f();commit(b)};
   $('#rname').onchange=e=>ed(()=>{r.name=e.target.value.trim()||r.name});
@@ -5713,7 +5715,22 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#pscen'))$('#pscen').onclick=()=>ed(()=>{clearSides();stS().off=0});if($('#psbay'))$('#psbay').onclick=()=>ed(()=>{clearSides();delete stS().off});
   if($('#pso'))$('#pso').onchange=e=>{const t=e.target.value.trim();if(!t||/^auto$/i.test(t))return ed(()=>{delete stS().off});const neg=/^-/.test(t),v=parseLen(t.replace(/^[-+]/,''));if(!(v>=0)){toast('Type a distance, like 2\' or -3\'6"');return renderInsp()}ed(()=>{stS().off=neg?-v:v})};
   if(!br){$('#pcsty').onchange=e=>ed(()=>{for(const x of GRP)x.colStyle=e.target.value});$('#pcs').onchange=e=>{const v=parseIn(e.target.value);if(!(v>=3.5&&v<=24)){toast('Columns run 3 1/2" to 24"');return renderInsp()}ed(()=>{for(const x of GRP)x.colS=v/12})};}
-  $('#proof').onchange=e=>ed(()=>{const ids=new Set(GRP.map(x=>x.id));for(const q of M.roofs)if(ids.has(q.porchOf)){delete q.edited;delete q.__sig}for(const x of GRP){x.roof=e.target.value;if(x.roof==='shed')x.pitch=3;else if(x.roof==='gable'||x.roof==='hip')x.pitch=8}});
+  $('#proof').onchange=e=>ed(()=>{
+   const ids=new Set(GRP.map(x=>x.id));
+   for(const q of M.roofs)if(ids.has(q.porchOf)){delete q.edited;delete q.__sig}
+   for(const x of GRP){
+    const steps=e.target.value==='none'&&porchHasColumns(x)&&porchStep(x);
+    x.roof=e.target.value;
+    // Keep an existing stair in its bay if the missing columns change automatic placement.
+    if(steps){
+     const next=porchStep(x);
+     if(next&&Math.abs(steps.w-next.w)>.001)(x.st||={}).w=steps.w;
+     if(next&&Math.abs(steps.mid-next.mid)>.001)(x.st||={}).off=(steps.mid-(steps.e0+steps.e1)/2)*steps.sg
+    }
+    if(x.roof==='shed')x.pitch=3;else if(x.roof==='gable'||x.roof==='hip')x.pitch=8
+   }
+   if(e.target.value==='none'&&sel.kind==='pceil')sel={kind:'room',id:r.id}
+  });
   if($('#ppi'))$('#ppi').onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}ed(()=>{const ids=new Set(GRP.map(x=>x.id));for(const x of GRP)x.pitch=v;for(const q of M.roofs)if(ids.has(q.porchOf)){delete q.pitchWant;delete q.__fit}for(const q of M.roofs)if(ids.has(q.porchOf)&&q.edited){q.pitch=v;delete q.sp;q.__sig=porchSig(q)}})};
   $('#del').onclick=()=>{const b=snapshot();if(isW)unwrap(r);else{const ids=new Set(GRP.map(x=>x.id));M.rooms=M.rooms.filter(x=>!ids.has(x.id))}sel=null;commit(b)};
   const part=PORCH_PARTS[sel.kind],roof=M.roofs.find(q=>q.porchOf===r.id);
@@ -5725,8 +5742,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    insp.insertAdjacentHTML('beforeend','<div class="acts"><button class="btn dark" id="pwhole">Select whole porch</button></div>');
    $('#pwhole').onclick=()=>selectPorchPart('room',r.id)
   }else{
-   const parts=[['pdeck','Floor'],['pstep','Steps'],['prail','Railing'],['pbeam','Beam']];
-   if(br)parts.push(['pbracket','Brackets']);if(r.roof!=='none')parts.push(['pceil','Ceiling']);
+   const parts=[['pdeck','Floor'],['pstep','Steps'],['prail','Railing']];
+   if(r.roof!=='none'){
+    parts.push(['pbeam','Beam']);
+    if(br)parts.push(['pbracket','Brackets']);
+    parts.push(['pceil','Ceiling'])
+   }
    if(roof)parts.push(['roof','Roof']);
    insp.querySelector('.sub').insertAdjacentHTML('afterend','<div class="acts" style="flex-wrap:wrap">'+parts.map(([k,label])=>`<button class="btn" data-porch-part="${k}">${label}</button>`).join('')+'</div>');
    for(const btn of insp.querySelectorAll('[data-porch-part]'))btn.onclick=()=>{const k=btn.dataset.porchPart;selectPorchPart(k,k==='roof'?roof.id:r.id)}
@@ -5962,23 +5983,23 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   TAG=null}
  // columns: base, shaft and cap, from the floor up to the roof underside
  // porches: a header around the open sides at the plate (or under a lower roof), on columns
- const colsAt=[];for(const rm of M.rooms){if(!rm.porch)continue;TAG={kind:'pbeam',id:rm.id};const sz=rm.colS||.67,br=rm.support==='brackets',steel=br&&rm.brStyle==='steel',bd=steel?.19:br?.5:1;
+ const colsAt=[];for(const rm of M.rooms){if(!rm.porch||rm.roof==='none')continue;TAG={kind:'pbeam',id:rm.id};const sz=rm.colS||.67,br=rm.support==='brackets',steel=br&&rm.brStyle==='steel',bd=steel?.19:br?.5:1;
   // one beam per porch: every open side at the same height (the lowest the roofs allow), built as a single piece so the corners carry no seams
   // the beam carries the porch's own roof; another roof that merely sails over a corner does not pull it down
   const runs=porchRuns(rm),mine=M.roofs.filter(q=>q.porchOf===rm.id),hs=porchHouseSide(rm);let t=null;
   // it rises to meet the roof's underside wherever that is lowest along the open sides (the eave), skipping the last bit against the house;
   // a roof far overhead (or none at all) is not what it carries, so then it stays at the plate
-  for(const run of runs)for(let i=0;i<=24;i++){const p=run.P(run.a+(run.b-run.a)*i/24);if(hs&&(hs==='y0'?p.y-rm.y:hs==='y1'?rm.y+rm.h-p.y:hs==='x0'?p.x-rm.x:rm.x+rm.w-p.x)<2)continue;if(rm.roof==='none')continue;const ru=roofUnder(p.x,p.y,0,mine.length?mine:null);if(ru!=null&&ru>bd+1&&ru<=M.wallH+2.5)t=t==null?ru:Math.min(t,ru)}
+  for(const run of runs)for(let i=0;i<=24;i++){const p=run.P(run.a+(run.b-run.a)*i/24);if(hs&&(hs==='y0'?p.y-rm.y:hs==='y1'?rm.y+rm.h-p.y:hs==='x0'?p.x-rm.x:rm.x+rm.w-p.x)<2)continue;const ru=roofUnder(p.x,p.y,0,mine.length?mine:null);if(ru!=null&&ru>bd+1&&ru<=M.wallH+2.5)t=t==null?ru:Math.min(t,ru)}
   if(t==null)t=M.wallH;
   const rects=runs.map(run=>{const A=run.P(run.a),B2=run.P(run.b),hor=Math.abs(run.uy)<.5,ext=sz/2;return hor?[Math.min(A.x,B2.x)-(run.a<.01?0:ext),Math.max(A.x,B2.x)+(run.b>run.L-.01?0:ext),A.y-sz/2,A.y+sz/2]:[A.x-sz/2,A.x+sz/2,Math.min(A.y,B2.y)-(run.a<.01?0:ext),Math.max(A.y,B2.y)+(run.b>run.L-.01?0:ext)]});
   const finish=br&&rm.brFinish&&rm.brFinish!=='auto'?rm.brFinish:steel?'black':br&&rm.brStyle==='timber'?'wood':'paint';
   const beamMat=finish==='paint'?m.frame:mmatC(elev,finish==='wood'?'#715340':'#292c32');
-  if(!br||rm.roof!=='none'){
+  {
    const bg=beamGeo(rects,bd);if(bg)add(bg,beamMat,0,t-bd,0,0,true,'trim');
    if(br)TAG={kind:'pbracket',id:rm.id};if(br)for(const q of bracketLayout(rm,hs))drawPorchBracket(q,t-bd,beamMat,add)
   }
   /* a flat beadboard ceiling at the top of the beam closes the porch overhead, hiding the roof framing and any eave that runs in above it */
-  if(rm.roof!=='none'){TAG={kind:'pceil',id:rm.id};const alongX=!hs||hs[0]==='y',cm=elev?m.wall:finishTex({kind:'lap',color:'#f3f1ec',exp:3.5},false),g=new THREE.BufferGeometry(),x0=rm.x,x1=rm.x+rm.w,y0=rm.y,y1=rm.y+rm.h,z=t-.02;
+  {TAG={kind:'pceil',id:rm.id};const alongX=!hs||hs[0]==='y',cm=elev?m.wall:finishTex({kind:'lap',color:'#f3f1ec',exp:3.5},false),g=new THREE.BufferGeometry(),x0=rm.x,x1=rm.x+rm.w,y0=rm.y,y1=rm.y+rm.h,z=t-.02;
    g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y0,x1,z,y1,x0,z,y0,x1,z,y1,x0,z,y1],3));const uv=(x,y)=>alongX?[x,y]:[y,x];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y0),...uv(x1,y1),...uv(x0,y0),...uv(x1,y1),...uv(x0,y1)],2));g.computeVertexNormals();add(g,cm,0,0,0,0,false,false)}
   /* a shed porch roof climbs toward the house: above the side beams, siding closes the triangle up to the roof */
   if(rm.roof==='shed'&&mine.length&&hs){const ew=M.walls.find(w=>isExtW(w)),ty=ew&&WT(ew.type),fmat=elev?m.wall:ty&&ty.finish?finishTex(ty.finish,false):m.wall,th=Math.min(sz,.45);
@@ -6003,7 +6024,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  // porch railings: a top rail at 36", a bottom rail, and square balusters about 4" apart, all in the trim color
  for(const rm of M.rooms){if(!rm.porch)continue;const rs=porchRails(rm);if(!rs.length)continue;TAG={kind:'prail',id:rm.id};const fl=-.25,P=[],N2=[];
   const box=(cx,cy,cz,sx,sy,sz,ang)=>{const g=new THREE.BoxGeometry(sx,sy,sz).toNonIndexed();g.rotateY(ang);g.translate(cx,cy,cz);P.push(...g.attributes.position.array);N2.push(...g.attributes.normal.array)};
-  if(rm.support==='brackets'){
+  if(!porchHasColumns(rm)){
    const ends=[];
    for(const {A,B} of rs)for(const p of [A,B])if(!ends.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<.05)){
     box(p.x,fl+1.55,p.y,.25,3.1,.25,0);ends.push(p)
