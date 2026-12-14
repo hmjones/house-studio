@@ -62,7 +62,63 @@ const {chromium}=require('playwright')
   assert.equal(back.posts,before.posts)
   assert.equal(back.style,'round')
   assert.ok(back.beam&&back.tags.includes('pbeam'))
+
+  // Widen a shed porch past the end of a stacked gable wall with a window.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9,-14,18,28,'Living');addLevel();
+   addOpening('window',0,14,3,{sill:2.5,h:5});
+   Object.assign(addRoofRect(-9.297,-14.297,9.297,14.297,'gable'),{onLv:1,ridge:'y',pitch:10});
+   switchLevel(0);window.porch=addPorch(-7,14,14,8);
+   Object.assign(porch,{roof:'shed',pitch:4});sel={kind:'room',id:porch.id};
+   INK=true;changed();fit();setMode('3d');setTool('select');changedSel();build3dMain()`)
+  await pause()
+  await run(`R3.userMoved=true;R3.controls.target.set(0,9,9);
+   R3.persp.position.set(43,29,88);R3.controls.update();render3(true)`)
+  const checkWall=async()=>{
+   const state=await run(`(()=>{
+    const win=levelArr(1,'openings')[0],wall=levelArr(1,'walls').find(w=>w.id===win.wallId)
+    R3.group.updateMatrixWorld(true)
+    const ray=new THREE.Raycaster(new THREE.Vector3(4,14,24),new THREE.Vector3(0,0,-1))
+    const face=ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&
+     h.object.userData.tag?.id===wall.id&&Math.abs(h.point.z-(14+wall.t/2))<.01)
+    return {face,blocked:BLOCKED.has(win.id)}
+   })()`)
+   assert.deepEqual(state,{face:true,blocked:false})
+  }
+  const point=(x,z,y=-.25)=>run(`(()=>{
+   const v=new THREE.Vector3(${x},${y},${z}).project(R3.persp)
+   const r=R3.renderer.domElement.getBoundingClientRect()
+   return [r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2]
+  })()`)
+  const dragEdge=async(from,to)=>{
+   await page.mouse.move(...await point(...from));await page.mouse.down()
+   await page.mouse.move(...await point(...to),{steps:3});await pause()
+  }
+  // Cast through the center of the live label to check where it sits at grade.
+  const dimension=()=>run(`(()=>{
+   const svg=document.querySelector('.model-grips'),labels=svg.querySelectorAll('text')
+   const box=labels[0].parentNode.querySelector('rect').getBoundingClientRect(),v=svg.getBoundingClientRect()
+   const ray=new THREE.Raycaster()
+   ray.setFromCamera({x:(box.left+box.right-2*v.left)/v.width-1,y:1-(box.top+box.bottom-2*v.top)/v.height},R3.persp)
+   const p=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),FDN().ffh),new THREE.Vector3())
+   return {labels:[...labels].map(t=>t.textContent),x:p.x,z:p.z}
+  })()`)
+  await checkWall()
+  await dragEdge([7,18],[13,18])
+  assert.equal(await run('porch.w'),20)
+  await checkWall()
+  const width=await dimension()
+  assert.deepEqual(width.labels,[await run('fmt(porch.w)')])
+  const lastStep=await run('(()=>{const s=fdnCalc().steps[0];return s.edge+(s.n-1)*s.tr})()')
+  assert.ok(width.z>lastStep&&width.x>-7&&width.x<13)
+  await page.mouse.up();await pause()
+  assert.equal(await page.locator('.model-grips text').count(),0)
+  await checkWall()
+  await dragEdge([3,22],[3,24])
+  const depth=await dimension()
+  assert.deepEqual(depth.labels,[await run('fmt(10)')])
+  assert.ok(depth.x>13&&depth.z>14&&depth.z<24)
+  await page.mouse.up();await pause()
   assert.deepEqual(errors,[])
-  console.log('Porch roof, column, beam, railing and stair checks passed')
+  console.log('Porch roof, supports, stairs, upper wall and 3D dimension checks passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

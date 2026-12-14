@@ -1304,6 +1304,11 @@ function porchStep(rm){const st=rm.st||{};if(st.type==='none')return null;const 
  return{k,o,ax,cross,edge,mid,w,ends,e0,e1,sg}}
 const PORCH_PARTS={pdeck:'Floor',pbeam:'Beam',pceil:'Ceiling',pbracket:'Brackets',prail:'Railing',pstep:'Steps'};
 function selectPorchPart(kind,id){sel={kind,id};changedSel()}
+// Use the same riser count and tread depth for the model and its on-canvas dimensions.
+function porchStairSize(F){
+ const rise=F.ffh-.25,n=Math.max(1,Math.ceil(rise*12/7.5));
+ return {n,r:rise/n,tr:11/12}
+}
 function stepPoint(s,t,q){return {[s.ax]:s.mid+t,[s.cross]:s.edge+s.o[s.cross]*q}}
 function stepOutline(s,d,outer){
  const [a,b]=s.ends,h=s.w/2,L=-h-(a.flare?d:0),R=h+(b.flare?d:0);
@@ -1816,7 +1821,14 @@ function gableAttached(w,li,G){return li>0&&!w.topFixed&&!!wallOnGable(w,G)}
 function gableFaceWalls(WS){const ids=new Set();for(const r of M.roofs){if(!(r.type==='gable'||r.type==='hip'))continue;const B=roofBase(r),{F,alongX,side}=B;const ends=alongX?[[gablePlane(r,B,'x0'),'x0','x',F.y0,F.y1],[gablePlane(r,B,'x1'),'x1','x',F.y0,F.y1]]:[[gablePlane(r,B,'y0'),'y0','y',F.x0,F.x1],[gablePlane(r,B,'y1'),'y1','y',F.x0,F.x1]];for(const[v,k,ax,lo,hi]of ends){if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;const q=ax==='x'?'y':'x',ov=w=>Math.min(hi,Math.max(w.a[q],w.b[q]))-Math.max(lo,Math.min(w.a[q],w.b[q])),under=(WS||M.walls).filter(w=>Math.abs(w.a[ax]-v)<=w.t+.2&&Math.abs(w.b[ax]-v)<=w.t/2+.2&&ov(w)>1);
   /* the gable is its own wall here when it has a type of its own, or when the walls below leave gaps (split, or opened up to a bump-out): then it spans the whole end in one piece and the walls below stop at their plate */
   const gts=r.gableTypes||{},tset=k in gts?gts[k]:r.gableType,cov=under.reduce((t,w)=>t+Math.max(0,ov(w)),0)/((hi-lo)||1);if(tset||cov<=.9)for(const w of under)ids.add(w.id)}}return ids}
-function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF){let best=null;min+=LVZ;const inH=r=>r.porchOf&&M.rooms.some(o=>!o.porch&&x0_>o.x-.45&&x0_<o.x+o.w+.45&&y0_>o.y-.45&&y0_<o.y+o.h+.45);for(const r of only||M.roofs){if(!only&&inH(r))continue;let x=x0_,y=y0_;
+// A porch cover can cross a corner or a split in the facade. It never caps
+// house walls, siding or openings, even if no single wall spans its width.
+// Porch beams and posts explicitly supply the roofs they can bear on.
+function postRoofUnder(x,y,min){
+ const inside=M.rooms.some(o=>!o.porch&&x>o.x-.45&&x<o.x+o.w+.45&&y>o.y-.45&&y<o.y+o.h+.45);
+ return roofUnder(x,y,min,inside?undefined:M.roofs)
+}
+function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF){let best=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf)continue;let x=x0_,y=y0_;
  /* just behind an edge that dies into a wall (inside that wall's thickness), a wall still meets this roof as if at the face */{const RB=roofFaces(r).B,ws=RB&&RB.wsides;if(ws&&ws.length){const E=RB.E;for(const k of ws){if(k==='y0'&&y<E.y0&&y>E.y0-.8)y=E.y0+.002;else if(k==='y1'&&y>E.y1&&y<E.y1+.8)y=E.y1-.002;else if(k==='x0'&&x<E.x0&&x>E.x0-.8)x=E.x0+.002;else if(k==='x1'&&x>E.x1&&x<E.x1+.8)x=E.x1-.002}}}
  if(inF&&!(x>=Math.min(r.x0,r.x1)-.05&&x<=Math.max(r.x0,r.x1)+.05&&y>=Math.min(r.y0,r.y1)-.05&&y<=Math.max(r.y0,r.y1)+.05))continue;/* a wall trims only to roofs it stands under, not the hidden tie-in of a bay or wing roof reaching in over it */for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u>=min&&(best==null||u<best))best=u}}return best==null?null:best-LVZ}
 // a chimney's stack above its shoulders: narrower, starting at the shoulder height (the plate by default)
@@ -3829,7 +3841,7 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    for(const[a,b,o]of outE){const id="skirt:"+r.id+":"+o.x+":"+o.y,edit=F.parts?.[id]||{},t=edit.t||F.st,i=t/2,nq={id,fwid:edit.fwid||F.fw,porchId:r.wrapOf||r.id,a:{x:a.x-o.x*i,y:a.y-o.y*i},b:{x:b.x-o.x*i,y:b.y-o.y*i},t,o};
     /* the outer side of a wrap carries straight on from one piece to the next: one wall, one rowlock */const j=R.skirts.find(q=>q.o.x===o.x&&q.o.y===o.y&&(Math.hypot(q.b.x-nq.a.x,q.b.y-nq.a.y)<.05||Math.hypot(q.a.x-nq.b.x,q.a.y-nq.b.y)<.05));
     if(j){if(Math.hypot(j.b.x-nq.a.x,j.b.y-nq.a.y)<.05)j.b=nq.b;else j.a=nq.a}else R.skirts.push(nq)}
-   {const SP=porchStep(r);if(SP){const rise=F.ffh-.25,nR=Math.max(1,Math.ceil(rise*12/7.5));if(rise>.2)R.steps.push({...SP,n:nR,r:rise/nR,tr:11/12,rid:r.id})}}}
+   {const SP=porchStep(r);if(SP&&F.ffh>.45){R.steps.push({...SP,...porchStairSize(F),rid:r.id})}}}
   for(const c of CHIMS())R.pads.push({id:"chim:"+c.id,x:c.x,y:c.y,w:(c.w||3)+2,d:(c.d||3)+2,chim:c});
   for(const p of R.pads){const edit=F.parts?.[p.id];if(edit){p.w=edit.w||p.w;p.d=edit.d||p.d}}
   fdComponents(R);
@@ -3901,7 +3913,7 @@ function foundationPart(fd,id){
 }
 function porchStepsPlanSVG(){
  let g='';
-  if(curLv===0){const FF=FDN();for(const rm of M.rooms){if(!rm.porch)continue;const SP=porchStep(rm);if(!SP)continue;const rise=FF.ffh-.25;if(rise<=.2)continue;const n=Math.max(1,Math.ceil(rise*12/7.5)),tr=11/12,dep=(n-1)*tr||tr,on=sel&&['room','pstep'].includes(sel.kind)&&sel.id===rm.id,act=drag&&drag.type==='pstep'&&drag.id===rm.id,col=on||act?'#2f55d4':'#1d1e20';
+  if(curLv===0){const FF=FDN();for(const rm of M.rooms){if(!rm.porch)continue;const SP=porchStep(rm);if(!SP)continue;const rise=FF.ffh-.25;if(rise<=.2)continue;const {n,tr}=porchStairSize(FF),dep=(n-1)*tr||tr,on=sel&&['room','pstep'].includes(sel.kind)&&sel.id===rm.id,act=drag&&drag.type==='pstep'&&drag.id===rm.id,col=on||act?'#2f55d4':'#1d1e20';
    const Q=(t,q)=>toS(stepPoint(SP,t,q)),out=stepOutline(SP,dep,true).map(p=>toS(p));
    g+=`<polygon points="${out.map(p=>N(p.x)+','+N(p.y)).join(' ')}" fill="${on?'#dce6ff':'#fff'}" stroke="${col}" stroke-width="${on?1.4:1}" data-pstep="${rm.id}" style="cursor:${tool==='select'?(SP.ax==='x'?'ew-resize':'ns-resize'):'default'}"/>`;
    for(let k=1;k<n-1;k++){const pts=stepOutline(SP,k*tr).map(p=>toS(p));g+=`<polyline points="${pts.map(p=>N(p.x)+','+N(p.y)).join(' ')}" fill="none" stroke="${col}" stroke-width=".8" pointer-events="none"/>`}
@@ -5942,7 +5954,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="gted">Edit type</button><button class="btn" id="groof">Select roof</button></div>`;
   $('#gtype').onchange=e=>{const b=snapshot();r.gableTypes={...(r.gableTypes||{})};if(e.target.value)r.gableTypes[k]=e.target.value;else{delete r.gableTypes[k];if(r.gableType)r.gableTypes[k]='';}commit(b)};
   $('#gted').onclick=()=>{typeEdit=ty.id;renderInsp()};$('#groof').onclick=()=>{sel={kind:'roof',id:r.id};changedSel()};return}
- if(sel.kind==='post'){const q=PS(sel.id);if(!q){sel=null;return renderInsp()}const ru=roofUnder(q.x,q.y);
+ if(sel.kind==='post'){const q=PS(sel.id);if(!q){sel=null;return renderInsp()}const ru=postRoofUnder(q.x,q.y);
   insp.innerHTML=`<h4>Column</h4><div class="sub">Drag to move · ${ru!=null?`runs up to the roof at ${fmt(ru)}`:`no roof above, stops at the wall height`}</div>
   <div class="f"><label for="psz">Size</label><input type="text" id="psz" value="${esc(fmtIn(q.s*12))}"></div>
   <div class="f"><label for="psty">Style</label><select id="psty">${COL_STY.map(([k,l])=>`<option value="${k}"${k===(q.style||'square')?' selected':''}>${l}</option>`).join('')}</select></div>
@@ -6367,7 +6379,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const n=Math.max(1,Math.round(L/.36)),sp=L/n;for(let i=1;i<n;i++){const t=i*sp;box(A.x+ux*t,fl+.495+(3-.21-.495)/2,A.y+uy*t,.125,3-.21-.495,.125,ang)}}
   if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N2,3));add(g,m.frame,0,0,0,0,true,false)}}
  TAG=null;
- for(const q of colsAt){TAG=q.tag;const fl=M.rooms.some(r=>r.porch&&q.x>=r.x-.01&&q.x<=r.x+r.w+.01&&q.y>=r.y-.01&&q.y<=r.y+r.h+.01)?-.25:0,ru=roofUnder(q.x,q.y,0),top=q.top??(ru!=null?ru:M.wallH),sz=q.s||.67;
+ for(const q of colsAt){TAG=q.tag;const fl=M.rooms.some(r=>r.porch&&q.x>=r.x-.01&&q.x<=r.x+r.w+.01&&q.y>=r.y-.01&&q.y<=r.y+r.h+.01)?-.25:0,ru=postRoofUnder(q.x,q.y,0),top=q.top??(ru!=null?ru:M.wallH),sz=q.s||.67;
   if(top-fl<1)continue;const capH=q.top==null?.4:0,sty=colStyleOf(q);colBuild(q,fl,top,sz,capH,sty,{add,m,elev})}
  // chimneys: masonry box with uv in feet, a cap, and two flue pots
  for(const c of LI===0?CHIMS():[]){TAG={kind:'chim',id:c.id};const top=chimTop(c),fin={kind:c.finish==='painted'?'brick':c.finish,color:c.finish==='painted'?'#ece9e2':c.color||'#94584a'},mat=elev?m.wall:finishTex(fin,false);
@@ -6400,7 +6412,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    add(new THREE.BoxGeometry((W+.24)*.8,.05,(D+.24)*.8),DM,tcx,top+1.625,tcy,0,true,'trim');ct=top+1.65}
   const n=cap==='shroud'?0:c.pots??2;for(let i=0;i<n;i++){const o=n===1?0:(i/(n-1)-.5)*Math.min(tw-.8,1.2*(n-1));add(new THREE.CylinderGeometry(.3,.34,.9,16),mmatC(elev,'#b07a5c'),tcx+o,ct+.45,tcy,0,true,'trim')}
   if(cap==='cap'){const ch=ct+(n?1.1:.9),cw=tw+.3,cdd=cd2+.3;add(new THREE.BoxGeometry(cw,.06,cdd),mmatC(elev,'#3a3d42'),tcx,ch,tcy,0,true,'trim');for(const sx of[-1,1])for(const sz of[-1,1])add(new THREE.BoxGeometry(.05,ch-ct,.05),mmatC(elev,'#3a3d42'),tcx+sx*(cw/2-.08),ct+(ch-ct)/2,tcy+sz*(cdd/2-.08),0,true,'trim')}}TAG=null;
- let WF=null,CLIP=LI>0;/* an upper floor's walls stop under the roofs that bear on that floor or above, not a bay or porch roof leaning against them from below */const RUP=LI>0?M.roofs.filter(r=>Math.min(r.onLv||0,LVL().length-1)>=LI):undefined,RLO=LI>0?M.roofs.filter(r=>Math.min(r.onLv||0,LVL().length-1)<LI):[],ruF=(x,y)=>{if(!RUP)return roofUnder(x,y,.5,undefined,true);/* a lower roof counts unless it leans against this wall from outside (it stops at the wall's face) */const lo=RLO.filter(r=>!roofClipDs(r).some(d=>d([x,y])<.05)),a=roofUnder(x,y,.5,RUP,true),b=lo.length?roofUnder(x,y,.5,lo,true):null;return a==null?b:b==null?a:Math.min(a,b)};const GEP=gableEndPlanes(),ATT=new Set(LI>0?M.walls.filter(w=>gableAttached(w,LI,GEP)).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G||!G.wall||Math.min(G.hit.r.onLv||0,LVL().length-1)!==LI)return null;WDZ.push(RPL(G.hit.r)-lvZ(LI));{const ci=G.W/2-dormerT(dm).tS+.01;for(const sg of[-1,1])WDE.push([dm.x+G.u.x*sg*ci,dm.y+G.u.y*sg*ci])}WDQ.push([(x,y)=>-((x-dm.x)*G.d.x+(y-dm.y)*G.d.y),dormerT(dm).tF]);return(x,y)=>{const t=(x-dm.x)*G.u.x+(y-dm.y)*G.u.y,q=-((x-dm.x)*G.d.x+(y-dm.y)*G.d.y);return Math.abs(t)<=G.W/2-dormerT(dm).tS+.01&&q>-2&&q<2}}).filter(Boolean),
+ let WF=null,CLIP=LI>0;
+ const houseRoofs=M.roofs.filter(r=>!r.porchOf);
+ const RUP=LI>0?houseRoofs.filter(r=>Math.min(r.onLv||0,LVL().length-1)>=LI):undefined,RLO=LI>0?houseRoofs.filter(r=>Math.min(r.onLv||0,LVL().length-1)<LI):[],ruF=(x,y)=>{if(!RUP)return roofUnder(x,y,.5,undefined,true);/* a lower roof counts unless it leans against this wall from outside (it stops at the wall's face) */const lo=RLO.filter(r=>!roofClipDs(r).some(d=>d([x,y])<.05)),a=roofUnder(x,y,.5,RUP,true),b=lo.length?roofUnder(x,y,.5,lo,true):null;return a==null?b:b==null?a:Math.min(a,b)};const GEP=gableEndPlanes(),ATT=new Set(LI>0?M.walls.filter(w=>gableAttached(w,LI,GEP)).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G||!G.wall||Math.min(G.hit.r.onLv||0,LVL().length-1)!==LI)return null;WDZ.push(RPL(G.hit.r)-lvZ(LI));{const ci=G.W/2-dormerT(dm).tS+.01;for(const sg of[-1,1])WDE.push([dm.x+G.u.x*sg*ci,dm.y+G.u.y*sg*ci])}WDQ.push([(x,y)=>-((x-dm.x)*G.d.x+(y-dm.y)*G.d.y),dormerT(dm).tF]);return(x,y)=>{const t=(x-dm.x)*G.u.x+(y-dm.y)*G.u.y,q=-((x-dm.x)*G.d.x+(y-dm.y)*G.d.y);return Math.abs(t)<=G.W/2-dormerT(dm).tS+.01&&q>-2&&q<2}}).filter(Boolean),
   /* across a wall dormer an upper-floor wall stops at the roof's plate outside, while its inside face still runs up to the sloped ceiling: the dormer's face carries on from there */wdCap=(x,y)=>{const i=WDB.findIndex(f=>f(x,y));if(i<0)return undefined;const[qf,tF]=WDQ[i];if(qf(x,y)>tF/2){const r=ruF(x,y);return r!=null?r-.02:H}return Math.min(H,Math.max(0,WDZ[i]))},
   EAV=new Set(M.walls.filter(w=>{if(!isExtW(w))return false;const Hw=w.ht>0?w.ht:M.wallH,mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;if(WDB.some(f=>f(mx,my)))return true;const ru=roofUnder(mx,my,.5,undefined,true);return ru!=null&&ru>Hw-.1&&ru<Hw+3}).map(w=>w.id)),eNow=()=>TAG&&TAG.kind==='wall'&&EAV.has(TAG.id),
   vNow=()=>TAG&&TAG.kind==='wall'&&(VLT.has(TAG.id)||EAV.has(TAG.id)),attNow=()=>(CLIP&&TAG&&TAG.kind==='wall'&&ATT.has(TAG.id))||vNow();ATTF=attNow;// {w,u,n,xs,mat}: while set, prism faces on the wall's exterior face use the finish
@@ -8960,13 +8974,55 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   const w=canvas.clientWidth,h=canvas.clientHeight,c=cam(),blue='#2f55d4';
   targets=[];let art='',tip=null;
   const project=p=>{const v=p.clone().project(c);return {x:(1+v.x)*w/2,y:(1-v.y)*h/2,z:v.z}};
-  const label=(x,y,text,fill='#24221f')=>{
+  const label=(x,y,text,fill='#24221f',angle=0)=>{
    const width=Math.min(w-6,Math.max(56,text.length*7+22));
    x=Math.max(width/2+3,Math.min(w-width/2-3,x));y=Math.max(19,Math.min(h-19,y));
-   return `<g transform="translate(${x} ${y})"><rect x="${-width/2}" y="-15" width="${width}" height="30" rx="8" fill="${fill}"/><text fill="white" text-anchor="middle" y="4.5">${esc(text)}</text></g>`
+   return `<g transform="translate(${x} ${y}) rotate(${angle})"><rect x="${-width/2}" y="-15" width="${width}" height="30" rx="8" fill="${fill}"/><text fill="white" text-anchor="middle" y="4.5">${esc(text)}</text></g>`
   };
+  // Measure at grade. Width follows the porch front, depth follows the near side.
+  function porchDimension(r,u){
+   const n=u==='x'?'y':'x',frame=wrapFrame(r),F=FDN(),ground=F.type==='none'?0:-F.ffh;
+   const lo=pLo(r,u),hi=pHi(r,u),size=fmt(hi-lo);
+   const eye=n==='x'?c.position.x:c.position.z;
+   const side=frame?.u===u?frame.nS:(eye>(pLo(r,n)+pHi(r,n))/2?1:-1);
+   const edge=q=>side>0?pHi(q,n):pLo(q,n);
+   let front=edge(r);
+   const {n:count,tr}=porchStairSize(F);
+   for(const part of porchGroup(r)){
+    if(side*(edge(part)-front)>0)front=edge(part);
+    const steps=curLv===0&&F.type!=='none'&&count>1&&porchStep(part);
+    if(steps)for(const p of stepOutline(steps,(count-1)*tr,true))if(side*(p[n]-front)>0)front=p[n]
+   }
+   const at=(s,v)=>project(u==='x'?new THREE.Vector3(s,ground,v):new THREE.Vector3(v,ground,s));
+   const l=at(lo,front),t=at(hi,front),m=at((lo+hi)/2,front+side);
+   const dx=t.x-l.x,dy=t.y-l.y,len=Math.hypot(dx,dy);
+   // Leave a readable gap beyond the last tread as the camera orbits or zooms.
+   const scale=Math.abs((m.x-l.x)*dy-(m.y-l.y)*dx)/(len||1);
+   const offset=front+side*Math.max(1.25,Math.min(8,28/scale));
+   const A=at(lo,offset),B=at(hi,offset),L=at(lo,edge(r)),R=at(hi,edge(r));
+   if(![A,B,L,R].every(p=>Number.isFinite(p.x+p.y)&&Math.abs(p.z)<=1)||len<1)
+    return label(w/2,h-30,size,blue);
+   const angle=Math.atan2(B.y-A.y,B.x-A.x),deg=(angle*180/Math.PI+270)%180-90;
+   const tx=-Math.sin(angle)*5,ty=Math.cos(angle)*5;
+   const x=(A.x+B.x)/2,y=(A.y+B.y)/2;
+   return `<g data-porch-dimension="${u}"><g stroke="${blue}" stroke-width="1.4" fill="none">
+    <path stroke-dasharray="4 4" opacity=".65" d="M${L.x} ${L.y}L${A.x} ${A.y}M${R.x} ${R.y}L${B.x} ${B.y}"/>
+    <path d="M${A.x} ${A.y}L${B.x} ${B.y}M${A.x-tx} ${A.y-ty}l${2*tx} ${2*ty}M${B.x-tx} ${B.y-ty}l${2*tx} ${2*ty}"/>
+   </g>${label(x,y,size,blue,Math.abs(deg)>70||y<35||y>h-35?0:deg)}</g>`
+  }
   if(a&&w&&h){
    c.updateMatrixWorld();
+   if(D?.moved&&D.type==='pedge3'){
+    const r=M.rooms.find(q=>q.id===D.id);
+    if(r){
+     const u=D.k[0],key=u==='x'?'w':'h';
+     art+=porchDimension(r,u);
+     if(r.id===sel.id)gripField(porchAxes(r).wk===key?'pw':'pd',fmt(r[key]))
+    }
+   }else if(D?.moved&&D.type==='pwrap3'){
+    const leg=porchWings(a.r).find(q=>q.wrapAt===D.end);
+    if(leg)art+=porchDimension(leg,porchAxes(leg).wk==='w'?'x':'y')
+   }
    if(sel.kind==='pstep'){
     const s=porchStep(a.r);
     if(s){
@@ -8991,21 +9047,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
      let text=it.resize?'Resize · '+cuIn(a.c.w):gripTitle(a,it);
      if(dragging){
       if(D.type==='pedge3'){
-       const r=it.pr,horiz=it.k[0]==='x',size=horiz?r.w:r.h,wide=porchAxes(r).wk===(horiz?'w':'h');
+       const r=it.pr,horiz=it.k[0]==='x';
        const pt=(u,v)=>project(new THREE.Vector3(r.x+u*r.w,it.p.y,r.y+v*r.h));
        const edge=+it.k[1],b=horiz?pt(edge,0):pt(0,edge),e=horiz?pt(edge,1):pt(1,edge);
        art+=`<path d="M${b.x} ${b.y}L${e.x} ${e.y}" stroke="${blue}" stroke-width="2.6"/>`;
-       const delta=(r[it.k[0]]+edge*size-D.e0)*(edge?1:-1);
-       text=(delta>0?'+ ':delta<0?'− ':'')+fmt(Math.abs(delta));
-       const pair=[0,1].map(side=>horiz?[pt(0,side),pt(1,side)]:[pt(side,0),pt(side,1)]);
-       const [l,t]=pair.sort((a,b)=>b[0].x+b[1].x-a[0].x-a[1].x)[0];
-       const dx=t.x-l.x,dy=t.y-l.y,len=Math.hypot(dx,dy)||1;
-       let ux=-dy/len,uy=dx/len;
-       if(ux*(l.x+t.x-2*x)+uy*(l.y+t.y-2*y)<0){ux=-ux;uy=-uy}
-       const A=l.x+ux*54,B=l.y+uy*54,C=t.x+ux*54,E=t.y+uy*54;
-       art+=`<g stroke="${blue}" stroke-width="1.3" fill="none"><path stroke-dasharray="4 3" d="M${l.x} ${l.y}L${A} ${B}M${t.x} ${t.y}L${C} ${E}"/><path d="M${A} ${B}L${C} ${E}M${A-ux*6} ${B-uy*6}l${ux*12} ${uy*12}M${C-ux*6} ${E-uy*6}l${ux*12} ${uy*12}"/></g>`;
-       art+=label((A+C)/2,(B+E)/2,fmt(size),blue);
-       if(r.id===sel.id)gripField(wide?'pw':'pd',fmt(size))
+       text=null
+      }else if(D.type==='pwrap3'){
+       text=D.msg==='Wrap removed'?D.msg:null
       }else if(D.type==='pstep3'&&D.i!=null){
        const s=porchStep(a.r),end=s.ends[D.i];
        text=end.back&&end.back===end.limit?'Snapped to wall':D.msg||text;
@@ -9018,7 +9066,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
       else if(D.type==='cusize')text=cuIn(a.c.w)+' wide';
       else if(D.msg)text=D.msg
      }
-     tip=label(x,y<50?y+39:y-39,text)
+     if(text)tip=label(x,y<50?y+39:y-39,text)
     }
     art+=`<g transform="translate(${x} ${y}) rotate(${angle})">${active?
      '<circle r="18" fill="#2f55d4" opacity=".15"/><circle r="11" fill="#2f55d4" stroke="white" stroke-width="2"/><path d="M-6 0H6M-3 -3L-6 0 -3 3M3 -3L6 0 3 3" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>':
@@ -9074,7 +9122,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    // Keep the control centered on the open edge of the floor.
    for(const pr of porchGroup(r)){const A=porchAxes(pr),F={x0:pr.x,y0:pr.y,x1:pr.x+pr.w,y1:pr.y+pr.h},LK=porchLocked(pr);for(const k of['x0','x1','y0','y1']){if(k===A.hs||LK.includes(k))continue;const[nx,ny]=N4[k],hz=k[0]==='y',m=hz?(F.x0+F.x1)/2:(F.y0+F.y1)/2,px=hz?m:F[k],py=hz?F[k]:m;list.push({k,pr,p:new THREE.Vector3(px,lz-.25,py),ax:new THREE.Vector3(nx,0,ny),plan:{x:nx,y:ny}})}}
    for(const G of wrapGrips(r)){const d=G.W.u==='x'?{x:0,y:G.dir}:{x:G.dir,y:0},px=G.W.u==='x'?G.u:G.n+G.dir*1.1,py=G.W.u==='x'?G.n+G.dir*1.1:G.u;list.push({k:'wrap',end:G.end,pr:r,p:new THREE.Vector3(px,lz+.15,py),ax:new THREE.Vector3(d.x,0,d.y),plan:d})}
-   {const SP=porchStep(r),FF=FDN();if(SP&&!SP.ends.some(a=>a.back)&&SP.w<SP.e1-SP.e0-.001&&FF.ffh>.45){const u=SP.ax==='x'?{x:1,y:0}:{x:0,y:1},dep=Math.max(1,Math.ceil((FF.ffh-.25)*12/7.5)-1)*11/12,px=SP.ax==='x'?SP.mid:SP.edge+SP.o.x*(dep+.9),py=SP.ax==='x'?SP.edge+SP.o.y*(dep+.9):SP.mid;list.push({k:'step',p:new THREE.Vector3(px,lz-FF.ffh+.4,py),ax:new THREE.Vector3(u.x,0,u.y),plan:u})}}
+   {const SP=porchStep(r),FF=FDN();if(SP&&!SP.ends.some(a=>a.back)&&SP.w<SP.e1-SP.e0-.001&&FF.ffh>.45){const u=SP.ax==='x'?{x:1,y:0}:{x:0,y:1},{n,tr}=porchStairSize(FF),dep=Math.max(1,n-1)*tr,px=SP.ax==='x'?SP.mid:SP.edge+SP.o.x*(dep+.9),py=SP.ax==='x'?SP.edge+SP.o.y*(dep+.9):SP.mid;list.push({k:'step',p:new THREE.Vector3(px,lz-FF.ffh+.4,py),ax:new THREE.Vector3(u.x,0,u.y),plan:u})}}
    return{kind:'porch',r,list}}return null};
  /* the turn handle: a flat curved arrow off a corner of the selected base or tall cabinet, or island. Drag it round to turn it (15° steps, Shift for 1°) */
  const ROT=(()=>{const g=new THREE.Group(),arc=new THREE.Mesh(new THREE.TorusGeometry(.5,.05,8,40,Math.PI*1.45),ARM);arc.rotation.x=-Math.PI/2;g.add(arc);const tip=new THREE.Mesh(new THREE.ConeGeometry(.15,.32,16),ARM);tip.position.set(.5,0,0);tip.rotation.x=Math.PI/2;g.add(tip);
