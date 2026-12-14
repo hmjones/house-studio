@@ -25,7 +25,8 @@ Roof warnings are geometric review prompts. Near-corner valley gaps use a tolera
 
 - [x] Drag a plan callout, edit the crop, move the bubble, and optionally follow an enclosed door. Show drawing and sheet numbers from live placements. Move the viewport to a different sheet and test renumbering, undo and local reopening in tests/drawings.cjs.
 - [x] Open saved drawings from the Project Browser. Support independent scales, halftone linework, layer controls, section depth and local markup. Duplicate with or without local markup.
-- [ ] Extend dimension and drafting tools, add editable office details and verify a mixed-scale sheet.
+- [x] Add blank details and drafting on live views. Exercise line, arc, offset, trim, hatch, mask, editable templates and a nonoverlapping mixed-scale sheet with a section, entry and detail. Templates are browser-local.
+- [ ] Extend dimension precision, witness selection and material labels. Recheck the mixed-scale sheet at print size.
 
 ## Remaining release checks
 

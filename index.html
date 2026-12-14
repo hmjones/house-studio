@@ -4712,7 +4712,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
 /* ------------------------------------------------------------------ hints & tools */
-const HINT={callout:'Drag opposite corners around the area to enlarge',floorTools:'Choose an opening, span or beam in the inspector · drag on the plan',furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, keep clicking walls, corners or openings to chain more, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Click to select, then drag to move · on a wall, that moves just that section · <kbd>Shift</kbd>-drag to move the whole wall line · click to edit · <kbd>Space</kbd> + drag to pan',
+const HINT={draft:'Pick points to draw · Shift constrains · Alt ignores snaps · Esc finishes',callout:'Drag opposite corners around the area to enlarge',floorTools:'Choose an opening, span or beam in the inspector · drag on the plan',furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, keep clicking walls, corners or openings to chain more, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Click to select, then drag to move · on a wall, that moves just that section · <kbd>Shift</kbd>-drag to move the whole wall line · click to edit · <kbd>Space</kbd> + drag to pan',
  room:'Click inside walls to make that space a room · drag across an open space to split it with a separation line',
  split:'Click a wall where it should break in two · snaps to whole and half feet and to walls that meet it · each piece can then take its own type, height or move',
  roof:'Click a room for a roof fit to it, or drag over the walls for one of any size · it snaps to the outside corners',
@@ -5530,7 +5530,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${v.k.startsWith('std:')?'':`<div class="f"><label for="vpsc">Scale</label><select id="vpsc">${VSCALES.map(([q,l])=>`<option value="${q}"${q===cur?' selected':''}>${l}</option>`).join('')}</select></div>`}
   <div class="f"><label for="vpDestination">Sheet</label><select id="vpDestination">${SHEETS().map(t=>'<option value="'+esc(t.id)+'" '+(t===sh?'selected':'')+'>'+esc(t.no+' · '+t.name)+'</option>').join('')}</select></div>
   <div class="acts"><button class="btn" id="vpopen">Open the view</button><button class="btn" id="del">Remove from sheet</button></div>`;
-  $('#vpDestination').onchange=e=>{const to=SHN(e.target.value);if(!to||to===sh)return;const b=snapshot();sh.views=sh.views.filter(q=>q!==v);(to.views||=[]).push(v);commit(b);sheetOpen(to.id)};
+  $('#vpDestination').onchange=e=>{const to=SHN(e.target.value);if(!to||to===sh)return;const b=snapshot();sh.views=sh.views.filter(q=>q!==v);placeViewport(to,v);(to.views||=[]).push(v);commit(b);sheetOpen(to.id)};
   $('#vpt').onchange=e=>{const b=snapshot();v.title=e.target.value.trim();if(!v.title)delete v.title;commit(b)};if($('#vpsc'))$('#vpsc').onchange=e=>{const b=snapshot();v.sc=+e.target.value;commit(b)};
   $('#vpopen').hidden=v.k.startsWith('std:');$('#vpopen').onclick=()=>{const k=v.k;sheetClose();if(k==='fdn'||k.startsWith('lv:'))pbGo(k);else if(drawing(k))openDrawing(k);else elevOpen(k)};$('#del').onclick=delSel;return}
  if(sel.kind==='iel'){const v=IELS().filter(x=>x.g===sel.id);if(!v.length){sel=null;return renderInsp()}const rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
@@ -7791,7 +7791,7 @@ function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';re
   +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+L.map((l,i)=>it('lv:'+i,l.name,PBIC.plan)).join('')+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add')+(!mainLevel()?it('addlower','Create lower level',PBIC.add,' add'):''),L.length+1+(M.roofs.length?1:0))
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
   +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add'),SECS().length)
-  +cat('drawings','Saved Views',drawings().map(d=>it('ev:'+d.id,d.name,PBIC.plan)).join('')+it('saveview','Duplicate current view',PBIC.add,' add')+it('addcallout','New plan callout',PBIC.add,' add'),drawings().length)
+  +cat('drawings','Saved Views',drawings().map(d=>it('ev:'+d.id,d.name,PBIC.plan)).join('')+it('adddetail','New drafting detail',PBIC.add,' add')+it('saveview','Duplicate current view',PBIC.add,' add')+it('addcallout','New plan callout',PBIC.add,' add'),drawings().length)
   +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Door & window schedule',PBIC.sch),1)
   +cat('sht','Sheets',pbSheetsHTML(it,cur),SHEETS().length)+`</div>`;
@@ -7849,6 +7849,7 @@ function pbDrop(el){let hot=null;const clear=()=>{if(hot)hot.classList.remove('p
 function pbGo(k){const app=$('#app');if(k.startsWith('sh:')){sheetOpen(k.slice(3));return}if(k==='addsht'){newSheet();return}
  if(k.startsWith('set:')){PBC[k]=!PBC[k];pbSave();renderPB();return}if(k.startsWith('addsht:')){newSheet(k.slice(7));return}if(k==='addset'){newSet();return}if(k==='stdset'){stdSet();return}if(k!=='sched'&&k!=='sheets')sheetClose();
  if(k==='saveview')return makeDrawing(drawingParent(),null,true);
+ if(k==='adddetail')return newDetail();
  if(k==='addcallout'){setMode('plan');elevLeave();setTool('callout');return}
  if(k.startsWith('ev:view:'))return openDrawing(k.slice(3));
  if(k==='addlower')return lowerPreview();if(k==='3d'){elevLeave();setMode('3d');return}
@@ -7957,7 +7958,7 @@ function drawingParent(){
  return SV.kind==='elev'?SV.md:fdnView?'fdn':'lv:'+curLv
 }
 function openDrawing(k){
- sel=null;elevOpen(k);renderInsp();renderPB()
+ if(tool==='draft')setTool('select');sel=null;elevOpen(k);renderInsp();renderPB()
 }
 function calloutDoors(d){
  if(!d.crop||!d.parent.startsWith('lv:'))return [];
@@ -7995,7 +7996,7 @@ function makeDrawing(parent,box,copy=false){
  if(!copy&&root.startsWith('lv:')&&!box)item.hide=[...new Set(item.hide.concat('dims','notes'))];
  if(copy){
   const origin=parent.startsWith('lv:')?'plan:'+parent.slice(3):parent==='fdn'?'plan:fdn':parent;
-  for(const n of ENOTES().filter(q=>q.view===origin))ENOTES().push({...JSON.parse(JSON.stringify(n)),id:uid('an'),view:id})
+  ENOTES().push(...copyDetailNotes(ENOTES().filter(q=>q.view===origin),id))
  }
  (M.drawings||=[]).push(item);PBC.drawings=false;
  if(box){sel={kind:'drawing',id};setTool('select')}
@@ -8052,20 +8053,179 @@ function calloutUp(){
  if(c.x1-c.x0<1||c.y1-c.y0<1){toast('Draw a crop at least one foot wide and deep.');return draw()}
  makeDrawing('lv:'+curLv,c)
 }
+// Drafting geometry is kept on the drawing's own annotation layer in feet.
+const draftKinds=[['line','Line'],['arc','Arc'],['overhead','Overhead'],['hatch','Hatch'],['mask','Mask'],['erase','Hide edge'],['datum','Datum']];
+const draftOps=[['offset','Offset'],['trim','Trim'],['extend','Extend']];
+const draftPrefs={weight:1,space:1/12};
+const isDraft=n=>n&&draftKinds.some(([k])=>k===n.k);
+function newDetail(){
+ const before=snapshot(),d={id:'view:'+uid('dv'),parent:'blank',name:'Detail '+(drawings().length+1),scale:1,hide:[],crop:{x0:0,y0:-6,x1:8,y1:0}};
+ (M.drawings||=[]).push(d);PBC.drawings=false;commit(before);openDrawing(d.id)
+}
+function draftArc(a,b,p){
+ const x=b[0]-a[0],y=b[1]-a[1],u=p[0]-a[0],v=p[1]-a[1],cross=x*v-y*u;
+ if(Math.abs(cross)<1e-7)return null;
+ const r=Math.sqrt((x*x+y*y)*(u*u+v*v)*((x-u)**2+(y-v)**2))/(2*Math.abs(cross));
+ const large=u*(u-x)+v*(v-y)>0;
+ return 'A'+r+' '+r+' 0 '+(large?1:0)+' '+(cross<0?1:0)+' '+b.join(' ')
+}
+function draftShape(n,P,S,col,id,print){
+ const [a,b,p]=n.pts.map(P);if(!b)return '';
+ const on=!print&&id&&EV.sel===id,sw=print?n.weight||1:Math.max(.8,(n.weight||1)*S*(drawing(n.view)?.scale?1/drawing(n.view).scale:4)/DPI);
+ const x=Math.min(a[0],b[0]),y=Math.min(a[1],b[1]),w=Math.abs(a[0]-b[0]),h=Math.abs(a[1]-b[1]);
+ const rect='x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"';
+ let path='M'+a.join(' ')+(p&&n.k==='arc'&&draftArc(a,b,p)||'L'+b.join(' ')),g='';
+ if(n.k==='hatch'||n.k==='mask'){
+  const mask=n.k==='mask';
+  g='<rect '+rect+' fill="'+(mask?'white':'transparent')+'" stroke="'+(mask&&!on&&id?'none':col)+'" stroke-width="'+sw+'"/>';
+  if(!mask){
+   let lines='';const step=Math.max(2,(w+h)/600,(n.spacing||1/12)*S);
+   for(let v=step;v<w+h;v+=step)lines+='M'+(x+Math.max(0,v-h))+' '+(y+Math.min(h,v))+'L'+(x+Math.min(w,v))+' '+(y+Math.max(0,v-w));
+   g+='<path d="'+lines+'" stroke="'+col+'" stroke-width="'+sw*.6+'" fill="none"/>'
+  }
+ }else{
+  const erase=n.k==='erase',ink=erase&&id&&!on?'white':col;
+  g='<path d="'+path+'" stroke="'+ink+'" stroke-width="'+(erase?Math.max(3,sw*4):sw)+'" fill="none"'+(n.k==='overhead'||n.k==='datum'?' stroke-dasharray="9 4 2 4"':'')+'/>';
+  if(n.k==='datum'){
+   const z=n.pts[0][1],label=(n.label||'Level')+'  '+fmtF(z);
+   g+='<circle cx="'+b[0]+'" cy="'+b[1]+'" r="'+.11*S+'" fill="white" stroke="'+col+'"/><text x="'+(b[0]+.18*S)+'" y="'+(b[1]+.065*S)+'" font-size="'+.2*S+'" fill="'+col+'">'+esc(label)+'</text>'
+  }
+  if(!print&&id)g+='<path d="'+path+'" fill="none" stroke="transparent" stroke-width="12"/>'
+ }
+ if(on&&tool==='select')n.pts.forEach((q,i)=>{const [x,y]=P(q);g+='<circle data-draftpt="'+i+'" cx="'+x+'" cy="'+y+'" r="4.5" fill="#2f55d4" stroke="#fff" style="cursor:grab"/>'});
+ return id?'<g class="an" data-id="'+id+'">'+g+'</g>':g
+}
+function draftSnap(q,skip,free=false){
+ if(free)return q;
+ let best=9/mkScale(),result=null;
+ const test=p=>{const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<best){best=d;result=p}};
+ for(const n of ENOTES())if(n.view===SV.md&&n.id!==skip&&isDraft(n)){
+  for(const p of n.pts)test(p);
+  if(n.k==='line'||n.k==='overhead'){const [a,b]=n.pts;test([(a[0]+b[0])/2,(a[1]+b[1])/2])}
+ }
+ if(result)return [...result];
+ const sn=mkSnap(q,null);return sn.s?[...sn.q]:q.map(v=>Math.round(v*192)/192)
+}
+function draftPoint(e){
+ const D=EV.draft,q=draftSnap(mkS2W(e),null,e.altKey),a=D?.pts[0];
+ if(a&&D.pts.length===1){
+  if(EV.pen==='datum')q[1]=a[1];
+  else if(e.shiftKey){const i=Math.abs(q[0]-a[0])>Math.abs(q[1]-a[1])?1:0;q[i]=a[i]}
+ }
+ return q
+}
+function draftEdit(op,n,p,boundary,dist){
+ const [a,b]=n.pts,x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y);if(!l)return null;
+ if(op==='offset'){
+  const f=(x*(p[1]-a[1])-y*(p[0]-a[0])<0?-1:1)*dist/l;
+  return [[a[0]-f*y,a[1]+f*x],[b[0]-f*y,b[1]+f*x]]
+ }
+ const [c,d]=boundary.pts,u=d[0]-c[0],v=d[1]-c[1],det=x*v-y*u;
+ if(Math.abs(det)<1e-8)return null;
+ const t=((c[0]-a[0])*v-(c[1]-a[1])*u)/det;
+ if(op==='trim'?(t<=0||t>=1):(t>=0&&t<=1))return null;
+ const hit=[a[0]+x*t,a[1]+y*t],pick=((p[0]-a[0])*x+(p[1]-a[1])*y)/(l*l);
+ return (op==='trim'?pick<t:t<0)?[hit,b]:[a,hit]
+}
+function draftClick(e,a){
+ const op=EV.pen,p=draftPoint(e),D=EV.draft;
+ if(draftOps.some(([k])=>op===k)){
+  const q=mkS2W(e);let best=10/mkScale(),n=null;
+  for(const line of ENOTES()){
+   if(line.view!==SV.md||!['line','overhead'].includes(line.k))continue;
+   const [a,b]=line.pts,x=b[0]-a[0],y=b[1]-a[1];
+   const t=Math.max(0,Math.min(1,((q[0]-a[0])*x+(q[1]-a[1])*y)/(x*x+y*y||1)));
+   const distance=Math.hypot(q[0]-a[0]-t*x,q[1]-a[1]-t*y);
+   if(distance<best){best=distance;n=line}
+  }
+  if(!n||!['line','overhead'].includes(n.k))return toast('Pick a straight detail line.');
+  if(op!=='offset'&&!EV.boundary){EV.boundary=n;EV.sel=n.id;mkRender();return toast(op==='trim'?'Pick the part to remove.':'Pick the line to extend.')}
+  const pts=draftEdit(op,n,mkS2W(e),EV.boundary,draftPrefs.space);
+  if(!pts)return toast('These lines cannot be '+(op==='trim'?'trimmed':'extended')+' at that intersection.');
+  const before=snapshot();
+  if(op==='offset')ENOTES().push({...n,id:uid('an'),pts});else n.pts=pts;
+  EV.boundary=null;EV.sel=null;commit(before);mkRender();return
+ }
+ if(!D){EV.draft={k:op,pts:[p],view:SV.md,weight:draftPrefs.weight,spacing:draftPrefs.space};mkRender();return}
+ if(Math.hypot(p[0]-D.pts[0][0],p[1]-D.pts[0][1])<.001)return;
+ if(op==='arc'&&D.pts.length===1){D.pts.push(p);mkRender();return}
+ if(op==='arc'&&!draftArc(...D.pts,p))return toast('Pick a point off the chord to curve the arc.');
+ EV.draft=null;const before=snapshot();ENOTES().push({...D,id:uid('an'),pts:[...D.pts,p],cur:undefined});EV.sel=null;commit(before);mkRender()
+}
+function detailLibrary(){
+ try{return JSON.parse(localStorage.getItem('hs.details.1')||'[]')}catch{return []}
+}
+function copyDetailNotes(notes,id){
+ const chains=new Map();
+ return notes.map(n=>{
+  const copy={...JSON.parse(JSON.stringify(n)),id:uid('an'),view:id};delete copy.refs;
+  if(copy.ch){if(!chains.has(copy.ch))chains.set(copy.ch,uid('chain'));copy.ch=chains.get(copy.ch)}
+  return copy
+ })
+}
+function draftPanel(d){
+ const active=tool==='draft'?EV.pen:null,selected=ENOTES().find(n=>n.id===EV.sel&&n.view===d.id);
+ const tools=[...draftKinds,...draftOps];
+ const help={arc:'Pick the two ends, then a point on the curve.',line:'Pick two endpoints. Hold Shift to draw horizontally or vertically.',overhead:'Pick two endpoints for a dashed line.',hatch:'Pick opposite corners of the hatch.',mask:'Pick opposite corners to cover linework.',erase:'Pick two points on the edge to hide it in this view.',datum:'Pick the level, then the label end.',offset:'Pick a line on the side to offset.',trim:'Pick a boundary, then the segment to remove.',extend:'Pick a boundary, then the line to extend.'};
+ const weight=isDraft(selected)&&!active?selected.weight:draftPrefs.weight,library=detailLibrary();
+ return '<div class="eyeb">Drafting</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px">'+
+ tools.map(([k,label])=>'<button class="btn '+(active===k?'dark':'')+'" style="min-width:0;padding:5px 2px" data-pen="'+k+'">'+label+'</button>').join('')+
+ '<button id="draftSelect" class="btn" style="grid-column:span 2">Select</button></div>'+
+ (active?'<p class="note">'+help[active]+'</p>':'')+
+ kitchenField('dvWeight','Line weight',[['0.5','Fine'],['1','Medium'],['2','Heavy'],['3','Cut']],String(weight||1))+
+ (active==='offset'||active==='hatch'||selected?.k==='hatch'?levelField('dvSpace',active==='offset'?'Offset':'Spacing',!active&&selected?.spacing||draftPrefs.space):'')+
+ (selected?.k==='datum'?'<div class="f"><label for="dvLabel">Datum</label><input id="dvLabel" value="'+esc(selected.label||'Level')+'"></div>':'')+
+ (isDraft(selected)&&!active?'<div class="acts"><button class="btn" id="dvDeleteLine">Delete selected</button></div>':'')+
+ '<details style="margin-top:10px"><summary>Office details</summary><p class="note">Saved in this browser. Inserted copies are editable.</p>'+
+ '<div class="acts"><button class="btn" id="dvStore">Save linework and notes</button></div>'+
+ library.map((item,i)=>'<div class="acts"><button class="btn" data-insert="'+i+'">'+esc(item.name)+'</button><button class="btn" data-remove="'+i+'" aria-label="Remove template">×</button></div>').join('')+'</details>'
+}
+function bindDraftPanel(d,change){
+ const selected=ENOTES().find(n=>n.id===EV.sel&&n.view===d.id);
+ function choose(op){
+  EV.boundary=null;EV.sel=null;EV.hover=null;EV.snap=null;EV.pen=op;
+  setTool(op?'draft':'select');mkRender();renderInsp()
+ }
+ for(const el of insp.querySelectorAll('[data-pen]'))el.onclick=()=>choose(el.dataset.pen);
+ $('#draftSelect').onclick=()=>choose(null);
+ $('#dvWeight').onclick=e=>{const w=+e.target.dataset.v;if(!w)return;
+  if(isDraft(selected)&&tool!=='draft')change(()=>selected.weight=w);else{draftPrefs.weight=w;if(EV.draft)EV.draft.weight=w;renderInsp()}
+ };
+ if($('#dvLabel'))$('#dvLabel').onchange=e=>change(()=>selected.label=e.target.value.trim());
+ if($('#dvSpace'))$('#dvSpace').onchange=e=>{
+  const p=tdParse(e.target.value);if(!p||p.rel||p.v<1/192||p.v>100)return renderInsp();
+  if(selected?.k==='hatch'&&tool!=='draft')change(()=>selected.spacing=p.v);else{draftPrefs.space=p.v;if(EV.draft)EV.draft.spacing=p.v}
+ };
+ if($('#dvDeleteLine'))$('#dvDeleteLine').onclick=()=>change(()=>{M.enotes=ENOTES().filter(n=>n!==selected);EV.sel=null});
+ const library=detailLibrary(),save=()=>{try{localStorage.setItem('hs.details.1',JSON.stringify(library));renderInsp();toast('Office details updated')}catch{toast('Browser storage is unavailable.')}};
+ $('#dvStore').onclick=()=>{
+  const notes=ENOTES().filter(n=>n.view===d.id);if(!notes.length)return toast('Add some lines or notes first.');
+  const name=prompt('Name this detail or note group',d.name)?.trim();if(!name)return;
+  library.push({name,notes,box:d.crop||EV.data[d.id]?.box});save()
+ };
+ for(const el of insp.querySelectorAll('[data-insert]'))el.onclick=()=>change(()=>{
+  const item=library[+el.dataset.insert],src=item.box,b=d.crop||EV.data[d.id]?.box;
+  const notes=copyDetailNotes(item.notes,d.id);
+  if(src&&b)for(const n of notes)for(const p of n.pts){p[0]+=(b.x0+b.x1-src.x0-src.x1)/2;p[1]-=(b.y0+b.y1-src.y0-src.y1)/2}
+  ENOTES().push(...notes)
+ });
+ for(const el of insp.querySelectorAll('[data-remove]'))el.onclick=()=>{if(confirm('Remove this template from the office library?')){library.splice(+el.dataset.remove,1);save()}}
+}
 function drawingPanel(){
  const d=sel?.kind==='drawing'?drawing(sel.id):!sel&&SV.kind==='elev'&&drawing(SV.md);
  if(!d||SHV.id)return false;
  const placed=drawingRef(d.id),plan=d.parent.startsWith('lv:'),section=d.parent.startsWith('sec:'),c=d.crop;
  const doors=calloutDoors(d);
  const change=fn=>{const b=snapshot();fn();commit(b)};
- const categories=plan?[['rooms','Room labels'],['marks','Opening marks'],['dims','Dimensions'],['notes','Plan notes'],['sections','View markers'],['furniture','Furniture'],['lighting','Lighting']]:[['fine','Surface lines']];
- insp.innerHTML='<h4>'+(d.callout?'Callout':'Saved view')+'</h4><div class="sub">'+esc(vpName(d.parent))+(placed?' · '+esc(placed.join(' / ')):' · Unplaced')+'</div>'+
+ const categories=d.parent==='blank'?[]:plan?[['rooms','Room labels'],['marks','Opening marks'],['dims','Dimensions'],['notes','Plan notes'],['sections','View markers'],['furniture','Furniture'],['lighting','Lighting']]:[['fine','Surface lines']];
+ insp.innerHTML='<h4>'+(d.callout?'Callout':d.parent==='blank'?'Drafting detail':'Saved view')+'</h4><div class="sub">'+esc(vpName(d.parent))+(placed?' · '+esc(placed.join(' / ')):' · Unplaced')+'</div>'+
  '<div class="f"><label for="dvName">Name</label><input id="dvName" value="'+esc(d.name)+'"></div>'+
  '<div class="f"><label for="dvScale">Default scale</label><select id="dvScale">'+VSCALES.map(([v,l])=>'<option value="'+v+'" '+(d.scale===v?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></div>'+
- '<div class="acts"><button class="btn dark" id="dvOpen">'+(SV.md===d.id?'Open source':'Open drawing')+'</button></div>'+
+ (d.parent==='blank'?'':'<div class="acts"><button class="btn dark" id="dvOpen">'+(SV.md===d.id?'Open source':'Open drawing')+'</button></div>')+
+ (SV.md===d.id?draftPanel(d):'')+
  (c?'<div class="eyeb">Crop</div>'+levelField('dvW','Width',c.x1-c.x0)+levelField('dvH','Height',c.y1-c.y0):'')+
   (doors.length?kitchenField('dvFollow','Follow',[['none','Fixed crop'],...doors.map((p,i)=>[p.id,'Door '+(schedule().marks[p.id]||i+1)])],d.anchor?.id||'none'):'')+
-  (!d.callout&&SV.md===d.id?'<div class="acts"><button class="btn" id="dvCrop">Crop to screen</button>'+(c?'<button class="btn" id="dvReset">Reset crop</button>':'')+'</div>':'')+
+  (d.parent!=='blank'&&!d.callout&&SV.md===d.id?'<div class="acts"><button class="btn" id="dvCrop">Crop to screen</button>'+(c?'<button class="btn" id="dvReset">Reset crop</button>':'')+'</div>':'')+
  (section?levelField('dvDepth','View depth',d.depth??SECN(d.parent.slice(4))?.depth??0):'')+
  '<div class="eyeb">Graphics</div>'+kitchenField('dvInk','Linework',[['normal','Normal'],['light','Halftone']],d.ink||'normal')+
  categories.map(([key,title])=>'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-layer="'+key+'" '+(d.hide.includes(key)?'':'checked')+'>'+title+'</label>').join('')+
@@ -8073,7 +8233,8 @@ function drawingPanel(){
  '<div class="acts"><button class="btn" id="dvRemove">Delete view</button></div>';
  $('#dvName').onchange=e=>change(()=>{d.name=e.target.value.trim()||d.name});
  $('#dvScale').onchange=e=>change(()=>{d.scale=+e.target.value});
- $('#dvOpen').onclick=()=>{if(SV.md!==d.id)return openDrawing(d.id);sel=null;pbGo(plan||d.parent==='fdn'?d.parent:'ev:'+d.parent);renderInsp()};
+ if($('#dvOpen'))$('#dvOpen').onclick=()=>{if(SV.md!==d.id)return openDrawing(d.id);sel=null;pbGo(plan||d.parent==='fdn'?d.parent:'ev:'+d.parent);renderInsp()};
+ if(SV.md===d.id)bindDraftPanel(d,change);
  $('#dvCopy').onclick=()=>makeDrawing(d.id,null,true);
  $('#dvClean').onclick=()=>makeDrawing(d.id,null,false);
  $('#dvRemove').onclick=()=>removeDrawing(d);
@@ -8099,7 +8260,7 @@ function removeDrawing(d){
 function drawingImage(d,sc,screen=false){
  const k=sc*DPI;
  let g='',bounds,rv=null,ends=[];
- if(d.parent.startsWith('lv:')||d.parent==='fdn'){
+ if(d.parent==='blank')bounds=d.crop;else if(d.parent.startsWith('lv:')||d.parent==='fdn'){
   const fd=d.parent==='fdn',li=fd?0:+d.parent.slice(3);
   if(!LVL()[li])return null;
   const cap=capturePlan(li,fd,()=>[sc,''],d);if(!cap)return null;
@@ -8125,8 +8286,8 @@ function drawingCanvas(d,key){
  EV.data[d.id]={g,box,rv,ends,byKey:{}};elevRender()
 }
 const VSCALES=[[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.375,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[.1875,'3/16" = 1\'-0"'],[.125,'1/8" = 1\'-0"'],[.0625,'1/16" = 1\'-0"']];
-const vpName=k=>k.startsWith('view:')?drawing(k)?.name||'Missing view':k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'])[+k.slice(3)]||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):k==='roof'?'Roof Plan':elevName(k);
-const vpOK=k=>k.startsWith('view:')?!!drawing(k)&&!drawing(k).parent.startsWith('view:')&&vpOK(drawing(k).parent):k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!LVL()[+k.slice(10)]:k==='fdn'||k==='roof'?true:k.startsWith('lv:')?!!LVL()[+k.slice(3)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
+const vpName=k=>k==='blank'?'Independent detail':k.startsWith('view:')?drawing(k)?.name||'Missing view':k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'])[+k.slice(3)]||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):k==='roof'?'Roof Plan':elevName(k);
+const vpOK=k=>k.startsWith('view:')?!!drawing(k)&&!drawing(k).parent.startsWith('view:')&&(drawing(k).parent==='blank'||vpOK(drawing(k).parent)):k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!LVL()[+k.slice(10)]:k==='fdn'||k==='roof'?true:k.startsWith('lv:')?!!LVL()[+k.slice(3)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
 const vpDefScale=k=>drawing(k)?.scale??(k.startsWith('sec:')&&(SECN(k.slice(4))||{}).room?.5:.25);
 function sheetNextNo(){const n=SHEETS().map(x=>+String(x.no).replace(/\D/g,'')).filter(v=>!isNaN(v));return'A'+(n.length?Math.max(...n)+1:101)}
 // one view drawn at a scale, as an svg fragment with its own viewBox; kept until the model changes
@@ -8203,8 +8364,27 @@ let SHRT=0;function sheetRender(){const sh=SHN(SHV.id);if(!sh||!SHV.el)return;co
  const svgS=sheetSVG(sh,K,{edit:true,sel:SHV.sel,k}).replace('<svg ',`<svg class="shsvg" style="width:${K.W*k}px;height:${K.H*k}px" `);
  SHV.el.querySelector('.shvc').innerHTML=svgS}
 function sheetPt(cx,cy){const sv=SHV.el.querySelector('.shsvg');if(!sv)return null;const p=sv.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(sv.getScreenCTM().inverse());return{x:q.x/DPI,y:q.y/DPI}}
+function viewportBounds(v){
+ const im=vpDraw(v.k,v.sc||vpDefScale(v.k));if(!im)return null;
+ const w=im.w/DPI,h=im.h/DPI;
+ return {x0:v.x-w/2,y0:v.y-h/2,x1:v.x+w/2,y1:v.y+h/2+(im.std?0:.7),w,h}
+}
+function placeViewport(sh,v){
+ const K=sheetKit(),margin=.15,left=K.X0/DPI+margin,top=K.Y0/DPI+margin,right=(K.X0+K.aw)/DPI-margin,bottom=(K.Y0+K.ah)/DPI-margin;
+ const prior=(sh.views||[]).map(viewportBounds).filter(Boolean);
+ const canPlace=q=>q.x0>=left&&q.x1<=right&&q.y0>=top&&q.y1<=bottom&&!prior.some(r=>r.x1+margin>q.x0&&r.y1+margin>q.y0&&r.x0-margin<q.x1&&r.y0-margin<q.y1);
+ const initial=viewportBounds(v);if(!initial||canPlace(initial))return;
+ const xs=[left,...prior.map(r=>r.x1+margin)],ys=[top,...prior.map(r=>r.y1+margin)];
+ const candidates=[];
+ for(const x0 of xs)for(const y0 of ys){
+  const x=Math.ceil((x0+initial.w/2)*16)/16,y=Math.ceil((y0+initial.h/2)*16)/16;
+  if(canPlace({x0:x-initial.w/2,y0:y-initial.h/2,x1:x+initial.w/2,y1:y+initial.y1-v.y}))candidates.push({x,y})
+ }
+ if(!candidates.length)return toast('No clear space at this scale. Move the drawing or change its scale.');
+ candidates.sort((a,b)=>a.y-b.y||a.x-b.x);Object.assign(v,candidates[0])
+}
 function sheetAddView(k,cx,cy){const sh=SHN(SHV.id);if(!sh||!vpOK(k))return;const on=SHEETS().find(x=>(x.views||[]).some(v=>v.k===k));if(on&&on.id!==sh.id&&!k.startsWith('lv:'))toast(`${vpName(k)} is also on ${on.no}`);
- const KK=SHV.kit||sheetKit(),q=(cx!=null&&sheetPt(cx,cy))||{x:(KK.X0+KK.aw/2)/DPI,y:(KK.Y0+KK.ah/2)/DPI};const b=snapshot(),v={id:uid('vp'),k,x:Math.round(q.x*8)/8,y:Math.round(q.y*8)/8};(sh.views||(sh.views=[])).push(v);SHV.sel=v.id;sel={kind:'vp',id:v.id};commit(b);sheetRender()}
+ const KK=SHV.kit||sheetKit(),q=(cx!=null&&sheetPt(cx,cy))||{x:(KK.X0+KK.aw/2)/DPI,y:(KK.Y0+KK.ah/2)/DPI};const b=snapshot(),v={id:uid('vp'),k,x:Math.round(q.x*8)/8,y:Math.round(q.y*8)/8};if(cx==null)placeViewport(sh,v);(sh.views||(sh.views=[])).push(v);SHV.sel=v.id;sel={kind:'vp',id:v.id};commit(b);sheetRender()}
 let SHD=null;
 function sheetDown(e){if(e.button!==0)return;const g=e.target.closest&&e.target.closest('[data-vp]'),sh=SHN(SHV.id);if(!sh)return;
  if(!g){SHV.sel=null;sel={kind:'sheet',id:sh.id};renderInsp();sheetRender();return}const v=(sh.views||[]).find(x=>x.id===g.dataset.vp);if(!v)return;
@@ -8218,7 +8398,7 @@ const ENOTES=()=>M.enotes||(M.enotes=[]);
 var SV={kind:'plan',md:null};// what the main view shows: a plan or an elevation
 const EV={data:{},key:{},vb:null,sel:null,draft:null,el:null,t:null,ptr:new Map(),busy:false,hover:null};
 const EVTS=.5;// note text height in feet (1/8" at 1/4" scale)
-const MKT=['dim','text','leader','cloud'];// markup tools; on a plan, dimension and text keep their plan versions
+const MKT=['draft','dim','text','leader','cloud'];// markup tools; on a plan, dimension and text keep their plan versions
 const elevName=md=>drawing(md)?.name||(md==='roof'?'Roof Plan':String(md).startsWith('sec:')?((SECN(md.slice(4))||{}).name||'Section'):md[0].toUpperCase()+md.slice(1)+' Elevation');
 function elevKey(){const n=M.enotes,sh=M.sheets;delete M.enotes;delete M.sheets;const k=snapshot()+'|'+LOOK;if(n)M.enotes=n;if(sh)M.sheets=sh;return k}
 function mkKey(){return SV.kind==='elev'?SV.md:'plan:'+(fdnView?'fdn':curLv)}
@@ -8226,7 +8406,7 @@ function mkActive(){return SV.kind==='elev'?MKT.includes(tool):(tool==='leader'|
 function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browser does not support');if(SHV.id)sheetClose();const app=$('#app');if(app.classList.contains('m-3d'))setMode('plan');
  const was=SV.kind==='elev'?SV.md:null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(!['select','pan',...MKT].includes(tool))setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}elevSync()}
-function elevLeave(){if(SV.kind!=='elev')return;SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw()}
+function elevLeave(){if(SV.kind!=='elev')return;if(tool==='draft'){tool='select';EV.pen=null}SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw()}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(md.startsWith('view:')&&!drawing(md))return elevLeave();if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevKey();
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -8485,6 +8665,7 @@ function mkW2S(q){if(SV.kind==='elev'){const r=EV.el.getBoundingClientRect(),h=E
 function mkS2W(e){const r=stage.getBoundingClientRect();if(SV.kind==='elev'){const p=elevPt(e.clientX,e.clientY);return[p.x,-p.y]}const p=toW(e.clientX-r.left,e.clientY-r.top);return[p.x,-p.y]}
 const mkScale=()=>SV.kind==='elev'?1/elevPx():view.s;// screen pixels per foot
 function mkSnap(q,want){if(SV.kind!=='elev')return{q,s:0};const d=EV.data[SV.md];if(!d)return{q,s:0};const E=d.ends,R=9*elevPx();let best=null,bd=R*R;
+ if(drawing(SV.md)&&tool==='dim')for(const n of ENOTES())if(n.view===SV.md&&isDraft(n))for(const p of n.pts){const d=(p[0]-q[0])**2+(p[1]-q[1])**2;if(d<bd){bd=d;best=[...p]}}
  for(let i=0;i<E.length;i+=2){const dx=E[i]-q[0],dy=E[i+1]-q[1],v=dx*dx+dy*dy;if(v<bd){bd=v;best=[E[i],E[i+1]]}}if(best)return{q:best,s:1};
  if(!d.segs)return{q,s:0};const SG=d.segs,CS=2,seen=new Set();let bl=null,bdl=R;
  for(let gx=Math.floor((q[0]-R)/CS);gx<=Math.floor((q[0]+R)/CS);gx++)for(let gz=Math.floor((q[1]-R)/CS);gz<=Math.floor((q[1]+R)/CS);gz++)for(const i of d.sgrid.get(gx+','+gz)||[]){if(seen.has(i))continue;seen.add(i);
@@ -8536,7 +8717,11 @@ function elvDimSync(){if(SV.kind!=='elev')return;const d=EV.data[SV.md],rv=d&&d.
   n.refs.forEach((r,i)=>{if(!r)return;const v=elvRefV(r,rv,n.o);if(v!=null&&isFinite(v)&&Math.abs(v-n.pts[i][ax])>1e-6){n.pts[i]=n.pts[i].slice();n.pts[i][ax]=v}})}}
 function mkRender(){try{elvDimSync()}catch(e){}elevHL();if(PRINT||(SV.kind==='elev'&&!EV.vb)){mkSvg.innerHTML='';return}const S=mkScale(),X=h=>mkW2S([h,0]).x,Y=z=>mkW2S([0,z]).y,A='#2f55d4';
  mkSvg.style.pointerEvents=mkActive()?'all':'none';mkSvg.classList.toggle('sel',tool==='select');
- const SS=Math.max(S,24);let s=annSVG(mkKey(),X,Y,SS,false,true);const D=EV.draft,dot=q=>{const p=mkW2S(q);return`<circle cx="${p.x}" cy="${p.y}" r="4" fill="none" stroke="${A}" stroke-width="1.4"/>`};
+ const SS=drawing(SV.md)?S:Math.max(S,24);let s=annSVG(mkKey(),X,Y,SS,false,true);const D=EV.draft,dot=q=>{const p=mkW2S(q);return`<circle cx="${p.x}" cy="${p.y}" r="4" fill="none" stroke="${A}" stroke-width="1.4"/>`};
+ if(tool==='draft'&&D?.cur&&isDraft(D)){
+  const pts=[...D.pts,D.cur];
+  s+=draftShape({...D,pts},p=>[X(p[0]),Y(p[1])],S,A,null,false)
+ }
  if(D&&D.k==='cloud')s+=annShape({k:'cloud',pts:D.pts},X,Y,SS,false,A);
  else if(D&&D.cur){const c=D.cur;if(D.k==='leader')s+=annShape({k:'leader',pts:[D.pts[0],c]},X,Y,SS,false,A);
   else if(D.k==='dim'){if(D.pts.length===1){/* already a dimension, level or plumb, its line through the pointer */const a=D.pts[0],o=D.o||(Math.abs(c[1]-a[1])>Math.abs(c[0]-a[0])?'v':'h'),val=o==='v'?Math.abs(c[1]-a[1]):Math.abs(c[0]-a[0]);if(val>.02)s+=annShape({k:'dim',pts:[a,c,c],o},X,Y,SS,false,A)}
@@ -8553,7 +8738,8 @@ const mkDone=()=>{EV.draft=null;setTool('select')};
 mkSvg.addEventListener('wheel',e=>{if(SV.kind==='elev')elevWheel(e);else{e.preventDefault();svg.dispatchEvent(new WheelEvent('wheel',e))}},{passive:false});
 mkSvg.addEventListener('pointerdown',e=>{if(e.button===2)return;if(e.button===0&&cheDown(e)){e.preventDefault();e.stopPropagation();return}e.preventDefault();e.stopPropagation();if(e.button===1){mkSvg.setPointerCapture(e.pointerId);EV.mpan={x:e.clientX,y:e.clientY,vb:EV.vb&&{...EV.vb},tx:view.tx,ty:view.ty};return}const a=e.target.closest('.an'),q=mkS2W(e);mkSvg.setPointerCapture(e.pointerId);
  if(document.activeElement&&document.activeElement.classList.contains('evin'))document.activeElement.blur();
- if(a&&!mkActive()){EV.sel=a.dataset.id;if(sel){sel=null;changedSel()}const n=ENOTES().find(x=>x.id===EV.sel);EV.mdrag={n,q0:q,orig:JSON.stringify(n.pts),moved:false,grp:n.k==='dim'&&n.ch?ENOTES().filter(x=>x.ch===n.ch&&x!==n).map(m=>[m,JSON.stringify(m.pts)]):[]};mkRender();return}
+ if(tool==='draft'&&drawing(SV.md))return draftClick(e,a);
+ if(a&&!mkActive()){EV.sel=a.dataset.id;if(sel){sel=null;changedSel()}const n=ENOTES().find(x=>x.id===EV.sel);if(drawing(SV.md))renderInsp();EV.mdrag={n,pt:e.target.dataset.draftpt,q0:q,orig:JSON.stringify(n.pts),moved:false,grp:n.k==='dim'&&n.ch?ENOTES().filter(x=>x.ch===n.ch&&x!==n).map(m=>[m,JSON.stringify(m.pts)]):[]};mkRender();return}
  const t=tool,sn=mkSnap(q,null),s=sn.q;if(t==='dim'&&!EV.draft&&!sn.s)return;
  if(t==='text'){elevAsk(s,'',txt=>{mkNew('text',[s],{text:txt});mkDone()});return}
  if(t==='leader'){if(!EV.draft){EV.draft={k:'leader',pts:[s]};mkRender();return}const a0=EV.draft.pts[0];EV.draft=null;elevAsk(q,'',txt=>{mkNew('leader',[a0,q],{text:txt});mkDone()});mkRender();return}
@@ -8565,6 +8751,14 @@ mkSvg.addEventListener('pointerdown',e=>{if(e.button===2)return;if(e.button===0&
   {const b=snapshot();let last=null;for(let i=0;i+1<P.length;i++){last={id:'en'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),view:mkKey(),k:'dim',pts:[P[i],P[i+1],q],o:D.o,ch};ENOTES().push(last)}EV.sel=last.id;commit(b)}return}
  if(t==='cloud'){EV.draft={k:'cloud',pts:[q,q]};EV.cdrag=true;mkRender()}});
 mkSvg.addEventListener('pointermove',e=>{if(cheMove(e))return;const q=mkS2W(e),M2=EV.mdrag;
+ if(M2?.pt!=null){
+  const p=draftSnap(q,M2.n.id,e.altKey);M2.n.pts[+M2.pt]=p;
+  if(M2.n.k==='datum')M2.n.pts[1-(+M2.pt)][1]=p[1];
+  M2.moved=true;mkRender();return
+ }
+ if(tool==='draft'&&!EV.mpan&&drawing(SV.md)){
+  if(draftOps.some(([k])=>k===EV.pen))return;const p=draftPoint(e);if(EV.draft)EV.draft.cur=p;else EV.hover=p;mkRender();return
+ }
  if(M2){const dx=q[0]-M2.q0[0],dz=q[1]-M2.q0[1];if(Math.abs(dx)+Math.abs(dz)>2/mkScale())M2.moved=true;const O=JSON.parse(M2.orig);if(M2.n.k==='dim'){const sh=(n,O)=>{O[2]=n.o==='v'?[O[2][0]+dx,O[2][1]]:[O[2][0],O[2][1]+dz];n.pts=O};sh(M2.n,O);for(const[m,o]of M2.grp||[])sh(m,JSON.parse(o))}else M2.n.pts=O.map(p=>[p[0]+dx,p[1]+dz]);mkRender();return}
  if(EV.cdrag){EV.draft.pts[1]=q;mkRender();return}
  if(EV.mpan){mkPanMove(e);return}
@@ -8577,6 +8771,7 @@ mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=nul
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();
  if((k==='delete'||k==='backspace')&&EV.sel){e.preventDefault();e.stopImmediatePropagation();const b=snapshot();M.enotes=ENOTES().filter(x=>x.id!==EV.sel);EV.sel=null;commit(b);return}
+ if(k==='escape'&&tool==='draft'){e.stopImmediatePropagation();EV.boundary=null;EV.sel=null;EV.pen=null;setTool('select');mkRender();renderInsp();return}
  if(k==='escape'&&(EV.draft||EV.sel)){e.stopImmediatePropagation();EV.draft=null;EV.sel=null;mkRender();return}
  if(SV.kind==='elev'&&k==='f'&&!e.metaKey&&!e.ctrlKey){e.stopImmediatePropagation();elevFit()}},true);
 // a text box right where the note goes
@@ -8589,6 +8784,7 @@ function elevAsk(pt,val,done){const p=mkW2S(pt),vr=stage.getBoundingClientRect()
 function annSVG(key,X,Y,S,print,scr){/* on screen in dark mode the notes read light on dark; on sheets they are always ink */const ink=scr&&isDark()?'#e4e6ea':'#111214';let s='';for(const n of(M.enotes||[]))if(n.view===key)s+=annShape(n,X,Y,S,print,!print&&EV.sel===n.id?(scr&&isDark()?'#7d98f0':'#2f55d4'):ink,n.id);return s}
 function annShape(n,X,Y,S,print,col,id){const sw=print?.75:1.25,scale=drawing(n.view)?.scale,ts=(scale ? .125/scale : EVTS)*S,F=`${FONT} font-size="${ts.toFixed(2)}" fill="${col}"`;
  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'),P=q=>[X(q[0]),Y(q[1])],tx=(x,y,t,anc='start',rot='')=>`<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" ${F} text-anchor="${anc}"${rot}>${esc(t)}</text>`;
+ if(isDraft(n))return draftShape(n,P,S,col,id,print);
  const hit=id?`<g class="an" data-id="${id}">`:'<g>';let s='';
  if(n.k==='text'){const[x,y]=P(n.pts[0]);const lines=String(n.text||'').split('\n');lines.forEach((l,i)=>s+=tx(x,y+i*ts*1.3,l));
   if(id&&!print){const w=Math.max(...lines.map(l=>l.length))*ts*.56;s=`<rect x="${x-ts*.2}" y="${y-ts*1.05}" width="${w+ts*.4}" height="${ts*1.3*lines.length+ts*.2}" fill="transparent"/>`+s}}
