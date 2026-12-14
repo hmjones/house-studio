@@ -2098,7 +2098,7 @@ function cuPlacement(){
  if(CUTOOL.t==='uopen')return {shelfCount:shelfLayout(CUTOOL).count};
  return CUTOOL.t==='range'?{hood:CUTOOL.hood||'taper'}:{}
 }
-function cuZ(c){if(c.t==='uopen'){const {bottom,top}=shelfLayout(c);return [bottom,top]}const H=M.wallH,cat=cuCat(c);if(cat==='base')return[0,3];if(cat==='tall')return[0,Math.min(H-.01,8)];const z0=4.5;return[z0,c.ht?Math.min(H-.01,z0+c.ht):H-.01]}
+function cuZ(c){if(c.t==='uopen'){const {bottom,top}=shelfLayout(c);return [bottom,top]}const H=finishedHeight(SWP?.i??curLv),cat=cuCat(c);if(cat==='base')return[0,3];if(cat==='tall')return[0,Math.min(H-.01,8)];const z0=4.5;return[z0,c.ht?Math.min(H-.01,z0+c.ht):H-.01]}
 const CUN=()=>CABS().filter(isU),CGRP=()=>M.cgrp||(M.cgrp={});
 function ptInP(p,P){let ins=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)ins=!ins}return ins}
 function quadsHit(A,B,tol=.01){for(const P of[A,B])for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],L=Math.hypot(q.x-p.x,q.y-p.y);if(L<1e-9)continue;const ax={x:-(q.y-p.y)/L,y:(q.x-p.x)/L};let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;
@@ -4383,8 +4383,8 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
    if(fr){cx=fr[0]+fr[2]/2;cy=fr[1]+fr[3]/2;rw=fr[2];rh=fr[3]}}
   const RT=M.roomTag||'size';if(RT==='off')continue;const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;const big=PR?wpx>96:true;
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
-   const nm=esc(rm.name.toUpperCase()),clg=LVL()[curLv]&&LVL()[curLv].h||M.wallH;g+=`<text x="${N(c.x)}" y="${N(c.y-(big?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
-   if(big&&hpx>40)g+=`<text x="${N(c.x)}" y="${N(c.y+12)}" text-anchor="middle" font-size="9.5" fill="#111214">${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='vault'?'VAULTED':`${fmt(clg).replace(/ /g,'')} CLG`}</text>`;continue}
+   const nm=esc(rm.name.toUpperCase()),clg=finishedHeight(curLv);g+=`<text x="${N(c.x)}" y="${N(c.y-(big?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
+   if(big&&hpx>40)g+=`<text x="${N(c.x)}" y="${N(c.y+12)}" text-anchor="middle" font-size="9.5" fill="#111214">${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='vault'?'VAULTED':`${fmtF(clg).replace(/ /g,'')} CLG`}</text>`;continue}
   g+=`<g class="rlab" data-lw="${rw}" data-lh="${rh}"><text x="${N(c.x)}" y="${N(c.y-(big?2:-3))}" text-anchor="middle" font-size="${big?13.5:11.5}" font-weight="500" letter-spacing="-.01em" fill="#16171a" pointer-events="none">${esc(rm.name)}</text>`;
   if(RT!=='name'&&big)g+=`<text data-sz="1" x="${N(c.x)}" y="${N(c.y+14)}" text-anchor="middle" font-size="10.5" font-family="Geist Mono,ui-monospace,monospace" fill="#7a7d83" pointer-events="none">${RT==='area'||(rm.ext&&rm.ext.length)?`${Math.round(roomArea(rm,DA0))} sq ft`:`${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():(()=>{const z=rmSize(rm);return`${fs(z.w)} × ${fs(z.h)}`})()}${DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:''}`}</text>`;g+='</g>'}
  // overall dims
@@ -4954,12 +4954,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(!sel){const DA=dormerAreas(),area=M.rooms.reduce((a,r)=>r.porch?a:a+roomArea(r,DA,true),0),wl=M.walls.reduce((a,w)=>a+len(w),0);
   insp.innerHTML=`<h4>${esc(M.name)}</h4><div class="sub">${esc(LVL()[curLv].name)} · ${b?`${fmt(b.x1-b.x0)} × ${fmt(b.y1-b.y0)} footprint`:'Nothing drawn yet'}</div>
   <div class="stats"><div><b>${Math.round(area).toLocaleString()}</b><span>sq ft</span></div><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
-  <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>
+  ${levelPanel()}
   ${curLv>0?`<p class="note" style="margin-top:-2px">Short walls up here are knee walls: a roof set to sit on this level rests on them and the ceilings slope.${LVL()[curLv]?``:''}</p>
   <div class="f"><label>Headroom</label>${segHTML('hdr',[['on','Show'],['off','Hide']],M.hideHead?'off':'on')}</div>`:''}
   <div class="f"><label>Exterior dims</label>${segHTML('adim',[['on','Show'],['off','Hide']],M.autoDims!==true?'off':'on')}</div>
   <div class="f"><label>Detail level</label>${segHTML('pdet',[['coarse','Coarse'],['medium','Medium'],['fine','Fine']],DETAIL())}</div>`;
-  bindSeg('wh',v=>{M.wallH=+v});bindSeg('hdr',v=>{M.hideHead=v==='off'});if($('#whin'))$('#whin').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=20)){toast("Walls run 1' to 20'");return renderInsp()}const b=snapshot();M.wallH=v;commit(b)};bindSeg('adim',v=>{M.autoDims=v!=='off'});bindSeg('pdet',v=>{M.planDetail=v;syncDet()});return}
+  bindLevelPanel();bindSeg('hdr',v=>{M.hideHead=v==='off'});bindSeg('adim',v=>{M.autoDims=v!=='off'});bindSeg('pdet',v=>{M.planDetail=v;syncDet()});return}
  if(sel.kind==='wall'){const w=W(sel.id);if(!w){sel=null;return renderInsp()}const n=M.openings.filter(o=>o.wallId===w.id).length;
   const ty=WT(w.type)||WTS()[0],ext=WTS().filter(t=>t.fn==='ext'),int=WTS().filter(t=>t.fn==='int'),same=M.walls.filter(x=>x.type===ty.id).length;
   const opt=t=>`<option value="${t.id}"${t.id===ty.id?' selected':''}>${esc(t.name)}</option>`;
@@ -5450,7 +5450,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f2"><div class="f"><label>Area</label><span class="val">${fmtA(roomArea(r))}${dormerAreas()[r.id]?' with the dormer':''}</span></div><div class="f"><label>Measured to</label>${segHTML('rmeas',[['net','Inside faces'],['gross','Wall centers']],M.areaMode||'net')}</div></div>
-  <div class="f"><label>Ceiling shape</label>${segHTML('rceil',[['flat',`Flat at ${fs(M.wallH)}`],['vault','Vaulted, follows the roof']],r.ceil==='vault'?'vault':'flat')}</div>
+  <div class="f"><label>Ceiling shape</label>${segHTML('rceil',[['flat',`Flat at ${fmtF(finishedHeight(curLv))}`],['vault','Vaulted, follows the roof']],r.ceil==='vault'?'vault':'flat')}</div>
   ${r.ceil==='vault'?`<p class="note" style="color:var(--mut)">The inside walls around this room rise to the roof and stop under its slope.</p>`:''}
   ${r.porch?'':`<div class="eyeb">Finishes</div>
   <div class="f"><label>Floor</label>${segHTML('rflr',[['','Plain'],...Object.entries(FLOOR_FIN).map(([k,v])=>[k,v[1]])],r.floor||'')}</div>
@@ -5555,9 +5555,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const H0=M.wallH;let H=H0,WB0=0;
  // upper floors: a floor system under each room
- if(LI>0){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI);
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=boxUV(q.x1-q.x0,1,q.y1-q.y0);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-.5,c.y,0,true)}
-  else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
+ if(LI>0){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const floorDepth=framingAbove(LI-1),FR=upperFloorRects(LI);
+  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=boxUV(q.x1-q.x0,floorDepth,q.y1-q.y0);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-floorDepth/2,c.y,0,true)}
+  else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:floorDepth,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
   /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
  {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
   const beam=(P0,P1,w,h,mat,edges='trim')=>{const dx=P1[0]-P0[0],dy=P1[1]-P0[1],dz=P1[2]-P0[2],hl=Math.hypot(dx,dz),Lg=Math.hypot(hl,dy);if(Lg<.01)return;const g=new THREE.BoxGeometry(Lg,h,w);g.rotateZ(Math.atan2(dy,hl));g.rotateY(-Math.atan2(dz,dx));g.translate((P0[0]+P1[0])/2,(P0[1]+P1[1])/2,(P0[2]+P1[2])/2);add(g,mat,0,0,0,0,true,edges)};
@@ -5630,7 +5630,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    if(v.shape!=='round'&&v.shape!=='oct')slab([[a-.5,y0-.5],[b+.5,y0-.5],[b+.5,y0-.33],[a-.5,y0-.33]],null,Q,Q+rd+.1,mmatC(elev,'#d8d3c7'),true)}}
  TAG=null;
  /* baseboards and crown round each room, floors in each room's finish, and ceilings that have a finish of their own */
- if(!elev||true){const TR=TRIM();for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const bst=r.base||TR.base,cst=r.crown||TR.crown,bh=TR.bh/12,ch=TR.ch/12,cw=TR.cw/12;
+ if(!elev||true){const TR=TRIM(),H=finishedHeight(LI);for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const bst=r.base||TR.base,cst=r.crown||TR.crown,bh=TR.bh/12,ch=TR.ch/12,cw=TR.cw/12;
    const blocks=[];for(const c of CABS())if(isU(c)?cuCat(c)!=='upper'&&inRm(r,cuBody(c).x,cuBody(c).y):c.room===r.id&&(c.layer==='base'||c.layer==='tall'||c.layer==='island'))for(const R of cabRects(c))blocks.push(R);
    for(const f of FIX())if(f.room===r.id||inRm(r,f.x,f.y)){const{P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})}
    for(const run of roomFaceRuns(r,true)){let segs=[[run.a,run.b]];const K=(a,b)=>[a===run.a?run.kA:0,b===run.b?run.kB:0];
@@ -5640,7 +5640,13 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     if(bst!=='none')for(const[a,b]of bsegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,baseProf(bst,bh),...K(a,b)),m.frame,0,0,0,0,false,'trim');
     if(cst!=='none'&&r.ceil!=='vault'){let csegs=segs.length?[[run.a,run.b]]:[];for(const R of blocks)if(R.fp&&(r.fpCeil||false)){const ts=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>run.s({x,y}));csegs=subtract(csegs,Math.min(...ts),Math.max(...ts))}for(const[a,b]of csegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,crownProf(cst,ch,H-.005),...K(a,b)),m.frame,0,0,0,0,false,'trim')}}
    /* the ceiling, when it has a finish: a plane at the wall top, then beams, a coffered grid, or a tray's lowered border */
-   const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&cf!=='drywall'&&!elev){const rects=RRECTS(r);for(const q of rects){const tn=edgeHalf?0:0,x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H-.004,along=q.w>=q.h;
+   const ceilingCuts=STAIRS().filter(st=>st.lv===LI).flatMap(stairRects);
+   const ceilingRects=RRECTS(r).flatMap(q=>entryFloorPieces(q,ceilingCuts));
+   if(H<H0-.001&&r.ceil!=='vault'&&!(CUT0&&LI===TOPLV)){
+    const t=Math.min(H0-H,.05);
+    for(const q of ceilingRects)add(new THREE.BoxGeometry(q.w,t,q.h),m.wall,q.x+q.w/2,H+t/2,q.y+q.h/2,0,true)
+   }
+   const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&cf!=='drywall'&&!elev){const rects=ceilingRects;for(const q of rects){const tn=edgeHalf?0:0,x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H-.004,along=q.w>=q.h;
      const pm=cf==='beadboard'||cf==='shiplap'?finishTex({kind:'lap',color:'#f3f2ee',exp:cf==='beadboard'?3:7},false):m.wall,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y1,x1,z,y0,x0,z,y0,x0,z,y1,x1,z,y1],3));const uv=(x,y)=>along?[y,x]:[x,y];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y1),...uv(x1,y0),...uv(x0,y0),...uv(x0,y1),...uv(x1,y1)],2));g.computeVertexNormals();add(g,pm,0,0,0,0,false,false);
      const bm=cf==='beams'?(MAT['beamW']||(MAT.beamW=new THREE.MeshStandardMaterial({color:new THREE.Color(r.beamC||'#6e4c34').convertSRGBToLinear(),roughness:.8}))):m.frame;
      if(cf==='beams'){const span=along?q.h:q.w,L=along?q.w:q.h,n=Math.max(1,Math.round(L/4.5));for(let i=1;i<n;i++){const t=(along?x0:y0)+L*i/n;if(along)add(new THREE.BoxGeometry(.5,.62,span),bm,t,H-.31,(y0+y1)/2,0,true,'trim');else add(new THREE.BoxGeometry(span,.62,.5),bm,(x0+x1)/2,H-.31,t,0,true,'trim')}}
@@ -6565,7 +6571,7 @@ function focus3(){if(!R3||view3.mode!=='3d')return;const c=sel&&(sel.kind==='cab
 // ── Stairs: straight, L (a quarter-turn landing) or U (a half-turn landing), from a level up to the one above.
 // Risers stay at or under 7 3/4", treads are 10". st.x,st.y is the foot of the first riser, st.dir the way the first flight climbs.
 const STAIRS=()=>M.stairs||(M.stairs=[]),ST=id=>STAIRS().find(s=>s.id===id);
-function stairCalc(st){const rise=(LVL()[st.lv+1]?lvZ(st.lv+1)-lvZ(st.lv):lvH(st.lv)+1)*12,n=Math.max(2,Math.ceil(rise/7.75)),r=rise/n,tr=st.tread||10;return{rise,n,r,tr,run:(n-1)*tr/12}}
+function stairCalc(st){const rise=(LVL()[st.lv+1]?lvZ(st.lv+1)-lvZ(st.lv):lvH(st.lv)+framingAbove(st.lv))*12,n=Math.max(2,Math.ceil(rise/7.75)),r=rise/n,tr=st.tread||10;return{rise,n,r,tr,run:(n-1)*tr/12}}
 const STD={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]};
 /* the flights and landings of a stair, in plan: each flight starts at its first riser S and climbs along d, p is its right-hand side */
 function stairLayout(st){const c=stairCalc(st),w=st.w||3.5,tr=c.tr/12,D=STD[st.dir]||STD.n,u={x:D[0],y:D[1]},sg=st.turn==='left'?-1:1,v={x:-u.y*sg,y:u.x*sg},shape=c.n<5?'straight':(st.shape||'straight'),gap=shape==='U'?(st.gap!=null?st.gap:2/12):0;
@@ -6598,13 +6604,61 @@ function stairGuardRuns(st){const L=stairLayout(st),R=stairRects(st),last=L.flig
 let curLv=0,LVZ=0,SWP=null;
 const LVL=()=>M.levels||(M.levels=[{name:'Level 1',z:0,h:M.wallH}]);
 const lvH=i=>i===curLv&&!SWP?M.wallH:(LVL()[i]||{}).h||9,lvZ=i=>(LVL()[i]||{}).z||0;
+// Each level owns the floor assembly ABOVE its plate. Legacy projects store
+// only floor elevations, so infer the existing intervals before changing one.
+function framingAbove(i){
+ const L=LVL(),v=L[i]?.framing;
+ if(Number.isFinite(v))return v;
+ const gap=L[i+1]?lvZ(i+1)-lvZ(i)-lvH(i):1;
+ return gap>0&&gap<4?gap:1
+}
+function finishedHeight(i){return Math.min(lvH(i),LVL()[i]?.ceiling??lvH(i))}
+function changeAssembly(i,key,v){
+ const levels=LVL(),l=levels[i],depth=framingAbove(i);
+ const oldRise=lvH(i)+depth;
+ l.framing=depth;
+ if(key==='h'){
+  l.h=v;if(curLv===i)M.wallH=v;
+  if(l.ceiling>=v)delete l.ceiling
+ }else if(key==='framing')l.framing=v;
+ else if(key==='ceiling'){if(v>=lvH(i))delete l.ceiling;else l.ceiling=v}
+ const delta=lvH(i)+l.framing-oldRise;
+ if(Math.abs(delta)<1e-8)return;
+ if(l.lower)l.z-=delta;
+ else for(let j=i+1;j<levels.length;j++)levels[j].z+=delta
+}
+function levelField(id,label,value){
+ return '<div class="f"><label for="'+id+'">'+label+'</label><input type="text" id="'+id+'" value="'+esc(fmtF(value))+'"></div>'
+}
+function levelPanel(){
+ const i=curLv,z=lvZ(i),next=LVL()[i+1],plate=z+lvH(i);
+ return '<div class="eyeb">Level assembly</div>'+
+ levelField('whin','Wall height',lvH(i))+
+ levelField('lvCeiling','Ceiling height',finishedHeight(i))+
+ levelField('lvFraming','Floor above',framingAbove(i))+
+ '<p class="note" style="color:var(--mut)">Finished floor '+fmtF(z)+' · Plate '+fmtF(plate)+'<br>'+esc(next?.name||'Next floor')+' at '+fmtF(next?lvZ(i+1):plate+framingAbove(i))+'</p>'
+}
+function bindLevelPanel(){
+ const i=curLv;
+ for(const [id,key,min,max] of [['whin','h',1,20],['lvCeiling','ceiling',1,lvH(i)],['lvFraming','framing',1/12,3]]){
+  const el=$('#'+id);if(!el)continue;
+  el.onchange=()=>{
+   const raw=el.value.trim().replace(/([0-9])([¼½¾])/g,'$1 $2').replace(/¼/g,'1/4').replace(/½/g,'1/2').replace(/¾/g,'3/4');
+   const parsed=tdParse(raw),v=parsed?.v;
+   if(!parsed||parsed.rel||/\/\s*0+\b/.test(raw)||!(v>=min&&v<=max)){
+    toast('Enter a height between '+fmtF(min)+' and '+fmtF(max));return renderInsp()
+   }
+   const b=snapshot();changeAssembly(i,key,v);commit(b)
+  }
+ }
+}
 const RPL=r=>{const i=Math.min((r&&r.onLv)||0,LVL().length-1);return(i===curLv&&!SWP?M.wallH:LVL()[i].h)+lvZ(i)};
 const LKEYS=['walls','openings','rooms','cabs','dims','notes','fix','lights','furn','seps','gvents'];
 function stashActive(){const L=LVL()[curLv];L.h=M.wallH;for(const k of LKEYS)L[k]=M[k]||[]}
 function switchLevel(i){T3.cancelPorch?.();if(i===curLv||!LVL()[i])return;stashActive();const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=i;M.curLv=i;sel=null;draw();renderInsp();renderLevels();schedule3d();if(PID)saveSoon()}
-function addLevel(){const b=snapshot();stashActive();const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+1;LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const n=stackLevel(LVL().length-1);commit(b);switchLevel(LVL().length-1);toast(n?`Level ${top+2} added at ${fmt(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
+function addLevel(){const b=snapshot();stashActive();const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+framingAbove(top);LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const n=stackLevel(LVL().length-1);commit(b);switchLevel(LVL().length-1);toast(n?`Level ${top+2} added at ${fmtF(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
 // build helpers: swap a level in for drawing, then put things back
-function enterLevel(i){if(i===curLv){LVZ=lvZ(i);return{i,z:LVZ}}stashActive();SWP={wallH:M.wallH,arr:LKEYS.map(k=>M[k])};const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;LVZ=L.z||0;ensureTypes();return{i,z:LVZ}}
+function enterLevel(i){if(i===curLv){LVZ=lvZ(i);return{i,z:LVZ}}stashActive();SWP={i,wallH:M.wallH,arr:LKEYS.map(k=>M[k])};const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;LVZ=L.z||0;ensureTypes();return{i,z:LVZ}}
 function exitLevel(e){LVZ=0;if(!SWP)return;LKEYS.forEach((k,j)=>{LVL()[e.i][k]=M[k];M[k]=SWP.arr[j]});M.wallH=SWP.wallH;SWP=null}
 function renderLevels(){renderPB();const el=$('#lvtag');if(!el)return;const is3d=$('#app').classList.contains('m-3d');const L=LVL();el.innerHTML=`<button class="pbtg" data-pb="1" title="Show the project browser" aria-label="Show the project browser"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M8.5 6l2 2-2 2"/></svg></button><span class="lvsep pbtg"></span><button data-lv="fdn" aria-pressed="${!is3d&&fdnView&&SV.kind!=='elev'}">Foundation</button>`+L.map((l,i)=>`<button data-lv="${i}" aria-pressed="${!is3d&&i===curLv&&!fdnView&&SV.kind!=='elev'}">${esc(l.name)}</button>`).join('')+`<button data-lv="add" title="Add a level above" aria-label="Add a level above">+</button><span class="lvsep"></span>`+['front','right','rear','left'].map(v=>`<button data-ev="${v}" title="${elevName(v)}" aria-pressed="${!is3d&&SV.kind==='elev'&&SV.md===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')+`<span class="lvsep"></span><button data-v3="1" title="3D view" aria-pressed="${is3d}">3D</button>`}
 // ── Projects: every change saves to this browser; a project file can be exported and imported ──
@@ -7272,7 +7326,7 @@ function elevLevels(k,im){const ord=['First','Second','Third','Fourth'],L=LVL(),
  const x0=-im.w/2+.15*DPI,ex=im.w/2+.25*DPI,r=.065*DPI*(big?1:.8);let g='',lastY=-1e9;
  for(const[lab,z]of lv.sort((a,b)=>a[1]-b[1])){const yy=-(z-im.cy)*im.k;if(yy<-im.h/2||yy>im.h/2)continue;
   g+=`<line x1="${x0}" y1="${yy}" x2="${ex}" y2="${yy}" stroke="#55575c" stroke-width=".6" stroke-dasharray="14 5 3 5"/><circle cx="${ex+r}" cy="${yy}" r="${r}" fill="#fff" stroke="#111214" stroke-width=".9"/><path d="M${ex+r} ${yy}L${ex+r} ${yy-r}A${r} ${r} 0 0 1 ${ex+2*r} ${yy}Z M${ex+r} ${yy}L${ex+r} ${yy+r}A${r} ${r} 0 0 1 ${ex} ${yy}Z" fill="#111214"/>`;
-  const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;g+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmt(z)}</text>`;lastY=ly}
+  const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;g+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmtF(z)}</text>`;lastY=ly}
  return{g,extra:g?.25*DPI+2*r+6+1.05*DPI*kk:0}}
 const VPC=new Map(),vpKey=(k,sc)=>k+'|'+sc+'|'+elevKey()+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
 function vpDraw(k,sc){const key=vpKey(k,sc);if(VPC.has(key))return VPC.get(key);let out=null;
@@ -7347,7 +7401,7 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try
  const L=d.ie?[]:LVL(),ord=['First','Second','Third','Fourth'],lv=[];L.forEach((l,i)=>{const z=l.z||0,h=l.h||M.wallH;lv.push([(ord[i]||l.name).toUpperCase()+' FLOOR',z]);lv.push([i===0?'MAIN PLATE':i===1?'UPPER PLATE':(l.name.toUpperCase()+' PLATE'),z+h])});
  const ex=h1+2.2,r=.32;let last=-1e9;for(const[lab,z]of lv.sort((a,b)=>a[1]-b[1])){const y=-z;
   g+=`<line x1="${h0-1}" y1="${y}" x2="${ex}" y2="${y}" vector-effect="non-scaling-stroke" stroke="#8a8d93" stroke-width=".8" stroke-dasharray="10 4 2 4"/><circle cx="${ex+r}" cy="${y}" r="${r}" fill="#fff" stroke="#111214" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="M${ex+r} ${y}V${y-r}A${r} ${r} 0 0 1 ${ex+2*r} ${y}Z M${ex+r} ${y}V${y+r}A${r} ${r} 0 0 1 ${ex} ${y}Z" fill="#111214"/>`;
-  const ly=Math.abs(z-last)<.9?y+.75:y;g+=`<text x="${ex+2*r+.3}" y="${ly-.12}" ${FONT} font-size=".4" fill="#111214">${lab}</text><text x="${ex+2*r+.3}" y="${ly+.42}" ${FONT} font-size=".34" fill="#5d6067">${fmt(z)}</text>`;last=z}
+  const ly=Math.abs(z-last)<.9?y+.75:y;g+=`<text x="${ex+2*r+.3}" y="${ly-.12}" ${FONT} font-size=".4" fill="#111214">${lab}</text><text x="${ex+2*r+.3}" y="${ly+.42}" ${FONT} font-size=".34" fill="#5d6067">${fmtF(z)}</text>`;last=z}
  g+=`<rect class="evm" fill="#fff" width="0" height="0"/><path class="evh" d="" ${ns} stroke="#2f55d4" stroke-opacity=".45" stroke-width="2.4"/><path class="evs" d="" ${ns} stroke="#2f55d4" stroke-width="2.2"/>`;
  // every element's visible lines, so a pick can be shown and openings caught even through their glass
  const byKey={},ops=[];for(const ti in d.R.byTag){const tg=d.R.tags[ti],k2=tagKey(tg),a=d.R.byTag[ti];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,dd='';for(let i=0;i<a.length;i+=4){const ax=a[i]+d.off,ay=-(a[i+1]+d.cy),bx=a[i+2]+d.off,by=-(a[i+3]+d.cy);dd+=`M${ax.toFixed(3)} ${ay.toFixed(3)}L${bx.toFixed(3)} ${by.toFixed(3)}`;x0=Math.min(x0,ax,bx);x1=Math.max(x1,ax,bx);y0=Math.min(y0,ay,by);y1=Math.max(y1,ay,by)}
@@ -7819,7 +7873,7 @@ async function buildSheets(){await loadSheetLibs();const{T,O,S,big,W,H,mg,tbw,X0
     body+=`<svg x="${ox}" y="${oy}" width="${im.w}" height="${im.h}" viewBox="${-im.w/2} ${-im.h/2} ${im.w} ${im.h}" overflow="hidden">${im.g}${annSVG(v,h=>(h-im.off)*im.k,z=>-(z-im.cy)*im.k,im.k,true)}</svg>`;
     const ex=ox+im.w+.25*DPI,r=.065*DPI*(big?1:.8);let lastY=-1e9;for(const[lab,z]of p.iel?[]:[...lvls].sort((a,b)=>a[1]-b[1])){const yy=oy+im.h/2-(z-im.cy)*im.k;if(yy<oy||yy>oy+im.h)continue;
      body+=`<line x1="${ox+.15*DPI}" y1="${yy}" x2="${ex}" y2="${yy}" stroke="#55575c" stroke-width=".6" stroke-dasharray="14 5 3 5"/><circle cx="${ex+r}" cy="${yy}" r="${r}" fill="#fff" stroke="#111214" stroke-width=".9"/><path d="M${ex+r} ${yy}L${ex+r} ${yy-r}A${r} ${r} 0 0 1 ${ex+2*r} ${yy}Z M${ex+r} ${yy}L${ex+r} ${yy+r}A${r} ${r} 0 0 1 ${ex} ${yy}Z" fill="#111214"/>`;
-     const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;body+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmt(z)}</text>`;lastY=ly}
+     const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;body+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmtF(z)}</text>`;lastY=ly}
     body+=drawTitle(ox,oy+im.h+.42*DPI,i+1,p.no,elevName(v),sc[1],big)});
    sheets.push({no:p.no,title:p.title,svg:frame(p.no,p.title,sc[1],body)});continue}
   if(p.kind==='sched'){const S=S0,fs=10*kk,rh=19*kk;let body='',x=X0;
@@ -8634,7 +8688,7 @@ function runOp1(o,op){switch(op){
   const r=need(RM(o.room),'Room');const n0=M.roofs.length;makeRoofFor(r,t,num(o.pitch,t==='shed'?4:8),true);return (M.roofs[n0]||{}).id}
  case 'update_roof':{const r=need(M.roofs.find(x=>x.id===o.id),'Roof');if(['gable','hip','shed','flat'].includes(o.type))r.type=o.type;if(o.pitch!=null)r.pitch=Math.max(.25,Math.min(24,num(o.pitch,r.pitch)));if(o.overhang!=null)r.ov=Math.max(0,Math.min(4,num(o.overhang,r.ov)));return r.id}
  case 'delete':{const k=kindOf(o.id);if(!k)throw new Error('Nothing with id '+o.id);sel={kind:k,id:o.id};delSel();return null}
- case 'set':{if(o.name)M.name=String(o.name);if(o.wallHeight!=null){const h=Math.max(7,Math.min(14,num(o.wallHeight,M.wallH)));M.wallH=h;if(LVL()[curLv])LVL()[curLv].h=h}
+ case 'set':{if(o.name)M.name=String(o.name);if(o.wallHeight!=null){const h=Math.max(7,Math.min(14,num(o.wallHeight,M.wallH)));changeAssembly(curLv,'h',h)}
   if(o.cabinetFinish&&FIN[o.cabinetFinish])M.cabFinish=o.cabinetFinish;if(o.countertop&&TOPS[o.countertop])M.cabTop=o.countertop;return null}
  default:throw new Error('Unknown operation '+op)}}
 
