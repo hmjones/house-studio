@@ -32,6 +32,44 @@ const {chromium}=require('playwright')
   assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-glazing')
   assert.equal(await run("R3.m.entry.customProgramCacheKey()"),'house-oak')
   assert.equal(await run("JSON.stringify(WTS().map(t=>t.finish))"),colors)
+  // Cursor and grip feedback live outside the WebGL canvas. They must never
+  // discard the settled lighting or restart its timer, even on entry and exit.
+  const bounds=await page.locator('#gl').boundingBox()
+  const watchFrames=()=>run("window.hoverFrame=R3.renderer.info.render.frame")
+  const noRedraw=()=>run("window.hoverFrame===R3.renderer.info.render.frame&&!R3.refine&&!R3.fullRatio")
+  await watchFrames()
+  await page.mouse.move(bounds.x+8,bounds.y+8)
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2,{steps:6})
+  assert.equal(await noRedraw(),true,'hovering the model should preserve the settled frame')
+  await page.mouse.move(1,1)
+  assert.equal(await noRedraw(),true,'leaving the canvas should preserve the settled frame')
+  await run('sel={kind:"opening",id:M.openings[0].id};changedSel()')
+  await settled()
+  const grip=await page.locator('.model-grips circle').first().boundingBox()
+  await watchFrames()
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2)
+  assert.match(await page.locator('.model-grips').textContent(),/Move opening/)
+  assert.equal(await noRedraw(),true,'grip hover should only update the overlay')
+  await page.mouse.move(1,1)
+  assert.equal(await page.locator('.model-grips').textContent(),'')
+  assert.equal(await noRedraw(),true,'leaving a grip should only update the overlay')
+  await run('sel=null;changedSel()')
+  await settled()
+  // A placement preview really does change the scene. It must still appear
+  // and be removed on tool changes without waiting for another pointer event.
+  const windowPoint=await run(`(()=>{
+   setTool('window')
+   const o=M.openings[0],w=W(o.wallId),u=dir(w)
+   const p=new THREE.Vector3(w.a.x+u.x*o.s,o.sill+o.h/2,w.a.y+u.y*o.s).project(R3.persp)
+   return [(1+p.x)/2,(1-p.y)/2]
+  })()`)
+  await watchFrames()
+  await page.mouse.move(bounds.x+bounds.width*windowPoint[0],bounds.y+bounds.height*windowPoint[1])
+  assert.equal(await run("T3.ghost.visible&&R3.renderer.info.render.frame>window.hoverFrame"),true)
+  await watchFrames()
+  await run("setTool('select')")
+  assert.equal(await run("!T3.ghost.visible&&!T3.place&&R3.renderer.info.render.frame>window.hoverFrame"),true)
+  await settled()
   // Compare actual framebuffer pixels and check the idle pass leaves the scene usable.
   const pixels=await run(`(()=>{
     const {renderer:r,scene:s}=R3,gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
@@ -92,6 +130,6 @@ const {chromium}=require('playwright')
   assert.equal(await run("!R3.refine&&R3.m===mats(true)&&R3.renderer.toneMappingExposure===.95"),true)
   assert.equal(await run('R3.renderer.getContext().getError()'),0)
   assert.deepEqual(errors,[])
-  console.log('Color, selection, idle shading, orbit, Cutaway, Lines and elevation passed',orbit)
+  console.log('Color, hover, grips, placement, selection, idle shading, orbit, Cutaway, Lines and elevation passed',orbit)
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

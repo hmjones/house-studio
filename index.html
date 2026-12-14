@@ -4903,7 +4903,7 @@ function setTool(t){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}if(T3.ghost)T3.ghost.visible=false;dormGhost=null;dimD=null;dimSnap=null;if(['gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','light','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','light','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
@@ -9673,7 +9673,18 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  handles.setAttribute('class','model-grips');handles.setAttribute('aria-hidden','true');
  canvas.after(handles);
  let hot=null,targets=[],lastMarkup='',liveInput=null;
- const setHot=g=>{if(hot===g?.key)return;hot=g?.key;render3(true)};
+ // Hover only changes the SVG grips. Redrawing WebGL would erase the
+ // settled contact shadows and restart refinement on every pointer move.
+ const setHot=g=>{
+  const key=g?.key??null;
+  if(hot===key)return;
+  hot=key;drawGrips(hndAt())
+ };
+ const clearPreview=()=>{
+  T3.place=null;
+  if(ghost.visible){ghost.visible=false;render3(true)}
+ };
+ T3.clearPreview=clearPreview;
  function gripTitle(a,it){
   if(a.kind==='porch'){
    if(it.k==='stepEnd')return it.turn?'Adjust return':'Resize steps';
@@ -9926,8 +9937,9 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(D.edge==='b'){const bt=Math.max(0,Math.min(z1-1,snap(z)));o.sill=bt;o.h=z1-bt}
     clampO(o);toast(D.edge==='l'||D.edge==='r'?`Width ${fmt(o.w)}`:D.edge==='t'?`Head ${fmt(o.sill+o.h)}`:`Sill ${fmt(o.sill)} · height ${fmt(o.h)}`)}
    sel={kind:'opening',id:D.id};live();return}
-  if(e.buttons)return;const h=pick(e),tg=h&&h.object.userData.tag;let cur=view3.mode==='3d'?'grab':'default';ghost.visible=false;for(const board of ghost.children)board.visible=false;T3.place=null;
-  {const hg=hndHit(e);setHot(hg);if(hg){canvas.style.cursor='grab';return}if(rotHit(e)){canvas.style.cursor=CUROTC;return}}
+  if(e.buttons)return;const h=pick(e),tg=h&&h.object.userData.tag,hadPreview=ghost.visible;let cur=view3.mode==='3d'?'grab':'default';
+  {const hg=hndHit(e);setHot(hg);if(hg||rotHit(e)){clearPreview();canvas.style.cursor=hg?'grab':CUROTC;return}}
+  ghost.visible=false;for(const board of ghost.children)board.visible=false;T3.place=null;
   if(tool==='select'&&tg){cur=tg.part==='step'?'grab':'pointer';let ao=tg.kind==='wall'&&openingNear(tg.id,h.point);if(ao&&!(sel&&sel.kind==='opening'&&sel.id===ao.id))ao=null;if((tg.kind==='opening'&&sel&&sel.kind==='opening'&&sel.id===tg.id)||ao){const o=ao||M.openings.find(x=>x.id===tg.id),oh=o&&openingHit(o,h.point);if(oh&&oh.edge)cur=oh.edge==='l'||oh.edge==='r'?'ew-resize':'ns-resize'}}
   if((tool==='door'||tool==='window'||tool==='opening')&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));if(F){const{w,li,ops}=F,{u}=wallFrame(w),L=len(w),Dd=PASTE&&PASTE.type===tool?PASTE:DEF[tool],lz=LVL()[li]&&LVL()[li].z||0,PH=li===curLv?M.wallH:(LVL()[li].h||M.wallH);
     // pointing up into a gable above this floor's plate: a smaller gable window in the wall below, at the pointer's height, under the rake
@@ -9954,11 +9966,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
-  canvas.style.cursor=cur;render3()},{capture:true});
+  canvas.style.cursor=cur;
+  if(hadPreview||ghost.visible)render3(true)
+ },{capture:true});
  const end=e=>{if(!D)return;if(D.type==='cuslide'){const c=CB(D.id);if(c){const dir=(D.moved?Math.sign(D.k):D.side)*((D.ax.x*c.ux+D.ax.y*c.uy)>0?1:-1);if(D.axis===0&&!D.moved){if(cuStep(c,dir))D.moved=true;else toast('That is as far as it goes')}else if(D.axis===1&&!D.moved){const G=cuG(c),bb=cuBody(c);if(cuMoveTo(c,{x:bb.x+G.n.x*D.side*.25,y:bb.y+G.n.y*D.side*.25},.4))D.moved=true}else if(D.moved&&D.axis===0&&!c.free){const st=cuStops(c);if(st){const f=st.F.face,uu={x:c.ux,y:c.uy},t0=(c.x-f.A.x)*uu.x+(c.y-f.A.y)*uu.y,nx=dir>0?st.S.find(v=>v>=t0-1e-6):[...st.S].reverse().find(v=>v<=t0+1e-6);if(nx!=null&&Math.abs(nx-t0)<1){c.x=f.A.x+uu.x*nx;c.y=f.A.y+uu.y*nx}}}live()}}
   const b=D.before,mv=D.moved,hd=D.hnd;D=null;hot=null;gripField(null);if(hd){canvas.style.cursor='grab';R3.consumed=true}R3.controls.enabled=true;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}if(mv){R3.consumed=true;commit(b)}else render3(true)};
  canvas.addEventListener('pointerup',end,{capture:true});canvas.addEventListener('pointercancel',end,{capture:true});
- canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;live()}if(!D){hot=null;ghost.visible=false;render3()}});
+ canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;live()}if(!D){setHot(null);clearPreview()}});
  T3.ghost=ghost}
 
 // ── Embedding API for a host app (ArchRender): load a project, read it back, and take over saving ──
