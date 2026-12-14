@@ -663,7 +663,7 @@ function alignCollinear(){const roomAt=(x,y)=>{const r=M.rooms.find(r=>!r.porch&
    B.a=sh(B.a);B.b=sh(B.b);
    // walls hanging off B's ends follow it, unless they are also tied to the thicker wall, which is not moving
    for(const o of M.walls){if(o===B||o===A||par(o))continue;if([o.a,o.b].some(q=>[A.a,A.b].some(p=>Math.hypot(q.x-p.x,q.y-p.y)<.02)))continue;for(const k of['a','b'])for(const q of olds)if(Math.hypot(o[k].x-q.x,o[k].y-q.y)<.02)o[k]=sh(o[k])}break}}}
-function commit(before){try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear();try{refitRooms()}catch(e){console.warn(e)}followCallouts();JK=null;if(before!==snapshot()){hist.push(before);if(hist.length>120)hist.shift();fut=[];changed()}}
+function commit(before){try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear();try{refitRooms()}catch(e){console.warn(e)}followCallouts();syncFixtureNotes();JK=null;if(before!==snapshot()){hist.push(before);if(hist.length>120)hist.shift();fut=[];changed()}}
 function undo(){if(!hist.length)return;fut.push(snapshot());M=JSON.parse(hist.pop());sel=null;changed()}
 function redo(){if(!fut.length)return;hist.push(snapshot());M=JSON.parse(fut.pop());sel=null;changed()}
 const W=id=>M.walls.find(w=>w.id===id);
@@ -2659,6 +2659,282 @@ function cuMigrate(){if(!LVL().some((L,i)=>(i===curLv?M.cabs:L.cabs||[])?.some(c
 const FIX=()=>M.fix||(M.fix=[]),FX=id=>FIX().find(f=>f.id===id);
 // ---------------------------------------------------------------- lighting library: exterior wall lights
 const LIGHTS=()=>M.lights||(M.lights=[]),LT=id=>LIGHTS().find(l=>l.id===id);
+// The electrical plan is a saved view of a level, not a second building model.
+const fixtureTypes={recessed:'Recessed light',pendant:'Pendant',ceiling:'Ceiling light',sconce:'Wall sconce'};
+const fixtureSymbols=[['auto','By type'],['dot','Dot'],['cross','Cross'],['star','Pendant'],['half','Sconce']];
+const electricLevel=d=>Number(d.parent.slice(3));
+function newLighting(li=curLv){
+ const level=LVL()[li];if(!level)return;
+ const parent='lv:'+li;
+ let d=drawings().find(x=>x.electrical&&x.parent===parent);
+ if(!d){
+  const b=snapshot();
+  d={id:'view:'+uid('dv'),parent,name:level.name+' lighting',scale:.25,electrical:true,ink:'light',hide:['dims','marks','sections','notes','rooms','furniture']};
+  (M.drawings||=[]).push(d);PBC.drawings=false;commit(b)
+ }
+ setTool('select');openDrawing(d.id)
+}
+function ceilingMembers(q,finish){
+ const pieces=[],along=q.w>=q.h;
+ if(finish!=='coffered'&&finish!=='beams')return pieces;
+ for(const vertical of finish==='beams'?[along]:[true,false]){
+  const L=vertical?q.w:q.h,grid=finish==='coffered',count=Math.max(grid?2:1,Math.round(L/4.5));
+  for(let j=grid?0:1;j<=(grid?count:count-1);j++){
+   const width=grid?(j===0||j===count?.35:.45):.5;
+   const u=Math.min(L-width/2,Math.max(width/2,L*j/count));
+   pieces.push({x:q.x+(vertical?u:q.w/2),y:q.y+(vertical?q.h/2:u),w:vertical?width:q.w,h:vertical?q.h:width,drop:grid?.45:.62,vertical})
+  }
+ }
+ return pieces
+}
+function ceilingFields(li){
+ const holes=(M.stairs||[]).filter(st=>st.lv===li).flatMap(stairRects).concat(customCuts(li+1));
+ return levelArr(li,'rooms').filter(r=>!r.porch).flatMap(r=>RRECTS(r).flatMap(q=>entryFloorPieces(q,holes)).map(q=>({r,q,beams:ceilingMembers(q,['cap','vault'].includes(r.ceil)?null:r.ceilF)})))
+}
+function fixturePoint(l,li){
+ if(!l.wallId)return l;
+ const w=levelArr(li,'walls').find(w=>w.id===l.wallId);if(!w)return null;
+ const u=dir(w),N={x:-u.y,y:u.x};
+ const inside=levelArr(li,'rooms').some(r=>!r.porch&&inRm(r,w.a.x+u.x*l.s+N.x*(w.t/2+.2),w.a.y+u.y*l.s+N.y*(w.t/2+.2)));
+ const side=l.side||(li===curLv?extSide(w,N):inside?-1:1)||1;
+ const s=Math.min(len(w),l.s),d=side*(w.t/2+.24);
+ return {x:w.a.x+u.x*s+N.x*d,y:w.a.y+u.y*s+N.y*d,nx:N.x*side,ny:N.y*side}
+}
+function fixtureZ(l,li){
+ if(l.z!=null)return l.z;
+ const room=levelArr(li,'rooms').find(r=>r.id===l.host);
+ return room?.ceil==='cap'?(room.flatHeight??finishedHeight(li)):finishedHeight(li)
+}
+function fixtureAt(type,p,li,fields,existing){
+ if(type==='sconce'||existing?.wallId){
+  let best=null,dist=1.6;
+  for(const w of levelArr(li,'walls')){
+   if(existing&&!existing.fixture&&w.id!==existing.wallId)continue;
+   const u=dir(w),dx=p.x-w.a.x,dy=p.y-w.a.y,s=dx*u.x+dy*u.y,d=dy*u.x-dx*u.y;
+   if(s<.25||s>len(w)-.25||Math.abs(d)>=dist)continue;
+   if(levelArr(li,'openings').some(o=>o.wallId===w.id&&Math.abs(o.s-s)<o.w/2+.3))continue;
+   dist=Math.abs(d);best={wallId:w.id,s:Math.round(s*24)/24,...(existing&&!existing.fixture?{}:{side:Math.sign(d)||1})}
+  }
+  return best
+ }
+ const q={x:Math.round(p.x*24)/24,y:Math.round(p.y*24)/24};
+ const field=fields.find(({q:r})=>q.x>=r.x&&q.y>=r.y&&q.x<=r.x+r.w&&q.y<=r.y+r.h);
+ if(!field)return null;
+ return {...q,host:field.r.id}
+}
+function lightingIsland(li,p,count){
+ const groups=new Map();
+ for(const c of levelArr(li,'cabs'))if(isU(c)&&c.grp){
+  if(!groups.has(c.grp))groups.set(c.grp,[]);
+  groups.get(c.grp).push(c)
+ }
+ for(const [id,list] of groups){
+  const F=cuG(list[0]),rects=list.flatMap(c=>cuRects(c).map(r=>cuRectF(F,cuG(c),r)));
+  const box=[0,1,2,3].map(k=>(k%2?Math.max:Math.min)(...rects.map(r=>r[k])));
+  const gs=M.cgrp?.[id],edge=['left','right','back','front'].indexOf(gs?.seat);
+  if(edge>=0)box[edge]+=(edge%2?1:-1)*(gs.ovh||1);
+  const [a,b,c,d]=box,[x,y]=cuToF(F,p);
+  if(x<a-.3||x>b+.3||y<c-.3||y>d+.3)continue;
+  const wide=b-a>=d-c;
+  return Array.from({length:count},(_,j)=>{
+   const f=(j+.5)/count;
+   return cabPt(F,wide?a+(b-a)*f:(a+b)/2,wide?(c+d)/2:c+(d-c)*f)
+  })
+ }
+ return []
+}
+function lightingLayout(mode,p,li,count=3,rows=2){
+ const fields=ceilingFields(li),type=mode==='row'?'pendant':mode==='grid'?'recessed':mode;
+ let points=[p];
+ if(mode==='row')points=lightingIsland(li,p,count);
+ if(mode==='grid'){
+  const field=fields.find(({q})=>p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h);
+  if(!field)return [];
+  const {q,beams}=field;
+  const centers=(vertical,n)=>{
+   const a=vertical?q.x:q.y,L=vertical?q.w:q.h;
+   const bars=beams.filter(b=>b.vertical===vertical);
+   if(!bars.length)return Array.from({length:n},(_,i)=>a+(i+.5)*L/n);
+   let start=a;const result=[];
+   for(const b of bars){
+    const x=vertical?b.x:b.y,w=vertical?b.w:b.h;
+    if(x-w/2-start>1)result.push((start+x-w/2)/2);
+    start=x+w/2
+   }
+   if(a+L-start>1)result.push((start+a+L)/2);
+   return result
+  };
+  points=centers(true,count).flatMap(x=>centers(false,rows).map(y=>({x,y})))
+ }
+ const existing=levelArr(li,'lights').map(l=>fixturePoint(l,li)).filter(Boolean);
+ return points.map(pt=>fixtureAt(type,pt,li,fields)).filter(Boolean).map(q=>({fixture:true,type,fin:'black',src:'bulb',...q,...(type==='pendant'?{z:6}:type==='sconce'?{z:5.5}:{})}))
+  .filter(l=>{const q=fixturePoint(l,li);return !existing.some(o=>Math.hypot(q.x-o.x,q.y-o.y)<.32)})
+}
+function fixture3d(l,li,{add,mc}){
+ const p=fixturePoint(l,li);if(!p)return;
+ const trim=mc(LFC(l.fin)),shade=mc('#faf6ea'),h=fixtureZ(l,li),ceiling=fixtureZ({...l,z:null},li);
+ const cyl=(a,b,lo,hi,mat,x=p.x,y=p.y)=>{
+  if(hi>lo)add(new THREE.CylinderGeometry(a,b,hi-lo,32),mat,x,(lo+hi)/2,y,0,true,'trim')
+ };
+ if(l.type==='pendant'){
+  cyl(.16,.16,ceiling-.06,ceiling,trim);cyl(.017,.017,h+.62,ceiling-.06,trim);
+  cyl(.09,.09,h+.55,h+.69,trim);cyl(.13,.46,h,h+.57,shade);cyl(.465,.465,h,h+.035,trim)
+ }else if(l.type==='sconce'){
+  const x=p.x-p.nx*.19,y=p.y-p.ny*.19;
+  add(new THREE.BoxGeometry(.22,.55,.09),trim,x,h,y,Math.atan2(p.nx,p.ny),true,'trim');
+  cyl(.035,.035,h-.19,h+.14,trim);cyl(.153,.245,h+.08,h+.46,shade)
+ }else if(l.type==='recessed'){
+  cyl(.23,.23,h-.022,h,trim);cyl(.19,.19,h-.027,h-.022,shade)
+ }else{
+  cyl(.48,.48,h-.08,h,trim);cyl(.44,.39,h-.32,h-.08,shade);cyl(.4,.4,h-.35,h-.32,trim)
+ }
+}
+function fixtureGlyph(l,li,k,d,preview=false){
+ const p=fixturePoint(l,li);if(!p)return '';
+ const r=Math.max(5.5,.28*k),symbol=l.symbol&&l.symbol!=='auto'?l.symbol:({pendant:'star',recessed:'dot',ceiling:'cross'})[l.type]||'half';
+ const path={cross:'M-5 0H5M0 -5V5',star:'M-7 0H7M0 -7V7M-3 -3L3 3M3 -3L-3 3',half:'M-5 0H5A5 5 0 0 1-5 0Z'};
+ const rotate=symbol==='half'&&p.nx!=null?Math.atan2(-p.nx,p.ny)*180/Math.PI:0;
+ const labels=[d.showIds&&M.markBook?.ids[l.id],(d.showHeights||l.noteHeight)&&fmtF(fixtureZ(l,li))+' AFF'].filter(Boolean);
+ const align=l.labelSide||'above',y=align==='below'?r+13:align==='above'?-r-6-(labels.length-1)*11:3;
+ const x=align==='right'?r+6:align==='left'?-r-6:0;
+ const anchor=x>0?'start':x<0?'end':'middle';
+ return '<g data-fixture="'+esc(l.id||'')+'" transform="translate('+p.x*k+' '+p.y*k+')" style="cursor:move" color="'+(preview?'#315bd3':'#17191c')+'">'+
+  '<g transform="scale('+r/5+') rotate('+rotate+')" stroke="currentColor" stroke-width=".86"><circle r="5" fill="white"/>'+
+  (symbol==='dot'?'<circle r="1.45" fill="currentColor"/>':'<path d="'+path[symbol]+'" fill="'+(symbol==='half'?'currentColor':'none')+'"/>')+'</g>'+
+  labels.map((text,i)=>'<text x="'+x+'" y="'+(y+11*i)+'" text-anchor="'+anchor+'" font-size="9.5" fill="currentColor" '+FONT+'>'+esc(text)+'</text>').join('')+'</g>'
+}
+function lightingSVG(d,k,ends,screen){
+ const li=electricLevel(d);let g='';
+ if(!d.hide.includes('beams'))for(const {beams} of ceilingFields(li))for(const b of beams)
+  g+='<rect data-beam="" x="'+(b.x-b.w/2)*k+'" y="'+(b.y-b.h/2)*k+'" width="'+b.w*k+'" height="'+b.h*k+'" fill="none" stroke="#686b71" stroke-dasharray="4 3" stroke-width=".7"/>';
+ if(!d.hide.includes('lighting'))for(const l of levelArr(li,'lights')){
+  const p=fixturePoint(l,li);if(!p)continue;
+  ends.push(p.x,-p.y);g+=fixtureGlyph(l,li,k,d)
+ }
+ return g+(screen?'<g data-light-preview="" pointer-events="none"></g>':'')
+}
+function activeLighting(){const d=SV.kind==='elev'&&drawing(SV.md);return d?.electrical?d:null}
+const electrical={mode:null,id:null,drag:null,count:3,rows:2};
+function resetLighting(){
+ electrical.mode=null;electrical.id=null;electrical.drag=null;
+ if(EV.svg){EV.svg.style.cursor='';fixturePreview([])}
+}
+function fixturePreview(items){
+ const d=activeLighting(),layer=EV.svg?.querySelector('[data-light-preview]');
+ if(!d||!layer)return;
+ const li=electricLevel(d),k=d.scale*DPI;
+ for(const node of EV.svg.querySelectorAll('[data-fixture]'))node.setAttribute('color',node.dataset.fixture===electrical.id?'#315bd3':'#17191c');
+ const status=$('#fixturePreviewCount');
+ if(status)status.textContent=items.length?'Preview · '+items.length+(items.length===1?' light':' lights'):'Move over the plan to preview';
+ layer.innerHTML=items.map(l=>fixtureGlyph(l,li,k,d,true)).join('')
+}
+function lightPointer(e,action){
+ const d=activeLighting();if(!d||tool!=='select')return false;
+ const E=electrical,li=electricLevel(d),lights=levelArr(li,'lights'),p=elevPt(e.clientX,e.clientY);
+ if(action==='down'){
+  if(e.button!==0)return false;
+  if(E.mode){
+   const list=lightingLayout(E.mode,p,li,E.count,E.rows);
+   if(!list.length){toast(E.mode==='row'?'Pick an island countertop.':E.mode==='sconce'?'Pick a clear wall face.':'Pick a clear ceiling area.');return true}
+   const b=snapshot();
+   for(const item of list){item.id=uid('lt');lights.push(item)}
+   if(li===curLv)M.lights=lights;else LVL()[li].lights=lights;
+   d.hide=d.hide.filter(v=>v!=='lighting');resetLighting();E.id=list[0].id;commit(b);return true
+  }
+  const id=e.target.closest('[data-fixture]')?.dataset.fixture,l=lights.find(l=>l.id===id);
+  E.id=l?.id||null;fixturePreview([]);renderInsp();
+  if(!l)return false;
+  E.drag={l,start:p,pos:fixturePoint(l,li)};return true
+ }
+ if(action==='move'&&E.mode&&!e.buttons){
+  EV.svg.style.cursor='crosshair';fixturePreview(lightingLayout(E.mode,p,li,E.count,E.rows));return true
+ }
+ const D=E.drag;if(!D)return false;
+ if(action==='move'){
+  const x=p.x-D.start.x,y=p.y-D.start.y;if(Math.hypot(x,y)<2*elevPx()&&!D.next)return true;
+  D.next=fixtureAt(D.l.type,{x:D.pos.x+x,y:D.pos.y+y},li,ceilingFields(li),D.l);
+  fixturePreview(D.next?[{...D.l,...D.next}]:[]);return true
+ }
+ E.drag=null;fixturePreview([]);
+ if(D.next&&e.type!=='pointercancel'&&lights.includes(D.l)){
+  const before=snapshot();Object.assign(D.l,D.next);commit(before)
+ }
+ return true
+}
+function lightingTools(d){
+ const active=electrical.mode;
+ const buttons={...fixtureTypes,row:'Island row',grid:'Ceiling grid'};
+ const count=(id,title,n)=>kitchenField(id,title,Array.from({length:8},(_,i)=>[i+1,String(i+1)]),n);
+ const toggle=(key,name)=>'<label style="display:flex;gap:8px;margin:9px 0"><input type="checkbox" data-light-opt="'+key+'" '+(d[key]?'checked':'')+'>'+name+'</label>';
+ return '<div class="eyeb">Place lighting</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+
+ Object.entries(buttons).map(([key,name])=>'<button class="btn '+(key===active?'dark':'')+'" data-place-light="'+key+'" style="padding:7px 4px;justify-content:center;font-size:12px">'+name+'</button>').join('')+'</div>'+
+ (active==='row'||active==='grid'?count('lightCount',active==='row'?'Pendants':'Columns',electrical.count):'')+
+ (active==='grid'?count('lightRows','Rows',electrical.rows):'')+
+ (active?'<div id="fixturePreviewCount" style="margin:10px 0;font-size:12px;color:var(--acc)">Move over the plan to preview</div><p class="note">'+(active==='grid'?'Point at a ceiling and click to place the preview. Rows and columns apply on open spans. Beams always center the lights in their bays.':active==='row'?'Click an island to center the row over its counter.':active==='sconce'?'Click near a wall on the side to light.':'Click the ceiling to place a light.')+' Esc cancels.</p>':'')+
+ toggle('showIds','Fixture marks')+toggle('showHeights','Mounting heights')+
+ '<div class="acts"><button class="btn" id="lightingSheet">'+(drawingRef(d.id)?'Open '+esc(drawingRef(d.id)[1]):'Create lighting sheet')+'</button></div>'
+}
+function bindLightingTools(d,change){
+ $('#lightingSheet').onclick=()=>{
+  const existing=SHEETS().find(sh=>sh.views?.some(v=>v.k===d.id));if(existing)return sheetOpen(existing.id);
+  const before=snapshot(),sh=lightingSheet(d);SHEETS().push(sh);commit(before);sheetOpen(sh.id)
+ };
+ for(const b of insp.querySelectorAll('[data-place-light]'))b.onclick=()=>{
+  const mode=b.dataset.placeLight,same=electrical.mode===mode;
+  setTool('select');EV.sel=null;resetLighting();electrical.mode=same?null:mode;renderInsp()
+ };
+ bindSeg('lightCount',v=>{electrical.count=+v;renderInsp()});
+ bindSeg('lightRows',v=>{electrical.rows=+v;renderInsp()});
+ for(const b of insp.querySelectorAll('[data-light-opt]'))b.onchange=()=>change(()=>d[b.dataset.lightOpt]=b.checked)
+}
+function fixturePanel(){
+ const d=activeLighting(),li=d?electricLevel(d):curLv;
+ const l=d?levelArr(li,'lights').find(q=>q.id===electrical.id):sel?.kind==='light'?LT(sel.id):null;
+ if(!l||!d&&!l.fixture||SHV.id)return false;
+ const name=fixtureTypes[l.type]||LTY(l.type).name,host=levelArr(li,'rooms').find(r=>r.id===l.host);
+ const edit=f=>{const b=snapshot();f();commit(b)};
+ insp.innerHTML='<h4>'+esc(name)+'</h4><div class="sub">'+esc(markBook()[l.id])+' · '+esc(host?.name||'Wall')+' · '+esc(LVL()[li].name)+'</div>'+
+ (l.fixture&&!l.wallId?kitchenField('fixtureType','Type',Object.entries(fixtureTypes).filter(([k])=>k!=='sconce'),l.type):'')+
+ kitchenField('fixtureSymbol','Plan symbol',fixtureSymbols,l.symbol||'auto')+
+ levelField('fixtureZ',l.type==='pendant'?'Bottom above floor':l.wallId?'Center above floor':'Mount above floor',fixtureZ(l,li))+
+ (!l.wallId&&l.type!=='pendant'?'<div class="acts"><button class="btn" id="fixtureResetZ">Follow ceiling</button></div>':'')+
+ kitchenField('fixtureFinish','Finish',LFIN,l.fin||'black')+
+ '<label style="display:flex;gap:8px;margin:10px 0"><input type="checkbox" id="fixtureNote" '+(l.noteHeight?'checked':'')+'>Label mounting height</label>'+
+  kitchenField('fixtureLabel','Label position',[['above','Above'],['below','Below'],['left','Left'],['right','Right']],l.labelSide||'above')+
+ '<div class="acts"><button class="btn dark" id="fixtureDone">'+(d?'Done':'Lighting plan')+'</button><button class="btn" id="fixtureDelete">Delete light</button></div>';
+ bindSeg('fixtureType',v=>{l.type=v;l.z=v==='pendant'?Math.min(6,finishedHeight(li)-.75):null});
+ bindSeg('fixtureSymbol',v=>{l.symbol=v});
+ bindSeg('fixtureFinish',v=>{l.fin=v});
+ bindSeg('fixtureLabel',v=>{l.labelSide=v});
+ $('#fixtureNote').onchange=e=>edit(()=>l.noteHeight=e.target.checked);
+ $('#fixtureZ').onchange=e=>{
+  const z=tdParse(e.target.value)?.v;
+  if(!(z>0&&z<=Math.max(fixtureZ({...l,z:null},li),l.wallId?lvH(li):0))){toast('Choose a height between the floor and ceiling.');return renderInsp()}
+  edit(()=>l.z=z)
+ };
+ if($('#fixtureResetZ'))$('#fixtureResetZ').onclick=()=>edit(()=>l.z=null);
+ $('#fixtureDone').onclick=()=>{if(!d)return newLighting(li);resetLighting();renderInsp()};
+ $('#fixtureDelete').onclick=()=>edit(()=>{
+  const a=levelArr(li,'lights');a.splice(a.indexOf(l),1);resetLighting();sel=null
+ });
+ return true
+}
+function syncFixtureNotes(){
+ for(const note of M.enotes||[]){
+  if(note.k!=='dim')continue;
+  const d=drawing(note.view);if(!d?.electrical)continue;
+  const li=electricLevel(d),lights=levelArr(li,'lights');
+  for(const i of [0,1]){
+   const pt=note.pts[i];
+   if(!note.lightRefs)note.lightRefs=[null,null];
+   if(note.lightRefs[i]===null){
+    note.lightRefs[i]=lights.find(l=>{const p=fixturePoint(l,li);return p&&Math.hypot(p.x-pt[0],p.y+pt[1])<.0001})?.id||false
+   }
+   const id=note.lightRefs[i],l=id&&lights.find(o=>o.id===id),p=l&&fixturePoint(l,li);
+   if(p)note.pts[i]=[p.x,-p.y]
+  }
+ }
+}
 // sizes at Medium, in inches: H overall height, W width, P projection from the wall face
 const LTYPES=[
  {id:'taper',name:'Tapered lantern',fam:'lantern',H:24,W:10,P:12,note:'Straight body, glass hood that tapers to a vented chimney'},
@@ -4092,12 +4368,12 @@ function markBook(){
  return ids
 }
 const scheduleNames={doors:'Doors',wins:'Windows',rooms:'Rooms',lights:'Lighting'};
-const scheduleLabels={mark:'Mark',level:'Level',type:'Type',width:'Width',height:'Height',head:'Head',sill:'Sill',from:'From',to:'To',frame:'Frame',material:'Material',roughW:'Rough width',roughH:'Rough height',units:'Units',lites:'Lites',egress:'Egress review',notes:'Remarks',room:'Room',floor:'Floor',walls:'Walls',ceiling:'Ceiling',base:'Base',manufacturer:'Manufacturer',model:'Model',lamp:'Lamp',finish:'Finish'};
+const scheduleLabels={mount:'Mount height',mark:'Mark',level:'Level',type:'Type',width:'Width',height:'Height',head:'Head',sill:'Sill',from:'From',to:'To',frame:'Frame',material:'Material',roughW:'Rough width',roughH:'Rough height',units:'Units',lites:'Lites',egress:'Egress review',notes:'Remarks',room:'Room',floor:'Floor',walls:'Walls',ceiling:'Ceiling',base:'Base',manufacturer:'Manufacturer',model:'Model',lamp:'Lamp',finish:'Finish'};
 const scheduleDefaults={
  doors:['mark','level','type','width','height','from','to','notes'],
  wins:['mark','level','type','width','height','sill','head','units','lites','notes'],
  rooms:['room','level','floor','walls','ceiling','height','base','notes'],
- lights:['mark','level','type','finish','manufacturer','model','lamp','notes']
+ lights:['mark','level','type','finish','mount','manufacturer','model','lamp','notes']
 };
 const scheduleExtra={doors:['frame','material','roughW','roughH','head'],wins:['from','to','frame','material','roughW','roughH','egress'],rooms:[],lights:[]};
 const scheduleOptions=k=>M.tableOptions?.[k]||{};
@@ -4118,7 +4394,7 @@ function scheduleRows(S,k){
    return
   }
   if(k==='lights'){
-   for(const o of levelArr(i,'lights'))add(o,i,'light',{type:LTY(o.type).name,finish:LFIN.find(f=>f[0]===o.fin)?.[1],lamp:o.src==='gas'?'Gas':'Electric'});
+   for(const o of levelArr(i,'lights'))add(o,i,'light',{type:fixtureTypes[o.type]||LTY(o.type).name,mount:fmtF(fixtureZ(o,i)),finish:LFIN.find(f=>f[0]===o.fin)?.[1],lamp:o.src==='gas'?'Gas':'Electric'});
    return
   }
   const groups=new Map(S[k].flatMap(g=>g.ids.map(id=>[id,g])));
@@ -4877,7 +5153,7 @@ function drawRaw(){ensureTypes();syncPorches();try{dimSync()}catch(e){}const r=S
  g+=cuTopsSVG();for(const c of CABS())if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);for(const c of CABS())if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);
  if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
  if(!drawingPrint?.hide.includes('furniture'))for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))g+=furnSVG(f,sel&&sel.kind==='furn'&&sel.id===f.id);if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
- for(const f of FIX())g+=fixSVG(f,sel&&sel.kind==='fix'&&sel.id===f.id);if(!drawingPrint?.hide.includes('lighting'))for(const l of LIGHTS())g+=lightSVG(l,sel&&sel.kind==='light'&&sel.id===l.id);if(tool==='light'&&lightGhost)g+=lightSVG({...LTOOL,...lightGhost,z:0},false,true);if(tool==='bath'&&fixGhost)g+=fixSVG(fixGhost,false,true);
+ for(const f of FIX())g+=fixSVG(f,sel&&sel.kind==='fix'&&sel.id===f.id);if(!drawingPrint?.electrical&&!drawingPrint?.hide.includes('lighting'))for(const l of LIGHTS())if(!l.fixture)g+=lightSVG(l,sel&&sel.kind==='light'&&sel.id===l.id);if(tool==='light'&&lightGhost)g+=lightSVG({...LTOOL,...lightGhost,z:0},false,true);if(tool==='bath'&&fixGhost)g+=fixSVG(fixGhost,false,true);
  if(tool==='cab'&&cabGhost){
   if(cabGhost.island){
    const {G,W,D,left,back,ok,poly}=cabGhost,ink=ok?'#315de5':'#b85d44';
@@ -5053,7 +5329,7 @@ function setHint(){
  update3dHint();
  if(window.SV&&SV.kind==='elev'){$('#hint').innerHTML={dim:'Click a highlighted line or point, then another, keep clicking points to chain more, then click open space where the line goes · middle mouse pans',text:'Click where the note goes, type it, then <kbd>Enter</kbd>',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change'}[tool]||'Drag to pan · scroll to zoom · <kbd>F</kbd> to fit · use Annotate to mark up';return}$('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
-function setTool(t){if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&t!=='select'&&t!=='pan'){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}if(T3.ghost)T3.ghost.visible=false;dormGhost=null;dimD=null;dimSnap=null;if(['callout','floorTools','gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','light','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
+function setTool(t){if(window.EV&&activeLighting())resetLighting();if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&t!=='select'&&t!=='pan'){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}if(T3.ghost)T3.ghost.visible=false;dormGhost=null;dimD=null;dimSnap=null;if(['callout','floorTools','gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','light','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
@@ -5520,6 +5796,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const n=ENOTES().find(q=>q.view===SV.md&&q.id===EV.sel&&q.k==='dim');
   if(n){insp.innerHTML='<h4>Dimension</h4>'+dimensionOptions(n);bindMeasurements(n);return}
  }
+ if(fixturePanel())return;
  if(drawingPanel())return;
  if(interiorPanel())return;
  if(floorItemPanel())return;
@@ -6348,8 +6625,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&r.ceil!=='cap'&&cf!=='drywall'&&!elev){const rects=ceilingRects;for(const q of rects){const tn=edgeHalf?0:0,x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H-.004,along=q.w>=q.h;
      const pm=cf==='beadboard'||cf==='shiplap'?finishTex({kind:'lap',color:'#f3f2ee',exp:cf==='beadboard'?3:7},false):m.wall,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y1,x1,z,y0,x0,z,y0,x0,z,y1,x1,z,y1],3));const uv=(x,y)=>along?[y,x]:[x,y];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y1),...uv(x1,y0),...uv(x0,y0),...uv(x0,y1),...uv(x1,y1)],2));g.computeVertexNormals();add(g,pm,0,0,0,0,false,false);
      const bm=cf==='beams'?(MAT['beamW']||(MAT.beamW=new THREE.MeshStandardMaterial({color:new THREE.Color(r.beamC||'#6e4c34').convertSRGBToLinear(),roughness:.8}))):m.frame;
-     if(cf==='beams'){const span=along?q.h:q.w,L=along?q.w:q.h,n=Math.max(1,Math.round(L/4.5));for(let i=1;i<n;i++){const t=(along?x0:y0)+L*i/n;if(along)add(new THREE.BoxGeometry(.5,.62,span),bm,t,H-.31,(y0+y1)/2,0,true,'trim');else add(new THREE.BoxGeometry(span,.62,.5),bm,(x0+x1)/2,H-.31,t,0,true,'trim')}}
-     if(cf==='coffered'){const nx=Math.max(2,Math.round(q.w/4.5)),ny=Math.max(2,Math.round(q.h/4.5));for(let i=0;i<=nx;i++){const t=x0+q.w*i/nx,w2=(i===0||i===nx)?.35:.45;add(new THREE.BoxGeometry(w2,.45,q.h),bm,Math.min(x1-w2/2,Math.max(x0+w2/2,t)),H-.225,(y0+y1)/2,0,true,'trim')}for(let j=0;j<=ny;j++){const t=y0+q.h*j/ny,w2=(j===0||j===ny)?.35:.45;add(new THREE.BoxGeometry(q.w,.45,w2),bm,(x0+x1)/2,H-.225,Math.min(y1-w2/2,Math.max(y0+w2/2,t)),0,true,'trim')}}
+     for(const b of ceilingMembers(q,cf))add(new THREE.BoxGeometry(b.w,b.drop,b.h),bm,b.x,H-b.drop/2,b.y,0,true,'trim');
      if(cf==='tray'){const bw=Math.min(1.75,Math.min(q.w,q.h)/4),d=.6;add(new THREE.BoxGeometry(q.w,d,bw),m.wall,(x0+x1)/2,H-d/2,y0+bw/2,0,true,'trim');add(new THREE.BoxGeometry(q.w,d,bw),m.wall,(x0+x1)/2,H-d/2,y1-bw/2,0,true,'trim');add(new THREE.BoxGeometry(bw,d,q.h-2*bw),m.wall,x0+bw/2,H-d/2,(y0+y1)/2,0,true,'trim');add(new THREE.BoxGeometry(bw,d,q.h-2*bw),m.wall,x1-bw/2,H-d/2,(y0+y1)/2,0,true,'trim')}}}}
   TAG=null}
  // columns: base, shaft and cap, from the floor up to the roof underside
@@ -6769,7 +7045,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       const pr=[[0,0],[.08,0],[.09,.23],[.13,.25],[.143,.29],[.13,.33],[.095,.36],[.095,.42],[.12,.44],[.12,.47],[.09,.49],[.12,2.03],[.102,2.12],[.08,2.16],[.095,2.22],[.127,2.25],[.127,2.29],[.10,2.31],[.105,2.38],[.14,2.41],[.14,2.46],[0,2.46]].map(([r,z])=>new THREE.Vector2(r,z)),lg=new THREE.LatheGeometry(pr,20),q=cabPt(T.F,x,y);add(lg,body,q.x,0,q.y,0,true,'trim')}
       else for(const g of cuExtrude(T.F,[sq(x,y,.146)],0,2.875))add(g,body,0,0,0,0,true,'trim')}
     }
-    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};light3d(l,lc)}}TAG=null}
+    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};if(l.fixture)fixture3d(l,LI,lc);else light3d(l,lc)}}TAG=null}
  }finally{exitLevel(_lv);GT=G;CLIP=false;GHOSTW=false}}
  {const FD=fdnCalc(),gr=R3.scene.userData.ground;if(gr){gr.position.y=FD?-FD.F.ffh-.02:-.02;/* with a basement and the cut at the first floor, the ground lifts away so you can see down into it */gr.visible=!(FD&&FD.F.type==='basement'&&view3.cut&&view3.cutH<1.5)}
   /* the site in 3D: the ground graded across the lot (flat round the house), driveways, and the lot line */
@@ -8234,7 +8510,7 @@ function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';re
   +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+L.map((l,i)=>it('lv:'+i,l.name,PBIC.plan)).join('')+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add')+(!mainLevel()?it('addlower','Create lower level',PBIC.add,' add'):''),L.length+1+(M.roofs.length?1:0))
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
   +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add')+it('addiel','Room elevations',PBIC.add,' add'),SECS().length)
-  +cat('drawings','Saved Views',drawings().map(d=>it('ev:'+d.id,d.name,PBIC.plan)).join('')+it('adddetail','New drafting detail',PBIC.add,' add')+it('saveview','Duplicate current view',PBIC.add,' add')+it('addcallout','New plan callout',PBIC.add,' add'),drawings().length)
+  +cat('drawings','Saved Views',drawings().map(d=>it('ev:'+d.id,d.name,PBIC.plan)).join('')+it('addlighting','Lighting plan',PBIC.add,' add')+it('adddetail','New drafting detail',PBIC.add,' add')+it('saveview','Duplicate current view',PBIC.add,' add')+it('addcallout','New plan callout',PBIC.add,' add'),drawings().length)
   +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Project schedules',PBIC.sch),1)
   +cat('sht','Sheets',pbSheetsHTML(it,cur),SHEETS().length)+`</div>`;
@@ -8262,6 +8538,15 @@ function newSet(name){const b=snapshot(),st={id:uid('ss'),name:name||'Sheet set 
 function moveSheet(id,setId,beforeId){const sh=SHN(id);if(!sh)return;const b=snapshot();if(setId)sh.set=setId;else delete sh.set;
  if(beforeId&&beforeId!==id){const a=SHEETS(),i=a.indexOf(sh);a.splice(i,1);const j=a.findIndex(x=>x.id===beforeId);a.splice(j<0?a.length:j,0,sh)}commit(b)}
 // the standard construction set, made as real sheets you can open, rearrange and rescale
+function lightingSheet(d,set){
+ const K=sheetKit(),v={id:uid('vp'),k:d.id,x:(K.X0+K.aw/2)/DPI,y:(K.Y0+K.ah/2)/DPI-.36};
+ const existing=SHEETS().filter(sh=>sh.set===set).map(sh=>String(sh.no).toUpperCase());
+ let n=1;while(existing.includes('E'+n))n++;
+ const sh={id:uid('sh'),no:'E'+n,name:d.name,views:[v],...(set?{set}:{})};
+ const bounds=viewportBounds(v);
+ if(bounds&&(bounds.w>K.aw/DPI||bounds.h+.75>K.ah/DPI))v.sc=pickScale(bounds.w/d.scale,bounds.h/d.scale,K.aw/DPI,K.ah/DPI-.75)[0];
+ return sh
+}
 function stdSet(){if(!R3){toast('Open the 3D view once, then try again');return}const K=sheetKit(),{X0,Y0,aw,ah}=K,L=LVL(),ord=mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'],b=snapshot();
  const st={id:uid('ss'),name:'Construction set'};SETS().push(st);let n=0;const no=()=>'A'+(n++),mk=(name,views)=>{const sh={id:uid('sh'),no:no(),name,set:st.id,views:views.map(v=>({id:uid('vp'),...v}))};SHEETS().push(sh);return sh};
  const cx=(X0+aw/2)/DPI,cy=(Y0+ah/2)/DPI,fit=(wFt,hFt,wIn,hIn)=>pickScale(wFt,hFt,wIn,hIn)[0],bb=bbox();
@@ -8278,6 +8563,7 @@ function stdSet(){if(!R3){toast('Open the 3D view once, then try again');return}
  {const SS=XSECS();for(let i=0;i<SS.length;i+=2)pair(SS.slice(i,i+2).map(x=>'sec:'+x.id),'Building sections',1)}
  {const IE=IELS();for(let i=0;i<IE.length;i+=4)pair(IE.slice(i,i+4).map(x=>'sec:'+x.id),'Interior elevations',2)}
  {const S0=schedule();if(hasSchedule(S0))mk('Schedules',[{k:'std:sched',x:(X0+aw/2)/DPI,y:(Y0+ah*.5)/DPI}])}
+ for(const d of drawings().filter(d=>d.electrical).sort((a,b)=>electricLevel(a)-electricLevel(b)))SHEETS().push(lightingSheet(d,st.id));
  commit(b);PBC.sht=false;PBC['set:'+st.id]=false;pbSave();renderPB();toast('Construction set added. Open a sheet to move views or change their scale')}
 // the browser takes views onto a sheet, and sheets into a set
 function pbDrop(el){let hot=null;const clear=()=>{if(hot)hot.classList.remove('pbdrop');hot=null};
@@ -8292,6 +8578,7 @@ function pbDrop(el){let hot=null;const clear=()=>{if(hot)hot.classList.remove('p
 function pbGo(k){const app=$('#app');if(k.startsWith('sh:')){sheetOpen(k.slice(3));return}if(k==='addsht'){newSheet();return}
  if(k.startsWith('set:')){PBC[k]=!PBC[k];pbSave();renderPB();return}if(k.startsWith('addsht:')){newSheet(k.slice(7));return}if(k==='addset'){newSet();return}if(k==='stdset'){stdSet();return}if(k!=='sched'&&k!=='sheets')sheetClose();
  if(k==='saveview')return makeDrawing(drawingParent(),null,true);
+ if(k==='addlighting')return newLighting();
  if(k==='adddetail')return newDetail();
  if(k==='addcallout'){setMode('plan');elevLeave();setTool('callout');return}
  if(k.startsWith('ev:view:'))return openDrawing(k.slice(3));
@@ -8706,11 +8993,12 @@ function drawingPanel(){
  const doors=calloutDoors(d);
  const change=fn=>{const b=snapshot();fn();commit(b)};
  const categories=d.parent==='blank'?[]:plan?[['rooms','Room labels'],['marks','Opening marks'],['dims','Dimensions'],['notes','Plan notes'],['sections','View markers'],['furniture','Furniture'],['lighting','Lighting']]:[['fine','Surface lines']];
- insp.innerHTML='<h4>'+(d.callout?'Callout':d.parent==='blank'?'Drafting detail':'Saved view')+'</h4><div class="sub">'+esc(vpName(d.parent))+(placed?' · '+esc(placed.join(' / ')):' · Unplaced')+'</div>'+
+ if(d.electrical)categories.push(['beams','Ceiling beams']);
+ insp.innerHTML='<h4>'+(d.electrical?'Lighting plan':d.callout?'Callout':d.parent==='blank'?'Drafting detail':'Saved view')+'</h4><div class="sub">'+esc(vpName(d.parent))+(placed?' · '+esc(placed.join(' / ')):' · Unplaced')+'</div>'+
  '<div class="f"><label for="dvName">Name</label><input id="dvName" value="'+esc(d.name)+'"></div>'+
  '<div class="f"><label for="dvScale">Default scale</label><select id="dvScale">'+VSCALES.map(([v,l])=>'<option value="'+v+'" '+(d.scale===v?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></div>'+
  (d.parent==='blank'?'':'<div class="acts"><button class="btn dark" id="dvOpen">'+(SV.md===d.id?'Open source':'Open drawing')+'</button></div>')+
- (SV.md===d.id?draftPanel(d):'')+
+ (SV.md===d.id?(d.electrical?lightingTools(d)+'<details><summary>Drafting</summary>'+draftPanel(d)+'</details>':draftPanel(d)):'')+
  (c?'<div class="eyeb">Crop</div>'+levelField('dvW','Width',c.x1-c.x0)+levelField('dvH','Height',c.y1-c.y0):'')+
   (doors.length?kitchenField('dvFollow','Follow',[['none','Fixed crop'],...doors.map((p,i)=>[p.id,'Door '+(schedule().marks[p.id]||i+1)])],d.anchor?.id||'none'):'')+
   (d.parent!=='blank'&&!d.callout&&SV.md===d.id?'<div class="acts"><button class="btn" id="dvCrop">Crop to screen</button>'+(c?'<button class="btn" id="dvReset">Reset crop</button>':'')+'</div>':'')+
@@ -8723,6 +9011,7 @@ function drawingPanel(){
  $('#dvScale').onchange=e=>change(()=>{d.scale=+e.target.value});
  if($('#dvOpen'))$('#dvOpen').onclick=()=>{if(SV.md!==d.id)return openDrawing(d.id);sel=null;pbGo(plan||d.parent==='fdn'?d.parent:'ev:'+d.parent);renderInsp()};
  if(SV.md===d.id)bindDraftPanel(d,change);
+ if(d.electrical&&SV.md===d.id)bindLightingTools(d,change);
  $('#dvCopy').onclick=()=>makeDrawing(d.id,null,true);
  $('#dvClean').onclick=()=>makeDrawing(d.id,null,false);
  $('#dvRemove').onclick=()=>removeDrawing(d);
@@ -8763,6 +9052,7 @@ function drawingImage(d,sc,screen=false){
  }
  const box=d.crop||bounds,w=(box.x1-box.x0)*k,h=(box.y1-box.y0)*k,vb=[box.x0*k,box.y0*k,w,h];
  let inner=d.ink==='light'?'<g opacity=".45">'+g+'</g>':g;
+ if(d.electrical)inner+=lightingSVG(d,k,ends,screen);
  if(!screen)inner+=annSVG(d.id,x=>x*k,z=>-z*k,k,true);
  return {materialPick,inner,vb,w,h,box,rv,ends:new Float64Array(ends)}
 }
@@ -8778,7 +9068,7 @@ const VSCALES=[[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.37
 const vpName=k=>k==='blank'?'Independent detail':k.startsWith('view:')?drawing(k)?.name||'Missing view':k==='std:cover'?'Cover and contents':k==='std:sched'?'Project schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((mainLevel()?['Lower','Main','Upper','Third','Fourth']:['First','Second','Third','Fourth'])[+k.slice(3)]||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):k==='roof'?'Roof Plan':elevName(k);
 const vpOK=k=>k.startsWith('view:')?!!drawing(k)&&!drawing(k).parent.startsWith('view:')&&(drawing(k).parent==='blank'||vpOK(drawing(k).parent)):k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!LVL()[+k.slice(10)]:k==='fdn'||k==='roof'?true:k.startsWith('lv:')?!!LVL()[+k.slice(3)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
 const vpDefScale=k=>drawing(k)?.scale??(k.startsWith('sec:')&&(SECN(k.slice(4))||{}).room?.5:.25);
-function sheetNextNo(){const n=SHEETS().map(x=>+String(x.no).replace(/\D/g,'')).filter(v=>!isNaN(v));return'A'+(n.length?Math.max(...n)+1:101)}
+function sheetNextNo(){const n=SHEETS().filter(sh=>/^A\d+$/i.test(sh.no)).map(x=>+String(x.no).replace(/\D/g,'')).filter(v=>!isNaN(v));return'A'+(n.length?Math.max(...n)+1:101)}
 // one view drawn at a scale, as an svg fragment with its own viewBox; kept until the model changes
 
 /* ------------------------------------------------------------------ sheet parts that are not drawings: the cover with its contents list, the schedules, and plan notes */
@@ -8935,9 +9225,10 @@ function elevKey(){const n=M.enotes,sh=M.sheets;delete M.enotes;delete M.sheets;
 function mkKey(){return SV.kind==='elev'?SV.md:'plan:'+(fdnView?'fdn':curLv)}
 function mkActive(){return SV.kind==='elev'?MKT.includes(tool):(tool==='leader'||tool==='cloud')}
 function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browser does not support');if(SHV.id)sheetClose();const app=$('#app');if(app.classList.contains('m-3d'))setMode('plan');
+ resetLighting();
  const was=SV.kind==='elev'?SV.md:null;EV.chainRow=null;if(interiorSection(md))sel=null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(!['select','pan',...MKT].includes(tool))setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}elevSync();if(interiorSection(md)||interiorSection(was))renderInsp()}
-function elevLeave(){if(SV.kind!=='elev')return;if(tool==='draft'){tool='select';EV.pen=null}const wasInterior=!!interiorSection(SV.md);SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();if(wasInterior)renderInsp()}
+function elevLeave(){if(SV.kind!=='elev')return;resetLighting();if(tool==='draft'){tool='select';EV.pen=null}const wasInterior=!!interiorSection(SV.md);SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();if(wasInterior)renderInsp()}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(md.startsWith('view:')&&!drawing(md))return elevLeave();if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevKey();
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -8976,7 +9267,7 @@ function elevWheel(e){e.preventDefault();if(!EV.vb)return;if(!(e.ctrlKey||e.meta
 function elevStatus(){if(EV.el)EV.el.querySelector('.evst').textContent=EV.busy?'Updating linework':''}
 function elevRender(){const d=EV.data[SV.md],S=EV.svg;elevStatus();
  if(!d){S.innerHTML=EV.busy?'':`<text x="0" y="0" ${FONT} font-size="1" text-anchor="middle" fill="#8b8e94">Draw walls to see this elevation</text>`;S.dataset.g='';if(!EV.vb){EV.vb={x:-20,y:-10,w:40};elevApplyVB()}return}
- if(S.dataset.g!==SV.md+EV.key[SV.md]){S.innerHTML=d.g;S.dataset.g=SV.md+EV.key[SV.md]}
+ if(S.dataset.g!==SV.md+EV.key[SV.md]){S.innerHTML=d.g;S.dataset.g=SV.md+EV.key[SV.md];if(activeLighting())fixturePreview([])}
  if(!EV.vb)elevFit();else mkRender()}
 function elevFit(){const d=EV.data[SV.md];if(!d)return;const b=d.box,r=EV.el.getBoundingClientRect(),asp=r.height/Math.max(1,r.width),w=Math.max(b.x1-b.x0,(b.y1-b.y0)/asp)*1.08;
  EV.vb={x:(b.x0+b.x1)/2-w/2,y:(b.y0+b.y1)/2-w*asp/2,w};EV.fitW=w;elevApplyVB()}
@@ -8989,6 +9280,7 @@ const elevPx=()=>EV.vb.w/Math.max(1,EV.el.getBoundingClientRect().width);// feet
 function elevDown(e){if(!EV.vb)return;e.preventDefault();EV.svg.setPointerCapture(e.pointerId);EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(EV.ptr.size===1&&tool==='select'&&cheMarqDown(e))return;
  if(EV.ptr.size===2){const[a,b]=[...EV.ptr.values()];EV.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};EV.drag=null;return}
  if(EV.sel){EV.sel=null;mkRender();renderInsp()}
+ if(lightPointer(e,'down'))return;
  if(e.button===0&&ELEVT.includes(tool)){elevPlace(e);return}
  if(e.button===0&&tool==='select'){const tg=elevHit(e);if(tg){const was=sel&&tagKey(sel)===tagKey(tg);selTag(tg);
   const dm=selectedDormer(tg),rv=EV.data[SV.md]?.rv;
@@ -9001,11 +9293,12 @@ function elevDown(e){if(!EV.vb)return;e.preventDefault();EV.svg.setPointerCaptur
  if(sel&&e.button===0){sel=null;changedSel()}EV.drag={k:'pan',c:{x:e.clientX,y:e.clientY},vb:{...EV.vb}};EV.el.classList.add('drag')}
 function elevMove(e){if(!EV.vb)return;if(cheMarqMove(e))return;if(EV.ptr.has(e.pointerId))EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(EV.pinch&&EV.ptr.size===2){const[a,b]=[...EV.ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},px=elevPx();EV.vb.x-=(m.x-EV.pinch.m.x)*px;EV.vb.y-=(m.y-EV.pinch.m.y)*px;elevZoom(EV.pinch.d/Math.max(1,d),m.x,m.y);EV.pinch={d,m};return}
+ if(lightPointer(e,'move'))return;
  if(EV.odrag){opDragMove(EV.odrag,e);return}
  if(!EV.drag&&ELEVT.includes(tool)&&!e.buttons){const P=elevWallPt(e);EV.svg.style.cursor=P?'copy':'not-allowed';EV.place=P?elevGhost(P):null;mkRender()}
  if(!EV.drag&&tool==='select'&&!e.buttons){const tg=elevHit(e),k2=tagKey(tg);if(k2!==EV.hov){EV.hov=k2;EV.svg.style.cursor=tg?(tg.dm?'move':'pointer'):'';elevHL()}}
  const D=EV.drag;if(D&&D.k==='pan'){const px=D.vb.w/Math.max(1,EV.el.getBoundingClientRect().width);EV.vb={x:D.vb.x-(e.clientX-D.c.x)*px,y:D.vb.y-(e.clientY-D.c.y)*px,w:D.vb.w};elevApplyVB()}}
-function elevUp(e){EV.ptr.delete(e.pointerId);if(cheMarqUp())return;if(EV.ptr.size<2)EV.pinch=null;if(EV.odrag){const D=EV.odrag;EV.odrag=null;if(D.k!=='dormer'||e.type!=='pointercancel')opDragEnd(D);elevHL()}EV.drag=null;EV.el.classList.remove('drag')}
+function elevUp(e){EV.ptr.delete(e.pointerId);if(lightPointer(e,'up'))return;if(cheMarqUp())return;if(EV.ptr.size<2)EV.pinch=null;if(EV.odrag){const D=EV.odrag;EV.odrag=null;if(D.k!=='dormer'||e.type!=='pointercancel')opDragEnd(D);elevHL()}EV.drag=null;EV.el.classList.remove('drag')}
 
 // selecting and editing model elements right on an elevation
 function selTag(tg){if(!tg){if(sel){sel=null;changedSel()}return}const key={wall:'walls',opening:'openings',room:'rooms',cab:'cabs',light:'lights'}[tg.kind];
@@ -9315,6 +9608,10 @@ mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=nul
  if(EV.cdrag){EV.cdrag=false;const[a,b]=EV.draft.pts;EV.draft=null;if(Math.abs(b[0]-a[0])*mkScale()>8&&Math.abs(b[1]-a[1])*mkScale()>8)mkNew('cloud',[a,b]);mkDone()}});
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();
+ if(activeLighting()&&tool==='select'&&(electrical.mode||electrical.id)){
+  if(k==='escape'){e.preventDefault();e.stopImmediatePropagation();resetLighting();renderInsp();return}
+  if((k==='delete'||k==='backspace')&&electrical.id&&$('#fixtureDelete')){e.preventDefault();e.stopImmediatePropagation();$('#fixtureDelete').click();return}
+ }
  if((k==='delete'||k==='backspace')&&EV.sel){e.preventDefault();e.stopImmediatePropagation();const b=snapshot();M.enotes=ENOTES().filter(x=>x.id!==EV.sel);EV.sel=null;commit(b);return}
  if(k==='escape'&&tool==='draft'){e.stopImmediatePropagation();EV.boundary=null;EV.sel=null;EV.pen=null;setTool('select');mkRender();renderInsp();return}
  if(k==='escape'&&(EV.draft||EV.sel)){e.stopImmediatePropagation();EV.draft=null;EV.sel=null;mkRender();renderInsp();return}

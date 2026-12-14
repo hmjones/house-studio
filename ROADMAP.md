@@ -40,6 +40,13 @@ Roof warnings are geometric review prompts. Near-corner valley gaps use a tolera
 
 Automatic dimensions are enabled on new room elevations. Existing views can opt in. The strings measure wall-facing cabinets and openings. Use manual annotations for freestanding islands, custom components and oblique conditions. Check label spacing at the final sheet scale.
 
+## 5. Lighting and publishing — in progress
+
+- [x] Add a lighting plan per level, halftone background, dedicated dimensions, ceiling beam outlines, mounting notes, fixture marks and independent symbols. Place pendants over an island and preview a grid centered within beam bays. Add ceiling fixtures, recessed lights and sconces to 3D and the fixture schedule.
+- [x] Exercise E1 and E2 through the canvas and sheet controls in tests/lighting.cjs. Move one pendant, undo, redo, reopen, change the wall and confirm the architectural dimensions remain unchanged. Inspect the two-page LIGHTING_PDF export.
+
+The grid uses the selected rectangular ceiling field, split at floor and stair openings. The user can adjust individual lights after placement. Check sloped ceilings, fixture clearances, host changes and note positions during the full rehearsal.
+
 ## Remaining release checks
 
 5. Produce coordinated lighting views and publish a checked, indexed sheet set. Check full-size PDF scale.
