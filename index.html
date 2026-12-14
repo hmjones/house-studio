@@ -609,7 +609,18 @@ html.dark #insp{background:var(--panel)}
 .ex-colors input::-webkit-color-swatch{border:1px solid #0001;border-radius:6px}
 .ex-colors #ex-hex{width:96px;font:13px ui-monospace,monospace;text-align:center;height:33px}
 .ex-colors #ex-hex:invalid{border-color:#b04134}
-.ex-apply:disabled{opacity:.5}
+.ex-apply:disabled,.ex-save:disabled{opacity:.5}
+.ex-dialog [hidden]{display:none}
+.ex-tabs{margin:0 0 14px}
+.ex-tabs button{cursor:pointer}
+.ex-save{font:inherit;font-weight:500;font-size:13px;border:1px solid var(--line);border-radius:9px;background:none;color:var(--ink);padding:9px;width:100%;margin-top:9px;cursor:pointer}
+.ex-save:hover{background:var(--inset)}
+.ex-result{font-size:12px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere}
+.ex-result:empty{display:none}
+.ex-saved{display:flex;align-items:center;gap:11px}
+.ex-saved .ex-row{min-width:0;flex:1}
+.ex-saved .ex-link{padding:9px 3px}
+.ex-dialog input[type=search]{width:100%;max-width:100%;margin:0 0 10px}
 .ex-apply{background:var(--ink);color:var(--panel);font-size:13px;border-radius:9px;width:100%;padding:9px;margin-top:5px}
 .ex-actions{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .ex-sample{width:100%;height:70px;margin:12px 0}
@@ -5493,6 +5504,73 @@ function exPalette(){
 function exButton(label,action,cls='ex-link'){
  const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=action;return b
 }
+// The library is separate from the active house and its undo history. Only
+// finish fields cross this boundary, never construction or live references.
+const MY_MAT_KEY='houseStudio.myMaterials.v1';
+const MY_MAT_FIELDS='id,kind,name,color,pattern,mortar,rev';
+function materialCopy(row){
+ const {kind,name,color,pattern,mortar}=row;
+ return {kind,name,color,custom:true,...(pattern!=null?{pattern}:{}),...(mortar?{mortar}:{})}
+}
+function validMaterial(r){
+ return r&&typeof r.id==='string'&&Number.isInteger(r.rev)&&Object.hasOwn(EX_CATALOG,r.kind)&&r.kind!=='frame'&&
+  typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&/^#[0-9a-f]{6}$/i.test(r.color)&&
+  EX_MORTARS.some(([,c])=>c===(r.mortar||''))&&
+  (r.kind==='stone'&&r.pattern==null||exteriorOptions(r.kind).some(f=>(f.pattern??null)===(r.pattern??null)))
+}
+function localMaterials(){
+ const rows=JSON.parse(localStorage.getItem(MY_MAT_KEY)||'[]');
+ if(!Array.isArray(rows))throw new Error('Invalid material library');
+ return rows
+}
+function materialTable(){
+ if(!AR.sb||!AR.ok||!AR.user?.id)throw new Error('Account unavailable');
+ return AR.sb.from('studio_user_materials')
+}
+async function myMaterials(kind){
+ const rows=[];
+ if(AR.on){
+  // Fetch again on each visit so a different device's changes are visible.
+  const page=200;
+  for(let start=0;;start+=page){
+   let q=materialTable().select(MY_MAT_FIELDS).eq('user_id',AR.user.id);
+   if(kind)q=q.eq('kind',kind);
+   const {data,error}=await q.order('name').order('id').range(start,start+page-1);
+   if(error)throw error;
+   rows.push(...data);
+   if(data.length<page)break
+  }
+ }else rows.push(...localMaterials());
+ return rows.filter(r=>validMaterial(r)&&(!kind||r.kind===kind)).sort((a,b)=>a.name.localeCompare(b.name))
+}
+async function writeMaterial(f,original){
+ const conflict=()=>{throw Object.assign(new Error('Library changed'),{code:'stale'})};
+ const fields=f&&{name:f.name.trim(),color:f.color,pattern:f.pattern??null,mortar:f.mortar||null};
+ if(f&&!validMaterial({...fields,kind:f.kind,id:'',rev:1}))throw new Error('Invalid material');
+ if(AR.on){
+  const table=materialTable();
+  let q;
+  if(!original)q=table.insert({...fields,kind:f.kind});
+  else{
+   q=f?table.update({...fields,rev:original.rev+1}):table.delete();
+   q=q.eq('user_id',AR.user.id).eq('id',original.id).eq('rev',original.rev)
+  }
+  const {data,error}=await q.select('id');
+  if(error)throw error;
+  if(!data?.length)conflict();
+  return
+ }
+ const rows=localMaterials();
+ const i=original?rows.findIndex(r=>r.id===original.id&&r.rev===original.rev):rows.length;
+ if(i<0)conflict();
+ if(!f)rows.splice(i,1);
+ else{
+  if(rows.some((r,j)=>i!==j&&r.kind===f.kind&&r.name.toLowerCase()===fields.name.toLowerCase()))
+   throw Object.assign(new Error('Duplicate name'),{code:'23505'});
+  rows[i]={...fields,kind:f.kind,id:original?.id||uid('finish'),rev:(original?.rev||0)+1}
+ }
+ localStorage.setItem(MY_MAT_KEY,JSON.stringify(rows))
+}
 function openFinishes(initial){
  if(exDialog)return;
  sxClose();
@@ -5547,31 +5625,129 @@ function openFinishes(initial){
   d.scrollTop=0;
   return d.lastChild
  }
+ // Keep the draft and the selected surface intact while browsing the library.
+ function libraryTabs(parent,s,restorePreview){
+  const nav=document.createElement('div'),standard=document.createElement('div'),library=document.createElement('div');
+  nav.className='ex-coat ex-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','Material source');
+  const builtIn=exButton(s?'Standard':'Project materials',()=>{show(false);restorePreview?.()},'');
+  const mine=exButton('My Materials',()=>show(true),'');
+  nav.append(builtIn,mine);parent.append(nav,standard,library);
+  let request=0;
+  async function show(saved){
+   const serial=++request;
+   clear();
+   standard.hidden=saved;library.hidden=!saved;
+   builtIn.setAttribute('aria-pressed',!saved);mine.setAttribute('aria-pressed',saved);
+   if(!saved)return;
+   const status=exHint('Loading materials…');status.setAttribute('role','status');
+   library.replaceChildren(status);
+   let rows;
+   try{rows=await myMaterials(s?.kind)}
+   catch{
+    if(serial!==request||!library.isConnected)return;
+    status.textContent=AR.on?'Couldn’t load your account materials.':'Couldn’t read materials in this browser.';
+    library.append(exButton('Try again',()=>show(true)));return
+   }
+   if(serial!==request||!library.isConnected)return;
+   const where=AR.on?'your account':'this browser';
+   if(!rows.length){
+    status.textContent='No '+(s?EX_LABELS[s.kind].toLowerCase()+' ':'')+'finishes saved in '+where+' yet. Choose a finish and select “Save to My Materials” to reuse it in another house.';
+    library.append(exButton(s?'Browse standard finishes':'Browse project materials',()=>show(false)));return
+   }
+   status.textContent='Saved in '+where+'. '+(s?'Choose a finish to apply a copy here.':'Choose a finish to set the matching project material.');
+   const list=document.createElement('div');
+   const render=filter=>{
+    list.replaceChildren();
+    for(const r of rows){
+     const f=materialCopy(r),target=s||exProject(f.kind);
+     if(filter&&!(f.name+' '+EX_LABELS[f.kind]).toLowerCase().includes(filter))continue;
+     const line=document.createElement('div');line.className='ex-saved';
+     const b=exRow({value:f,kind:f.kind,key:'saved:'+r.id},EX_LABELS[f.kind],()=>close(target,{...f}));
+     b.removeAttribute('aria-haspopup');
+     b.title='Apply '+f.name+' to '+target.scope.toLowerCase();
+     let active=false;
+     b.onpointermove=()=>{if(!active){active=true;preview(target,f)}};
+     b.onpointerleave=()=>{active=false;preview(null)};
+     b.onfocus=()=>preview(target,f);b.onblur=()=>preview(null);
+     const edit=exButton('Edit',()=>{
+      const previous=[...d.childNodes];
+      picker({...target,value:f},()=>{clear();d.replaceChildren(...previous);show(true);mine.focus()},r)
+     });
+     edit.setAttribute('aria-label','Edit '+f.name);
+     line.append(b,edit);list.append(line)
+    }
+    if(!list.childElementCount)list.append(exHint('No matching finishes.'))
+   };
+   if(rows.length>6){
+    const search=document.createElement('input');search.type='search';search.placeholder='Search saved materials';
+    search.setAttribute('aria-label',search.placeholder);search.oninput=()=>render(search.value.trim().toLowerCase());library.append(search)
+   }
+   library.append(list);render('')
+  }
+  show(false);
+  return standard
+ }
+ function saveControls(body,record,back,form,read){
+  const note=exHint('');note.className='ex-result';note.setAttribute('role','status');
+  form.addEventListener('input',()=>{note.textContent=''});
+  const save=exButton(record?'Save changes':'Save to My Materials',()=>submit(false),record?'ex-apply':'ex-save');
+  const remove=exButton('Delete material',()=>submit(true));
+  async function submit(deleting){
+   const f=read(),name=form.querySelector('#ex-name'),hex=form.querySelector('#ex-hex');
+   if(deleting){
+    if(!confirm('Delete “'+record.name+'” from My Materials? Existing houses will keep their finishes.'))return
+   }else{
+    if(hex&&!hex.reportValidity())return;
+    if(name.closest('.ex-draft').hidden||!name.value.trim()){
+     name.closest('.ex-draft').hidden=false;
+     if(form.tagName==='DETAILS')form.open=true;
+     name.value=name.value.trim()||f.name;name.focus();name.select();
+     note.textContent='Name this finish, then save it to '+(AR.on?'your account.':'this browser.');return
+    }
+    f.name=name.value.trim()
+   }
+   note.textContent=deleting?'Deleting…':'Saving…';save.disabled=remove.disabled=true;
+   try{
+    await writeMaterial(deleting?null:f,record);
+    if(!body.isConnected)return;
+    if(record){back();return}
+    note.textContent='Saved “'+f.name+'” to My Materials '+(AR.on?'in your account.':'in this browser.')
+   }catch(err){
+    note.textContent=err.code==='23505'?'You already have a finish with this name here. Choose another name or edit the saved finish.':
+     err.code==='stale'?'This finish changed elsewhere. Reopen My Materials to get the latest version.':
+     AR.on?'Couldn’t sync My Materials. Check your connection and try again.':'Couldn’t save changes. Check browser storage and try again.'
+   }finally{save.disabled=remove.disabled=false}
+  }
+  body.append(save,note);
+  if(record)body.append(remove)
+ }
  function palette(){
-  const body=header('Project materials','Exterior finishes',initial?()=>picker(initial):null);
+  const body=libraryTabs(header('Materials','Exterior finishes',initial?()=>picker(initial):null));
   body.innerHTML='<p class="ex-help">Choose a finish to update all linked surfaces. Individual overrides stay in place.</p>';
   for(const [title,keys]of [['Siding and trim',['trim','lap','bb','shingle','stucco','paint']],['Masonry',['brick','stone','parged']],['Roof and porch',['roof','deck']]]){
    const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div);
    for(const k of keys){const s=exProject(k);body.append(exRow(s,EX_LABELS[k],()=>picker(s,palette)))}
   }
  }
- function picker(s,back){
+ function picker(s,back,record=null){
   const project=s.key.startsWith('project:'),k=s.kind;
-  const body=header(EX_LABELS[k],project?'Project materials':s.scope,back);
+  const content=header(EX_LABELS[k],record?'Edit saved material':project?'Project materials':s.scope,back);
+  const body=record||k==='frame'||k==='deck'?content:libraryTabs(content,s,()=>revert());
   const help=document.createElement('p');help.className='ex-help';
   help.textContent=k==='trim'?'Updates exterior casings, roof trim and painted porch trim throughout the project.':
    project?'Applies to every linked '+(k==='roof'?'roof.':k==='brick'?'brick surface, including rowlocks.':EX_LABELS[k].toLowerCase()+' surface.'):
    s.scope==='Wall type'?'Updates walls of this type that use the shared finish.':
    s.own?'This finish is independent. Use '+s.source.toLowerCase()+' to restore the link.':'Using '+s.source.toLowerCase()+'. Choose a finish to override it here.';
+  if(record)help.textContent='Changes apply only to My Materials. Houses using this finish keep their own copies.';
   body.append(help);
-  if(R3&&!hidden3d()&&view3.mode==='3d'&&!visible()){
+  if(!record&&R3&&!hidden3d()&&view3.mode==='3d'&&!visible()){
    body.append(exButton('Switch to Color for live previews',()=>{$('#lookbtn').click();picker(s,back)}))
   }
   const grid=document.createElement('div');grid.className='ex-grid';body.append(grid);
   let draft={...s.value},custom=null,hovered=null;
   const revert=()=>preview(custom&&custom.querySelector('.ex-draft')?.hidden===false&&(custom.tagName!=='DETAILS'||custom.open)?s:null,draft);
   const choose=f=>close(s,f);
-  for(const f of exteriorOptions(k)){
+  for(const f of record?[]:exteriorOptions(k)){
    const b=exButton(f.name,()=>choose(f),'ex-card');b.dataset.name=f.name;
    b.setAttribute('aria-pressed',f.name===s.value.name&&f.color===s.value.color&&!s.value.mortar);
    b.prepend(exSample(f));grid.append(b);
@@ -5595,8 +5771,12 @@ function openFinishes(initial){
    if(mortar)mortar.value=draft.mortar||'';
    let painted=brick&&draft.pattern==='painted',sample;
    const bare=painted?exteriorOptions('brick')[0]:s.value;
+   if(record){
+    custom.open=true;panel.hidden=false;input.placeholder='Required';
+    sample=exSample(draft);sample.className='ex-sample';panel.prepend(sample)
+   }
    const apply=exButton('Apply finish',()=>{draft.name=input.value.trim()||draft.name;choose(draft)},'ex-apply');
-   panel.append(apply);
+   if(!record)panel.append(apply);
    const recent=document.createElement('div');
    if((paint||brick)&&M.recentExteriorPaint?.length){
     recent.className='ex-recent';recent.innerHTML='<span>Recent colors</span>';
@@ -5615,6 +5795,7 @@ function openFinishes(initial){
    }
    color.value=brick&&!painted?'#ebe7df':draft.color;sync();
    function update(){
+    body.querySelector('.ex-result').textContent='';
     const base=brick&&!painted?bare:s.value;
     draft={...base,custom:true,name:painted?'Painted brick':paint?'Custom '+EX_LABELS[k].toLowerCase():base.name};
     if(!brick||painted)draft.color=color.value;
@@ -5639,8 +5820,10 @@ function openFinishes(initial){
     color.value='#'+v;update()
    };
    hex.onfocus=()=>hex.select();
-   hex.onkeydown=e=>{if(e.key==='Enter'&&hex.reportValidity()&&!panel.hidden)apply.click()};
-   if(custom.tagName==='DETAILS')custom.ontoggle=()=>{if(!custom.open)preview(null);else revert()}
+   hex.onkeydown=e=>{if(e.key==='Enter'&&hex.reportValidity()&&!panel.hidden)(record?body:panel).querySelector('.ex-apply').click()};
+   if(custom.tagName==='DETAILS')custom.ontoggle=()=>{if(!custom.open)preview(null);else revert()};
+   saveControls(body,record,back,custom,()=>({...draft}));
+   if(record)return
   }
   const actions=document.createElement('div');actions.className='ex-actions';
   if(s.own){

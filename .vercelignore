@@ -2,3 +2,4 @@ tests/
 WORKLOG.md
 README.md
 *.py
+supabase/
