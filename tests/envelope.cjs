@@ -85,6 +85,24 @@ const {chromium}=require('playwright')
   assert.deepEqual(diagnostics[1],[true,false])
   assert.match(diagnostics[2].join(' '),/coincident roof edge/)
   assert.match(diagnostics[2].join(' '),/wall height/)
+  // The roof is carried by raised eave walls downstairs. Rendering another
+  // floor must still use those walls to decide whether the window fits.
+  await run(`setMode('plan');M=blankModel();curLv=0;sel=null;ensureTypes()
+   addRoom(-8,-12,16,24,'Studio')
+   for(const w of M.walls)if(w.a.x===w.b.x)w.ht=14
+   Object.assign(addRoofRect(-8,-12,8,12,'gable'),{ridge:'y',pitch:12})
+   addLevel();M.walls=[];addRoom(-8,-12,16,24,'Loft')
+   addOpening('window',0,12,8,{h:5,sill:2})
+   changed();switchLevel(0);build3dMain()`)
+  const bearing=()=>run(`(()=>{
+   const roof=M.roofs[0],op=levelArr(1,'openings')[0],wall=levelArr(1,'walls').find(w=>w.id===op.wallId)
+   const pass=enterLevel(1)
+   try{return [plateOff(roof,'x0'),plateOff(roof,'x1'),opFits(op,wall,0),BLOCKED.has(op.id)]}
+   finally{exitLevel(pass)}
+  })()`)
+  assert.deepEqual(await bearing(),[5,5,true,false])
+  await run('switchLevel(1);build3dMain()')
+  assert.deepEqual(await bearing(),[5,5,true,false])
   assert.deepEqual(errors,[])
   console.log('Roof and ceiling checks passed')
  }finally{await browser.close()}

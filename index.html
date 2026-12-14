@@ -4353,7 +4353,8 @@ function shutFit(o,w){if(!o.shut||o.shut==='none'||!w)return[];const FR=facadeRu
  const fits=(sd,T)=>{const x0=sd<0?me.s0-T:me.s1,x1=x0+T;if(x0<FR.lo+.05||x1>FR.hi-.05)return false;return!FR.ops.some(q=>{if(q.o===o)return false;const[z0,z1]=zone(q);return z0<x1+gap&&z1>x0-gap})};
  if(PL.length>1)return PL.every(q=>fits(q.sd,shutTot(q)))?PL:[];const q=PL[0];return fits(q.sd,shutTot(q))?[q]:fits(-q.sd,shutTot(q))?[{sd:-q.sd,ws:q.ws}]:[]}
 /* ------------------------------------------------------------------ door and window schedule */
-function levelArr(i,k){return i===curLv?(M[k]||[]):(LVL()[i][k]||[])}
+// During a section or 3D pass M holds the temporary level. The selected floor is stashed in LVL().
+function levelArr(i,k){return i===(SWP?.i??curLv)?(M[k]||[]):(LVL()[i][k]||[])}
 // Marks belong to project IDs. Keep retired numbers reserved across saves and copies.
 function markBook(){
  const book=M.markBook||(M.markBook={ids:{},last:{D:0,W:0,L:0}}),ids=book.ids;

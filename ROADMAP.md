@@ -53,3 +53,7 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 ## Remaining release checks
 
 6. Build a private project from scratch, revise level height, dormer and sheet number, undo and redo, reopen and compare all 15 exported sheets.
+
+### Rehearsal findings
+
+- A4, A6, A9 — Rendering a different floor could substitute its walls for the walls supporting a raised gable. This incorrectly suppressed upper windows and interrupted the siding. Fixed the level lookup and added a regression in tests/envelope.cjs that checks the bearing height and window from both floors.
