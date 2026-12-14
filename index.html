@@ -7746,6 +7746,11 @@ function slabOutlineSVG(){
 // of model symbols and visible section cuts without moving the room itself.
 function planTagObstacles(ceilingLines){
  const boxes=customCuts(curLv).concat(STAIRS().filter(st=>st.lv===curLv||st.lv===curLv-1).map(stairRect),CABS().flatMap(cabRects));
+ // A seating overhang can reach well beyond the island cabinet boxes.
+ if(CUN().some(c=>c.grp))for(const top of cuTops())if(top.grp)for(const loop of top.loops){
+  const pts=loop.map(([x,y])=>cabPt(top.F,x,y)),xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);
+  boxes.push({x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)})
+ }
  const box=(a,b)=>boxes.push({x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y)});
  const segment=(a,b)=>boxes.push({x0:Math.min(a.x,b.x),x1:Math.max(a.x,b.x),y0:Math.min(a.y,b.y),y1:Math.max(a.y,b.y),a,b});
  for(const [a,b] of ceilingLines)segment({x:a[0],y:a[1]},{x:b[0],y:b[1]});
@@ -8553,7 +8558,7 @@ function interiorDims(sc){
  if(!sc?.chains)return [];
  const li=sc.li||0,walls=levelArr(li,'walls'),room=levelArr(li,'rooms').find(o=>o.id===sc.room);
  if(!room)return [];
- const cut=secLive(sc),{n}=secDir(cut),project=p=>-n.y*p.x+n.x*p.y,depth=p=>n.x*(p.x-cut.a.x)+n.y*(p.y-cut.a.y);
+ const cut=secLive({...sc,beyond:0}),{n}=secDir(cut),project=p=>-n.y*p.x+n.x*p.y,depth=p=>n.x*(p.x-cut.a.x)+n.y*(p.y-cut.a.y);
  const floor=lvZ(li),ceil=floor+finishedHeight(li);
  const rect=netRects(room,walls)[0],edges=[rect.x,rect.x+rect.w].flatMap(x=>[rect.y,rect.y+rect.h].map(y=>project({x,y})));
  const left=Math.min(...edges),right=Math.max(...edges);
@@ -8592,6 +8597,8 @@ function interiorPanel(){
  const sc=interiorSection(SV.md);if(!sc)return false;
  const key=EV.chainRow||'base',d=rowStyle(sc,key);
  insp.innerHTML='<h4>'+esc(sc.name)+'</h4><div class="sub">Interior elevation · '+esc(LVL()[sc.li||0].name)+'</div>'+
+ levelField('ieBeyond','Depth past wall',sc.beyond||0)+
+ '<p class="note">Increase the depth to see the next room through an opening. Dimensions stay on this wall.</p>'+
  kitchenField('ieChains','Live dimensions',[['on','On'],['off','Off']],sc.chains?'on':'off')+
  (sc.chains?kitchenField('ieRow','Dimension string',Object.entries(interiorRows),key)+
  kitchenField('ieVisible','Show string',[['on','Yes'],['off','No']],d.hidden?'off':'on')+
@@ -8609,6 +8616,13 @@ function interiorPanel(){
   const value=tdParse(e.target.value)?.v;if(!Number.isFinite(value)||value<.1||value>8)return renderInsp();
   const before=snapshot();edit({offset:Math.sign(d.offset)*value});commit(before)
  };
+ $('#ieBeyond').onchange=e=>{
+  const v=tdParse(e.target.value);
+  if(!v||v.rel||!Number.isFinite(v.v)||v.v<0||v.v>200){
+   toast('Enter a depth from 0 to 200 feet');return renderInsp()
+  }
+  const before=snapshot();sc.beyond=v.v;commit(before)
+ };
  $('#ieFit').onclick=elevFit;return true
 }
 function interiorPadding(sc){
@@ -8622,7 +8636,7 @@ function interiorPadding(sc){
 function ielDefs(rm,li){const L=LVL()[li]||LVL()[0],z=L.z||0,h=L.h||M.wallH,cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,e=.45;
  return{n:{a:{x:rm.x-e,y:cy},b:{x:rm.x+rm.w+e,y:cy},depth:rm.h/2+e},s:{a:{x:rm.x+rm.w+e,y:cy},b:{x:rm.x-e,y:cy},depth:rm.h/2+e},e:{a:{x:cx,y:rm.y-e},b:{x:cx,y:rm.y+rm.h+e},depth:rm.w/2+e},w:{a:{x:cx,y:rm.y+rm.h+e},b:{x:cx,y:rm.y-e},depth:rm.w/2+e},z0:z-.35,z1:z+h+.6}}
 function ielLive(sc){return secLive(sc)}
-function ielLive0(sc){const rm=levelArr(sc.li,'rooms').find(r=>r.id===sc.room);if(!rm)return sc;const D=ielDefs(rm,sc.li),d=D[sc.dir];return{...sc,a:d.a,b:d.b,depth:d.depth,z0:D.z0,z1:D.z1}}
+function ielLive0(sc){const rm=levelArr(sc.li,'rooms').find(r=>r.id===sc.room);if(!rm)return sc;const D=ielDefs(rm,sc.li),d=D[sc.dir];return{...sc,a:d.a,b:d.b,depth:d.depth+(sc.beyond||0),z0:D.z0,z1:D.z1}}
 function ielAdd(rm,li){const g=uid('ie'),D=ielDefs(rm,li);for(const d of['n','e','s','w'])SECS().push({id:uid('sc'),kind:'iel',chains:true,g,room:rm.id,li,dir:d,name:`${rm.name||'Room'} ${IELD[d]}`,a:D[d].a,b:D[d].b,flip:false,depth:D[d].depth,z0:D.z0,z1:D.z1});return g}
 const IELS=()=>SECS().filter(x=>x.room),XSECS=()=>SECS().filter(x=>!x.room);
 // a section drawn inside a room is cropped to it: from wall to wall, floor to ceiling, and only as deep as the room, so it reads as an interior elevation

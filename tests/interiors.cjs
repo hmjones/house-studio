@@ -52,6 +52,11 @@ const {chromium}=require('playwright')
   await page.locator('#insp [data-open]').first().click()
   await page.waitForFunction(()=>window.check("!!EV.data[SV.md]"))
   assert.equal(await run('interiorSection(SV.md).dir'),'n')
+  await page.locator('#ieBeyond').fill("8'")
+  await page.locator('#ieBeyond').press('Tab')
+  await pause()
+  assert.equal(await run('secLive(IELS()[0]).depth'),14.45)
+  assert.equal(await run('secLive(IELS()[2]).depth'),6.45)
   const base=()=>run("interiorDims(IELS()[0]).filter(d=>d.autoRow==='base').map(n=>Math.round((n.pts[1][0]-n.pts[0][0])*12))")
   assert.deepEqual(await base(),[24,6,36,24])
   assert.equal(await run("splashStrips(CUN()[1],cuG(CUN()[1]))[0][2]<3.5"),true)
@@ -93,6 +98,23 @@ const {chromium}=require('playwright')
    const z=Object.values(im.R.lines).flatMap(lines=>lines.filter((_,i)=>i%2).map(y=>y+im.cy))
    return z.length>0&&Math.min(...z)>=lvZ(sc.li)&&Math.min(...z)<lvZ(sc.li)+.01
   })`))
+  assert.equal(await run('IELS()[0].beyond'),8)
+  assert.deepEqual(await run(`(()=>{
+    const before=snapshot()
+    try{
+     addRoom(-15,6,14,10,'Dining')
+     addOpening('window',-8,16,4,{h:5,sill:2})
+     changed()
+     const id=M.openings.at(-1).id,s=IELS().find(s=>s.dir==='s')
+     const visible=()=>{
+      const R=captureElev('sec:'+s.id,.5).R
+      return Object.keys(R.byTag).some(k=>R.tags[k]?.id===id&&R.byTag[k].length>0)
+     }
+     const dims=()=>interiorDims(s).map(d=>d.pts)
+     const a=visible(),points=dims();s.beyond=11;changed()
+     return [a,visible(),JSON.stringify(points)===JSON.stringify(dims())]
+    }finally{M=JSON.parse(before);changed()}
+  })()`),[false,true,true])
   if(process.env.INTERIOR_PDF){
    const download=page.waitForEvent('download',{timeout:60000})
    await run('(async()=>exportPdf(await buildMySheets()))()')

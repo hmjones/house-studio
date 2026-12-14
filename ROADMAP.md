@@ -56,6 +56,9 @@ The grid uses the selected rectangular ceiling field, split at floor and stair o
 
 ### Rehearsal findings
 
+- A13 — Set Depth past wall on one interior elevation to show a window through a cased opening. Verify the selected elevation alone changes depth, the opening dimensions remain on the original wall and the depth survives reopening.
+- A3 — Include the countertop seating overhang when finding clear space for a kitchen label. Verify the exported label clears the counter.
+
 - A7 — The side stair was above the sloping grade. Add a level approach with a retaining wall linked to the step. Test dimensions, undo, redo, plan output and mesh creation. Verify the private elevation and both saved revisions.
 
 - A2–A4 — Position printed room labels in available space away from fixtures, cabinets, door swings, opening marks, ceiling breaks and section lines. Verify that a tag returns to center when the obstruction is removed. Very tight rooms still require a visual check.
