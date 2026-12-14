@@ -122,6 +122,23 @@ const {chromium}=require('playwright')
   assert.ok(mix[1]&&!mix[2])
   assert.match(mix[3],/A[0-9.]+ [0-9.]+ 0 [01] [01]/)
   assert.equal(await run("drawingRef(drawings()[0].id)[1]"),'A10')
+  await run(`sheetClose();elevLeave();setTool('select');
+   const unit=addCab({u:2,t:'door',x:0,y:0,ux:1,uy:0,w:30.375/12});
+   dimD={dir:'h',pts:cuPoly(unit).slice(0,2).map(p=>snapDim(p,.001).p)};
+   dimPlace({x:0,y:-2});sel={kind:'dim',id:DIMS().at(-1).id};changedSel()`)
+  assert.equal(await run("measuredText(dimGeo(DMN(sel.id)).v,DMN(sel.id))"),'30 3/8"')
+  assert.equal(await page.locator('[data-witness]').count(),2)
+  await run('CUN().at(-1).x+=2;dimSync()')
+  assert.equal(await run('DMN(sel.id).a.x'),2-30.375/24)
+  for(const [id,v] of [['measurePrecision','2'],['measureWitness','a']]){
+   await page.locator('#'+id+' .sxb').click()
+   await page.locator('#'+id+' [data-v="'+v+'"]').click()
+  }
+  assert.equal(await run("measuredText(dimGeo(DMN(sel.id)).v,DMN(sel.id))"),'30 1/2"')
+  assert.equal(await run("witnessOn(DMN(sel.id),'b')"),false)
+  await page.fill('#dimOffset',"1' 6\"")
+  await page.locator('#dimOffset').blur()
+  assert.equal(await run('DMN(sel.id).at'),-1.5)
   assert.deepEqual(errors,[])
   console.log('Saved view and callout checks passed')
  }finally{await browser.close()}
