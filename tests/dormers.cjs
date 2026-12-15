@@ -232,7 +232,76 @@ const {chromium}=require('playwright')
   assert.equal((await dormer()).h,7)
   await run('PID=newPID();saveNow();openProject(PID)')
   await garageWindow(7)
+
+  // New and previously saved libraries get independent 2x4 and 2x6 veneer
+  // types. Do not reset an edited type or re-add a type deleted by the user.
+  assert.deepEqual(await run(`[wtThick(WT('wt-brick4'))*12,veneerIn(WT('wt-brick4')),
+   WT('wt-brick4').layers.find(l=>l.fn==='structure').t,wtThick(WT('wt-brick'))*12]`),[9.125,4.625,3.5,11.125])
+  assert.ok(await run(`(()=>{
+   const old=WT('wt-brick');old.name='Custom 2x6';
+   M.wallTypes=M.wallTypes.filter(t=>t.id!=='wt-brick4');delete M.wallTypeVersion;
+   const t=WT('wt-brick4');t.name='Custom 2x4';
+   const ok=WT('wt-brick').name==='Custom 2x6'&&WT(t.id).name==='Custom 2x4'&&
+    WTS().filter(x=>x.id===t.id).length===1&&t.layers[0]!==old.layers[0];
+   M.wallTypes=WTS().filter(x=>x!==t);
+   const deleted=!WT(t.id);delete M.wallTypeVersion;WTS();
+   return ok&&deleted
+  })()`))
+  await run("sel={kind:'wall',id:M.walls.find(w=>w.a.x===10&&w.b.x===10).id};changedSel()")
+  await page.selectOption('#wtype','wt-brick4')
+  assert.equal(await run("W(sel.id).t*12"),9.125)
+  await run('undo()')
+  const changeWall=async (name,type)=>{
+   await select();await part(name);await page.selectOption('#dwt',type)
+   assert.equal(await page.inputValue('#dwt'),type)
+  }
+  const windowDetails=async()=>{
+   await select();await part('Window')
+   await page.locator('#insp .prop-tabs button',{hasText:'Details'}).click()
+  }
+  const windowDepth=()=>run(`(()=>{
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const dm=DORS()[0],g=dormerGeo(dm),sill=g.hP+g.curb;
+   const at=(t,h)=>{
+    const p=g.toW(t,-1,h);
+    const ray=new THREE.Raycaster(new THREE.Vector3(p[0],h,p[1]),new THREE.Vector3(-g.d.x,0,-g.d.y),0,2);
+    const hit=ray.intersectObject(R3.group,true).find(x=>x.object.isMesh&&x.object.userData.tag?.dm===dm.id);
+    return hit&&[hit.object.userData.tag.kind,hit.distance-1]
+   };
+   return [at(0,sill+.65),at(dm.w/2+.14,sill+2),at(.05,sill-.2),at(.05,sill+dm.h+.2)]
+  })()`)
+  await changeWall('Left wall','wt-brick4')
+  await windowDetails()
+  assert.equal(await page.locator('#ohdr,#osil').count(),0,'side wall alone does not change the window')
+  assert.equal((await windowDepth())[1][0],'dwin','siding still has casing')
+  await changeWall('Front wall','wt-brick4')
+  assert.equal(await run('dormerT(DORS()[0]).tF*12'),9.125,'a thicker supporting wall must not stretch the dormer assembly')
+  await windowDetails()
+  assert.equal(await page.inputValue('#ohdr'),'soldier')
+  assert.equal(await page.inputValue('#osil'),'rowlock')
+  const [glass,jamb,sill,header]=await windowDepth()
+  assert.ok(glass[0]==='dwin'&&Math.abs(glass[1]-(4.625/12+.09))<.002,'recess through the full veneer')
+  assert.ok(jamb[0]==='dwall'&&Math.abs(jamb[1])<.002,'no applied casing')
+  assert.ok(sill[0]==='dwin'&&sill[1]<-.1&&header[0]==='dwin')
+  await garageWindow(7)
+  assert.ok(await run("!!captureElev('left',1/DPI)?.g"),'brick dormer renders in elevation')
+  await page.selectOption('#ohdr','stone')
+  await page.selectOption('#osil','none')
+  await run('saveNow();openProject(PID)')
+  await windowDetails()
+  assert.equal(await page.inputValue('#ohdr'),'stone')
+  assert.equal(await page.inputValue('#osil'),'none')
+  await changeWall('Front wall','wt-lap')
+  assert.equal((await windowDepth())[1][0],'dwin')
+  await run('undo()')
+  assert.equal((await windowDepth())[1][0],'dwall')
+  // A freestanding gable has no supporting wall to supply its thickness.
+  await run(`Object.assign(DORS()[0],{x:-9,wall:false,h:4,curb:.5,type:'gable',pitch:12});
+   sel=null;changed();changedSel()`)
+  assert.equal(await run('dormerT(DORS()[0]).tF*12'),9.125)
+  const detached=await windowDepth()
+  assert.ok(Math.abs(detached[0][1]-glass[1])<.002&&detached[1][0]==='dwall')
   assert.deepEqual(errors,[])
-  console.log('Dormer flush placement, head height, width, eaves, part edits, validation, undo and save passed')
+  console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

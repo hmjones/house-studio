@@ -1301,16 +1301,33 @@ function slab(faces,th,E){const V=[],L=[],TE=[],P3=(p,d=0)=>[p[0],p[2]-d,p[1]];c
 const LAYER_FN=[['finish','Finish'],['air','Air gap'],['membrane','Membrane'],['sheathing','Sheathing'],['structure','Structure'],['insulation','Insulation'],['gypsum','Gypsum board']];
 const FINISHES=[['lap','Lap siding'],['bb','Board and batten'],['shingle','Cedar shingle'],['brick','Brick'],['stone','Stone'],['stucco','Stucco'],['paint','Painted']];
 const FIN_COLORS={lap:['#f3f1ec','#e6e4dc','#c9cfc6','#4b5354','#2c2f31'],bb:['#f3f1ec','#d9d6cc','#9aa69a','#3f4a4d','#232628'],shingle:['#b89a7a','#9b9b96','#f0ede6','#5b5f5f'],brick:['#94584a','#7a463a','#bfb2a2','#ebe7df','#6b6865'],stone:['#c9c2b4','#a7a296','#e1ddd3','#8d8a82'],stucco:['#efebe3','#e4ddd0','#d4d6d2','#c9bfae'],paint:['#f1f2f3','#e8e6df','#d8dbd8']};
+const brickVeneerType=size=>({
+ id:size===4?'wt-brick4':'wt-brick',name:`Exterior · 2x${size} · Brick veneer`,fn:'ext',finish:{kind:'brick',color:'#94584a'},
+ layers:[{fn:'finish',mat:'Modular brick veneer',t:3.625},{fn:'air',mat:'Air space',t:1},{fn:'membrane',mat:'Weather barrier',t:0},
+  {fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:`2x${size} wood studs @ 16"`,t:size-.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]
+});
 const DEFAULT_WT=()=>[
  {id:'wt-lap',name:'Exterior · 2x6 · Lap siding',fn:'ext',finish:{kind:'lap',color:'#f3f1ec',exp:5},layers:[{fn:'finish',mat:'Fiber cement lap siding',t:.625},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-bb',name:'Exterior · 2x6 · Board and batten',fn:'ext',finish:{kind:'bb',color:'#f3f1ec',exp:16},layers:[{fn:'finish',mat:'Board and batten',t:1.25},{fn:'air',mat:'Rain screen furring',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-shingle',name:'Exterior · 2x6 · Cedar shingle',fn:'ext',finish:{kind:'shingle',color:'#b89a7a',exp:5},layers:[{fn:'finish',mat:'Cedar shingles',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
- {id:'wt-brick',name:'Exterior · 2x6 · Brick veneer',fn:'ext',finish:{kind:'brick',color:'#94584a'},layers:[{fn:'finish',mat:'Modular brick veneer',t:3.625},{fn:'air',mat:'Air space',t:1},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
+ brickVeneerType(6),brickVeneerType(4),
  {id:'wt-stone',name:'Exterior · 2x6 · Stone veneer',fn:'ext',finish:{kind:'stone',color:'#c9c2b4'},layers:[{fn:'finish',mat:'Natural stone veneer',t:4},{fn:'air',mat:'Air space',t:1},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-stucco',name:'Exterior · 2x6 · Stucco',fn:'ext',finish:{kind:'stucco',color:'#efebe3'},layers:[{fn:'finish',mat:'Three-coat stucco',t:.875},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-int4',name:'Interior · 2x4 partition',fn:'int',finish:{kind:'paint',color:'#f1f2f3'},layers:[{fn:'gypsum',mat:'Gypsum board',t:.5},{fn:'structure',mat:'2x4 wood studs @ 16"',t:3.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-int6',name:'Interior · 2x6 plumbing wall',fn:'int',finish:{kind:'paint',color:'#f1f2f3'},layers:[{fn:'gypsum',mat:'Gypsum board',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]}];
-const WTS=()=>M.wallTypes||(M.wallTypes=DEFAULT_WT());
+function WTS(){
+ const types=M.wallTypes||(M.wallTypes=DEFAULT_WT());
+ // Older projects store their own type library. Install the new preset once
+ // so edits and deliberate deletions survive a reload.
+ if(!M.wallTypeVersion){
+  if(!types.some(t=>t.id==='wt-brick4')){
+   const i=types.findIndex(t=>t.id==='wt-brick');
+   types.splice(i<0?types.length:i+1,0,brickVeneerType(4))
+  }
+  M.wallTypeVersion=1
+ }
+ return types
+}
 const WT=id=>WTS().find(t=>t.id===id);
 const wtThick=t=>t.layers.reduce((s,l)=>s+(+l.t||0),0)/12;
 let curWallType='wt-lap',WALLMODE='line',WALLAUTO=true;
@@ -1676,7 +1693,21 @@ const SILLS=[['stone','Cut stone'],['rowlock','Brick rowlock'],['cast','Cast sto
 const veneerIn=t=>{let v=0;for(const l of t.layers){if(l.fn==='sheathing'||l.fn==='structure')break;v+=+l.t||0}return v};
 const isMasonry=t=>!!t&&t.fn==='ext'&&(t.finish.kind==='brick'||t.finish.kind==='stone');
 const hdrOf=(o,t)=>o.header||(t&&t.finish.kind==='brick'?'soldier':'stone');
-const sillOf=(o,t)=>o.msill||(t&&t.finish.kind==='brick'?'rowlock':'stone');
+const sillOf=(o,t)=>t?.finish.kind==='brick'?o.msill||'rowlock':o.msill&&o.msill!=='rowlock'?o.msill:'stone';
+const masonryDetails=(o,t)=>isMasonry(t)?{V:veneerIn(t)/12,hdr:hdrOf(o,t),sill:sillOf(o,t),ty:t}:null;
+function masonryFields(o,t,isWindow){
+ if(!isMasonry(t)||o.type==='opening'||(isWindow&&o.style==='round'))return '';
+ const field=(id,label,list,cur)=>`<div class="f"><label for="${id}">${label}</label><select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select></div>`;
+ const sills=t.finish.kind==='brick'?SILLS:SILLS.filter(([k])=>k!=='rowlock');
+ return field('ohdr','Header',HEADERS,hdrOf(o,t))+(isWindow?field('osil','Sill',sills,sillOf(o,t)):'')+
+  `<p class="note masonry-note">Set back ${fmtIn(veneerIn(t))} into the ${t.finish.kind}, with no exterior trim. Solid headers and stone sills run 3" past each side.</p>`
+}
+function bindMasonryFields(o){
+ for(const [id,key] of [['ohdr','header'],['osil','msill']]){
+  const el=$('#'+id);
+  if(el)el.onchange=()=>{const b=snapshot();o[key]=el.value;commit(b)}
+ }
+}
 // ── Porches, columns and chimneys ─────────────────────────
 const POSTS=()=>M.posts||(M.posts=[]),CHIMS=()=>M.chims||(M.chims=[]);
 const PS=id=>POSTS().find(p=>p.id===id),CH=id=>CHIMS().find(c=>c.id===id);
@@ -4290,9 +4321,15 @@ const DORS=()=>M.dormers||(M.dormers=[]);
 /* a dormer's walls have wall types like any wall: the front wall (fwt) and the two side walls (swt). Until one is picked they read as the
    house's own siding at a 4" thickness, which is what dormers were sized by before */
 const houseExtType=()=>{const w=M.walls.find(x=>{const t=WT(x.type);return t&&t.fn==='ext'});return WT(w&&w.type)||WT('wt-lap')};
-/* A flush dormer inherits the thickness and top of the wall directly below its face. */
+/* A flush dormer meets the wall directly below its face. */
 const DORMER_HOST=new WeakMap();
-function dormerT(dm){const D0=WT('wt-lap')||houseExtType(),f=WT(dm.fwt)||D0,sd=WT(dm.swt)||D0,wt=dm.wall?DORMER_HOST.get(dm)?.t:0;return{fty:f,sty:sd,tF:Math.max(wtThick(f),wt||0),tS:wtThick(sd)}}
+function dormerT(dm){
+ const fallback=WT('wt-lap')||houseExtType(),f=WT(dm.fwt)||fallback,sd=WT(dm.swt)||fallback;
+ const host=dm.wall?DORMER_HOST.get(dm)?.t||0:0;
+ // Keep the veneer assembly at its specified depth over a thicker host.
+ const tF=isMasonry(f)?wtThick(f):Math.max(wtThick(f),host);
+ return{fty:f,sty:sd,tF,tS:wtThick(sd)}
+}
 const DM=id=>DORS().find(d=>d.id===id);
 function roofFaceAt(x,y,only){let best=null;for(const r of M.roofs){if(only&&r.id!==only)continue;for(const f of roofFaces(r).faces){const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
   let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}
@@ -5424,7 +5461,7 @@ function dormerHoles(lv,elev){const out=[];
    let s0=sAt(G.wo-dm.w/2),s1=sAt(G.wo+dm.w/2);
    if(s0>s1)[s0,s1]=[s1,s0];
    s0=Math.max(s0,0);s1=Math.min(s1,len(w));
-   if(s1-s0>.05)out.push({dm:dm.id,wallId:w.id,s0,s1,sill,head:sill+dm.h,top:1e3})
+   if(s1-s0>.05)out.push({dm:dm.id,wallId:w.id,s0,s1,sill,head:sill+dm.h,masonry:isMasonry(dormerT(dm).fty)})
   }
  }
  for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==lv)continue;const hit=dormerReachT(dm,G);if(!hit)continue;/* a wall dormer's own face wall is not a wall it opens through */if(G.wall&&hit.q<dormerT(dm).tF+.3)continue;const ti=G.W/2-dormerT(dm).tS+.04;
@@ -6928,7 +6965,7 @@ function wtSection(t,big){const tot=wtThick(t)*12||1,Wd=big?268:260,Hd=big?64:40
   if(l.fn==='finish'&&t.finish.kind==='stone'){for(let x=0;x<Wd;x+=31)g+=`<line x1="${x}" y1="${y.toFixed(2)}" x2="${x+5}" y2="${(y+h).toFixed(2)}" stroke="#16171a" stroke-width=".5" opacity=".6"/>`}
   y+=h}
  const cid='wsc'+Math.random().toString(36).slice(2,7);return`<svg class="wsec" viewBox="0 -12 ${Wd} ${Hd+24}" width="100%" aria-label="Wall section"><defs><clipPath id="${cid}"><rect x="0" y="0" width="${Wd}" height="${Hd}"/></clipPath></defs><text x="0" y="-3" class="wsl">${t.fn==='ext'?'Exterior':'Side A'}</text><text x="0" y="${Hd+10}" class="wsl">${t.fn==='ext'?'Interior':'Side B'}</text><g clip-path="url(#${cid})">${g}</g></svg>`}
-function renderTypeEditor(t){const used=LVL().reduce((n,_,i)=>n+levelArr(i,'walls').filter(w=>w.type===t.id).length,0),F=t.finish||(t.finish={kind:'paint',color:'#f1f2f3'});
+function renderTypeEditor(t){const used=LVL().reduce((n,_,i)=>n+levelArr(i,'walls').filter(w=>w.type===t.id).length,0)+DORS().reduce((n,d)=>n+(d.fwt===t.id?1:0)+(d.swt===t.id?2:0),0),F=t.finish||(t.finish={kind:'paint',color:'#f1f2f3'});
  const fnSel=(i,v)=>`<select data-lf="${i}">${LAYER_FN.map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('')}</select>`;
  insp.innerHTML=`<div class="eye">Wall type</div><h4>Edit type</h4><div class="sub">${used} wall${used===1?'':'s'} use this type · changes apply to all of them</div>
  <div class="f"><label for="tname">Name</label><input type="text" id="tname" value="${esc(t.name)}"></div>
@@ -7146,7 +7183,7 @@ function organizeInspector(){
   for(let el=start;el;){const next=el.nextElementSibling;materials.append(el);if(el.querySelector(TRIMUI?'#tch':'#rfinall'))break;el=next}
   move('#rmeas',details)
  }else if(k==='opening'||k==='dwin'){
-  move('#osa,#oux,#ouy,#ogx,#ogy,#dsa,#dux,#dgx,#dgy,#ohdr,#osil,[id^=ouh],[id^=ougy]',details)
+  move('#osa,#oux,#ouy,#ogx,#ogy,#dsa,#dux,#dgx,#dgy,#ohdr,#osil,.masonry-note,[id^=ouh],[id^=ougy]',details)
  }else if(k==='wall')move('#wtop,#wthru,#weave,#wgab',details);
  else if(k==='cabgrp'){
   move('.island-mats',materials);move('.island-build,#cgun',details)
@@ -7867,15 +7904,15 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="ogx">Lites across</label><input type="text" id="ogx" inputmode="numeric" value="${o.gx??''}" placeholder="Auto (${L0.gx})"></div>
   ${U.uy>1?'':`<div class="f"><label for="ogy">Lites down</label><input type="text" id="ogy" inputmode="numeric" value="${o.gy??''}" placeholder="Auto (${L0.total})"></div>`}
   <p class="note" style="margin-top:-2px">${(()=>{const n=L0.gx*L0.gy,{sw,sh}=liteSash(o),lw=sw/L0.gx,lh=sh/L0.gy;return(U.ux*U.uy>1?`${U.ux*U.uy} mulled units, ${U.uy>1&&o.uhs?`${fmt(uW)} wide`:`each ${fmt(uW)} × ${fmt(uH)}`} · `:'')+((o.style||'dh')==='dh'?((L=>`${L.gx*L.top} over ${L.gx*L.bot||'clear'} · ${L.gx*(L.top+L.bot)} lites`)(L0)):`per sash ${n} lite${n>1?'s':''}`)+` · lites about ${Math.round(lw*12)}" × ${Math.round(lh*12)}"`})()}. Type 3 6 for 3'-6".</p>`:''}
-  ${(()=>{const wt=WT((W(o.wallId)||{}).type);if(!isMasonry(wt)||o.type==='opening'||(isW&&o.style==='round'))return'';/* a round window gets its rowlock ring, not a header and sill */const so=(id,list,cur)=>`<select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select>`;
-   return`<div class="f"><label for="ohdr">Header</label>${so('ohdr',HEADERS,hdrOf(o,wt))}</div>${isW?`<div class="f"><label for="osil">Sill</label>${so('osil',wt.finish.kind==='brick'?SILLS:SILLS.filter(x=>x[0]!=='rowlock'),sillOf(o,wt))}</div>`:''}<p class="note" style="margin-top:-2px">Set back ${fmtIn(veneerIn(wt))} into the ${wt.finish.kind==='stone'?'stone':wt.finish.kind==='brick'?'brick':'veneer'}, with no exterior trim. Solid headers and stone sills run 3" past each side.</p>`})()}
+  ${masonryFields(o,WT(W(o.wallId)?.type),isW)}
+
   <div class="acts">${isW?`<button class="btn" id="wdup" title="Duplicate window (${MOD}D)">Duplicate</button>`:''}${o.type==='door'&&dT.fam!=='garage'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
   if(isW)$('#wdup').onclick=()=>duplicateWindow(o);
   if(garageDoor(o))bindGarageOffset(o);
   bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});insp.querySelectorAll('[data-shc]').forEach(x=>x.onclick=()=>{const bb=snapshot();o.shc=x.dataset.shc;commit(bb)});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;if(DLOPEN)DLCAT=dT.cat;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v;if(garageDoor(o))o.sill=garageLimit(o,W(o.wallId),o.sill||0)});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
   $('#ow').onchange=e=>{const v=parseLen(e.target.value);if(v>=1){const b=snapshot();o.w=v;clampO(o);if(o.w<v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`);if(o.style==='round'&&o.type==='window'){const head=o.sill+o.h;o.h=o.w;o.sill=Math.max(0,head-o.h)}commit(b)}else{toast("Width must be at least 1'");renderInsp()}};
   const cnt=(id,k,max,auto)=>{const el=$('#'+id);if(!el)return;el.onchange=e=>{const t=e.target.value.trim().toLowerCase();const b=snapshot();if(auto&&(t===''||t==='auto')){delete o[k];return commit(b)}const v=parseInt(t,10);if(!(v>=1&&v<=max)){toast(`Enter a whole number from 1 to ${max}${auto?', or leave it blank for auto':''}`);return renderInsp()}o[k]=v;if(!auto&&v===1)delete o[k];if(k==='uy'){delete o.uhs;delete o.ugy}commit(b)}};
-  if($('#ohdr'))$('#ohdr').onchange=e=>{const b=snapshot();o.header=e.target.value;commit(b)};if($('#osil'))$('#osil').onchange=e=>{const b=snapshot();o.msill=e.target.value;commit(b)};
+  bindMasonryFields(o);
   cnt('osa','sashes',4,false);cnt('olgx','lgx',8,true);cnt('olgy','lgy',8,true);cnt('oux','ux',8,false);cnt('ouy','uy',4,false);
   if(U.uy>1)unitHs(o).forEach((h0,i)=>{const eg=$('#ougy'+i);if(eg)eg.onchange=e=>{const t=e.target.value.trim().toLowerCase(),b=snapshot(),a=Array.isArray(o.ugy)&&o.ugy.length===U.uy?o.ugy.slice():new Array(U.uy).fill(null);
     if(t===''||t==='auto')a[i]=null;else{const v=parseInt(t,10);if(!(v>=1&&v<=6)){toast('Enter a whole number from 1 to 6, or leave it blank for auto');return renderInsp()}a[i]=v}
@@ -7947,6 +7984,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="dgx">Lites across</label><input type="text" id="dgx" inputmode="numeric" value="${dm.gx??''}" placeholder="Auto (${Lt.gx})"></div>
   <div class="f"><label for="dgy">Lites down</label><input type="text" id="dgy" inputmode="numeric" value="${dm.gy??''}" placeholder="Auto (${Lt.total})"></div>
   <p class="note" style="margin-top:-2px">${(dm.style||'casement')==='dh'?((L=>`${L.gx*L.top} over ${L.gx*L.bot||'clear'} · ${L.gx*(L.top+L.bot)} lites`)(Lt)):`Per sash: ${n} lite${n>1?'s':''}`}</p>
+  ${masonryFields(dm,dormerT(dm).fty,true)}
   <div class="acts"><button class="btn dark" id="dsdall">Select whole dormer</button></div>`;
   const safe=f=>v=>{const k=JSON.stringify(dm);f(v);if(!dormerOK(dm)){Object.assign(dm,JSON.parse(k));toast('No room on this roof face for that size')}};
   bindSeg('dst',v=>{dm.style=v});
@@ -7968,7 +8006,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    if(!dormerOK(next)){toast('No room on this roof face for that size');return renderInsp()}
    const b=snapshot();DORS()[DORS().indexOf(dm)]=next;commit(b)
   };
-  bindHead(dm);$('#dsdall').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};return}
+  bindHead(dm);bindMasonryFields(dm);$('#dsdall').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};return}
  if(sel.kind==='cab'&&isU(CB(sel.id)))return cuInsp(CB(sel.id));if(sel.kind==='cabgrp')return cuGrpInsp(sel.id);
  if(sel.kind==='cab'){const c=CB(sel.id);if(!c){sel=null;return renderInsp()}const rm=RM(c.room),isl=c.layer==='island',mods=cabMods(c),runL=isl?c.len:cabSegs(c).reduce((t,[p,q])=>t+q-p,0),boxes=mods.filter(z=>z.kind!=='filler'&&z.kind!=='range'&&z.kind!=='fridge').length;
   const sameEdge=k=>CABS().some(o=>o.room===c.room&&o.edge===c.edge&&o.layer===k);
@@ -8854,6 +8892,11 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(ATTF&&ATTF()){const k=[];for(let i=0;i<pts.length;i+=6){const HH=M.wallH,ya=pts[i+1],yb=pts[i+4],ta=Math.abs(ya-HH)<.01,tb=Math.abs(yb-HH)<.01;if(ta&&tb)continue;const s6=pts.slice(i,i+6);for(const j of[0,3])if(Math.abs(s6[j+1]-HH)<.01){const ru=roofUnder(s6[j],s6[j+2],.5);if(ru!=null)s6[j+1]=ru-.02}k.push(...s6)}pts=k}
   if(GT!==G)for(let i=0;i<pts.length;i+=3){const ru=roofUnder(pts[i],pts[i+2],.5);if(ru!=null&&pts[i+1]>ru-.02)pts[i+1]=ru-.02}const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));GT.add(new THREE.LineSegments(g2,m.edge))};
  const rectAt=(w,u,n,s0,s1,z0,z1,off)=>{const P=(s,z)=>[w.a.x+u.x*s+n.x*off,z,w.a.y+u.y*s+n.y*off];const a=P(s0,z0),b=P(s1,z0),c=P(s1,z1),d=P(s0,z1);return[...a,...b,...b,...c,...c,...d,...d,...a]};
+ const X3=.25; // Extend masonry headers and stone sills 3" beyond each jamb.
+ const brickSpan=(a,b,extra)=>{
+  const md=8/36,n=Math.max(1,Math.round((b-a+2*extra)/md)),w=n*md;
+  return {md,n,w,s0:(a+b-w)/2}
+ };
  BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))&&!elev,TOPLV=curLv;// a cutaway shows the active level with the ones above it lifted off
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const H0=M.wallH;let H=H0,WB0=0;
@@ -8927,15 +8970,15 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  const MM={};const mmat=(k,col)=>{if(LOOK!=='color'&&!elev)col='#f1f2f3';// without color, masonry trim reads as the wall does
   return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
  const shadeHex=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k))).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)};
- const X3=.25;// solid headers and stone sills run 3" past each side
+
  const masonryFrameCenter=(face,veneer)=>face-veneer-.1;
  const masonryHead=(a,b,z1,box,E,MS)=>{const h=MS.hdr,V=MS.V,dep=V,off=E-V/2;
-  if(h==='soldier'){const md=8/36,n=Math.max(1,Math.round((b-a+2*X3)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
+  if(h==='soldier'){const {md,n,w,s0}=brickSpan(a,b,X3),bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else if(h==='stone')box(a-X3,b+X3,z1,z1+8/12,mmat('stone','#d8d2c5'),dep+.02,off+.01,true);
   else if(h==='cast'){box(a-X3,b+X3,z1,z1+10/12,mmat('cast','#e4dfd3'),dep+.02,off+.01,true);const c=(a+b)/2;box(c-.25,c+.25,z1-.04,z1+11/12,mmat('cast','#e4dfd3'),dep+.07,off+.035,true)}
   else if(h==='cedar')box(a-X3,b+X3,z1,z1+8/12,mmat('cedar','#9a6a44'),dep+.06,off+.03,true)};
  const masonrySill=(a,b,z0,box,E,MS,fo)=>{const k=MS.sill,V=MS.V,back=fo-.15,front=E+.13,dep=front-back,off=(front+back)/2;if(k==='none')return;
-  if(k==='rowlock'){const md=8/36,n=Math.max(1,Math.round((b-a+.2)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
+  if(k==='rowlock'){const {md,n,w,s0}=brickSpan(a,b,.1),bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else box(a-X3,b+X3,z0-.3,z0+.015,mmat(k==='cast'?'cast':'stone',k==='cast'?'#e4dfd3':'#d8d2c5'),dep,off,true)};
  /* gable vents */
  const vents=[];
@@ -9327,7 +9370,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
- for(const w of M.walls){H=wallHeight(w,LI);/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=wallShape(w);
+ for(const w of M.walls){H=wallHeight(w,LI);/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=wallShape(w);
   const cut=(s0,s1)=>{let q=S.map(p=>[p.x,p.y,0]);if(s0!=null)q=clipPoly(q,-u.x,-u.y,u.x*w.a.x+u.y*w.a.y+s0);if(s1!=null)q=clipPoly(q,u.x,u.y,-(u.x*w.a.x+u.y*w.a.y)-s1);return q.map(p=>({x:p[0],y:p[1]}))};
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
@@ -9338,7 +9381,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();add(g,sd>0&&WF&&WF.mat&&!elev?WF.mat:m.wall,0,0,0)};
   // openings that overlap along the wall (a window stacked over another) are built as one group: the wall fills every gap between them
   /* in elevation a round window is drawn standing just proud of an uncut wall, so the drawing shows the circle and nothing of the square hole behind it */
-  const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(RNDe(o)){TAG={kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,MS,shp,true)}
+  const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,MS,shp,true)}
   let cur=null;const grp=[];for(const o of ops){if(RNDe(o))continue;const a=o.s-o.w/2,b=o.s+o.w/2,g=grp[grp.length-1];if(g&&a<g.b-1e-3){g.ops.push(o);g.b=Math.max(g.b,b)}else grp.push({a,b,ops:[o]})}
   for(const g of grp){TAG={kind:'wall',id:w.id};prism(cut(cur,g.a),WB0,H,m.wall);
    const xs=[...new Set(g.ops.flatMap(o=>[o.s-o.w/2,o.s+o.w/2]))].sort((p,q)=>p-q);
@@ -9349,7 +9392,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     if(o.gvh)continue;
     const dz=garageDoor(o)?openingBottom(o):0;
     const box=dz?(a,b,z0,z1,...args)=>wallBox(a,b,z0+dz,z1+dz,...args):wallBox;
-    const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=isMasonry(wty)?{V:veneerIn(wty)/12,hdr:hdrOf(o,wty),sill:sillOf(o,wty),ty:wty}:null;if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(panelGarage(o)){garageParts(a,b,top,box,shp,w.t,o,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
+    const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=masonryDetails(o,wty);if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(panelGarage(o)){garageParts(a,b,top,box,shp,w.t,o,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
      doorParts(da,db,D.h,D,(s0,s1,z0,z1,mat,th,off=0,edges=false)=>box(s0,s1,z0,z1,mat,th,off+ob,edges),tb,XS,null);
      // Keep the jamb walls solid in cutaways, but selectable with their door.
      const doorTag=TAG;
@@ -9435,7 +9478,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      add(landing,elev?m.wall:stoneSlab(exProject('stone').value,false),...point(G.c,t/2-G.d/2,-.13),-Math.atan2(u.y,u.x));
      }
      box(da,db,0,.03,m.extTrim,tb+.08,ob);
-    }else if(o.dws){/* a wall dormer's window runs down through this wall: line the jambs from sill to head in one piece, over the siding's edges */const zt=o.head!=null?(CLIP?o.head:Math.min(H,o.head)):H;if(zt>o.sill+.01){box(a,a+.012,o.sill,zt,m.wall,w.t+.004);box(b-.012,b,o.sill,zt,m.wall,w.t+.004)}}else if(isSel())box(a,b,0,top,m.sel,.02);}cur=g.b}
+    }else if(o.dws){if(o.masonry)continue;/* a wall dormer's window runs down through this wall: line the jambs from sill to head in one piece, over the siding's edges */const zt=o.head!=null?(CLIP?o.head:Math.min(H,o.head)):H;if(zt>o.sill+.01){box(a,a+.012,o.sill,zt,m.wall,w.t+.004);box(b-.012,b,o.sill,zt,m.wall,w.t+.004)}}else if(isSel())box(a,b,0,top,m.sel,.02);}cur=g.b}
   TAG={kind:'wall',id:w.id};
   prism(cut(cur,null),WB0,H,m.wall);
   // outlines: long edges on both faces, corners only where the wall really turns or stops
@@ -9500,7 +9543,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
       if(holes.length)V2.push(...P2(s0,Hb,eo),...P2(s1,Hb,io),...P2(s1,Hb,eo),...P2(s0,Hb,eo),...P2(s0,Hb,io),...P2(s1,Hb,io));
       V2.push(...P2(s0,t0,eo),...P2(s1,t1,eo),...P2(s1,t1i,io),...P2(s0,t0,eo),...P2(s1,t1i,io),...P2(s0,t0i,io))}
      /* a wall dormer's window through this wall: its sides and sill are lined, so the wall's thickness reads as a reveal */
-     for(const h of DHO.filter(h=>h.wallId===w.id&&h.sill!=null)){const zb2=Math.max(H,h.sill);for(const c of[h.s0,h.s1]){if(c<a||c>b)continue;/* the jamb runs the window's full height in one piece */const zt2=h.head!=null?h.head:H;if(zt2<=zb2+.01)continue;V2.push(...P2(c,zb2,eo),...P2(c,zt2,eo),...P2(c,zt2,io),...P2(c,zb2,eo),...P2(c,zt2,io),...P2(c,zb2,io))}
+     for(const h of DHO.filter(h=>h.wallId===w.id&&h.sill!=null&&!h.masonry)){const zb2=Math.max(H,h.sill);for(const c of[h.s0,h.s1]){if(c<a||c>b)continue;/* the jamb runs the window's full height in one piece */const zt2=h.head!=null?h.head:H;if(zt2<=zb2+.01)continue;V2.push(...P2(c,zb2,eo),...P2(c,zt2,eo),...P2(c,zt2,io),...P2(c,zb2,eo),...P2(c,zt2,io),...P2(c,zb2,io))}
       if(zb2>H+.01&&h.s1>a&&h.s0<b){const c0=Math.max(a,h.s0),c1=Math.min(b,h.s1);V2.push(...P2(c0,zb2,eo),...P2(c1,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,io))}}
      if(elev&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'&&tt.some(t=>t>H+.3)){const top=q=>{let i=0;while(i<ss.length-2&&ss[i+1]<q)i++;const f=(q-ss[i])/((ss[i+1]-ss[i])||1);return tt[i]+(tt[i+1]-tt[i])*Math.max(0,Math.min(1,f))};const hs=hatch2d(wty.finish,a,b,H,Math.max(...tt),[...hiO.map(([o0,o1,zt,zb2,rp])=>rp||[o0-.32,o1+.32,zb2>H+.01?zb2-.4:H-1,zt+.55]),...gvHatchHoles(w,LI)],top,WF.axisStart);for(let i=0;i<hs.length;i+=2)HPf.push(...P2(hs[i],hs[i+1],xs*(w.t/2+.012)))}}
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}
@@ -10020,7 +10063,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(V.length){roofSkin(V,faces,E,exDormer(dm).value);GT.add(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
   for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl});for(const p of f)top=Math.max(top,p[2])}ALLE.push(...TE);
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};
-  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,finM=ty=>elev||!ty||!ty.finish?m.wall:finishTex(exWallType(ty).finish,false),mF=finM(DTY.fty),mS=finM(DTY.sty),
+  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),
+   mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(exWallType(DTY.sty).finish,false),
    /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=elev?m.wall:finishTex({kind:'paint',color:'#f1f2f3'},false),inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
    FZ=lvZ(dormerLevel(G3)),qW=dormerReach(dm,G3,levelArr(dormerLevel(G3),'walls'),dormerLevel(G3)),qE=Math.max(tF+.3,Math.min(D,qW+.2)),qFl=Math.max(tF+.3,qW+.4),
    /* each inside face lines up with the end of the room's wall where that wall stops just short of it, so the wall turns the corner into the dormer with no notch */
@@ -10028,20 +10072,91 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   const dbox=(s0,s1,z0,z1,mat,thk,off=0,edges=false)=>{const l=s1-s0,hh=z1-z0;if(l<.01||hh<.01)return;const c=toW((s0+s1)/2,tF/2-off,0);add(boxUV(l,hh,thk,s0,z0),mat,c[0],z0+hh/2,c[1],-Math.atan2(u.y,u.x),true,edges?'trim':false)};
   const z0w=hP+curb,z1w=z0w+dm.h,hw=dm.w/2,wo=G3.wo,wa=wo-hw,wb=wo+hw,base=G3.wall?hP-th-.02:hP-.4;/* a wall dormer's front is the house wall carried on up from its top */
   const kR=(DT?TDECK:th*.7)*Math.sqrt(1+pd*pd)+.01,ztw=zt-kR;// walls stop under the roof, not at its shingles
-  TAG={kind:'dwall',id:dm.id+':f',dm:dm.id};/* inside, the front wall runs down to the floor in one piece (below the roof line it is hidden outside) *//* a wall dormer's face starts where the house wall stops: below that the house wall carries on, with the window let into it */const bF=G3.wall?Math.min(base,G3.wallJoin.top):elev?base:Math.min(base,FZ);{/* a wall dormer: over its side walls' thickness the house wall runs on up to the roof, so the face only starts at the roof line there */const ci=G3.wallJoin?.half;if(G3.wall&&!elev&&ci>-wa&&ci>wb){/* as faces, not boxes: siding outside, drywall inside and a lined jamb at the window, with open ends where the house wall carries the face on, so no edge shows where they meet */
-   const quad=(pts,mat)=>{const T=[],U=[];for(const k of[0,1,2,0,2,3,0,2,1,0,3,2]){const[t,q,h]=pts[k];T.push(...P3(t,q,h));U.push(t,h)}const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g4.computeVertexNormals();add(g4,mat,0,0,0)};
-   for(const[s0,s1,z0]of[[-W/2,-ci,base],[ci,W/2,base],[-ci,wa,bF],[wb,ci,bF]]){if(s1-s0<.01||ztw-z0<.01)continue;quad([[s0,0,z0],[s1,0,z0],[s1,0,ztw],[s0,0,ztw]],mF)}
-   /* inside, the house wall runs up to the sloped ceiling's line all along, so the dormer's drywall starts there: one straight joint, no step */const zIn=Math.max(bF,hP+ms*tF-((M.roofs.find(r=>r.id===dm.roof)||{}).th||.75));for(const[s0,s1]of[[-W/2,wa],[wb,W/2]]){if(s1-s0<.01)continue;quad([[s0,tF,zIn],[s1,tF,zIn],[s1,tF,ztw],[s0,tF,ztw]],mI)}
-   }else{dbox(-W/2,wa,bF,ztw,mFIo(1),tF);dbox(wb,W/2,bF,ztw,mFIo(0),tF)}}/* under the window only when the sill sits above where the face starts (a wall dormer's window drops into the house wall below) */if(z0w>bF+.01)dbox(wa,wb,bF,z0w,mFIo(-1),tF);if(ztw>z1w+.01)dbox(wa,wb,z1w,ztw,mFIo(-1),tF);
+  TAG={kind:'dwall',id:dm.id+':f',dm:dm.id};
+  const DMS=masonryDetails(dm,frontType),axisStart=dm.x*u.x+dm.y*u.y;
+  const frontU=t=>DMS?(u.x+u.y)*(axisStart+t):t;
+  const bF=G3.wall?Math.min(base,G3.wallJoin.top):elev?base:Math.min(base,FZ);
+  const ci=G3.wallJoin?.half??W/2;
+  if(DMS||(G3.wall&&!elev&&ci>-wa&&ci>wb)){
+   // Continue the house wall at the front and the sloping ceiling inside.
+   // Keep masonry courses in building coordinates through the eave and gable.
+   const quad=(pts,mat,uv=(t,q,h)=>[frontU(t),h])=>{
+    const T=[],U=[];
+    for(const k of[0,1,2,0,2,3,0,2,1,0,3,2]){
+     const p=pts[k];T.push(...P3(...p));U.push(...uv(...p))
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(T,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+    geo.computeVertexNormals();add(geo,mat,0,0,0)
+   };
+   const panel=(a,b,q,lo,hi,mat)=>{
+    if(b-a>.001&&hi-lo>.001)quad([[a,q,lo],[b,q,lo],[b,q,hi],[a,q,hi]],mat)
+   };
+   const zIn=G3.wall?Math.max(bF,hP+ms*tF-th):bF;
+   for(const [a,b] of [[-W/2,wa],[wb,W/2]]){
+    panel(a,Math.min(-ci,b),0,base,ztw,mF);
+    panel(Math.max(a,-ci),Math.min(b,ci),0,bF,ztw,mF);
+    panel(Math.max(ci,a),b,0,base,ztw,mF);
+    panel(a,b,tF,zIn,ztw,mI)
+   }
+   if(DMS){
+    for(const [lo,hi] of [[bF,z0w],[z1w,ztw]]){
+     panel(wa,wb,0,lo,hi,mF);panel(wa,wb,tF,lo,hi,mI)
+    }
+    // Wrap the veneer from the outside edge to the sheathing, then finish
+    // the return in drywall. The opening can straddle the wall below.
+    const j=wa+.002,k=wb-.002;
+    for(const [q0,q1,mat] of [[0,DMS.V,mF],[DMS.V,tF,mI]]){
+     if(q1<=q0)continue;
+     for(const t of [j,k])quad([[t,q0,z0w],[t,q1,z0w],[t,q1,z1w],[t,q0,z1w]],mat,(t,q,h)=>[q,h]);
+     for(const h of [z0w+.002,z1w-.002])quad([[j,q0,h],[k,q0,h],[k,q1,h],[j,q1,h]],mat,(t,q)=>[frontU(t),q])
+    }
+    for(const t of [wa,wb])lines([...P3(t,0,z0w),...P3(t,0,z1w)]);
+    if(elev)for(const t of [-W/2,W/2])lines([...P3(t,0,base),...P3(t,0,ztw)])
+   }
+  }else{
+   dbox(-W/2,wa,bF,ztw,mFIo(1),tF);dbox(wb,W/2,bF,ztw,mFIo(0),tF)
+  }
+  if(!DMS){
+   if(z0w>bF+.01)dbox(wa,wb,bF,z0w,mFIo(-1),tF);
+   if(ztw>z1w+.01)dbox(wa,wb,z1w,ztw,mFIo(-1),tF)
+  }
   /* inside, the front wall carries on down to the floor, and the dormer gets the room's floor */
   
   if(!elev){TAG={kind:'dormer',id:dm.id,dm:dm.id};const fl=qFl-tF,tm=(TIN['1']-TIN['-1'])/2,c=toW(tm,tF+fl/2,0);add(new THREE.PlaneGeometry(TIN['1']+TIN['-1']+.02,fl).rotateX(-Math.PI/2),m.floor,c[0],FZ+.015,c[1],-Math.atan2(u.y,u.x),false);TAG={kind:'dwall',id:dm.id+':f',dm:dm.id}}
-  TAG={kind:'dwin',id:dm.id,dm:dm.id};winParts(wa,wb,z0w,z1w,{type:'window',w:dm.w,h:dm.h,style:dm.style,gx:dm.gx,gy:dm.gy,ux:dm.ux,uy:dm.uy,sashes:dm.sashes},(s0,s1,z0,z1,mat,thk,off=0,...r)=>{const lim=ztw+pd*Math.min(0,tF/2-off-(thk||0)/2)-.02;if(z1>lim){const h=z1-z0;if(h<.35){z0-=z1-lim;z1=lim}else z1=lim}dbox(s0,s1,z0,z1,mat,thk,off,...r)},tF);/* in elevation the front wall gets its siding courses, in step with the house wall's, so a wall dormer's face reads as the wall carried on up */
+  TAG={kind:'dwin',id:dm.id,dm:dm.id};
+  const headLimit=(a,b,q)=>ztw+(DMS&&dm.type==='gable'?pd*Math.max(0,W/2-Math.max(Math.abs(a),Math.abs(b))):pd*Math.min(0,q))-.02;
+  winParts(wa,wb,z0w,z1w,{...dm,type:'window'},(s0,s1,z0,z1,mat,thk,off=0,...r)=>{
+   const lim=headLimit(s0,s1,tF/2-off-(thk||0)/2);
+   if(z1>lim){const h=z1-z0;if(h<.35){z0-=z1-lim;z1=lim}else z1=lim}
+   dbox(s0,s1,z0,z1,mat,thk,off,...r)
+  },tF,DMS);
   if(elev&&DTY.fty&&DTY.fty.finish&&!['paint','stucco'].includes(DTY.fty.finish.kind)){const exp=(DTY.fty.finish.exp||5)/12,lz=lvZ(Math.min((G3.hit.r.onLv)||0,LVL().length-1)),z0h=lz+Math.floor((bF-lz)/exp)*exp,ztop=dm.type==='gable'?(t=>zt-kR+pd*Math.max(0,W/2-Math.abs(t))):(()=>ztw);
-   const hs=hatch2d(DTY.fty.finish,-W/2,W/2,z0h,zt+pd*W/2,[[-1e3,1e3,-1e3,bF+.01],[wa-.3,wb+.3,z0w-.35,z1w+.52]],t=>Math.min(ztop(t),ztw+(dm.type==='gable'?pd*Math.max(0,W/2-Math.abs(t)):0))),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(...P3(hs[i],-.012,hs[i+1]));if(HP.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
+   const openings=DMS?[[wa,wb,z0w,z1w]]:[[wa-.3,wb+.3,z0w-.35,z1w+.52]],HP=[];
+   // The elevation removes coplanar edges. Keep the mortar joints on the
+   // soldier course and rowlock using the same spacing as the 3D bricks.
+   const course=(extra,q,lo,hi)=>{
+    const {md,n,w,s0}=brickSpan(wa,wb,extra);
+    openings.push([s0,s0+w,lo-.001,hi+.001]);
+    for(let i=1;i<n;i++){
+     const t=s0+md*i;
+     HP.push(...P3(t,q,lo),...P3(t,q,hi))
+    }
+   };
+   if(DMS){
+    if(DMS.hdr==='soldier')course(X3,-.015,z1w,Math.min(z1w+8/12,headLimit(wa-X3,wb+X3,-.004)));
+    else if(DMS.hdr!=='none')openings.push([wa-X3,wb+X3,z1w-.001,z1w+(DMS.hdr==='cast'?10:8)/12]);
+    if(DMS.sill==='rowlock')course(.1,-.14,z0w-.35,z0w);
+    else if(DMS.sill!=='none')openings.push([wa-X3,wb+X3,z0w-.3,z0w+.015])
+   }
+   const hs=hatch2d(DTY.fty.finish,-W/2,W/2,z0h,zt+pd*W/2,[[-1e3,1e3,-1e3,bF+.01],...openings],ztop,DMS?axisStart:0);
+   for(let i=0;i<hs.length;i+=2)HP.push(...P3(hs[i],-.012,hs[i+1]));
+   if(HP.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}
+  }
   TAG={kind:'dwall',id:dm.id+':f',dm:dm.id};// the window's head trim and cap stay under the roof, which falls as it runs out past the wall, instead of showing through it
   if(dm.type==='gable'){const k=kR,A=[-W/2,zt-k],B=[W/2,zt-k],C=[0,zt+pd*W/2-k];/* the gable is the front wall carried up: same siding, its courses counted from the ground like the wall below, seen from both sides */
-   const T=[],U=[];for(const tri of[[A,B,C],[A,C,B]])for(const[t,h]of tri){T.push(...P3(t,0,h));U.push(t,h)}const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g4.computeVertexNormals();add(g4,mF,0,0,0)}// the gable stops under the roof, not at its shingles
+   const T=[],U=[];for(const tri of[[A,B,C],[A,C,B]])for(const[t,h]of tri){T.push(...P3(t,0,h));U.push(frontU(t),h)}const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g4.computeVertexNormals();add(g4,mF,0,0,0)}// the gable stops under the roof, not at its shingles
   const Dc=dm.type==='shed'?Math.min(60,(zt-hP)/Math.max(.05,ms-pd)):D,zc=dm.type==='shed'?zt+pd*Dc:zt;
   /* each side wall: its outside face, and its inside face the wall's thickness in */
   const meshUV=(T,U,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g4.computeVertexNormals();add(g4,mat,0,0,0)};
