@@ -248,6 +248,70 @@ const {chromium}=require('playwright')
    }
    return true
   })()`),true)
+  // A later save may already have tried the earlier gable repair. This
+  // wing now runs past the corner, with the hip joined to a back porch.
+  await run(`const l=LVL()[1],w=l.walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   const base=M.walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   w.a={...base.a};w.on={id:base.id,a:{...base.a},b:{...base.b}};l.stk=2;
+   const t=base.t,b=M.roofs[1];
+   for(const wall of M.walls)for(const p of [wall.a,wall.b])if(p.x===-34&&p.y===-16){
+    if(wall.a.x===wall.b.x)p.y=-25.5;else p.x=-24
+   }
+   addWallSeg({x:-24,y:-16},{x:-24,y:-25.5},t,'wt-lap');
+   addWallSeg({x:-34,y:-25.5},{x:-24,y:-25.5},t,'wt-lap');
+   const p=Object.assign(addPorch(-23.5,-26,31.5,9.5),{roof:'hip',pitch:4});
+   syncPorches();
+   const r=M.roofs.find(q=>q.porchOf===p.id);
+   Object.assign(b,{y0:-25.5-t/2,join:r.id,tails:'square'});delete b.joinSide;
+   Object.assign(r,{edited:true,type:'hip',pitch:4,tails:'square'});delete r.join;
+   r.__sig=porchSig(r);
+   sel={kind:'room',id:p.id};changed();build3dMain()`)
+  assert.deepEqual(await upperEnd(),[-16,9,-24,8.9])
+  assert.equal(await checkGable(),true)
+  const continuous=()=>run(`(()=>{
+   const b=M.roofs[1],p=M.roofs.find(r=>r.porchOf),A=roofFaces(b),B=roofFaces(p);
+   const front=R=>R.faces.find(f=>f.side==='y0');
+   const left=front(A),right=front(B);
+   if(!left||!right||B.B.continues!==b||A.B.E.x1!==B.B.E.x0||A.B.E.y0!==B.B.E.y0)return false;
+   const s=plane3(...left);
+   return right.every(([x,y,z])=>Math.abs(s.a*x+s.b*y+s.c-z)<.0001)&&
+    !B.faces.some(f=>f.side==='x0')&&eaveRuns(b).some(q=>q.k==='y0')&&eaveRuns(p).some(q=>q.k==='y0')
+  })()`)
+  assert.equal(await continuous(),true)
+  await page.locator('#porchAlign').click()
+  const porchEdges=()=>run('porchBounds(M.rooms.find(r=>r.porch))')
+  const aligned={x0:-23.703125,x1:8,y0:-25.796875,y1:-16.296875}
+  assert.deepEqual(await porchEdges(),aligned)
+  // Plan and 3D previews share these snaps, regardless of drag direction.
+  for(const reverse of [true,false]){
+   const edges=await run(`(()=>{
+    const a={x:-24,y:-16},b={x:8,y:-25.5};
+    return porchBounds(porchRectangle(${reverse?'b,a':'a,b'}))
+   })()`)
+   assert.deepEqual(edges,aligned)
+  }
+  await run('undo()')
+  assert.deepEqual(await porchEdges(),{x0:-23.5,x1:8,y0:-26,y1:-16.5})
+  await run('redo();stashActive();M=JSON.parse(snapshot());changed();build3dMain()')
+  assert.deepEqual(await porchEdges(),aligned)
+  assert.equal(await continuous(),true)
+  assert.equal(await checkGable(),true)
+  // An independent change of pitch or depth must release the join.
+  await run("M.roofs.find(r=>r.porchOf).pitch=5;changed();build3dMain()")
+  assert.equal(await continuous(),false)
+  assert.equal(await checkGable(),true)
+  await run("M.roofs.find(r=>r.porchOf).pitch=4;porchEdge(M.rooms.find(r=>r.porch),'y0',-28);changed();build3dMain()")
+  assert.equal(await continuous(),false)
+  assert.equal(await checkGable(),true)
+  await run("porchEdge(M.rooms.find(r=>r.porch),'y0',-26);delete M.roofs[1].join;changed()")
+  assert.deepEqual(await porchEdges(),aligned)
+  assert.equal(await continuous(),true)
+  await run("const p=M.rooms.find(r=>r.porch);porchEdge(p,'x0',-22);porchEdge(p,'x0',-24);changed()")
+  assert.deepEqual(await porchEdges(),aligned)
+  await run("setPorchSize(M.rooms.find(r=>r.porch),'w',25);changed()")
+  assert.deepEqual(await porchEdges(),{...aligned,x1:aligned.x0+25})
+  await run("setPorchSize(M.rooms.find(r=>r.porch),'d',9.25);changed()")
+  assert.deepEqual(await porchEdges(),{...aligned,x1:aligned.x0+25,y0:aligned.y1-9.25})
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}

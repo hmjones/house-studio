@@ -1016,7 +1016,12 @@ function clipPoly(P,a,b,c){const o=[];for(let i=0;i<P.length;i++){const p=P[i],q
 const parea=P=>{if(!P||P.length<3)return 0;let s=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];s+=p[0]*q[1]-q[0]*p[1]}return Math.abs(s/2)};
 const RAWG=new Set();
 function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a roof that is no longer joined keeps nothing from when it was */r.__atEnd=false;r.__low=false;r.__rakeCut=null;r.__tuck=false;const F={x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},E={x0:F.x0-r.ov,y0:F.y0-r.ov,x1:F.x1+r.ov,y1:F.y1+r.ov};
- let alongX=r.ridge==='x'?true:r.ridge==='y'?false:(F.x1-F.x0)>=(F.y1-F.y0),side=null;const back=r.type==='hip'&&porchHipWalls.get(r),host=r.join?RF(r.join):null;
+ const seam=porchHipSeams.get(r);
+ if(seam?.parent){
+  F[seam.far]=seam.front;
+  E[seam.far]=seam.front+(seam.far[1]==='0'?-r.ov:r.ov)
+ }
+ let alongX=r.ridge==='x'?true:r.ridge==='y'?false:(F.x1-F.x0)>=(F.y1-F.y0),side=null;const back=r.type==='hip'&&porchHipWalls.get(r),host=!seam&&r.join?RF(r.join):null;
  // Keep real roof-to-roof valleys, but never extend a low porch to a roof a story above it.
  const T=back&&host&&RPL(host)>RPL(r)+1?null:host;
  if(r.type==='shed'){const hi=r.high||'y0';E[hi]=F[hi]}
@@ -1056,12 +1061,17 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:false,fit:!!j.fit,leg:!!j.leg})}
  /* an edge against a wall: no slope, no overhang, no trim; the roof runs straight into the wall's face there */
  const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side);for(const k of WSD)E[k]=F[k];
+ if(seam){
+  if(!WSD.includes(seam.k))WSD.push(seam.k);
+  E[seam.k]=seam.joint
+ }
  if(back&&(!side||side===back.k&&r.__atEnd)){
   if(!WSD.includes(back.k))WSD.push(back.k);
   E[back.k]=back.face
  }
  // the roof underside bears on the top of the wall at the wall line, so the top surface sits one roof thickness higher
  const ye=yeOv!=null?yeOv:RPL(r)+(r.th||0)-r.ov*p,half=alongX?(E.y1-E.y0)/2:(E.x1-E.x0)/2,B={F,E,alongX,ye,yr:ye+half*p,p,side,T,Ts,sides:[...Ts.filter(t=>!t.fit&&!t.leg).map(t=>t.side),...WSD],wsides:WSD};// only the main join's side gives up its plane
+ if(seam?.parent)B.continues=seam.parent;
  hipProfile(r,B);
  for(const sw0 of sweepsOf(r)){const S=sweepGeo(r,B,sw0.side);if(!S)continue;const k=S.side;const v=S.land+S.sg*r.ov;if(S.sideHi)E[k]=Math.max(E[k],v);else E[k]=Math.min(E[k],v)}return B}
 // a gable slope can sweep: it runs straight down at the roof's pitch, then an arch starts and eases out
@@ -1222,7 +1232,7 @@ function plateOff(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.t
  if(!hips.length)return cs.includes(s)?o:0;return[...cs,...hips].every(k=>Math.abs(plateRaw(r,k)-o)<.01)?o:0}
 const hasPlate=r=>['x0','x1','y0','y1'].some(k=>plateOff(r,k)>.01);
 const endStyle=(r,k)=>(r.ends&&r.ends[k])||(r.type==='hip'?'hip':'gable');
-const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&porchHipWalls.has(r))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r));
+const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r));
 const joinedSide=(B,k)=>B.side===k||(B.sides||[]).includes(k);
 const crossSides=B=>B.alongX?['y0','y1']:['x0','x1'],endSides=B=>B.alongX?['x0','x1']:['y0','y1'];
 function sideP(r,s,B){if(r.__atEnd&&r.type==='gable'&&r.matchPitch!==false)return B.p;const v=r.sp&&r.sp[s];if(v!=null)return v/12;
@@ -1752,11 +1762,11 @@ function lineTex(f){const kind=f.kind,exp=(f.exp||5)/12,PX=180;let tw=2,th=2;if(
 const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,F0=B.F||E,cx=(F0.x0+F0.x1)/2,cy=(F0.y0+F0.y1)/2/* which side of a wall the roof is on: by its own footprint, not by how far a join carries it */,out=[];
  for(let i=lv;i<LVL().length;i++)for(const w of bearingWalls(i)){if(!isExtW(w)||!(i>lv||w.thru))continue;const u=dir(w),n={x:-u.y,y:u.x},sc=(cx-w.a.x)*n.x+(cy-w.a.y)*n.y;if(Math.abs(sc)<w.t/2+.05)continue;const sg=Math.sign(sc),off=sg*w.t/2,d=p=>((p[0]-w.a.x)*n.x+(p[1]-w.a.y)*n.y-off)*sg;
   const cs=[[E.x0,E.y0],[E.x1,E.y0],[E.x1,E.y1],[E.x0,E.y1]],ds=cs.map(d);if(Math.min(...ds)>=.03||Math.max(...ds)<=0)continue;/* a roof that ends right at the wall's face (dying into it) leans on it too */
-  // A lower roof ending against an upper wall may overhang the house
-  // corner. Only its bearing footprint needs to fit along that wall.
+  // Check a lower wing's bearing footprint, independent of how far
+  // a join extends the roof over a neighbouring porch.
   const ax=Math.abs(u.x)<1e-6?'x':Math.abs(u.y)<1e-6?'y':null;
   const side=ax&&ax+((ax==='x'?cx:cy)<w.a[ax]?'1':'0');
-  const against=i>lv&&side&&B.wsides?.includes(side)&&Math.abs(F0[side]-w.a[ax])<=w.t/2+.05;
+  const against=i>lv&&side&&(B.wsides?.includes(side)||r.ends?.[side]==='wall')&&Math.abs(F0[side]-w.a[ax])<=w.t/2+.05;
   const station=([x,y])=>(x-w.a.x)*u.x+(y-w.a.y)*u.y,cr=[];
   if(against)cr.push(station([F0.x0,F0.y0]),station([F0.x1,F0.y1]));
   else{
@@ -1766,7 +1776,14 @@ const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n==
     if((ds[k]>0)!==(ds[j]>0))cr.push(ts[k]+(ts[j]-ts[k])*ds[k]/(ds[k]-ds[j]))
    }
   }
-  if(!cr.length||Math.min(...cr)<-w.t-.05||Math.max(...cr)>len(w)+w.t+.05)continue;
+  if(!cr.length)continue;
+  const lo=Math.min(...cr),hi=Math.max(...cr),L=len(w);
+  if(lo<-w.t-.05||hi>L+w.t+.05){
+   // A wing may run past one end of the upper wall. Keep the part
+   // turning the corner over the porch, even with unequal pitches.
+   if(!against||Math.min(hi,L)-Math.max(lo,0)<1||(lo<-w.t-.05&&hi>L+w.t+.05))continue;
+   d.corner=lo < -w.t-.05 ? p=>station(p)+w.t/2 : p=>L+w.t/2-station(p)
+  }
   // The wall still owns its height below the connection, but it must
   // not remove the part of the gable running above it into the valley.
   const receives=B.Ts?.some(t=>{
@@ -1779,24 +1796,42 @@ const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n==
  RCD.set(r,{n:BUILDN,ds:out});return out}
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
 function roofWallClip(r,faces,B){const ds=roofClipDs(r,B);let out=faces;
- for(const d of ds)if(!d.passageWall)out=out.map(f=>{const o=[];for(let k=0;k<f.length;k++){const a=f[k],b=f[(k+1)%f.length],da=d(a),db=d(b);if(da>=0)o.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}}if(o.length<3)return null;for(const k in f)if(isNaN(+k))o[k]=f[k];return o}).filter(Boolean);
+ const cut=(f,d)=>{
+  const o=[];
+  for(let k=0;k<f.length;k++){
+   const a=f[k],b=f[(k+1)%f.length],da=d(a),db=d(b);
+   if(da>=-1e-8)o.push(a);
+   if((da< -1e-8&&db>1e-8)||(db< -1e-8&&da>1e-8)){
+    const t=da/(da-db);
+    o.push(a.map((x,i)=>x+(b[i]-x)*t))
+   }
+  }
+  for(const k in f)if(isNaN(+k))o[k]=f[k];
+  return o
+ };
+ for(const d of ds)if(!d.passageWall)out=out.flatMap(f=>{
+  if(f.every(p=>d(p)>=-1e-8))return [f];
+  if(!d.corner)return [cut(f,d)];
+  if(f.every(p=>d.corner(p)<=0))return [f];
+  return [cut(f,p=>-d.corner(p)),cut(cut(f,d.corner),d)]
+ }).filter(f=>f.length>=3);
  return out}
 function stackAdj(w,lv){if(lv<0||!LVL()[lv]||!isExtW(w))return false;const u=dir(w),L=len(w);return levelArr(lv,'walls').some(o=>{if(!isExtW(o))return false;const v=dir(o);if(Math.abs(u.x*v.y-u.y*v.x)>1e-3)return false;if(Math.abs((o.a.x-w.a.x)*-u.y+(o.a.y-w.a.y)*u.x)>.05)return false;const p0=(o.a.x-w.a.x)*u.x+(o.a.y-w.a.y)*u.y,p1=(o.b.x-w.a.x)*u.x+(o.b.y-w.a.y)*u.y;return Math.min(L,Math.max(p0,p1))-Math.max(0,Math.min(p0,p1))>.3})}
 function stackLevel(i,under){if(i<1||!LVL()[i])return 0;const lw=levelArr(i-1,'walls').filter(isExtW).filter(o=>!under||under.some(r=>{const mx=(o.a.x+o.b.x)/2,my=(o.a.y+o.b.y)/2;return mx>=r.x0-.05&&mx<=r.x1+.05&&my>=r.y0-.05&&my<=r.y1+.05}));let up=levelArr(i,'walls');if(i!==curLv&&!LVL()[i].walls)LVL()[i].walls=up=[];let n=0;
  for(const o of lw){if(up.some(x=>Math.hypot(x.a.x-o.a.x,x.a.y-o.a.y)<.05&&Math.hypot(x.b.x-o.b.x,x.b.y-o.b.y)<.05))continue;up.push({id:uid('w'),a:{...o.a},b:{...o.b},t:o.t,type:o.type,on:{id:o.id,a:{...o.a},b:{...o.b}}});n++}
  /* where a bump-out below breaks the outside line (a bay), the wall above runs straight across it */
  if(under){const nw=up.filter(x=>x.on);let hit=true;while(hit){hit=false;for(const A of nw)for(const B of nw){if(A===B||!up.includes(A)||!up.includes(B)||A.type!==B.type||Math.abs(A.t-B.t)>.01)continue;const ua=dir(A),ub=dir(B);if(Math.abs(ua.x*ub.y-ua.y*ub.x)>1e-3)continue;const off=(B.a.x-A.a.x)*-ua.y+(B.a.y-A.a.y)*ua.x;if(Math.abs(off)>.02)continue;const pr=p=>(p.x-A.a.x)*ua.x+(p.y-A.a.y)*ua.y,iv=[[0,len(A)],[pr(B.a),pr(B.b)].sort((p,q)=>p-q)].sort((p,q)=>p[0]-q[0]);const g0=iv[0][1],g1=iv[1][0];if(g1-g0<.05||g1-g0>30)continue;const m={x:A.a.x+ua.x*(g0+g1)/2,y:A.a.y+ua.y*(g0+g1)/2};if(!under.some(r=>m.x>=r.x0-.05&&m.x<=r.x1+.05&&m.y>=r.y0-.05&&m.y<=r.y1+.05))continue;const lo=Math.min(iv[0][0],iv[1][0]),hi=Math.max(iv[0][1],iv[1][1]);A.b={x:A.a.x+ua.x*hi,y:A.a.y+ua.y*hi};A.a={x:A.a.x+ua.x*lo,y:A.a.y+ua.y*lo};delete A.on;up.splice(up.indexOf(B),1);n--;hit=true}}}
- LVL()[i].stk=2;return n}
+ LVL()[i].stk=3;return n}
 /* older projects built the upper floor out of the walls below carried up: a floor a roof rests on, with no walls of its own yet, gets its stacked walls */
 function stackMigrate(){
  for(let i=1;i<LVL().length;i++){
   const level=LVL()[i];
-  if(level.stk>=2)continue;
+  if(level.stk>=3)continue;
   if(!level.stk){
    const bears=M.roofs.filter(r=>!r.porchOf&&r.onLv===i);
    if(!levelArr(i,'walls').length&&bears.length)stackLevel(i,bears)
   }else restoreStackedGables(i);
-  level.stk=2
+  level.stk=3
  }
 }
 // A split downstairs used to shrink the linked upper wall to one piece.
@@ -1823,7 +1858,8 @@ function restoreStackedGables(li){
    if(!corner||upper.some(o=>o!==w&&[o.a,o.b].some(t=>dist(t,a)<.01)))continue;
    const lo=Math.min(corner[q],a[q]),hi=Math.max(corner[q],a[q]);
    if(!M.roofs.some(s=>!s.porchOf&&(s.onLv||0)===li-1&&s.ends?.[side]==='wall'&&
-     Math.abs(s[side]-a[ax])<=w.t/2+.05&&Math.abs(s[q+'0']-lo)<w.t+.05&&Math.abs(s[q+'1']-hi)<w.t+.05))continue;
+     Math.abs(s[side]-a[ax])<=w.t/2+.05&&// The wing can continue past the house corner to the back porch.
+     Math.abs(s[q+(sign>0?'0':'1')]-a[q])<w.t+.05&&(s[q+(sign>0?'1':'0')]-corner[q])*sign>=-w.t-.05))continue;
    w[p]={...corner};delete w.on;
    if(p==='a'){
     // Keep valid positions fixed in space. A window stranded above the rake
@@ -2597,16 +2633,98 @@ function porchPosts(rm,all){if(!porchHasColumns(rm))return [];const s=rm.colS||.
  /* columns the user took out stay out */return all?pts:pts.filter(p=>!(rm.noPost||[]).some(([x,y])=>Math.hypot(p.x-x,p.y-y)<.4))}
 const ppostId=(rm,q)=>rm.id+'|'+q.x.toFixed(2)+','+q.y.toFixed(2);
 // the side of a porch that meets the house: the edge with the most wall along it
+// Find a porch in an inside corner. Use the two walls that meet at the
+// corner, not a parallel wall across the house. The return's outer wall
+// supplies the third snap, so its actual finish thickness is respected.
+const oppositeEdge=k=>k[0]+(k[1]==='0'?'1':'0');
+const porchBounds=r=>({x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h});
+function porchCorners(E,walls=M.walls){
+ const found=[],sign=k=>k[1]==='0'?1:-1;
+ const near={x0:[],x1:[],y0:[],y1:[]};
+ for(const w of walls){
+  if(!isExtW(w))continue;
+  const a=Math.abs(w.a.x-w.b.x)<.01?'x':Math.abs(w.a.y-w.b.y)<.01?'y':null;
+  if(!a)continue;
+  for(const k of [a+'0',a+'1']){
+   const face=w.a[a]+sign(k)*w.t/2;
+   if(Math.abs(face-E[k])<=Math.max(.4,w.t/2+.001))near[k].push({w,face})
+  }
+ }
+ for(const back of Object.keys(near))for(const main of near[back]){
+  const n=back[0],u=n==='x'?'y':'x',far=oppositeEdge(back);
+  for(const k of [u+'0',u+'1'])for(const side of near[k]){
+   const w=side.w,lo=main.w.a[n],v=w.a[u];
+   if(![w.a,w.b].some(p=>Math.abs(p[n]-lo)<.05))continue;
+   const along=[main.w.a,main.w.b].map(p=>(p[u]-v)*sign(k));
+   if(Math.min(...along)>.05||Math.max(...along)<1.5)continue;
+   const end=Math.abs(w.a[n]-lo)>.05?w.a:w.b;
+   if((end[n]-lo)*sign(back)<1.5)continue;
+   const front=walls.find(o=>isExtW(o)&&Math.abs(o.a[n]-o.b[n])<.01&&
+    [o.a,o.b].some(p=>Math.hypot(p.x-end.x,p.y-end.y)<.05)&&
+    ((o.a[u]+o.b[u])/2-v)*sign(k)<0);
+   if(!front)continue;
+   found.push({back,k,far,side:w,main:main.w,front,targets:{[back]:main.face,[k]:side.face,[far]:end[n]+sign(back)*front.t/2}})
+  }
+ }
+ return found
+}
+function porchCornerSnap(E,walls=M.walls){
+ const out={...E},best={};
+ for(const {back,k,far,targets,side,main,front} of porchCorners(E,walls)){
+  for(const [edge,w] of [[back,main],[k,side],[far,front]]){
+   const d=Math.abs(E[edge]-targets[edge]);
+   if(d<=Math.max(.4,w.t/2+.001)&&d<(best[edge]??Infinity)){
+    best[edge]=d;out[edge]=targets[edge]
+   }
+  }
+ }
+ return out.x1-out.x0>=3&&out.y1-out.y0>=3?out:E
+}
+function porchRectangle(a,b,walls=M.walls){
+ const E=porchCornerSnap({x0:Math.min(a.x,b.x),y0:Math.min(a.y,b.y),x1:Math.max(a.x,b.x),y1:Math.max(a.y,b.y)},walls);
+ return {x:E.x0,y:E.y0,w:E.x1-E.x0,h:E.y1-E.y0}
+}
 function porchHouseSide(rm){
  // The corner defines a return's attachment even when its short edges disappear in the wall sampling.
  if(rm.wrapOf&&rm.wrapAt)return rm.wrapAt[0]+(rm.wrapAt[1]==='1'?'0':'1');
- const runs=porchRuns(rm,true),open={y0:0,y1:0,x0:0,x1:0};for(const r of runs)open[r.k]+=r.b-r.a;const L={y0:rm.w,y1:rm.w,x0:rm.h,x1:rm.h};let best=null,bv=.3;for(const k of['y0','y1','x0','x1']){const c=(L[k]-open[k])/L[k];if(c>bv){bv=c;best=k}}return best}
+ const runs=porchRuns(rm,true),open={y0:0,y1:0,x0:0,x1:0};for(const r of runs)open[r.k]+=r.b-r.a;const L={y0:rm.w,y1:rm.w,x0:rm.h,x1:rm.h};let best=null,bv=.3;for(const k of['y0','y1','x0','x1']){const c=(L[k]-open[k])/L[k];if(c>bv||(best&&c===bv&&L[k]>L[best])){bv=c;best=k}}return best}
 // The front gable faces away from the attachment wall, even on a wide, shallow porch.
 function porchRidge(r,side=porchHouseSide(r)){return side?.[0]||(r.w>=r.h?'y':'x')}
 // keep each porch's own roof sized to the porch: out to the header on open sides, to the wall line on the house side, joined to the house roof
 // Derived contact only. Moving the porch away restores its fourth slope
 // without adding a permanent roof edge override or changing the porch footprint.
 const porchHipWalls=new WeakMap();
+// Two hips with a common eave at an inside corner can share the entire
+// front slope. Stop each at the gable face instead of extending a wing
+// through the porch to its centre. Keep both roofs independently editable.
+const porchHipSeams=new WeakMap();
+function syncPorchHipSeams(r,rm){
+ const back=porchHipWalls.get(r);
+ if(!back||!rm||rm.wrapOf||r.wrapL||r.joins2?.length||sweptHip(r)||r.hipSidePitch!=null||hasPlate(r)||Object.keys(r.sp||{}).length)return;
+ for(const {k,back:hs,far,side,targets} of porchCorners(porchBounds(rm))){
+  if(hs!==back.k||(r.ends?.[k]&&r.ends[k]!=='wall')||Math.abs(r[k]-targets[k])>.4)continue;
+  const end=oppositeEdge(k),axis=k[0],joint=side.a[axis]+(k[1]==='0'?-1:1)*side.t/2;
+  for(const b of M.roofs){
+   if(b.porchOf||b.type!=='hip'||(b.onLv||0)!==(r.onLv||0)||b.joins2?.length||sweptHip(b)||hasPlate(b)||Object.keys(b.sp||{}).length)continue;
+   if((b.join&&b.join!==r.id)||(r.join&&r.join!==b.id))continue;
+   const linked=b.join===r.id||r.join===b.id;
+   if(!linked&&b.ends?.[end]!=='wall')continue;
+   if((b.ends?.[end]&&b.ends[end]!=='wall')||b.ends?.[far]||r.ends?.[far])continue;
+   if(Math.abs(b[end]-side.a[axis])>side.t/2+.05||Math.abs(b[far]-targets[far])>.05)continue;
+   // Only a deliberately joined pair may heal a small miss in a saved
+   // drawing. For unjoined roofs require an exact snap.
+   if(Math.abs(r[far]-b[far])>(linked ? .4 : .001)||b.pitch!==r.pitch||b.ov!==r.ov||b.th!==r.th||Math.abs(RPL(b)-RPL(r))>.001)continue;
+   const depth=(back.face-b[far])*(far[1]==='0'?1:-1);
+   // The shared slope must reach the house on BOTH sides before any
+   // other hip plane crosses it. Otherwise keep the normal valley.
+   if(depth<=0||Math.abs(b[hs]-b[far])<2*depth-.001||Math.min(Math.abs(r[end]-joint),Math.abs(b[k]-joint))<depth-.001)continue;
+   porchHipSeams.set(r,{k,joint,far,front:b[far],parent:b});
+   porchHipSeams.set(b,{k:end,joint});
+   return
+  }
+ }
+}
+
 function syncPorchHipWall(r,rm,k){
  porchHipWalls.delete(r);
  if(r.type!=='hip'||!k||r.ends?.[k]==='hip')return;
@@ -2640,7 +2758,9 @@ function porchRoofMeets(r,host,side){
  }
  return false
 }
-function syncPorches(){syncWraps();const live=new Set([...M.rooms,...LVL().flatMap((L,i)=>i===curLv?[]:(L.rooms||[]))].filter(r=>r.porch).map(r=>r.id));M.roofs=M.roofs.filter(r=>!r.porchOf||live.has(r.porchOf));
+function syncPorches(){syncWraps();
+ for(const r of M.roofs)if((r.onLv||0)===curLv)porchHipSeams.delete(r);
+ const live=new Set([...M.rooms,...LVL().flatMap((L,i)=>i===curLv?[]:(L.rooms||[]))].filter(r=>r.porch).map(r=>r.id));M.roofs=M.roofs.filter(r=>!r.porchOf||live.has(r.porchOf));
  // a roof drawn over a porch (sized to it, not a house roof that happens to cover it) becomes that porch's roof, kept as drawn
  for(const rm of M.rooms){if(!rm.porch)continue;const cur=M.roofs.find(r=>r.porchOf===rm.id);if(cur&&!cur.auto)continue;const pa=rm.w*rm.h;
   const q=M.roofs.find(r=>{if(r.porchOf)return false;const F=roofBase(r).F,ix=Math.min(F.x1,rm.x+rm.w)-Math.max(F.x0,rm.x),iy=Math.min(F.y1,rm.y+rm.h)-Math.max(F.y0,rm.y);if(ix<=0||iy<=0)return false;const ov=ix*iy,fa=(F.x1-F.x0)*(F.y1-F.y0);
@@ -2685,7 +2805,9 @@ function syncPorches(){syncWraps();const live=new Set([...M.rooms,...LVL().flatM
  for(const[ra,rb]of WR)for(const k of Object.keys(ra))if(!['id','name','porchOf','x0','y0','x1','y1','high','join','joinSide','clipEnds','hipEnds','clipHalf','wrapL','inside','__sig','__fit','pitchWant','edited','auto','ridge','type','pitch'].includes(k))rb[k]=ra[k];
  const FIT=[];for(const rm of M.rooms){if(!rm.porch)continue;const rf=M.roofs.find(r=>r.porchOf===rm.id);if(rf){FIT.push([rf,rf.__sig&&rf.__sig===porchSig(rf)]);fitPorchPitch(rm,rf)}}
  for(let i=0;i<3;i++)for(const[ra,rb]of WR){const m=Math.min(ra.pitch,rb.pitch);ra.pitch=rb.pitch=m;ra.__fit=rb.__fit=m}/* both halves of a wrap keep one pitch, or the hip would not meet */
- for(const[rf,ed]of FIT){if(ed||!rf.edited)rf.__sig=porchSig(rf);rf.__bp=rf.pitch;rf.__bt=rf.type}}
+ for(const[rf,ed]of FIT){if(ed||!rf.edited)rf.__sig=porchSig(rf);rf.__bp=rf.pitch;rf.__bt=rf.type}
+ for(const [r] of FIT)if(r.type==='hip')syncPorchHipSeams(r,porchForRoof(r))
+}
 /* a porch roof never climbs past the ridge of the house roof it ties into: as the porch gets deeper its pitch comes down, and goes back up to what was chosen when it gets shallower */
 function fitPorchPitch(rm,rf){if(rf.type==='flat'||rf.sp||!(rf.pitch>0))return;
  const hs=porchHouseSide(rm);let host=rf.join&&M.roofs.find(r=>r.id===rf.join);
@@ -2780,17 +2902,29 @@ function porchWallSpan(r,hs){/* how far the wall the porch is attached to runs, 
  for(const w of M.walls){const u=dir(w);if(hz?Math.abs(u.y)>.02:Math.abs(u.x)>.02)continue;const wv=hz?w.a.y:w.a.x;if(Math.abs(wv-v)>w.t/2+.5)continue;const a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y);iv.push([a-w.t/2,b+w.t/2])}
  if(!iv.length)return null;iv.sort((p,q)=>p[0]-q[0]);const mg=[];for(const q of iv){const l=mg[mg.length-1];if(l&&q[0]<=l[1]+.05)l[1]=Math.max(l[1],q[1]);else mg.push([...q])}
  const c=hz?r.x+r.w/2:r.y+r.h/2;return mg.find(q=>c>=q[0]-.01&&c<=q[1]+.01)||null}
-function porchEdge(r,k,v){const mn=r.wrapOf&&k[0]!==r.wrapAt[0]?wrapMinimum(r.roof,r[porchAxes(r).dk]):3,x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h,E={x0,y0,x1,y1};
+function porchEdge(r,k,v,snapCorner=true){const requested=v,mn=r.wrapOf&&k[0]!==r.wrapAt[0]?wrapMinimum(r.roof,r[porchAxes(r).dk]):3,x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h,E={x0,y0,x1,y1};
  if(wrapHasHip(r.roof)&&porchWings(r).length){
   const W=wrapFrame(r);
   if(W&&k[0]===W.n&&k!==W.hs)v=W.hv+W.nS*Math.min((v-W.hv)*W.nS,hipDepthLimit(r,W))
  }
  {const hs=porchHouseSide(r);if(hs&&k[0]!==hs[0]&&!porchLocked(r).includes(k)){const sp=porchWallSpan(r,hs);if(sp){const D=hs[0]==='y'?r.h:r.w,al=!r.wrapOf&&wrapPlan(r,k)?D:0,lim=k.endsWith('0')?sp[0]-al:sp[1]+al;
   /* past the corner by up to the porch's depth, ready to turn it; it catches at the corner and at full depth */for(const c of[k.endsWith('0')?sp[0]:sp[1],lim])if(Math.abs(v-c)<.4)v=c;if(k.endsWith('0'))v=Math.max(v,Math.min(lim,E[k]));else v=Math.min(v,Math.max(lim,E[k]))}}}if(k==='x0')v=Math.min(v,x1-mn);else if(k==='x1')v=Math.max(v,x0+mn);else if(k==='y0')v=Math.min(v,y1-mn);else v=Math.max(v,y0+mn);
+ if(snapCorner&&!r.wrapOf&&!porchWings(r).length){
+  // An inside corner takes precedence over the outside wrap grip.
+  const target=porchCornerSnap({...E,[k]:requested})[k];
+  if(target!==requested)v=target
+ }
  const dv=v-E[k];if(Math.abs(dv)<1e-6)return false;E[k]=v;r.x=E.x0;r.y=E.y0;r.w=E.x1-E.x0;r.h=E.y1-E.y0;
  for(const q of M.roofs){if(q.porchOf!==r.id||q[k]==null)continue;if(Math.abs(q[k]-(v-dv))<4){q[k]+=dv;if(q.__sig)q.__sig=porchSig(q)}}syncWraps();return true}
-function setPorchSize(r,key,val){if(key!=='w'&&r.wrapOf){const M0=porchMain(r);if(M0&&M0!==r){setPorchSize(M0,key,val);return syncWraps()}}const A=porchAxes(r),hs=A.hs,LK=porchLocked(r);if(key==='w'){const k0=A.wk==='w'?'x0':'y0',k1=A.wk==='w'?'x1':'y1';if(LK.includes(k0)&&LK.includes(k1))return;if(LK.includes(k0)||LK.includes(k1)){const fr=LK.includes(k0)?k1:k0,dv=val-r[A.wk],E={x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h};porchEdge(r,fr,E[fr]+(fr.endsWith('1')?dv:-dv));return syncWraps()}/* width grows evenly both ways along the house */const cur=r[A.wk],d=(val-cur)/2,E0=A.wk==='w'?r.x:r.y;porchEdge(r,k0,E0-d);porchEdge(r,k1,(A.wk==='w'?r.x+r.w:r.y+r.h)+d+0)}
- else{/* depth: the side against the house stays put, the outer edge moves */const far=hs?{y0:'y1',y1:'y0',x0:'x1',x1:'x0'}[hs]:(A.dk==='h'?'y1':'x1'),cur=r[A.dk],sg=far.endsWith('1')?1:-1,E={x0:r.x,x1:r.x+r.w,y0:r.y,y1:r.y+r.h};porchEdge(r,far,E[far]+sg*(val-cur))}}
+function setPorchSize(r,key,val){if(key!=='w'&&r.wrapOf){const M0=porchMain(r);if(M0&&M0!==r){setPorchSize(M0,key,val);return syncWraps()}}const A=porchAxes(r),hs=A.hs,LK=porchLocked(r);
+ if(key==='w'){
+  // Width grows from an attached return, just as depth grows from the house.
+  if(!r.wrapOf&&!porchWings(r).length){
+   const E=porchBounds(r);
+   for(const {back,k,targets} of porchCorners(E))if(back===hs&&Math.abs(targets[k]-E[k])<.001)LK.push(k)
+  }
+  const k0=A.wk==='w'?'x0':'y0',k1=A.wk==='w'?'x1':'y1';if(LK.includes(k0)&&LK.includes(k1))return;if(LK.includes(k0)||LK.includes(k1)){const fr=LK.includes(k0)?k1:k0,dv=val-r[A.wk],E={x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h};porchEdge(r,fr,E[fr]+(fr.endsWith('1')?dv:-dv),false);return syncWraps()}/* width grows evenly both ways along the house */const cur=r[A.wk],d=(val-cur)/2,E0=A.wk==='w'?r.x:r.y;porchEdge(r,k0,E0-d,false);porchEdge(r,k1,(A.wk==='w'?r.x+r.w:r.y+r.h)+d,false)}
+ else{/* depth: the side against the house stays put, the outer edge moves */const far=hs?{y0:'y1',y1:'y0',x0:'x1',x1:'x0'}[hs]:(A.dk==='h'?'y1':'x1'),cur=r[A.dk],sg=far.endsWith('1')?1:-1,E={x0:r.x,x1:r.x+r.w,y0:r.y,y1:r.y+r.h};porchEdge(r,far,E[far]+sg*(val-cur),false)}}
 function porchSig(r){return JSON.stringify([r.type,r.pitch,r.x0,r.y0,r.x1,r.y1,r.high||'',r.ridge||'',r.join||'',r.joinSide||'',r.ov,r.th,r.sp||0,r.ends||0,r.name])}
 
 // the roof underside right above a point, or null when no roof covers it
@@ -2927,8 +3061,18 @@ function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0){let best=null;m
  // A lower wing ends at the outside face, either by clipping or by its drawn edge.
  // Only project a sample out to a wall edge for roofs that can sit on this wall.
  if((r.onLv||0)<wallLevel){
-  if(roofClipDs(r).some(d=>d([x,y])<.05))continue
- }else{const RB=roofFaces(r).B,ws=RB&&RB.wsides;if(ws&&ws.length){const E=RB.E;for(const k of ws){if(k==='y0'&&y<E.y0&&y>E.y0-.8)y=E.y0+.002;else if(k==='y1'&&y>E.y1&&y<E.y1+.8)y=E.y1-.002;else if(k==='x0'&&x<E.x0&&x>E.x0-.8)x=E.x0+.002;else if(k==='x1'&&x>E.x1&&x<E.x1+.8)x=E.x1-.002}}}
+  if(roofClipDs(r).some(d=>d([x,y])<.05&&(!d.corner||d.corner([x,y])>=-.001)))continue
+ }else{
+  // A return's miter can land exactly on the clipped edge. Test just
+  // inside it so that one vertex doesn't jump up to the roof above.
+  const {E,wsides}=roofFaces(r).B;
+  for(const k of wsides||[]){
+   const sign=k[1]==='0'?1:-1,d=((k[0]==='x'?x:y)-E[k])*sign;
+   if(d>-.8&&d<.002){
+    if(k[0]==='x')x=E[k]+sign*.002;else y=E[k]+sign*.002
+   }
+  }
+ }
  if(inF&&!(x>=Math.min(r.x0,r.x1)-.05&&x<=Math.max(r.x0,r.x1)+.05&&y>=Math.min(r.y0,r.y1)-.05&&y<=Math.max(r.y0,r.y1)+.05))continue;/* a wall trims only to roofs it stands under, not the hidden tie-in of a bay or wing roof reaching in over it */for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u>=min&&(best==null||u<best))best=u}}return best==null?null:best-LVZ}
 // a chimney's stack above its shoulders: narrower, starting at the shoulder height (the plate by default)
 function chimStack(c){if(!c.shd||c.shd==='none')return null;const sw=Math.min(c.sw||Math.max(1.5,c.w*.62),c.w-.25),z=c.sh||M.wallH;return{sw,z,steps:c.shd==='two'?2:1}}
@@ -5562,7 +5706,7 @@ function eaveRuns(r){
 }
 /* an eave against a taller wall stops at the wall's outside face too: soffit, frieze, tails and gutter */
 function clipEaveToWalls(r,B,runs){let ds;try{ds=roofClipDs(r,B)}catch(e){return runs}if(!ds||!ds.length)return runs;const out=[];
- for(const q of runs){let p={...q};const P=t=>q.ax?[q.v,t]:[t,q.v];let keep=true;for(const d of ds){const da=d(P(p.a)),db=d(P(p.b));if(da<0&&db<0){keep=false;break}if(da>=0&&db>=0)continue;const t=p.a+(p.b-p.a)*da/(da-db);if(da<0)p={...p,a:t,ca:t};else p={...p,b:t,cb:t}}if(keep&&p.b-p.a>.05)out.push(p)}return out}
+ for(const q of runs){let p={...q};const P=t=>q.ax?[q.v,t]:[t,q.v];let keep=true;for(const d of ds){if(d.corner&&d.corner(P(p.a))<=0&&d.corner(P(p.b))<=0)continue;const da=d(P(p.a)),db=d(P(p.b));if(da<0&&db<0){keep=false;break}if(da>=0&&db>=0)continue;const t=p.a+(p.b-p.a)*da/(da-db);if(da<0)p={...p,a:t,ca:t};else p={...p,b:t,cb:t}}if(keep&&p.b-p.a>.05)out.push(p)}return out}
 /* a wall dormer splits the eave: no soffit, frieze, tails or gutter across its face. ca/cb mark the ends the dormer cut */
 function splitEaveForDormers(r,runs){let WD=[];try{WD=DORS().filter(d=>d.roof===r.id&&d.wall)}catch(e){}if(!WD.length)return runs;const cuts=[];for(const dm of WD){const G=dormerGeo(dm);if(G&&G.wall)cuts.push({G,dm})}if(!cuts.length)return runs;
  const out=[];for(const q of runs){let pcs=[{...q}];const gaps=[];for(const{G,dm}of cuts){if(q.o.x!==G.d.x||q.o.y!==G.d.y||Math.abs(q.v*(q.o.x+q.o.y)-dormerWallLine(dm,r,G.d))>3)continue;const c=q.ax?dm.y:dm.x,h=G.W/2,s0=c-h,s1=c+h;gaps.push([s0,s1]);const nx=[];
@@ -5705,7 +5849,7 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
      back:recess.eb,face:src.t/2,
      reveal:Math.max(0,half-o.w/2-exteriorCasingWidth(dType(o))+doorJambWidth)
     }])}}
-   R.stems.push({id,offset,slab,base,stemTop,o:run.ov,a:P(s0,c),b:P(s1,c),t,u,n,sd,w,out,mas,c,s0,s1,k0,k1,P,...facing,vtop,deckCuts,cuts,vs0,vs1,fa:P(s0,fc),fb:P(s1,fc),fwid,capH,proj,full:mas,own});
+   R.stems.push({id,wallIds:run.srcs.map(src=>src.id),offset,slab,base,stemTop,o:run.ov,a:P(s0,c),b:P(s1,c),t,u,n,sd,w,out,mas,c,s0,s1,k0,k1,P,...facing,vtop,deckCuts,cuts,vs0,vs1,fa:P(s0,fc),fb:P(s1,fc),fwid,capH,proj,full:mas,own});
    for(const q of[w.a,w.b]){X0=Math.min(X0,q.x-(out-offset));X1=Math.max(X1,q.x+(out-offset));Y0=Math.min(Y0,q.y-(out-offset));Y1=Math.max(Y1,q.y+(out-offset))}}
   joinFoundationRuns(R.stems);
   R.box={X0,Y0,X1,Y1};
@@ -6682,7 +6826,7 @@ function previewSVG(){let o='';
   o+=`<g pointer-events="none"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${c}" stroke-width="2.2"/><circle cx="${N((A.x+B2.x)/2)}" cy="${N((A.y+B2.y)/2)}" r="3.5" fill="${c}"/></g>`;
   const L=len(w),q1=toS({x:w.a.x+u.x*sv/2,y:w.a.y+u.y*sv/2}),q2=toS({x:w.a.x+u.x*(sv+L)/2,y:w.a.y+u.y*(sv+L)/2});if(!bad){o+=pill(q1.x,q1.y,fmt(sv),true)+pill(q2.x,q2.y,fmt(L-sv),true)}}
  if(drag&&drag.type==='room'&&!drag.porch&&drag.end){const q=sepLine(drag.start,drag.end,true);if(q){const A=toS(q.a),B=toS(q.b);o+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#2f55d4" stroke-width="1.8" stroke-dasharray="7 4" pointer-events="none"/>`+pill((A.x+B.x)/2,(A.y+B.y)/2-18,fmt(Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y)),true)}}
- else if(drag&&drag.type==='room'&&drag.end){const a=drag.start,e=drag.end,x=Math.min(a.x,e.x),y=Math.min(a.y,e.y),w=Math.abs(e.x-a.x),h=Math.abs(e.y-a.y);
+ else if(drag&&drag.type==='room'&&drag.end){const {x,y,w,h}=porchRectangle(drag.start,drag.end);
   o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.07)" stroke="#2f55d4" stroke-width="${Math.max(2,.5*view.s)}" data-ws="1" stroke-linejoin="miter" opacity=".9"/>`;
   const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
  if(tool==='wall'&&drag&&drag.type==='wallrect'&&drag.end){const a=drag.start,e=drag.end,x=Math.min(a.x,e.x),y=Math.min(a.y,e.y),w=Math.abs(e.x-a.x),h=Math.abs(e.y-a.y);
@@ -7016,7 +7160,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(fdnView&&(fdTool()||drag?.type==='fdEdit'))return fdPointer(p,e);
  if(drag&&['fdMove','gird'].includes(drag.type)&&drag.start&&!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<3)return;
  if(drag?.type==='fdMove'){
-  foundationMove(drag.id,drag.motion,p.x-drag.start.x,p.y-drag.start.y);
+  foundationMove(drag.id,drag.motion,p.x-drag.start.x,p.y-drag.start.y,drag.before);
   drag.moved=true;draw();renderInsp();return
  }
  if(drag?.type==='gird'){
@@ -7088,7 +7232,7 @@ svg.addEventListener('pointerup',e=>{if(!drag)return;
   const nw=M.walls.length-n0;commit(b);toast(nw?`${nw} wall${nw>1?'s':''} added · click inside with the Room tool to make it a room`:'Every side already has a wall');return}
  if(drag.type==='room'&&!drag.porch&&(!drag.end||(Math.abs(drag.end.x-drag.start.x)<1&&Math.abs(drag.end.y-drag.start.y)<1))){/* a click, not a drag: fill the space the walls close off around it */const at=drag.raw;drag=null;roomClick(at);return}
  if(drag.type==='room'&&!drag.porch&&drag.end){const q=sepLine(drag.start,drag.end);drag=null;if(!q){toast('Drag a little further: a separation line runs at least 1 ft');return draw()}const b=snapshot();SEPS().push(q);sel={kind:'sep',id:q.id};commit(b);toast('Separation line added · click inside each side to make it a room');return}
- if(drag.type==='room'&&drag.end){const drag0p=drag.porch,a=drag.start,b2=drag.end,x=Math.min(a.x,b2.x),y=Math.min(a.y,b2.y),w=Math.abs(b2.x-a.x),h=Math.abs(b2.y-a.y);drag=null;
+ if(drag.type==='room'&&drag.end){const drag0p=drag.porch,{x,y,w,h}=porchRectangle(drag.start,drag.end);drag=null;
   if(w>=3&&h>=3){const b=snapshot();const r=drag0p?addPorch(x,y,w,h):addRoom(x,y,w,h);sel={kind:'room',id:r.id};commit(b);}else{toast('Drag a little further: rooms are at least 3 ft across');draw()}return}
  if(drag.type==='room'){drag=null;return draw()}
  if(drag.type==='roofdraw'){const a=drag.start,q=drag.end;drag=null;if(!q||(Math.abs(q.x-a.x)<1&&Math.abs(q.y-a.y)<1)){const rm=[...M.rooms].sort((p,q2)=>p.w*p.h-q2.w*q2.h).find(r=>a.x>r.x&&a.x<r.x+r.w&&a.y>r.y&&a.y<r.y+r.h);if(rm){roofCard(rm,e.clientX,e.clientY);return draw()}}if(q&&Math.abs(q.x-a.x)>=1&&Math.abs(q.y-a.y)>=1){const b=snapshot();const r=addRoofRect(Math.min(a.x,q.x),Math.min(a.y,q.y),Math.max(a.x,q.x),Math.max(a.y,q.y),TOPT.roof.type!=='auto'?TOPT.roof.type:M.roofs.length?'gable':'hip');r.pitch=TOPT.roof.pitch;{const n=roofAutoWalls(r,TOPT.roof.type);if(n)toast(n>1?`${n} edges run into taller walls, so they die into them`:'One edge runs into a taller wall, so it dies into it')}sel={kind:'roof',id:r.id};commit(b);setTool('select');
@@ -7918,12 +8062,24 @@ function foundationMotion(fd,q,k){
   }
   return {axis:q.axis==='x'?{x:1,y:0}:{x:0,y:1},v,min:min-q.home,max:max-q.home}
  }
- if(k==='wall'&&!q.porchId)return {axis:q.o,v:q.offset,min:-1,max:1}
+ if(k==='wall'&&q.wallIds?.length)return {axis:q.o,wallIds:q.wallIds}
 }
-function foundationMove(id,m,dx,dy){
+function foundationMove(id,m,dx,dy,before){
+ if(m.wallIds){
+  // The stem is generated from these walls. Move their framing once from
+  // the drag origin, leaving any deliberate foundation offset intact.
+  const keep=before?M:null;
+  if(before)M=JSON.parse(before);
+  const w=W(m.wallIds[0]),u=w&&dir(w);
+  const d=w&&(dy*u.x-dx*u.y);
+  const move=m.wallIds.length>1?moveWall:moveSeg;
+  if(w&&move(w.id,before?Math.round(d*12)/12:d))return true;
+  if(keep)M=keep;
+  return false
+ }
  const v=m.v+dx*m.axis.x+dy*m.axis.y;
  const offset=Math.max(m.min,Math.min(m.max,Math.round(v*12)/12));
- setFoundationEdit(id,{offset:offset||null})
+ setFoundationEdit(id,{offset:offset||null});return true
 }
 // Foundation shares the Structure tab. Leave the ordinary tools in place so
 // returning to a floor restores the same controls, shortcuts and settings.
@@ -8346,7 +8502,7 @@ function foundationPanel(){
   if(hasLedge)fields+=masonryTopField(fd.F,id);
   fields+=field('t','Block size',q.t);
   if(motion)fields+=field('offset','Offset from framing',q.offset);
-  note=motion?(inPlan?'Drag the wall or use the arrow keys. ':'')+'Positive offsets move outward. The footing follows.':'The outside edge follows the porch.';
+  note=motion?(inPlan?'Dragging or nudging moves the framing and footing too. ':'')+'Use the offset to shift just the foundation and footing. Positive values move outward.':'The outside edge follows the porch.';
   if(inPlan)to='foot'
  }else if(part==='foot'){
   fields=field('fwid','Width',q.fwid);note='Centered under the wall.';to='wall'
@@ -9231,10 +9387,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const MAIN=porchMain(r)||r,isW=MAIN!==r,GRP=porchGroup(r),WS=isW?null:porchSides(r),wings=porchWings(r);
   for(const b of wings)for(const p of porchPosts(b))if(!pp.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<.05))pp.push(p);
   const br=r.support==='brackets',layout=br?bracketLayout(r,hs):[];
+  const bounds=porchBounds(r),aligned=isW||wings.length?bounds:porchCornerSnap(bounds);
+  const alignEdges=Object.keys(bounds).filter(k=>Math.abs(bounds[k]-aligned[k])>.001);
   insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub"><span data-size="pw">${fmt(r[PA.wk])}</span> wide × <span data-size="pd">${fmt(r[PA.dk])}</span> deep · ${r.roof==='none'?'Open porch':br?layout.length+' wall bracket'+(layout.length===1?'':'s'):pp.length+' column'+(pp.length===1?'':'s')}</div>
   <div data-controls="pdeck">
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f2"><div class="f"><label for="pw">${isW?'Length':'Width'}</label><input type="text" id="pw" value="${esc(fmt(r[PA.wk]))}"></div><div class="f"><label for="pd">Depth</label><input type="text" id="pd" value="${esc(fmt(r[PA.dk]))}"></div></div>
+  ${alignEdges.length?'<div class="acts"><button class="btn" id="porchAlign">Align to bump-out</button></div>':''}
   ${wings.length?`<div class="f2">${wings.map(b=>`<div class="f"><label for="wrap-${esc(b.wrapAt)}">${b.wrapAt===WS?.left?'Left':'Right'} wrap</label><input type="text" id="wrap-${esc(b.wrapAt)}" data-wlen="${esc(b.id)}" value="${esc(fmt(b[porchAxes(b).wk]))}"></div>`).join('')}</div>`:''}
   ${wings.length&&wrapHasHip(r.roof)?`<p class="note" style="color:var(--mut)">Minimum wrap is ${fmt(r[PA.dk])} to keep the hip at the same pitch. Enter 0 to remove the wrap.</p>`:''}
   </div><div data-controls="pceil">
@@ -9266,6 +9425,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="del">Delete porch</button></div>`;
   const ed=f=>{const b=snapshot();f();commit(b)};
   $('#rname').onchange=e=>ed(()=>{r.name=e.target.value.trim()||r.name});
+  if($('#porchAlign'))$('#porchAlign').onclick=()=>ed(()=>{
+   for(const k of alignEdges)porchEdge(r,k,aligned[k],false)
+  });
   for(const[id,k,mn,mx]of[['pw','w',3,60],['pd','d',3,40],['pcm','colMax',3,20]])if($('#'+id))$('#'+id).onchange=e=>{const v=parseLen(e.target.value);if(!(v>=mn&&v<=mx)){toast(`Keep it between ${fmt(mn)} and ${fmt(mx)}`);return renderInsp()}ed(()=>{if(k==='colMax')for(const x of GRP)x[k]=v;else setPorchSize(r,k,v)})};
   bindSeg('prail',v=>{for(const x of GRP)x.rail=v;if(v==="none"&&sel.kind==="prail")sel={kind:"room",id:r.id}});
   $('#psupport').onchange=e=>ed(()=>{for(const x of GRP)x.support=e.target.value;if(sel.kind==="pbracket")sel={kind:"pbeam",id:r.id}});
@@ -13102,6 +13264,7 @@ function startSelectionGesture(e,view,hit,project){
 // arrow keys nudge whatever is selected: 1", or 6" with Shift. On a plan they move it in plan; on an elevation, across the view and up
 addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(!mv||e.metaKey||e.ctrlKey||e.altKey)return;
  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||document.querySelector('.sx.open')||(window.CHE&&CHS.size))return;
+ if(whole3D()&&sel?.kind==='foundationPart'&&sel.part==='wall')editLevel(0);
  const st=e.shiftKey?.5:1/12,dh=mv[0]*st,dz=mv[1]*st,elev=SV.kind==='elev',b=snapshot();let done=false,why='';
  if(fdnView&&!elev&&sel?.kind==='fdItem'&&pbCur()==='fdn'){
   const q=fdItems().find(q=>q.id===sel.id);if(!q)return;
@@ -13118,7 +13281,7 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
   }else{
    const motion=q&&foundationMotion(fd,q,sel.part);
    if(!motion||Math.abs(dh*motion.axis.x-dz*motion.axis.y)<.001)return;
-   foundationMove(sel.id,motion,dh,-dz)
+   if(!foundationMove(sel.id,motion,dh,-dz)){M=JSON.parse(b);toast('The wall cannot move that far');return}
   }
   if(snapshot()!==b)commit(b);return
  }
@@ -13144,6 +13307,12 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
     why=moveItems(sel.items,px,py);done=!why;
     if(why){M=JSON.parse(b);changedSel()}
    }
+  }
+  else if(in3&&k==='foundationPart'&&sel.part==='wall'){
+   const fd=fdnCalc(),q=foundationPart(fd,id),motion=q&&foundationMotion(fd,q,sel.part);
+   if(!motion)return;
+   done=foundationMove(id,motion,px,py);
+   if(!done){M=JSON.parse(b);why='The wall cannot move that far'}
   }
   else if(k==='wall'&&!elev){const w=W(id);if(w){const u=dir(w),d=px*-u.y+py*u.x;if(Math.abs(d)>1e-9){done=moveSeg(id,d);if(!done){M=JSON.parse(b);why='The wall cannot move that far'}}else why='Walls nudge across their length'}}
   else if(k==='light'){const l=LT(id),F=l&&lightFrame(l);if(F){let ds=px*F.u.x+py*F.u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;const hw=ltDims(l).W/2,L=len(F.w);if(Math.abs(ds)>1e-9){l.s=Math.max(hw+.1,Math.min(L-hw-.1,l.s+ds));done=true}if(vert&&dz){l.z=Math.max(1,l.z+dz);done=true}if(!done)why='That way runs across the wall'}}
@@ -13748,7 +13917,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  };
  const porchPreview=p=>{
   if(!p){footprint.style.display='none';canvas.style.cursor='not-allowed';return null}
-  const a=draft?.a||p,W=canvas.clientWidth,H=canvas.clientHeight;
+  let a=draft?.a||p;
+  const W=canvas.clientWidth,H=canvas.clientHeight;
+  if(draft){
+   const {x,y,w,h}=porchRectangle(a,p,levelArr(a.li,'walls')),left=a.x<p.x,top=a.y<p.y;
+   a={...a,x:left?x:x+w,y:top?y:y+h};
+   p={...p,x:left?x+w:x,y:top?y+h:y}
+  }
   const screen=(x,y)=>{const q=new THREE.Vector3(x,a.z,y).project(cam());return [(1+q.x)*W/2,(1-q.y)*H/2]};
   const A=screen(a.x,a.y),B=screen(p.x,p.y),w=Math.abs(p.x-a.x),h=Math.abs(p.y-a.y),valid=w>=3&&h>=3;
   const color=draft&&!valid?'#ae560c':'#2f55d4';
