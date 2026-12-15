@@ -75,7 +75,7 @@ const {chromium}=require('playwright')
   assert.equal(await run('TOPT.garage.w'),9)
   await choose('garage-w',8)
   await run("for(const w of M.walls)w.type='wt-brick';ensureTypes();changed()")
-  // Place on a brick wall in 3D. The trim surrounds glass cut through the door.
+  // Place on a brick wall in 3D. The veneer returns to a recessed opening.
   await run(`setMode('3d');setTool('select');sel=null;changedSel();build3dMain();
   R3.userMoved=true;R3.controls.target.set(0,4.6,8);R3.persp.position.set(1,4.6,28);R3.controls.update();render3(true)`)
   await page.waitForTimeout(800)
@@ -90,6 +90,30 @@ const {chromium}=require('playwright')
   await pause()
   assert.equal(await run('M.openings[0].dt'),door.dt)
   assert.equal(await run('M.openings[0].sill'),-2.5)
+  assert.deepEqual(await run("Array.from(document.querySelector('#ohdr').options,o=>o.value)"),
+   ['soldier','stone','cast','cedar','none'])
+  const header=async style=>{
+   await run(`{const el=document.querySelector('#ohdr');el.value='${style}';el.dispatchEvent(new Event('change'));build3dMain()}`)
+   assert.equal(await run('M.openings[0].header'),style)
+  }
+  const probe=()=>run(`(()=>{
+   const wall=W(M.openings[0].wallId),outside=8+wall.t/2;
+   R3.group.updateMatrixWorld(true)
+   return [[0,5.9],[4.18,3],[.1,1],[3.975,3]].map(([x,y])=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,y,16),new THREE.Vector3(0,0,-1))
+    const h=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag)
+    return [h.object.userData.tag.kind,h.point.z-outside]
+   })
+  })()`)
+  await header('stone')
+  const [lintel,beside,panel,jamb]=await probe()
+  assert.equal(lintel[0],'opening')
+  assert.ok(lintel[1]>0,'the stone header projects over the lowered door')
+  assert.equal(beside[0],'wall','the garage has no casing on masonry')
+  assert.ok(panel[1]<-.25&&jamb[1]<-.25,'both the door and its jamb sit behind the brick')
+  await header('none')
+  assert.equal((await probe())[0][0],'wall')
+  await header('soldier')
   // Resize both jambs and the head from an oblique view of the lowered door.
   await run('R3.controls.target.set(0,1.5,8);R3.persp.position.set(10,10,34);R3.controls.update();render3(true)')
   await pause()

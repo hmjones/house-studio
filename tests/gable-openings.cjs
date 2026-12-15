@@ -80,11 +80,11 @@ const {chromium}=require('playwright')
   assert.deepEqual(await front(),visible,'the existing window returns when clear, even from Level 1')
 
   // Pick the upstairs gable from Level 1, keeping the 3D view and the chosen shape.
-  const ventTool=async()=>{
+  const ventTool=async(in3d=true)=>{
    await page.locator('[data-tab=openings]').click()
    await page.locator('[data-tool=gvent]').click()
    await pause()
-   assert.equal(await run("document.querySelector('#app').classList.contains('m-3d')"),true)
+   assert.equal(await run("document.querySelector('#app').classList.contains('m-3d')"),in3d)
   }
   const project=(x,y,z)=>run(`(()=>{
    const v=new THREE.Vector3(${x},${y},${z}).project(R3.persp),r=R3.renderer.domElement.getBoundingClientRect()
@@ -92,6 +92,7 @@ const {chromium}=require('playwright')
   })()`)
   await run("M.levels[1].openings=[];changed();build3dMain()")
   await ventTool()
+  assert.equal(await run('TOPT.gv.shape'),'rect')
   await page.locator('#tgv .sxb').click()
   await page.locator('#tgv [data-v=round]').click()
   const upstairs=await project(1,21,14.297)
@@ -183,6 +184,108 @@ const {chromium}=require('playwright')
   await faces('x1',5)
   await run("delete M.roofs[0].gableType;build3dMain()")
   for(const k of ['x0','x1'])await faces(k,5,'wall')
+
+  // A lowered bump-out moves only its own plate. Exercise the actual height
+  // field, multi-selection and reset on the 3D model.
+  await run(`M.wallH=10.5;M.openings=[];M.roofs[0].ridge='y';sel=null;changed();build3dMain();
+   R3.controls.target.set(0,9,14);R3.persp.position.set(21,15,60);R3.controls.update();render3(true)`)
+  const frontWall=await project(0,5,17.3),sideWall=await project(3.8,4,15.5)
+  const height=async value=>{
+   await page.locator('#wht').fill(value)
+   await page.locator('#wht').press('Enter')
+   await pause()
+   await run('build3dMain()')
+  }
+  const plates=()=>run('M.roofs.map(r=>RPL(r))')
+  await page.mouse.click(...frontWall)
+  await height("9'")
+  assert.deepEqual(await plates(),[10.5,9])
+  assert.equal(await run('M.walls.filter(w=>w.ht===9).length'),1)
+  await page.keyboard.down('Shift')
+  await page.mouse.click(...sideWall)
+  await page.keyboard.up('Shift')
+  assert.deepEqual(await run('[sel.kind,sel.ids?.length]'),['walls',2])
+  await height('8')
+  assert.equal(await run('M.walls.filter(w=>w.ht===8).length'),2)
+  assert.deepEqual(await plates(),[10.5,8])
+  const rayAt=(x,y)=>run(`(()=>{
+   R3.group.updateMatrixWorld(true)
+   const ray=new THREE.Raycaster(new THREE.Vector3(${x},${y},30),new THREE.Vector3(0,0,-1))
+   const h=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag)
+   return [h?.object.userData.tag.kind,h?.point.z]
+  })()`)
+  const patch=await rayAt(2.8,10.25)
+  assert.ok(patch[0]==='wall'&&Math.abs(patch[1]-14.464)<.002,'brick closes the gap above the lower hip')
+  await page.locator('#wall-height-reset').click()
+  assert.deepEqual(await plates(),[10.5,10.5])
+  await run('undo()')
+  assert.deepEqual(await plates(),[10.5,8])
+  await run('undo()')
+  assert.deepEqual(await plates(),[10.5,9])
+  // The default joined gable wing needs its own lower starting height, too.
+  await run(`Object.assign(M.roofs[1],{type:'gable',join:M.roofs[0].id,ridge:'auto',pitch:14});
+   delete M.roofs[1].ends;build3dMain()`)
+  const wing=await rayAt(0,9.75)
+  assert.ok(wing[1]>17.2,'the bump-out gable meets the lowered wall')
+  assert.ok(await run(`(()=>{
+   const id=M.walls.find(w=>w.a.x===3.5&&w.b.x===3.5).id;
+   let top=0;
+   R3.group.traverse(m=>{
+    if(!m.isMesh||m.userData.tag?.id!==id)return;
+    const pos=m.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++)top=Math.max(top,new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld).y)
+   });
+   return top>=8.9&&top<10.5
+  })()`),'the return stops at the wing roof instead of rising through it')
+
+  // The vent and garage share a centerline. Neither opening can hide the other.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9,-14,18,28,'Garage');
+   M.walls.forEach(w=>w.type='wt-brick');ensureTypes();M.wallH=10.5;
+   Object.assign(addRoofRect(-9.464,-14.464,9.464,14.464,'gable'),{onLv:0,ridge:'y',pitch:14});
+   addOpening('door',0,14,9,{h:8,dt:'garage-paneled'});
+   Object.assign(M.openings[0],{s:9,w:9,h:8,dt:'garage-paneled',header:'stone'});
+   TOPT.gv.shape='rect';sel=null;changed();build3dMain();render3(true)`)
+  await ventTool()
+  for(const z of [12,16,14]){
+   await page.mouse.move(...await project(2,z,14.464))
+   await pause()
+   const [sill,w,h,x]=await run(`(()=>{const {g}=T3.place;return [g.yb,g.bw,g.bh,g.w.a.x+g.c]})()`)
+   assert.deepEqual([w,h],[.75,2.5])
+   assert.ok(Math.abs(sill+1.25-z)<.1&&Math.abs(x)<.001)
+  }
+  await page.mouse.click(...await project(2,14,14.464))
+  await pause()
+  await run('build3dMain()')
+  for(const x of [-3,3])assert.equal((await rayAt(x,4))[0],'opening')
+  const [kind,depth]=await rayAt(0,14)
+  assert.ok(kind==='gvent'&&depth<14.4,'louvers are recessed into the brick')
+  assert.ok((await rayAt(.5,14))[1]>14.53,'brick border projects')
+  assert.ok((await rayAt(0,12.64))[1]>14.6,'sill projects past the border')
+  await page.mouse.move(...await project(0,14,14.28))
+  await page.mouse.down()
+  await page.mouse.move(...await project(0,16,14.28),{steps:4})
+  await page.mouse.up()
+  await pause()
+  assert.ok(Math.abs(await run('GV()[0].sill')-14.75)<.1,'drag selected vent vertically')
+  await run('undo();build3dMain()')
+  assert.ok(Math.abs(await run('GV()[0].sill')-12.75)<.1)
+  await run('M.openings=[];GV()[0].sill=4;changed();build3dMain()')
+  assert.equal((await rayAt(0,5))[0],'gvent','the vent can move below the wall plate')
+  await run(`GV()[0].sill=14;addOpening('window',0,14,3,{sill:8,h:4});changed();build3dMain()`)
+  assert.equal((await rayAt(0,11))[0],'opening')
+  assert.equal((await rayAt(0,13))[0],'wall')
+  assert.equal((await rayAt(0,15))[0],'gvent')
+  await run('M.gvents=[];sel=null;changed()')
+  await page.locator('#pb [data-k="ev:front"]').first().click()
+  await page.waitForFunction(()=>window.check('!EV.busy&&!!EV.data[SV.md]&&EV.key[SV.md]===elevKey()'),null,{timeout:15000})
+  await ventTool(false)
+  const elPoint=await run(`(()=>{const r=stage.getBoundingClientRect(),p=mkW2S([2,16]);return [p.x+r.left,p.y+r.top]})()`)
+  await page.mouse.move(...elPoint)
+  await pause()
+  assert.deepEqual(await run('[EV.place.k,EV.place.z0,EV.place.z1]'),['gvent',14.75,17.25])
+  await page.mouse.click(...elPoint)
+  await pause()
+  assert.equal(await run('GV()[0].sill'),14.75)
   assert.deepEqual(errors,[])
   console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment and normals passed')
  }finally{await browser.close()}
