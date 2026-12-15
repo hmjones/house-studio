@@ -909,7 +909,8 @@ function enclosedAt(w,n,xs,s){const u=dir(w),L=len(w),t=Math.max(.5,Math.min(L-.
  return hit(1,0)&&hit(-1,0)&&hit(0,1)&&hit(0,-1)}
 function outRuns(w,n,xs){const L=len(w),u=dir(w),d=w.t/2+.3,st=.25,runs=[];let cur=null;for(let s=-w.t;s<=L+w.t+1e-6;s+=st){const o=!inRoom(w.a.x+u.x*s+n.x*xs*d,w.a.y+u.y*s+n.y*xs*d);if(o&&!cur)cur=[s-st/2,s];else if(o)cur[1]=s;else if(cur){cur[1]+=st/2;runs.push(cur);cur=null}}if(cur){cur[1]=L+w.t+1;runs.push(cur)}if(runs.length)runs[0][0]=Math.min(runs[0][0],-w.t-1);return runs}
 function clampO(o){const w=W(o.wallId);if(!w)return;const L=len(w);const m=.6;o.w=Math.min(o.w,L-2*m);o.s=Math.max(o.w/2+m,Math.min(L-o.w/2-m,o.s))}
-function bbox(){if(!M.walls.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const w of M.walls)for(const p of[w.a,w.b]){x0=Math.min(x0,p.x-w.t/2);y0=Math.min(y0,p.y-w.t/2);x1=Math.max(x1,p.x+w.t/2);y1=Math.max(y1,p.y+w.t/2)}return{x0,y0,x1,y1}}
+function bbox(walls=M.walls){if(!walls.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const w of walls)for(const p of[w.a,w.b]){x0=Math.min(x0,p.x-w.t/2);y0=Math.min(y0,p.y-w.t/2);x1=Math.max(x1,p.x+w.t/2);y1=Math.max(y1,p.y+w.t/2)}return{x0,y0,x1,y1}}
+function buildingBounds(){return bbox(LVL().flatMap((_,i)=>levelArr(i,'walls')))}
 function isRect(){if(!M.rooms.length)return false;const b=bbox();if(!b)return false;let r0=1e9,s0=1e9,r1=-1e9,s1=-1e9,a=0;for(const r of M.rooms){r0=Math.min(r0,r.x);s0=Math.min(s0,r.y);r1=Math.max(r1,r.x+r.w);s1=Math.max(s1,r.y+r.h);a+=r.w*r.h}return Math.abs(a-(r1-r0)*(s1-s0))<1&&M.walls.every(w=>[w.a,w.b].every(p=>p.x>=r0-EPS&&p.x<=r1+EPS&&p.y>=s0-EPS&&p.y<=s1+EPS))}
 
 /* roofs: plan coords x,y with height h */
@@ -2045,7 +2046,7 @@ function gvMasonryParts(v,bw,yb,yt){
   sill:v.shape==='round'||v.shape==='oct'?null:gvRect(-edge,edge,yb-.20,yb+.005)}
 }
 /* the vent's outline in wall coordinates (x along the wall from its center, y up from the level's floor), counterclockwise */
-function gvGeo(v,LI,aim,openings=M.openings){
+function gvGeo(v,LI,aim,openings){
  const host=v.roofId?gableHost(v,LI):null;
  const w=v.roofId?host?.w:W(v.wallId);if(!w)return null;
  const P=host?.P||gvProfile(w,LI),N=P.stations?P.stations.length-1:Math.max(8,Math.ceil(P.L/.1));let sp=0,zp=-1e9,zmin=1e9;
@@ -2057,7 +2058,14 @@ function gvGeo(v,LI,aim,openings=M.openings){
  const rz=x=>{const z=P.at(Math.max(0,Math.min(P.L,c+x)));return z==null?zp:z};let pts=[],bw,bh,yb,yt;
  /* the whole vent, with its trim or masonry surround, has to sit inside the gable: under the rake, above where the rake meets the wall, and on the wall; a size that won't fit is brought down until it does */
  /* windows and doors below, in this wall or one running on in line with it: the vent keeps clear of their heads and trim */
- const OPS=[];for(const o of openings||[]){const ow=W(o.wallId);if(!ow)continue;const ou=dir(ow),cr=ou.x*P.u.y-ou.y*P.u.x,dd=(ow.a.x-w.a.x)*P.n.x+(ow.a.y-w.a.y)*P.n.y;if(Math.abs(cr)>.02||Math.abs(dd)>.3)continue;
+ if(!openings){
+  openings=M.openings;
+  if(host?.separate){
+   const id='gable:'+v.roofId+'|'+v.end;
+   openings=[...openings.filter(o=>o.wallId!==id),...gableWindows(id,LI)]
+  }
+ }
+ const OPS=[];for(const o of openings){const ow=W(o.wallId);if(!ow)continue;const ou=dir(ow),cr=ou.x*P.u.y-ou.y*P.u.x,dd=(ow.a.x-w.a.x)*P.n.x+(ow.a.y-w.a.y)*P.n.y;if(Math.abs(cr)>.02||Math.abs(dd)>.3)continue;
   const sx=ow.a.x+ou.x*o.s,sy=ow.a.y+ou.y*o.s,s0=(sx-w.a.x)*P.u.x+(sy-w.a.y)*P.u.y,top=openingBottom(o)+o.h;OPS.push([s0-o.w/2-.5,s0+o.w/2+.5,top+.85])}
  const mg=mas?.36:tw+.12;
  // Work in height above this floor. A roof spanning a gap only has a face
@@ -2519,9 +2527,8 @@ function gableSupport(r,B,k,walls=gableLevelWalls(r),v=gablePlane(r,B,k)){
   if(overlap>longest&&isExtW(w)){wall=w;longest=overlap}
  }
  const tset=r.gableTypes?.[k]??r.gableType,covered=total/((hi-lo)||1);
- const li=Math.min(r.onLv||0,LVL().length-1);
- const openings=SWP?LVL()[li]?.openings:levelArr(li,'openings');
- const separate=!!tset||covered<=.9||!!openings?.some(o=>o.wallId==='gable:'+r.id+'|'+k);
+ const wallId='gable:'+r.id+'|'+k;
+ const separate=!!tset||covered<=.9||LVL().some((_,i)=>gableItems(i,'openings').some(o=>o.wallId===wallId));
  return {cover,wall,covered,tset,separate}
 }
 function gableConstruction({wall,tset}){
@@ -4475,7 +4482,7 @@ let view={s:14,tx:0,ty:0},tool='select',sel=null,hover=null,drag=null,cursor=nul
 const svg=$('#plan'),stage=$('#stage');
 const toS=p=>({x:p.x*view.s+view.tx,y:p.y*view.s+view.ty});
 const toW=(x,y)=>({x:(x-view.tx)/view.s,y:(y-view.ty)/view.s});
-function fit(){if(window.SV&&SV.kind==='elev')return elevFit();const b0=bbox(),r=stage.getBoundingClientRect();const b=b0&&{...b0};if(b){for(const rm of M.rooms){b.x0=Math.min(b.x0,rm.x);b.y0=Math.min(b.y0,rm.y);b.x1=Math.max(b.x1,rm.x+rm.w);b.y1=Math.max(b.y1,rm.y+rm.h)}for(const c of CHIMS()){b.x0=Math.min(b.x0,c.x-c.w/2);b.x1=Math.max(b.x1,c.x+c.w/2);b.y0=Math.min(b.y0,c.y-c.d/2);b.y1=Math.max(b.y1,c.y+c.d/2)}}if(!b||!r.width){view={s:14,tx:r.width/2,ty:r.height/2};return draw()}
+function fit(){if(window.SV&&SV.kind==='elev')return elevFit();const b0=bbox([...M.walls,...gablePlanPieces().map(p=>p.w),...dormerPieces().filter(p=>p.w).map(p=>p.w)]),r=stage.getBoundingClientRect();const b=b0&&{...b0};if(b){for(const rm of M.rooms){b.x0=Math.min(b.x0,rm.x);b.y0=Math.min(b.y0,rm.y);b.x1=Math.max(b.x1,rm.x+rm.w);b.y1=Math.max(b.y1,rm.y+rm.h)}for(const c of CHIMS()){b.x0=Math.min(b.x0,c.x-c.w/2);b.x1=Math.max(b.x1,c.x+c.w/2);b.y0=Math.min(b.y0,c.y-c.d/2);b.y1=Math.max(b.y1,c.y+c.d/2)}}if(!b||!r.width){view={s:14,tx:r.width/2,ty:r.height/2};return draw()}
  const pad=90,pv=90,s=Math.min((r.width-pad*2)/(b.x1-b.x0),(r.height-pv*2)/(b.y1-b.y0),40);view.s=Math.max(4,s);view.tx=r.width/2-(b.x0+b.x1)/2*view.s;view.ty=r.height/2-(b.y0+b.y1)/2*view.s;draw()}
 function zoomAt(f,cx,cy){const p=toW(cx,cy);view.s=Math.max(3,Math.min(90,view.s*f));view.tx=cx-p.x*view.s;view.ty=cy-p.y*view.s;viewFast()}
 
@@ -4723,11 +4730,40 @@ function duplicateWindow(source){
 }
 // A split wall can leave the whole center of the gable over a bump-out.
 // Resolve that roof end as the window's host without adding a wall to the floor below.
-function gableWindowWall(id){
+// Roof and vent levels can differ from the floor the window opens onto.
+// Project the saved sills into the caller's coordinates without mutating them.
+function gableItems(li,key){return SWP?(LVL()[li][key]||[]):levelArr(li,key)}
+function gableWindows(id,li){
+ const windows=[];
+ for(let i=0;i<LVL().length;i++)for(const o of gableItems(i,'openings')){
+  if(o.wallId===id)windows.push(i===li?o:{...o,sill:o.sill+lvZ(i)-lvZ(li)})
+ }
+ return windows
+}
+function gableWindowLevel(id,z){
+ const roof=RF(id.slice(6).split('|')[0]);
+ return Math.max(Math.min(roof?.onLv||0,LVL().length-1),levelAtHeight(z))
+}
+// Earlier projects kept these on the roof's bearing level. Keep their
+// absolute sill and head elevations when assigning them to the correct plan.
+function syncGableWindows(){
+ if(LVL().length<2)return;
+ for(let i=0;i<LVL().length;i++){
+  const ops=levelArr(i,'openings');
+  for(let j=ops.length-1;j>=0;j--){
+   const o=ops[j];if(o.type!=='window'||!o.wallId?.startsWith('gable:'))continue;
+   const z=lvZ(i)+o.sill,li=gableWindowLevel(o.wallId,z);
+   if(i===li)continue;
+   ops.splice(j,1);o.sill=z-lvZ(li);
+   const dest=li===curLv?M:LVL()[li];(dest.openings??=[]).push(o)
+  }
+ }
+}
+function gableWindowWall(id,li=curLv){
  if(typeof id!=='string'||!id.startsWith('gable:'))return;
  const [roofId,end]=id.slice(6).split('|'),r=RF(roofId);
  if(!r||!end)return;
- const li=Math.min(r.onLv||0,LVL().length-1),host=gableHost({roofId,end},li);
+ const host=gableHost({roofId,end},li);
  if(!host)return;
  const {w,P,gableType}=host;
  const base=(roofBearing(r)?RPL(r):lvH(0))-lvZ(li);
@@ -4742,7 +4778,7 @@ function gableWindowBounds(w,o,s){
  let head=Math.min(P.at(s-half),P.at(s),P.at(s+half))-rise-.2;
  // Vents already follow the highest window below them. Reserve their full
  // size at their highest usable position before accepting a new opening.
- for(const v of levelArr(li,'gvents')){
+ for(let i=0;i<LVL().length;i++)for(const v of gableItems(i,'gvents')){
   if(v.roofId!==roofId||v.end!==end)continue;
   const vent=gvGeo(v,li,Infinity,[]);
   if(vent&&Math.abs(vent.c-s)<o.w/2+vent.bw/2+.5+(vent.mas?.17:vent.tw))
@@ -4753,7 +4789,7 @@ function gableWindowBounds(w,o,s){
 function gableWindowFits(w,o,bounds=gableWindowBounds(w,o,o.s)){
  const {bottom,head}=bounds;
  return o.s>=o.w/2+.6&&o.s<=len(w)-o.w/2-.6&&o.sill>=bottom-.001&&o.sill+o.h<=head+.001&&
-  !levelArr(w.gable.li,'openings').some(p=>p.wallId===w.id&&(!o.id||o.id!==p.id)&&
+  !gableWindows(w.id,w.gable.li).some(p=>(!o.id||o.id!==p.id)&&
    Math.abs(o.s-p.s)<(o.w+p.w)/2+.5&&p.sill<o.sill+o.h+1.1&&o.sill<p.sill+p.h+1.1)
 }
 function gableWindowAt(w,station,z){
@@ -4767,7 +4803,33 @@ function gableWindowAt(w,station,z){
  const aim=Math.round((z-lvZ(li)-size.h/2)*12)/12;
  const sill=Math.max(bottom,Math.min(aim,Math.floor((head-size.h)*12)/12));
  const o={...size,type:'window',wallId:w.id,side:1,hinge:0,s,sill};
- return gableWindowFits(w,o,{bottom,head})?o:null
+ if(!gableWindowFits(w,o,{bottom,head}))return null;
+ const owner=gableWindowLevel(w.id,lvZ(li)+sill);
+ o.sill+=lvZ(li)-lvZ(owner);
+ return {li:owner,win:o}
+}
+// Cut the generated gable at the same 4' plane as the dormer walls.
+function gablePlanPieces(){
+ const pieces=[],cut=4;
+ const ids=new Set(M.openings.filter(o=>o.wallId?.startsWith('gable:')).map(o=>o.wallId));
+ for(const id of ids){
+  const w=gableWindowWall(id);if(!w)continue;
+  const {P,base,ridge,ty}=w.gable;
+  if(base>cut||P.at(ridge)<=cut)continue;
+  const edge=end=>{
+   let inside=ridge,outside=end;
+   if(P.at(end)>=cut)return end;
+   for(let i=0;i<20;i++){
+    const mid=(inside+outside)/2;
+    if(P.at(mid)>=cut)inside=mid;else outside=mid
+   }
+   return inside
+  };
+  const point=(s,d=0)=>({x:w.a.x+P.u.x*s+P.n.x*d,y:w.a.y+P.u.y*s+P.n.y*d});
+  const a=edge(0),b=edge(P.L),h=w.t/2;
+  pieces.push({w:{...w,a:point(a),b:point(b)},ty,xs:P.sd,poly:[point(a,-h),point(b,-h),point(b,h),point(a,h)]})
+ }
+ return pieces
 }
 function windowGableAt(tag){
  if(tool!=='window'||!tag)return;
@@ -5501,7 +5563,17 @@ function enterFdn(){
 
 
 // Dormers in plan: shown on the level they open into, cut at 4' above that floor like the walls
-function dormerLevel(G){const z=G.lvRef??G.hP;let k=0;LVL().forEach((L,i)=>{if(lvZ(i)<=z+.01)k=i});return k}
+function levelAtHeight(z){
+ let k=0;
+ LVL().forEach((_,i)=>{if(lvZ(i)<=z+.01)k=i});
+ return k
+}
+function dormerLevel(G){return levelAtHeight(G.lvRef??G.hP)}
+function selectedDormerLevel(tag){
+ if(!['dgroup','dormer','dwin','dwall'].includes(tag?.kind))return;
+ const dm=DM(tag.dm||String(tag.id).split(':')[0]),g=dm&&dormerGeo(dm);
+ if(g)return dormerLevel(g)
+}
 const dormerHostLevel=G=>Math.min(G.hit.r.onLv||0,LVL().length-1);
 // how far the dormer reaches into the floor: up the roof to the wall it meets, or to the 4' cut
 /* the wall a dormer opens through, at each depth: walls there that together span its width, or that stop at both its side walls (a wall broken for the dormer). One wall running up to one side wall is a partition meeting the dormer, and does not stop it */
@@ -6156,7 +6228,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // walls
  {let d='';const shp=w=>{let q=wallShape(w);const ar=q.reduce((t,p,i)=>{const r=q[(i+1)%q.length];return t+p.x*r.y-r.x*p.y},0);if(ar<0)q=[...q].reverse();return q};
   for(const w of M.walls)d+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
-  const DP=[...dormerPieces(),...recessPieces()];for(const pc of DP){if(pc.win||pc.corner||pc.hole)continue;let q=pc.poly;const ar=q.reduce((t,p,i)=>{const r=q[(i+1)%q.length];return t+p.x*r.y-r.x*p.y},0);if(ar<0)q=[...q].reverse();d+='M'+q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z'}
+  const DP=[...dormerPieces(),...gablePlanPieces(),...recessPieces()];for(const pc of DP){if(pc.win||pc.corner||pc.hole)continue;let q=pc.poly;const ar=q.reduce((t,p,i)=>{const r=q[(i+1)%q.length];return t+p.x*r.y-r.x*p.y},0);if(ar<0)q=[...q].reverse();d+='M'+q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z'}
   /* dormer openings: the wall they open through is masked out between the side walls, and the side walls' inner faces drawn through */
   const HO=DP.filter(pc=>pc.hole);let HM='',HL='';if(HO.length){const e=.12,PT=q=>q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L');
    HM=`<defs><mask id="dhole"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/>${HO.map(h=>`<path d="M${PT([h.P(-h.ti,h.qIn-e),h.P(h.ti,h.qIn-e),h.P(h.ti,h.qEnd+e),h.P(-h.ti,h.qEnd+e)])}Z" fill="#000"/>`).join('')}</mask></defs>`;
@@ -6201,8 +6273,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    g+=`<defs>${WLDEFS}${cl}</defs><g class="wdet" pointer-events="none">${ln}</g>`}
   for(const w of M.walls){const on=wallSelected(w.id),hv=hover&&hover.kind==='wall'&&hover.id===w.id;const dtl=!PR&&DETAIL()!=='coarse';g+=`<polygon points="${P(shp(w))}" fill="${on?(dtl?'rgba(47,85,212,.42)':'#2f55d4'):hv?(dtl?'rgba(29,30,32,.16)':'#3b3d42'):'transparent'}" data-wall="${w.id}" style="cursor:${on&&groupSelected()?'move':tool==='select'?(Math.abs(dir(w).x)>Math.abs(dir(w).y)?'ns-resize':'ew-resize'):'inherit'}"/>`}}
  // openings
- for(const o of M.openings)if(!o.wallId?.startsWith('gable:'))g+=openingSVG(o,itemSelected('opening',o.id)?'on':'');
- for(const o of M.openings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
+ const planOpenings=M.openings.filter(o=>!o.wallId?.startsWith('gable:')||(o.sill<=4&&o.sill+o.h>=4));
+ for(const o of planOpenings)g+=openingSVG(o,itemSelected('opening',o.id)?'on':'');
+ for(const o of planOpenings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
  if(ghost)g+=`<g opacity=".7">${openingSVG(ghost,'on')}</g>`;
  // roofs (overhead, dashed)
  for(const r of M.roofs){const{B,faces}=planRoofFaces(r),on=sel&&sel.kind==='roof'&&sel.id===roofOwner(r),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
@@ -7196,7 +7269,7 @@ function organizeInspector(){
  if((whole&&!find('[data-porch-part]'))||(part&&!pr))return;
  const eye=find('.eye'),parent=find('#pwhole,#ppor,#roofPorch,#dsall,#dsdall,#dwall2');
  if(eye&&(pr||parent||['dgroup','wall','opening','room','roof'].includes(k))){
-  eye.textContent=LVL()[curLv]?.name||'';
+  eye.textContent=LVL()[selectedDormerLevel(sel)??curLv]?.name||'';
   if(parent){
    const link=document.createElement('button');link.type='button';link.textContent=pr?.name||'Dormer';
    link.onclick=()=>parent.click();eye.append(' › ',link)
@@ -9922,7 +9995,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     for(const p of FD.piers){const h=gTop-gd-g0;add(boxUV(p.size,h,p.size),fdnMat('parged',elev),p.x,g0+h/2,p.y,0,false,true)}}
    if(elev){const bx=FD.box;TAG=null;add(new THREE.BoxGeometry(bx.X1-bx.X0+24,.08,bx.Y1-bx.Y0+24),MAT.gline||(MAT.gline=new THREE.MeshBasicMaterial({color:'#1d1e20'})),(bx.X0+bx.X1)/2,-F.ffh-.04,(bx.Y0+bx.Y1)/2,0,false)}
    TAG=null}}
- const H=RPL({}),b=bbox();let top=H;
+ const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));
  // where a gable has no rake overhang, the boxed eave ends in a shaped end panel (a pork chop) or a bird box
  for(const r of (cutaway&&!elev?[]:M.roofs)){if(r.type!=='gable'||!r.eend||r.eend==='none'||(r.tails&&r.tails!=='none')||(r.rov==null?r.ov:r.rov)>.05)continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B}=roofFaces(r),F=B.F||B.E,th=r.th||.75,PT=[],PR=[];
@@ -10107,13 +10180,12 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const sgn=e.k.endsWith('1')?1:-1,ev=e.v,eb=ev-sgn*gth,q2=e.ax==='x'?'y':'x';
     const P3=(q,z,v)=>e.ax==='x'?[v,z,q]:[q,z,v],Lq=qs[0],Hq=qs[qs.length-1];
     TAG={kind:'gable',id:r.id+'|'+e.k};const ghole=[...(ventCuts.get(TAG.id)||[])];
-    const gableTag=TAG,wallId='gable:'+TAG.id,li=Math.min(r.onLv||0,LVL().length-1);
+    const gableTag=TAG,wallId='gable:'+TAG.id;
     const windowHatches=[],joints=[];
-    for(const o of levelArr(li,'openings')){
-     if(o.wallId!==wallId)continue;
+    for(const o of gableWindows(wallId,curLv)){
      const w=gableWindowWall(wallId);if(!w)continue;
      const {u,n,sd}=w.gable.P,{box,shp}=openingBuilders(w,u,n,sd);
-     const c=w.a[q2]+o.s,a=c-o.w/2,b=c+o.w/2,z=lvZ(li)+o.sill,top=z+o.h;
+     const c=w.a[q2]+o.s,a=c-o.w/2,b=c+o.w/2,z=lvZ(curLv)+o.sill,top=z+o.h;
      if(z<H||top>Math.min(under(a),under(b)))continue;
      const hole=[a,b,z,top],ms=masonryDetails(o,gt2);
      if(o.style==='round')hole.round=true;
@@ -10319,7 +10391,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(!R3.userMoved){const rad=.5*Math.hypot(b.x1-b.x0,b.y1-b.y0,H*2.2),vf=R3.persp.fov*Math.PI/360,hf=Math.atan(Math.tan(vf)*R3.persp.aspect),d=rad/Math.sin(Math.min(vf,hf))*1.08,dirv=new THREE.Vector3(.62,.5,.9).normalize();
    R3.controls.target.set(cx,H*.45,cz);R3.persp.position.set(cx+dirv.x*d,H*.45+dirv.y*d,cz+dirv.z*d);R3.controls.update()}}
  frameOrtho();applyHL(true);{const k=[...BLOCKED].sort().join();if(k&&k!==blockedSeen){const n=BLOCKED.size;setTimeout(()=>toast(`${n} upstairs ${n===1?'opening runs':'openings run'} into the roof, so ${n===1?'it is':'they are'} left out of the model. Lower ${n===1?'it':'them'} or raise the roof. ${n===1?'It shows':'They show'} red on the plan.`),300)}blockedSeen=k}}
-function frameOrtho(){if(!R3)return;const b=bbox(),o=R3.ortho;if(!b)return;const r=$('#gl').getBoundingClientRect(),asp=r.width/Math.max(1,r.height);const cx=(b.x0+b.x1)/2,cz=(b.y0+b.y1)/2;
+function frameOrtho(){if(!R3)return;const b=buildingBounds(),o=R3.ortho;if(!b)return;const r=$('#gl').getBoundingClientRect(),asp=r.width/Math.max(1,r.height);const cx=(b.x0+b.x1)/2,cz=(b.y0+b.y1)/2;
  const top=Math.max(lastTop,M.wallH)+1,lo=FDN().type==='none'?0:-FDN().ffh;const md=view3.mode;const wide=(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
  let hw=(wide/2+5),hh=((top-lo)/2+4);if(hw/hh>asp)hh=hw/asp;else hw=hh*asp;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.updateProjectionMatrix();const cy=(top+lo)/2,d=600;
  if(md==='front')o.position.set(cx,cy,b.y1+d);if(md==='rear')o.position.set(cx,cy,b.y0-d);if(md==='right')o.position.set(b.x1+d,cy,cz);if(md==='left')o.position.set(b.x0-d,cy,cz);o.lookAt(md==='front'||md==='rear'?cx:md==='right'?b.x1-1:b.x0+1,cy,md==='front'?b.y1-1:md==='rear'?b.y0+1:cz);if(md==='front'||md==='rear')o.lookAt(cx,cy,cz);else o.lookAt(cx,cy,cz)}
@@ -10653,6 +10725,12 @@ async function saveFile(filename,data,type,ok){const dl=window.claude&&window.cl
  if(dl){try{await dl.save({filename,data});toast(ok||'Saved')}catch(e){const c=e&&e.code;toast(c==='declined'?'Save was cancelled':c==='rate_limited'?'A save is already waiting for you to confirm':c==='rejected_extension'||c==='extension_not_enabled'?'This file type cannot be saved here':c==='host_unavailable'?'Open House Studio in a browser on a computer to save files':'Could not save the file')}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 let delArm=0;function confirmDel(){if(Date.now()-delArm<4000)return true;delArm=Date.now();toast('Choose Delete again within 4 seconds to delete this project');return false}
+function activateWindowLevel(tag){
+ let li=selectedDormerLevel(tag);
+ if(tag?.kind==='opening'&&!M.openings.some(o=>o.id===tag.id))
+  li=LVL().findIndex((_,i)=>levelArr(i,'openings').some(o=>o.id===tag.id&&o.wallId?.startsWith('gable:')));
+ if(li>=0&&li!==curLv){switchLevel(li);sel=tag}
+}
 function activatePorchLevel(tag){
  const id=tag?.kind==='roof'?RF(tag.id)?.porchOf:porchSection(tag);
  if(!id||M.rooms.some(r=>r.id===id))return;
@@ -10669,9 +10747,9 @@ function porchHighlight(tag){
 }
 let lastSelCab=false;function changedSel(){
  // A 3D or elevation hit can belong to a different level. Switching clears selection.
- const picked=sel;activatePorchLevel(picked);sel=picked;
+ const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked);
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});curLv=Math.min(M.curLv||0,LVL().length-1);try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});curLv=Math.min(M.curLv||0,LVL().length-1);try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(SHV.id)sheetClose();
@@ -10948,7 +11026,7 @@ let ELMD='';
 /* a wall this elevation looks straight at: only there is a round window drawn proud of an uncut wall; seen edge-on (or in a section) it is built in its hole like any window */
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
 function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
- try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=bbox();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:FDN().type==='none'?0:-FDN().ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
+ try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=buildingBounds();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:FDN().type==='none'?0:-FDN().ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
   let hw=wide/2+3;const hh=(top-lo)/2+1.5,cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
   const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,detail:drawingOptions(md).detail});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
@@ -11360,10 +11438,10 @@ const ELEVT=['door','garage','window','opening','gvent','light'];
 function elevWallPt(e){const tg=elevHit(e),d=EV.data[SV.md];if(!tg||!d||!d.rv)return null;let wid=null,li=-1;const L=LVL();
  const gw=windowGableAt(tg);
  if(gw){
-  const p=elevPt(e.clientX,e.clientY),{P,li}=gw.gable,dot=P.u.x*d.rv.x+P.u.y*d.rv.z;
+  const p=elevPt(e.clientX,e.clientY),{P}=gw.gable,dot=P.u.x*d.rv.x+P.u.y*d.rv.z;
   if(Math.abs(dot)<.2)return null;
-  const s=(p.x-gw.a.x*d.rv.x-gw.a.y*d.rv.z)/dot,win=gableWindowAt(gw,s,-p.y);
-  return win?{w:gw,li,s,win}:null
+  const s=(p.x-gw.a.x*d.rv.x-gw.a.y*d.rv.z)/dot,target=gableWindowAt(gw,s,-p.y);
+  return target?{w:gw,s,...target}:null
  }
  if(tool==='gvent'&&tg.kind==='gable'){
   const face=gableEndPlanes().find(f=>f.r.id+'|'+f.k===tg.id);
@@ -12132,7 +12210,7 @@ async function buildSheets(){await loadSheetLibs();const{T,O,S,big,W,H,mg,tbw,X0
   if(p.kind==='roof'){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of M.roofs){const E=roofBase(r).E;x0=Math.min(x0,E.x0);y0=Math.min(y0,E.y0);x1=Math.max(x1,E.x1);y1=Math.max(y1,E.y1)}const sc=fitIn(x1-x0+10,y1-y0+10),im=captureRoof(sc[0]);if(!im)continue;
    const ox=X0+(aw-im.w)/2,oy=Y0+(ah-im.h)/2,body=`<svg x="${ox}" y="${oy}" width="${im.w}" height="${im.h}" viewBox="${-im.w/2} ${-im.h/2} ${im.w} ${im.h}" overflow="hidden">${im.g}${annSVG('roof',x=>x*im.k,z=>-z*im.k,im.k,true)}</svg>`;
    sheets.push({no:p.no,title:p.title,svg:frame(p.no,p.title,sc[1],body+northArrow(X0+aw-.4*DPI,Y0+.55*DPI,big)+drawTitle(X0+.1*DPI,Y0+ah+.62*DPI,1,p.no,'Roof Plan',sc[1],big))});continue}
-  if(p.kind==='elev'){const b=bbox();if(!b)continue;const cols=p.cols||1,rows=p.cols?Math.ceil(p.v.length/cols):2;let top=elevTop(),lo=FDN().type==='none'?0:-FDN().ffh,wide=Math.max(b.x1-b.x0,b.y1-b.y0)+6+6;
+  if(p.kind==='elev'){const b=buildingBounds();if(!b)continue;const cols=p.cols||1,rows=p.cols?Math.ceil(p.v.length/cols):2;let top=elevTop(),lo=FDN().type==='none'?0:-FDN().ffh,wide=Math.max(b.x1-b.x0,b.y1-b.y0)+6+6;
    if(p.iel){const vs=p.v.map(v=>ielLive(SECN(v.slice(4))));wide=Math.max(...vs.map(x=>secDir(x).L))+2;top=Math.max(...vs.map(x=>x.z1));lo=Math.min(...vs.map(x=>x.z0))}
    const tall=(top-lo)+3,slot=(ah+.9*DPI)/rows,cw=aw/cols;
    const sc=pickScale(wide,tall,(cw-(p.iel?.5:1.6)*DPI)/DPI,(slot-1.0*DPI)/DPI);let body='';
@@ -12974,10 +13052,11 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(tool==='select'&&tg){cur=tg.kind==='gvent'&&sel?.id===tg.id?'ns-resize':tg.part==='step'?'grab':'pointer';let ao=tg.kind==='wall'&&openingNear(tg.id,h.point);if(ao&&!(sel&&sel.kind==='opening'&&sel.id===ao.id))ao=null;if((tg.kind==='opening'&&sel&&sel.kind==='opening'&&sel.id===tg.id)||ao){const o=ao||M.openings.find(x=>x.id===tg.id),oh=o&&openingHit(o,h.point);if(oh&&oh.edge)cur=oh.edge==='l'||oh.edge==='r'?'ew-resize':'ns-resize'}}
   const gw=windowGableAt(tg);
   if(gw){
-   const {P,li}=gw.gable,u=P.u;
-   const o=gableWindowAt(gw,(h.point.x-gw.a.x)*u.x+(h.point.z-gw.a.y)*u.y,h.point.y);
+   const u=gw.gable.P.u;
+   const target=gableWindowAt(gw,(h.point.x-gw.a.x)*u.x+(h.point.z-gw.a.y)*u.y,h.point.y);
    cur='not-allowed';
-   if(o){
+   if(target){
+    const {li,win:o}=target;
     ghost.scale.set(o.w,o.h,gw.t+.12);ghost.position.set(gw.a.x+u.x*o.s,lvZ(li)+o.sill+o.h/2,gw.a.y+u.y*o.s);
     ghost.rotation.set(0,-Math.atan2(u.y,u.x),0);ghost.material.color.set('#2f55d4');ghost.visible=true;
     T3.place={li,gable:true,window:o};cur='copy'
