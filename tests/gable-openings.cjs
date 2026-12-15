@@ -326,6 +326,78 @@ const {chromium}=require('playwright')
   await page.mouse.click(...elPoint)
   await pause()
   assert.equal(await run('GV()[0].sill'),14.75)
+
+  // A raised garage gable spans two short brick walls and a lower hip.
+  // There is no wall at the point under the ridge to take the opening.
+  await run(`elevLeave();M=blankModel();curLv=0;M.wallH=10;ensureTypes();addLevel();switchLevel(0);
+   addRoom(-10,-14,20,28,'Garage');
+   for(const w of M.walls)w.type='wt-brick';
+   ensureTypes();
+   {
+    const w=M.walls.find(w=>w.a.y===14&&w.b.y===14),edge=w.t/2;
+    const r=Object.assign(addRoofRect(-10-edge,-14-edge,10+edge,14+edge,'gable'),{ridge:'y',pitch:12});
+    const middle=splitWall(w,6);
+    splitWall(middle,8);moveSeg(middle.id,dir(middle).x*2);
+    for(const wall of M.walls)wall.ht=Math.max(wall.a.y,wall.b.y)>14?9:12;
+    Object.assign(M.roofs[1],{type:'hip',join:null,ridge:'x',ends:{y0:'wall'},pitch:6});
+    GV().push({id:'vent',roofId:r.id,end:'y1',shape:'rect',w:.75,h:3,sill:14})
+   }
+   sel=null;changed();changedSel();setMode('3d');setTool('window');build3dMain();
+   R3.userMoved=true;R3.controls.target.set(0,13,14);R3.persp.position.set(0,13,58);R3.controls.update();render3(true)`)
+  const wallCount=await run('M.walls.length')
+  const pos=await project(.15,15,14.464)
+  await page.mouse.move(...pos)
+  await pause()
+  const draft=await run('T3.place?.window')
+  assert.ok(draft,'window preview on a gable above the bump-out')
+  assert.ok(Math.abs(await run('W(T3.place.window.wallId).a.x+T3.place.window.s'))<.001)
+  await page.mouse.click(...pos)
+  await pause()
+  assert.deepEqual(await run('[sel.kind,M.openings.length,M.walls.length]'),['opening',1,wallCount])
+  const checkGable=async()=>{
+   await run('build3dMain()')
+   const [o,v]=await run('(()=>{const g=gvGeo(GV()[0],0);return [M.openings[0],[g.yb,g.bh]]})()')
+   const [tag,z]=await rayAt(0,o.sill+1)
+   assert.equal(tag,'opening')
+   assert.ok(z<14.2,'window is recessed')
+   assert.equal((await rayAt(1.9,o.sill+1))[0],'gable')
+   assert.ok(v[0]>o.sill+o.h+.9&&v[1]===3,'vent stays full size above the window')
+   assert.equal((await rayAt(0,v[0]+1))[0],'gvent')
+  }
+  await checkGable()
+  await page.locator('#ohead').fill("16'")
+  await page.locator('#ohead').press('Enter')
+  await pause()
+  assert.equal(await run('M.openings[0].sill+M.openings[0].h'),16)
+  await checkGable()
+  await run('undo();undo();build3dMain()')
+  assert.equal(await run('M.openings.length'),0)
+  assert.equal((await rayAt(0,13))[0],'gable')
+  await run('redo();redo();PID=newPID();saveNow();openProject(PID)')
+  await checkGable()
+  await run('sel={kind:"opening",id:M.openings[0].id};changedSel()')
+  await page.locator('#oh').fill("4'")
+  await page.locator('#oh').press('Enter')
+  await pause()
+  assert.deepEqual(await run('[M.openings[0].sill,M.openings[0].h]'),[12.5,4])
+  await page.locator('#ow').fill("15'")
+  await page.locator('#ow').press('Enter')
+  await pause()
+  assert.equal(await run('M.openings[0].w'),draft.w,'reject an edit that would run through the rake')
+  await checkGable()
+  await run('sel={kind:"opening",id:M.openings[0].id};delSel();setTool("select");build3dMain()')
+  await page.locator('#pb [data-k="ev:front"]').first().click()
+  await page.waitForFunction(()=>window.check('!EV.busy&&!!EV.data[SV.md]&&EV.key[SV.md]===elevKey()'),null,{timeout:20000})
+  await run("setTool('window')")
+  const ep=await run('(()=>{const r=stage.getBoundingClientRect(),p=mkW2S([0,13.3]);return [p.x+r.left,p.y+r.top]})()')
+  await page.mouse.move(...ep)
+  await pause()
+  assert.equal(await run('EV.place?.k'),'window')
+  await page.mouse.click(...ep)
+  await pause()
+  assert.equal(await run('M.openings[0]?.wallId'),draft.wallId)
+  await run('sel={kind:"roof",id:M.roofs[0].id};delSel()')
+  assert.equal(await run('M.openings.length'),0,'deleting the roof removes its hosted windows')
   assert.deepEqual(errors,[])
   console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment and normals passed')
  }finally{await browser.close()}
