@@ -124,7 +124,13 @@ button,input,select{font:inherit;color:inherit}
 .mk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;cursor:crosshair}.mk .an{pointer-events:none}.mk.sel .an{pointer-events:all;cursor:move}
 .evin{position:absolute;z-index:6;font:500 13px/1.2 system-ui,sans-serif;padding:5px 8px;border:1.5px solid var(--acc);border-radius:6px;background:var(--gffffff);color:var(--ink);outline:none;min-width:200px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 #vseg{display:none}.lvtag .lvsep{width:1px;background:var(--line);margin:5px 4px}
-.ltlib{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 12px}.ltc{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 3px 6px;border:1px solid transparent;border-radius:9px;background:rgba(0,0,0,.035);color:var(--g2a2b2e);cursor:pointer;font:inherit;font-size:10.5px;line-height:1.2;text-align:center}.ltc:hover{background:rgba(0,0,0,.06)}.ltc[aria-pressed=true]{border-color:#2f55d4;color:#2f55d4;background:rgba(47,85,212,.06)}.ltc span{min-height:2.4em}
+.ltlib{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 15px;max-height:clamp(218px,31vh,350px);overflow:auto;overscroll-behavior:contain;position:relative;scrollbar-width:thin;scrollbar-color:var(--mut) transparent;padding-right:3px}
+#insp .lt-tabs{margin:13px 0 10px}
+.ltlib[data-library=sj] [data-group=basic],.ltlib[data-library=basic] [data-group=sj]{display:none}
+.ltc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:1px solid transparent;border-radius:9px;background:var(--inset);color:var(--ink);cursor:pointer;font:inherit;font-weight:500;font-size:11px;line-height:1.22;text-align:center}
+.ltc:hover{border-color:var(--mut)}.ltc[aria-pressed=true]{border-color:#4d71e1;color:var(--accent,#2f55d4);background:rgba(74,113,228,.09)}
+.ltpic{width:100%;max-width:76px;aspect-ratio:1;background:url("vendor/lanterns.webp") no-repeat;background-size:600% 600%;filter:drop-shadow(1px 2px 2px #30150720)}
+.lt-electric{font-size:13px;color:var(--mut)}
 .dlib{margin:6px 0 12px}.dlcat{margin-bottom:10px;flex-wrap:wrap}.dlcat button{font-size:12px;padding:0 9px}
 .dlgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.dlcard{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 7px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font:500 11px/1.2 inherit;color:var(--ink);text-align:center}
 .dlcard:hover{border-color:var(--gb9bbc0)}.dlcard[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.dlcard span{min-height:26px}.dlcard small{font:500 9.5px var(--mono);color:var(--mut)}.dlcard svg{display:block}
@@ -2847,21 +2853,77 @@ const LTYPES=[
  {id:'gflat',name:'Gooseneck, flat shade',fam:'goose',H:15,W:15,P:20,note:'Wide shallow shade on a gooseneck arm'},
  {id:'gdome',name:'Gooseneck, dome shade',fam:'goose',H:16,W:13,P:19,note:'Stepped dome shade on a gooseneck arm'},
  {id:'gflare',name:'Gooseneck, flared shade',fam:'goose',H:16,W:15,P:20,note:'Bell-flared shade on a gooseneck arm'}];
+// Nominal St. James wall mounts in inches (www.stjameslighting.com/lanterns/<collection>).
+// Columns are height, width and projection for Mini through Grande. Fifth Avenue
+// also lists case height. Somerset has separate electric and gas projections.
+const SJ_SIZES=['mini','s','m','l','grande'];
+function sjModel(collection,H,W,P,options={}){
+ const sizes={};
+ SJ_SIZES.forEach((key,i)=>{if(H[i])sizes[key]={H:H[i],W:W[i],P:P[i],gasP:options.gasP?.[i],body:options.body?.[i]}});
+ return {id:'sj-'+collection,collection,name:collection.split('-').map(s=>s[0].toUpperCase()+s.slice(1)).join(' '),
+  fam:'lantern',sizes,...sizes.m}
+}
+const SJ_LIGHTS=[
+ sjModel('ashley',[13.75,17.75,20.75,24,29],[6.625,6.625,8.5,10.5,12.25],[11.125,11.125,13.125,14.875,16.875]),
+ sjModel('aspen',[15.25,19.25,22.875,27.5,33.25],[10,10,11.125,14,17.75],[7.625,8.5,10.25,12.25,16.625]),
+ sjModel('biloxi',[18.25,21,26.5,31.625,36],[12.75,14.75,19.25,24.75,27.875],[11.75,14.25,18.25,23,26.875]),
+ sjModel('birmingham',[null,24.5,27.125,31.75,33.75],[null,11,12.625,14.75,17.5],[null,12.5,14.125,16.25,20.125]),
+ sjModel('brunswick',[21.625,26.75,30.75,37,39.375],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('chesapeake',[23.25,29,34.125,41,48],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('chicago',[18.125,22.125,25.375,29.625,35.375],[6.625,6.625,8.5,10.5,12.25],[8,8.625,10.5,12.5,15.375]),
+ sjModel('equestrian',[24.625,27.875,35.375,39.25,45.625],[6.5,8.75,11.125,13.875,16],[11,13.25,15.625,18.375,21.5]),
+ sjModel('fifth-avenue',[18,22,28,34,40.5],[5.25,6.75,8,10,12.5],[6.5,7.875,8.875,9.5,11.75],{body:[10.5,14,20,26,32.625]}),
+ sjModel('frisco',[14.375,18.375,21.5,24.75,30.5],[6.625,6.625,8.5,10.5,12.25],[7.375,8.125,10,12,14.875]),
+ sjModel('gemini',[9.75,14,17,20.125,25],[8.25,8.25,9.375,12,15.5],[5.625,6.125,6.75,8,10.375]),
+ sjModel('harper',[16,20.25,23.25,27.25,32.875],[10,10,11.125,14,17.75],[7.625,8.375,10.25,12.25,16.625]),
+ sjModel('logan',[18,21.25,26.75,30.875,36.125],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('madison',[22.875,28.375,34.625,39.75,48],[8.5,8.5,10.375,12.5,14.25],[8.5,9.125,11,13,15.875]),
+ sjModel('magnolia',[16,19.75,23.875,29.5,32.5],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('montrose',[17.375,20.75,23.875,27.125,30.75],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('natchez',[17.5,21,26,30.5,34.25],[8.5,10.5,14.125,17.75,21.25],[9.25,12,15.625,19.25,23.875]),
+ sjModel('oxford',[22.5,26.5,31.25,37.625,46.5],[6.625,6.625,8.5,10.5,12.25],[11.25,11.25,13.625,16.125,18]),
+ sjModel('quebec',[19,22,26.75,31.875,36.5],[9.75,11,12.625,14.75,17.5],[10.5,12.5,14.125,16.25,20.125]),
+ sjModel('sarasota',[21.125,25,29.875,35.25,42],[8.5,8.5,10.375,12.5,14.25],[8.5,9.125,11,13,15.875]),
+ sjModel('somerset',[16,19,22,26,31.25],[7,8,9,11,13.25],[5,5,5,5,5],{gasP:[null,8.75,9.75,11.75,15.25]}),
+ sjModel('sweetwater',[23.75,30.875,37.25,40.5,49.5],[8.5,8.5,10.375,12.5,14.25],[8.5,9.125,11,13,15.875]),
+ sjModel('trinity',[20.25,25.25,32.5,38.5,46.25],[6.5,8,10,12,14.5],[10.5,12.5,14.5,17,19.5]),
+ sjModel('winnipeg',[14.5,18,24,30,36],[6.5,8,10,12,15],[6.5,8,8.75,9.875,12]),
+ sjModel('wood-dale',[25.25,30.875,38.5,46.5,53.875],[8,10.375,12.375,15,18],[11.375,13.5,18.375,21,24.625])
+];
+LTYPES.push(...SJ_LIGHTS);
 const LTY=id=>LTYPES.find(t=>t.id===id)||LTYPES[0];
 const LFIN=[['copper','Copper','#b8774a'],['aged','Aged copper','#7d5236'],['bronze','Bronze','#4a3b2f'],['black','Black','#232426'],['brass','Brass','#b4975a']],LFC=k=>(LFIN.find(f=>f[0]===k)||LFIN[0])[2];
-const LSZ={s:.8,m:1,l:1.25},LSZN={s:'Small',m:'Medium',l:'Large'};
-let LTOOL=(()=>{try{return JSON.parse(localStorage.getItem('hs-lightT'))||null}catch(e){return null}})()||{type:'taper',size:'m',fin:'copper',src:'gas'},lightGhost=null;
+const LSZ={s:.8,m:1,l:1.25},LSZN={mini:'Mini',s:'Small',m:'Medium',l:'Large',grande:'Grande'};
+let LTOOL=(()=>{try{return JSON.parse(localStorage.getItem('hs-lightT'))||null}catch(e){return null}})()||{type:'sj-brunswick',size:'s',fin:'copper',src:'gas'},lightGhost=null;
 const saveLT=()=>{try{localStorage.setItem('hs-lightT',JSON.stringify(LTOOL))}catch(e){}};
-const ltDims=l=>{const t=LTY(l.type),k=LSZ[l.size||'m']||1;return{H:t.H*k/12,W:t.W*k/12,P:t.P*k/12,k,t}};
+function ltDims(l){
+ const t=LTY(l.type),row=t.sizes&&(t.sizes[l.size]||t.sizes.m),k=row?row.W/t.W:LSZ[l.size]||1;
+ if(!row)return {H:t.H*k/12,W:t.W*k/12,P:t.P*k/12,k,t};
+ return {H:row.H/12,W:row.W/12,P:((l.src==='gas'&&row.gasP)||row.P)/12,body:row.body/row.H||null,k,t}
+}
 // where a light sits: its wall, the outside face, and which way is out
 function lightFrame(l){const w=W(l.wallId);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x},xs=extSide(w,n)||1,o={x:n.x*xs,y:n.y*xs},f=w.t/2,c={x:w.a.x+u.x*l.s+o.x*f,y:w.a.y+u.y*l.s+o.y*f};return{w,u,o,c,xs}}
 // the default mounting height: lanterns hang with the bottom about 5'-6" up, goosenecks with the arm at about 7'-6"
-const ltDefZ=(type,size)=>{const t=LTY(type),k=LSZ[size||'m']||1;return t.fam==='goose'?7.5:5.5+t.H*k/24};
+const ltDefZ=(type,size)=>LTY(type).fam==='goose'?7.5:5.5+ltDims({type,size}).H/2;
 // clicking near a door snaps the light beside its casing
-function lightPlace(p,type,size){const hit=wallAt(p,2.5);if(!hit||!isExtW(hit.w))return null;const w=hit.w,L=len(w),t=LTY(type),k=LSZ[size||'m']||1,hw=t.W*k/24;
- let s=hit.s,snapTo=null;for(const o of M.openings){if(o.wallId!==w.id||o.type!=='door')continue;for(const sg of[-1,1]){const c=o.s+sg*(o.w/2+.38+.5+hw);if(Math.abs(c-s)<1.25){s=c;snapTo=o}}}
- if(!snapTo)s=Math.round(s*12)/12;s=Math.max(hw+.1,Math.min(L-hw-.1,s));return{wallId:w.id,s,snap:!!snapTo}}
-function addLight(g){const l={id:uid('lt'),wallId:g.wallId,s:g.s,type:LTOOL.type,size:LTOOL.size,fin:LTOOL.fin,src:LTOOL.src,z:ltDefZ(LTOOL.type,LTOOL.size)};LIGHTS().push(l);return l}
+function lightPlace(p,type,size){
+ const hit=wallAt(p,2.5);
+ return hit?lightOnWall(hit.w,hit.s,type,size):null
+}
+function lightOnWall(w,station,type,size,ops=M.openings){
+ const L=len(w),hw=ltDims({type,size}).W/2;
+ if(!isExtW(w)||L<2*(hw+.1))return null;
+ let s=Math.round(station*12)/12,dist=1.25;
+ for(const o of ops){
+  if(o.wallId!==w.id||o.type!=='door')continue;
+  for(const side of [-1,1]){
+   const c=o.s+side*(o.w/2+.88+hw),delta=Math.abs(c-station);
+   if(delta<dist&&c>=hw+.1&&c<=L-hw-.1){s=c;dist=delta}
+  }
+ }
+ return {wallId:w.id,s:Math.max(hw+.1,Math.min(L-hw-.1,s)),snap:dist<1.25}
+}
+function addLight(g){const l={id:uid('lt'),wallId:g.wallId,s:g.s,type:LTOOL.type,size:LTOOL.size,fin:LTOOL.fin,src:LTOOL.src,z:g.z??ltDefZ(LTOOL.type,LTOOL.size)};LIGHTS().push(l);return l}
 function lightSVG(l,on,ghost){const F=lightFrame(l);if(!F)return'';const{u,o,c}=F,{W:Wd,P}=ltDims(l),t=LTY(l.type),ink=on||ghost?'#2f55d4':'#2a2b2e',sw=on?1.4:1;
  const pt=(a,b)=>{const q=toS({x:c.x+u.x*a+o.x*b,y:c.y+u.y*a+o.y*b});return N(q.x)+','+N(q.y)};let g=`<g ${ghost?'opacity=".7"':`data-light="${l.id}" style="cursor:pointer"`}>`;
  const hit=`<polygon points="${pt(-Wd/2-.3,0)} ${pt(Wd/2+.3,0)} ${pt(Wd/2+.3,P+.3)} ${pt(-Wd/2-.3,P+.3)}" fill="transparent" stroke="none" data-light="${l.id}"/>`;
@@ -2869,57 +2931,383 @@ function lightSVG(l,on,ghost){const F=lightFrame(l);if(!F)return'';const{u,o,c}=
  else{const b0=t.id==='box'?0:.12;g+=`<polygon points="${pt(-Wd/2,b0)} ${pt(Wd/2,b0)} ${pt(Wd/2,P)} ${pt(-Wd/2,P)}" fill="${ghost?'rgba(47,85,212,.06)':'#fff'}" stroke="${ink}" stroke-width="${sw}"${ghost?' stroke-dasharray="4 3"':''}/>`;if(b0)g+=`<polygon points="${pt(-.12,0)} ${pt(.12,0)} ${pt(.12,b0)} ${pt(-.12,b0)}" fill="${ink}" stroke="none"/>`;
   const m=toS({x:c.x+o.x*(b0+P)/2,y:c.y+o.y*(b0+P)/2}),r=Math.max(2,Math.min(Wd,P-b0)*view.s*.22);g+=`<circle cx="${N(m.x)}" cy="${N(m.y)}" r="${N(r)}" fill="none" stroke="${ink}" stroke-width="${sw*.8}"/>`}
  return g+(ghost?'':hit)+'</g>'}
-// a small front view of each type, for the library
-function lightThumb(type,w=36,h=50){const t=LTY(type),S='stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"';let p='';
- if(type==='taper')p=`<path d="M13 46h14M14 45V22h12v23M12 22h16M14 22l3-9h6l3 9M17 13h6M18 13V9h4v4M20 9V7" ${S}/><path d="M17 40c0-3 3-5 3-8 0 3 3 5 3 8" ${S}/>`;
- else if(type==='bell')p=`<path d="M13 46h14M14 45V23h12v23M11 23h18M12 23c4-1 5-4 6-11h4c1 7 2 10 6 11M18 12V9h4v3M20 9V7" ${S}/><path d="M17 40c0-3 3-5 3-8 0 3 3 5 3 8" ${S}/>`;
- else if(type==='flare')p=`<path d="M15 46h10M15 45l-2-22h14l-2 22M11 23h18M13 23l4-10h6l4 10M17 13h6M18 13V9h4v4M20 9V7" ${S}/><path d="M17 40c0-3 3-5 3-8 0 3 3 5 3 8" ${S}/>`;
- else if(type==='box')p=`<path d="M12 7h16v2H12zM13 9h14v37H13zM15 11h10v33H15z" ${S}/><path d="M17 40c0-3 3-5 3-8 0 3 3 5 3 8" ${S}/>`;
- else if(type==='open')p=`<path d="M8 14h5v16H8zM14 8h14v3H14zM15 11v36h12V11M15 47h12" ${S}/><path d="M18 42c0-3 3-5 3-8 0 3 3 5 3 8" ${S}/>`;
- else{const sh=type==='gflat'?'M4 38c5-1 8-3 10-7h6c2 4 5 6 10 7z':type==='gdome'?'M7 39c0-5 3-9 8-10l1-2h4l1 2c5 1 8 5 8 10z':'M5 39c6 0 9-3 10-9l1-2h4l1 2c1 6 4 9 10 9z';p=`<path d="M17 28V15c0-6 8-6 10-1l5 8h3" ${S} stroke-width="1.8"/><circle cx="35.5" cy="22" r="2.6" ${S}/><path d="${sh}" ${S}/>`}
- return`<svg viewBox="0 0 40 50" width="${w}" height="${h}" aria-hidden="true">${p}</svg>`}
-function lightLibHTML(cur){return`<div class="ltlib">${LTYPES.map(t=>`<button class="ltc" data-lt="${t.id}" aria-pressed="${t.id===cur}" title="${esc(t.note)}">${lightThumb(t.id)}<span>${esc(t.name)}</span></button>`).join('')}</div>`}
-// the 3D model, built in the light's own frame: x along the wall, y up from the mounting height, z out from the wall face
-function light3d(l,ctx){const F=lightFrame(l);if(!F)return;const{add,mc}=ctx,{u,o,c}=F,d=ltDims(l),t=d.t,I=d.k/12,parts={metal:[],dark:[],glass:[],flame:[],brass:[]};
- const put=(g,k)=>{const gg=g.index?g.toNonIndexed():g;parts[k].push(gg)};
- const box=(x,y,z,w,h,dd,k='metal')=>{const g=new THREE.BoxGeometry(w,h,dd);g.translate(x,y,z);put(g,k)};
- const bar=(a,b,r,k='metal')=>{const v=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]),L=v.length();if(L<1e-4)return;const g=new THREE.BoxGeometry(r,L,r);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize()));g.translate((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);put(g,k)};
- const lathe=(pts,k,seg=28)=>{const g=new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(1e-4,r),y)),seg);return g};
- const flame=(x,y,z)=>{if(l.src==='bulb'){const g=new THREE.SphereGeometry(1.3*I,12,8);g.scale(1,1.3,1);g.translate(x,y+1.6*I,z);put(g,'flame');const s=new THREE.CylinderGeometry(.5*I,.5*I,1.2*I,10);s.translate(x,y,z);put(s,'brass')}
-  else{const s=new THREE.CylinderGeometry(.3*I,.3*I,5*I,8);s.translate(x,y-2.5*I,z);put(s,'brass');const fl=lathe([[0,0],[.9*I,.8*I],[1.2*I,2.2*I],[.8*I,3.6*I],[0,4.6*I]],'flame',12);fl.translate(x,y,z);put(fl,'flame')}};
- // a rectangular frame of posts between two levels, with glass panes, tapering if the widths differ
- const cage=(y0,y1,w0,dd0,w1,dd1,zc,r,glass=true)=>{const C=(w,dd,y)=>[[-w/2,y,zc-dd/2],[w/2,y,zc-dd/2],[w/2,y,zc+dd/2],[-w/2,y,zc+dd/2]],A=C(w0,dd0,y0),B=C(w1,dd1,y1);for(let i=0;i<4;i++)bar(A[i],B[i],r);
-  if(glass)for(let i=0;i<4;i++){const j=(i+1)%4,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([...A[i],...A[j],...B[j],...A[i],...B[j],...B[i]],3));g.computeVertexNormals();put(g,'glass')}};
- const ring=(y,w,dd,zc,h,r,k='metal')=>{box(0,y,zc-dd/2,w+r,h,r,k);box(0,y,zc+dd/2,w+r,h,r,k);box(-w/2,y,zc,r,h,dd+r,k);box(w/2,y,zc,r,h,dd+r,k)};
- const Hh=d.H/2;
- if(t.fam==='lantern'){
-  if(t.id==='box'){const bw=d.W,bd=d.P,zc=bd/2,y0=-Hh,y1=Hh-1.4*I,r=.9*I;box(0,y1+.7*I,zc+.3*I,bw+1.2*I,.9*I,bd+.6*I);box(0,y1+.1*I,zc,bw,.4*I,bd);box(0,y0+.4*I,zc,bw,.8*I,bd);box(0,0,.25*I,bw-.5*I,d.H-2*I,.5*I,'dark');
-   cage(y0+.8*I,y1,bw-r,bd-r,bw-r,bd-r,zc,r);flame(0,y0+8*I,zc)}
-  else if(t.id==='open'){const bw=d.W,bd=7.5*I,zc=d.P-bd/2,y0=-Hh,y1=Hh-1.2*I,r=.55*I;box(0,1.5*I,1.2*I,3.6*I,d.H*.55,2.4*I,'dark');box(0,y1-2*I,(1.2*I+zc)/2+.6*I,2.2*I,1.6*I,zc-1.2*I,'dark');
-   box(0,y1+.6*I,zc-.4*I,bw+1.6*I,.5*I,bd+2*I);box(0,y1+.2*I,zc,bw+.4*I,.6*I,bd+.4*I);box(0,y1+1.2*I,zc-.4*I,bw+.6*I,.7*I,bd+1*I);cage(y0+.5*I,y1,bw,bd,bw,bd,zc,r);ring(y0+.25*I,bw,bd,zc,.5*I,r);flame(0,y0+8*I,zc)}
-  else{const bw=t.id==='taper'?8*I:9*I,bd=bw,zc=d.P-bd/2-.8*I,r=.6*I,y0=-Hh,yb=Hh-(t.id==='bell'?8*I:9.5*I),yt=Hh-3.2*I;
-   // wall bracket behind the body
-   box(0,yb-4*I,.35*I,3*I,10*I,.7*I);box(0,yb-1.5*I,(zc-bd/2)/2+.35*I,1.4*I,1.4*I,zc-bd/2-.2*I);box(0,yb-7*I,(zc-bd/2)/2+.35*I,1.4*I,1.4*I,zc-bd/2-.2*I);
-   const wb=t.id==='flare'?bw*.78:bw;// the flared body is narrower at its base
-   box(0,y0+.4*I,zc,wb+1*I,.8*I,wb+1*I);cage(y0+.8*I,yb,wb,wb,bw,bd,zc,r);ring(yb+.5*I,bw,bd,zc,1*I,r);box(0,yb+1.15*I,zc,bw+2.2*I,.3*I,bd+2.2*I);
-   if(t.id==='bell'){const g=lathe([[.01,yt-.2*I],[2.6*I,yt],[3*I,yt-1.2*I],[3.6*I,yb+5*I],[5.2*I,yb+2.6*I],[7.4*I,yb+1.4*I],[8*I,yb+1.3*I]].reverse(),'metal',4);g.rotateY(Math.PI/4);g.scale(1,1,1);g.translate(0,0,zc);put(g,'metal')}
-   else{const tw=4.8*I;cage(yb+1.3*I,yt,bw+.4*I,bd+.4*I,tw,tw,zc,r);box(0,yt+.2*I,zc,tw+.8*I,.5*I,tw+.8*I)}
-   const cy=new THREE.CylinderGeometry(1.9*I,1.9*I,2.2*I,20);cy.translate(0,yt+1.5*I,zc);put(cy,'metal');const cap=new THREE.CylinderGeometry(2.6*I,2.6*I,.35*I,20);cap.translate(0,yt+2.75*I,zc);put(cap,'metal');
-   for(let i=0;i<8;i++){const a=i/8*Math.PI*2,g=new THREE.SphereGeometry(.32*I,6,4);g.translate(Math.cos(a)*1.92*I,yt+1.6*I,zc+Math.sin(a)*1.92*I);put(g,'dark')}
-   const fi=new THREE.SphereGeometry(.5*I,10,6);fi.translate(0,yt+3.3*I,zc);put(fi,'brass');flame(0,y0+8*I,zc)}}
- else{// gooseneck: round wall plate, a tube arm that rises and curls over, and a spun shade
+// The thumbnail sheet is rendered from light3d by tests/lanterns.cjs --thumbs.
+const lightCards=[...SJ_LIGHTS,...LTYPES.filter(t=>!t.collection)];
+function lightPanel(l,placed){
+ const d=ltDims(l),t=d.t,series=!!t.collection;
+ const sizes=Object.entries(LSZN).filter(([k])=>series?t.sizes[k]:LSZ[k])
+  .map(([k,name])=>[k,name+' · '+fmtIn(ltDims({...l,size:k}).H*12)]);
+ const sum=[d.H,d.W,d.P].map((v,i)=>fmtIn(v*12)+' '+['H','W','D'][i]).join(' × ');
+ const cards=lightCards.map((model,i)=>{
+  const col=i%6,row=Math.floor(i/6);
+  return `<button type="button" class="ltc" data-lt="${model.id}" data-group="${model.collection?'sj':'basic'}" aria-pressed="${model.id===l.type}" title="${esc(model.note||model.name)}">
+   <span class="ltpic" style="background-position:${col*20}% ${row*20}%"></span><span>${esc(model.name)}</span></button>`
+ }).join('');
+ const label=series?'St. James Lighting':'Exterior lights';
+ return `<div class="eye">${placed?esc(LVL()[curLv].name)+' › ':''}${label}</div>
+ <h4>${esc(t.name)}</h4><div class="sub">${sum}</div>
+ <div class="prop-tabs lt-tabs"><button type="button" data-library="sj" aria-pressed="${series}">St. James · ${SJ_LIGHTS.length}</button>
+ <button type="button" data-library="basic" aria-pressed="${!series}">Essentials</button></div>
+ <div class="ltlib" data-library="${series?'sj':'basic'}">${cards}</div>
+ <div class="f"><label>Size</label>${segHTML('lsz',sizes,l.size||'m')}</div>
+ ${t.fam==='lantern'?`<div class="f"><label>Light</label>${l.size==='mini'?'<span class="lt-electric">Electric only</span>':segHTML('lsrc',[['gas','Gas'],['bulb','Electric']],l.src||'gas')}</div>`:''}
+ <div class="f"><label>Finish</label><div class="swrow">${LFIN.map(([k,n,c])=>`<button class="swc" data-lfin="${k}" style="background:${c}" aria-pressed="${k===(l.fin||'copper')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>`
+}
+function bindLightPanel(l,placed){
+ const grid=insp.querySelector('.ltlib'),tabs=insp.querySelectorAll('.lt-tabs button');
+ for(const tab of tabs)tab.onclick=()=>{
+  for(const t of tabs)t.setAttribute('aria-pressed',String(t===tab));
+  grid.dataset.library=tab.dataset.library;grid.scrollTop=0
+ };
+ const active=grid.querySelector('[aria-pressed=true]');
+ if(active&&active.offsetTop+active.clientHeight>grid.clientHeight)
+  grid.scrollTop=active.offsetTop-(grid.clientHeight-active.clientHeight)/2;
+ const change=patch=>{
+  const before=placed?snapshot():null,prior=ltDefZ(l.type,l.size);
+  const oldScroll=grid.scrollTop;
+  Object.assign(l,patch);
+  const t=LTY(l.type);
+  if(t.sizes?!t.sizes[l.size]:!LSZ[l.size])l.size='m';
+  if(l.size==='mini')l.src='bulb';
+  if(placed){
+   if(patch.type||patch.size)l.z=+(l.z+ltDefZ(l.type,l.size)-prior).toFixed(5);
+   LTOOL={type:l.type,size:l.size,fin:l.fin,src:l.src||'gas'};
+   commit(before)
+  }else{lightGhost=null;if(SV?.kind==='elev')EV.place=null;renderInsp();draw()}
+  saveLT();
+  const next=insp.querySelector('.ltlib');if(next)next.scrollTop=oldScroll
+ };
+ for(const x of grid.querySelectorAll('[data-lt]'))x.onclick=()=>change({type:x.dataset.lt});
+ for(const x of insp.querySelectorAll('[data-lfin]'))x.onclick=()=>change({fin:x.dataset.lfin});
+ for(const [id,key] of [['lsz','size'],['lsrc','src']]){
+  const el=$('#'+id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v!==undefined)change({[key]:v})}
+ }
+}
+// Body profiles in front elevation. Widths are fractions of the widest trim.
+// [bottom, shoulder, lower width, upper width, case depth, hood, top, bottom, back]
+const lanternProfiles={
+ ashley:       [0,.905,.95,.95,.97,'suspended',1,'open','box'],
+ aspen:        [.05,.79,.82,.82,.92,'sweep',1,'shoe','solid'],
+ biloxi:       [.055,.64,.52,.89,.98,'hip',1,'shoe','solid'],
+ birmingham:   [.05,.54,.54,.89,.98,'urn',1,'shoe','solid'],
+ brunswick:    [.045,.47,.53,.86,.97,'bell',.78,'shoe','solid'],
+ chesapeake:   [.04,.425,.55,.87,.97,'skylight',.78,'shoe','solid'],
+ chicago:      [.035,.79,.955,.955,.91,'lattice',1,'shoe','solid'],
+ equestrian:   [0,.575,.55,.94,.92,'rider',1,'plain','strap'],
+ 'fifth-avenue':[.13,.85,.95,.95,.96,'slab',1,'plain','plate'],
+ frisco:       [.035,.9,.95,.95,.98,'float',1,'shoe','solid'],
+ gemini:       [0,.96,.96,.96,.96,'slab',1,'plain','solid'],
+ harper:       [.05,.805,.84,.84,.91,'handle',1,'shoe','solid'],
+ logan:        [.12,.57,.56,.88,.95,'lantern',1,'tail','box'],
+ madison:      [.04,.6,.84,.84,.97,'sweep',1,'shoe','solid'],
+ magnolia:     [.06,.6,.53,.86,.96,'hip',1,'shoe','solid'],
+ montrose:     [.045,.56,.55,.855,.96,'sweep',1,'shoe','solid'],
+ natchez:      [.05,.505,.52,.87,.96,'steep',1,'shoe','solid'],
+ oxford:       [.155,.69,.945,.945,.96,'rod',1,'rod','box'],
+ quebec:       [.17,.595,.55,.86,.965,'bell',1,'tail','box'],
+ sarasota:     [.035,.65,.79,.79,.97,'ogee',1,'shoe','solid'],
+ somerset:     [.105,.86,.82,.82,.92,'steps',1,'steps','solid'],
+ sweetwater:   [.035,.57,.82,.82,.96,'steep',.79,'shoe','solid'],
+ trinity:      [.17,.79,.92,.92,.97,'slab',1,'open','yoke'],
+ winnipeg:     [.045,.9,.90,.90,.96,'bevel',1,'shoe','solid'],
+ 'wood-dale':  [0,.526,.55,.90,.97,'cornice',.73,'plain','box'],
+ // Keep existing projects' type keys and envelopes.
+ taper:        [0,.59,.83,.83,.96,'skylight',1,'plain','solid'],
+ bell:         [0,.62,.81,.81,.96,'bell',1,'plain','solid'],
+ flare:        [0,.59,.60,.86,.96,'skylight',1,'plain','solid'],
+ box:          [0,.94,.92,.92,.96,'bevel',1,'plain','solid'],
+ open:         [0,.88,.90,.90,.96,'float',1,'open','box']
+};
+function lanternModel(l,d,put,elev){
+ const id=d.t.collection||d.t.id,[bottom,shoulder,w0,w1,depth,hood,top,foot,back]=lanternProfiles[id];
+ const H=d.H/d.W,P=d.P/d.W,D=Math.min(depth,P-.09),Z=P-D/2,wall=-Z;
+ const base=d.body?(1-d.body)/2:bottom,rim=d.body?1-base:shoulder;
+ const open=foot==='open'||(id==='somerset'&&l.src==='bulb'),thin=back==='box'||back==='strap';
+ const r=thin?.035:.049,steel=back==='yoke'||id==='ashley'?'iron':'metal';
+ // Work in units of one fixture width with a vertical coordinate from 0 to 1.
+ // Projected frames retain their true section even on a steep taper.
+ const emit=(g,k='metal')=>{g.scale(d.W,d.W,d.W);g.translate(0,-d.H/2,Z*d.W);put(g,k)};
+ const vec=(x,y,z)=>new THREE.Vector3(x,H*y,z);
+ const box=(x,y,z,w,h,b,k)=>emit(new THREE.BoxGeometry(w,h*H,b).translate(x,y*H,z),k);
+ const bar=(a,b,w,depth=w,k)=>{
+  const v=vec(...a),u=vec(...b),dir=u.clone().sub(v);
+  if(dir.lengthSq()<1e-10)return;
+  const g=new THREE.BoxGeometry(w,dir.length(),depth);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
+  v.lerp(u,.5);emit(g.translate(v.x,v.y,v.z),k)
+ };
+ const turn=(profile,k='metal',x=0,z=0,n=elev?8:16)=>{
+  const g=new THREE.LatheGeometry(profile.map(([a,y])=>new THREE.Vector2(a,H*y)),n);
+  emit(g.translate(x,0,z),k)
+ };
+ const face=(a,b,c,e,k)=>{
+  const g=new THREE.BufferGeometry().setFromPoints([a,b,c,a,c,e].map(v=>vec(...v)));
+  g.computeVertexNormals();emit(g,k)
+ };
+ const corners=(w,y)=>[[-w/2,y,-w*D/2],[w/2,y,-w*D/2],[w/2,y,w*D/2],[-w/2,y,w*D/2]];
+ // Share normals along curved metal, keeping each folded edge crisp.
+ const loft=(loops,k='metal')=>{
+  for(let a=0;a<4;a++){
+   const vertices=[],indices=[];
+   for(const pts of loops){
+    const i=vertices.length;
+    vertices.push(vec(...pts[a]),vec(...pts[(a+1)%4]));
+    if(i)indices.push(i-2,i,i+1,i-2,i+1,i-1)
+   }
+   const g=new THREE.BufferGeometry().setFromPoints(vertices);
+   g.setIndex(indices);g.computeVertexNormals();emit(g,k)
+  }
+ };
+ const shell=p=>{
+  const levels=p.length===2?p:new THREE.CatmullRomCurve3(p.map(([w,y])=>vec(w,y,0)))
+   .getPoints(elev?8:18).map(v=>[v.x,v.y/H]);
+  loft(levels.map(([w,y])=>corners(w,y)))
+ };
+ const slab=(w,y,h,k)=>box(0,y,0,w,h,w*D,k);
+ const ring=(w,y,h,b=.038,k)=>{
+  for(const s of [-1,1]){
+   box(0,y,s*(w*D-b)/2,w,h,b,k);
+   box(s*(w-b)/2,y,0,b,h,w*D-2*b,k)
+  }
+ };
+ // Folded corner stiles, side glazing, and a back sheet on enclosed designs.
+ const cage=(y0,y1,a,b,strip,closed)=>{
+  const A=corners(a-strip,y0),B=corners(b-strip,y1);
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4;
+   bar(A[i],B[i],strip,strip*D);
+   if(!i&&closed)face(A[i],B[i],B[j],A[j],'lining');
+   else if(!elev)face(A[i],B[i],B[j],A[j],'glass')
+  }
+ };
+ const step=(w,y,h)=>{slab(w,y,h);slab(w*.965,y-h*.68,h*.34,'edge')};
+ const tube=(points,radius,k)=>{
+  const path=new THREE.CatmullRomCurve3(points.map(p=>vec(...p)));
+  emit(new THREE.TubeGeometry(path,points.length*(elev?2:3),radius,elev?5:7,false),k)
+ };
+ // Scroll cut from flat stock and bent in the plane perpendicular to the facade.
+ const scroll=(start,span,sign)=>{
+  const curve=new THREE.CatmullRomCurve3([[0,0],[-.2,.24],[-.24,.53],[-.17,.86],[.01,1-.011/(H*span)],[.17,.89],[.21,.67],[.16,.52],[.07,.52],[.06,.64]].map(([z,y])=>vec(0,start+sign*span*y,z)));
+  const n=elev?16:48,loops=[];
+  for(let i=0;i<=n;i++){
+   const v=curve.getPoint(i/n),t=curve.getTangent(i/n);
+   const loop=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,k])=>[s*.035,(v.y-k*t.z*.011)/H,v.z+k*t.y*.011]);
+   loops.push(loop);
+   if(i===0||i===n)face(...loop,'metal');
+  }
+  loft(loops)
+ };
+ const chimney=(a,b,width,kind)=>{
+  const y=f=>a+(b-a)*f,w=width;
+  if(kind==='square'){
+   slab(w,y(.39),.78*(b-a));step(w*1.15,y(.88),.24*(b-a));
+   if(!elev)for(const s of [-1,1])for(let i=-2;i<=2;i++){
+    box(i*w*.17,y(.39),s*(w/2*D+.002),w*.073,(b-a)*.47,.006,'dark');
+    box(s*(w/2+.002),y(.39),i*w*.17*D,.006,(b-a)*.47,w*.073*D,'dark')
+   }
+  }else{
+   turn([[0,a],[w*.47,a],[w*.47,y(.52)],[w*.65,y(.57)],[w*.65,y(.64)],[w*.44,y(.72)],[w*.29,y(.83)],[w*.1,y(.83)],[w*.08,b],[0,b]]);
+   if(!elev)for(let j=0;j<12;j++){
+    const ang=j*Math.PI/6;
+    turn([[0,y(.16)],[.013,y(.16)],[.013,y(.43)],[0,y(.43)]],'dark',Math.sin(ang)*w*.469,Math.cos(ang)*w*.469,6)
+   }
+  }
+ };
+ // The backplate and brackets meet the rear of the tapered case at both levels.
+ const trim=thin?.018:.027;
+ const at=y=>w0+(w1-w0)*(y-base-trim)/(rim-base-trim);
+ const mid=(base+rim)/2;
+ if(back==='plate'||back==='yoke'){
+  const h=back==='yoke'?.34:1;
+  box(0,.5,wall+.024,.58,h,.048,steel);
+  if(back==='plate'){
+   for(const y of [.035,.965])for(const s of [-1,1])box(s*.214,y,wall+.055,.029,.008,.019,'brass')
+  }else for(const y of [.014,.986]){
+   box(0,y,wall/2,.088,.028,-wall,'iron');
+   box(0,(y+(y<.5?base:rim))/2,0,.088,Math.abs(y-(y<.5?base:rim)),.088,'iron')
+  }
+ }else box(0,mid,wall+.026,thin?.415:Math.min(.52,w0*.81),(rim-base)*(thin?.6:.78),.052,steel);
+ for(const y of [mid-(rim-base)*.22,mid+(rim-base)*.22]){
+  const reach=Z-at(y)*D/2+(back==='solid'?r*D*.29:r*.6);
+  box(0,y,wall+reach/2,thin?.12:.25,.034,reach,steel);
+  if(back!=='solid')box(0,y,-(at(y)-r)*D/2,at(y)-r,.022,r*.62,steel)
+ }
+ if(foot==='shoe')slab(w0*.67,base/2,base);
+ if(foot==='steps'){
+  if(open){ring(.62,.05,.1);ring(1,.028,.017);ring(.94,base-.009,.029)}
+  else{slab(.62,.05,.1);step(1,.028,.017);step(.94,base-.009,.029)}
+ }
+ if(foot==='tail')scroll(base,base,-1);
+ if(foot==='rod')box(0,base/2,0,.048,base,.048,'iron');
+ if(open)ring(w0,base+trim/2,trim,r);
+ else slab(w0,base+trim/2,trim);
+ cage(base+trim,rim,w0,w1,r,back==='solid');
+ ring(w1,rim-.011,.022,r);
+ if(!open&&back!=='yoke'){
+  // Door knuckles and the latch align with the corner on tapered doors.
+  for(const f of [.19,.5,.81]){
+   const y=base+f*(rim-base),a=at(y),side=f===.5?1:-1;
+   turn([[0,y-.017],[.012,y-.017],[.012,y+.017],[0,y+.017]],'edge',side*(a/2-.005),a*D/2-.005,6);
+   if(side===1)box(a/2-.04,y,a*D/2+.006,.083,.009,.014,'brass')
+  }
+ }
+ // A continuous crown profile, with an open glazed shoulder on Chesapeake.
+ const y=f=>rim+(top-rim)*f;
+ if(hood==='suspended'||hood==='rod'||hood==='rider'){
+  slab(1,rim+.012,.024);
+  if(hood==='rod'){
+   shell([[1,rim+.024],[.32,rim+.052]]);step(.4,rim+.058,.012);
+   box(0,(rim+.064+.98)/2,0,.052,.98-rim-.064,.052,'iron');box(0,.988,0,.29,.024,.1,'iron')
+  }else if(hood==='rider'){
+   chimney(rim+.024,rim+.078,.32);
+   box(0,.82,wall*.5+.035,.135,.36,-wall+.07,'iron');
+   box(0,.825,wall*.5,.155,.28,-wall-.02,'edge')
+  }else box(0,(1+rim+.024)/2,0,.25,1-rim-.024,.25,'iron')
+ }else if(hood==='slab'){
+  const end=back==='plate'||back==='yoke'?rim+.027:1;
+  slab(1,(rim+end)/2,end-rim)
+ }else if(hood==='float'){
+  slab(.97,y(.08),.16*(top-rim));slab(.72,y(.42),.56*(top-rim),'dark');step(1,y(.85),.3*(top-rim))
+ }else if(hood==='steps'||hood==='bevel'){
+  step(1,y(.15),.24*(top-rim));
+  if(hood==='steps'){
+   slab(.87,y(.42),.34*(top-rim));step(.98,y(.62),.12*(top-rim));slab(.57,y(.84),.32*(top-rim))
+  }else{shell([[.97,y(.27)],[.82,y(.72)]]);slab(.82,y(.86),.28*(top-rim))}
+ }else if(hood==='lattice'||hood==='handle'){
+  step(1,y(.07),.14*(top-rim));
+  const lattice=hood==='lattice',a=lattice?.49:.77;
+  if(lattice){slab(.78,y(.27),.26*(top-rim));shell([[.85,y(.4)],[.72,y(.54)]]);step(.86,y(.4),.013);slab(.72,y(.54),.01)}
+  chimney(y(lattice?.54:.14),y(lattice?1:.72),a,'square');
+  if(!lattice){
+   for(const s of [-1,1])box(s*.15,y(.85),0,.019,.3*(top-rim),.02,'edge');
+   box(0,.995,0,.316,.01,.02,'edge')
+  }
+ }else{
+  step(1,rim+.006,.012);
+  if(hood==='skylight'){
+   cage(rim+.012,y(.47),.89,.54,.041,false);
+   shell([[.57,y(.47)],[.37,y(.68)]]);slab(.37,y(.68),.008)
+  }else if(hood==='bell'||hood==='ogee'){
+   shell([[.96,rim+.012],[.855,y(.09)],[.791,y(.19)],[.738,y(.33)],[.691,y(.432)],[.584,y(.56)],[.441,y(.65)],[.403,y(.68)]]);
+   step(.463,y(.684),.012)
+  }else if(hood==='sweep'||hood==='cornice'){
+   shell([[.97,rim+.012],[.847,y(.115)],[.726,y(.26)],[.631,y(.42)],[.575,y(.584)],[.554,y(.77)]]);
+   step(.6,y(.78),.013)
+  }else if(hood==='urn'){
+   shell([[.955,rim+.012],[.56,y(.16)]]);slab(.56,y(.16),.014);
+   turn([[.28,y(.16)],[.282,y(.205)],[.214,y(.243)],[.17,y(.32)],[.139,y(.435)],[.25,y(.45)],[.25,y(.5)],[.18,y(.56)],[.082,y(.59)],[.068,y(.68)],[.127,y(.77)],[.08,y(.9)],[0,1]])
+  }else{
+   const high=hood==='steep';
+   shell([[.95,rim+.012],[high?.415:.34,y(high?.717:.565)]]);slab(high?.415:.34,y(high?.717:.565),.01)
+  }
+  if(hood==='ogee')chimney(y(.68),1,.348,'square');
+  else if(hood==='lantern'){
+   chimney(y(.565),y(.771),.288,'square');
+   turn([[.21,y(.77)],[.20,y(.8)],[.123,y(.84)],[.106,y(.92)],[.05,y(.94)],[.046,y(.99)],[0,1]])
+  }else if(hood!=='urn'){
+   const high=hood==='sweep'||hood==='cornice',square=hood==='cornice'||id==='aspen';
+   chimney(y(high?.78:hood==='hip'?.565:hood==='steep'?.717:.68),top,square?.522:.302,square?'square':'round')
+  }
+  if(top<1)scroll(top,1-top,1)
+ }
+ // Unlit gas burner with a brass riser, valve and slotted burner head.
+ const floor=base+trim,span=rim-floor;
+ if(l.src!=='bulb'){
+  const a=floor+span*.34;
+  if(open)box(0,floor,-w0*D/4,.065,.014,w0*D/2+.04,'edge');
+  turn([[.085,floor],[.085,floor+.012],[.048,floor+.018],[.04,floor+.044],[.023,floor+.053],[.023,a-.026],[.047,a-.021],[.047,a-.009],[.03,a],[0,a]],'brass');
+  turn([[.03,a],[.033,a+.008],[.056,a+.022],[.056,a+.032],[0,a+.032]],'dark');
+  box(0,a+.034,0,.09,.005,.016,'brass');
+  bar([0,a-.068,0],[.071,a-.068,0],.022,.019,'brass');
+  box(.072,a-.068,0,.014,.012,.074,'dark')
+ }else{
+  const down=id==='ashley'||id==='open',pair=['gemini','somerset','trinity'].includes(id);
+  if(down)turn([[.087,rim],[.087,rim-.21*span],[.066,rim-.23*span],[.066,rim-.3*span],[0,rim-.3*span]],'iron');
+  else if(pair){
+   box(0,floor+span*.19,-w0*D/4,.045,.018,w0*D/2+.02,'brass');
+   for(const s of [-1,1])tube([[0,floor+span*.19,0],[s*.14,floor+span*.17,0],[s*.161,floor+span*.22,0]],.019,'brass')
+  }else if(open)box(0,floor,-w0*D/4,.062,.015,w0*D/2+.04);
+  for(const x of pair?[-.161,.161]:[0]){
+   const h=down?rim-.3*span:floor+.414*span,sign=down?-1:1;
+   if(!down)turn([[.055,pair?floor+.22*span:floor],[.055,h-.04],[.065,h-.033],[.065,h-.025],[.043,h],[0,h]],'brass',x);
+   const bulb=down?[[.045,0],[.067,.04],[.068,.207],[.052,.235],[0,.243]]:[[.031,0],[.065,.045],[.062,.095],[.033,.15],[0,.198]];
+   turn(bulb.map(([rad,f])=>[rad,h+sign*f*span]),'bulb',x);
+  }
+ }
+}
+// Merge by material in local coordinates. Matching pairs reuse buffers within a build.
+function lightMeshes(l,elev){
+ const d=ltDims(l),t=d.t,I=d.k/12,parts={};
+ const put=(g,k)=>{(parts[k]??=[]).push(g.index?g.toNonIndexed():g)};
+ if(t.fam==='lantern')lanternModel(l,d,put,elev);
+ else{
+  const lathe=(pts,k,seg)=>new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(1e-4,r),y)),seg);
   const pl=lathe([[0,1.3*I],[1*I,1.3*I],[1.4*I,1.1*I],[2*I,.9*I],[2.6*I,.7*I],[2.6*I,.5*I],[3*I,.3*I],[3*I,0],[0,0]],'metal',28);pl.rotateX(Math.PI/2);put(pl,'metal');
   const R=d.W/2,zs=d.P-R,sy=-2*I,pk=10*I,curve=new THREE.CatmullRomCurve3([[0,0,1.2*I],[0,.1*I,zs*.32],[0,pk*.45,zs*.5],[0,pk*.92,zs*.62],[0,pk,zs*.8],[0,pk*.8,zs*.97],[0,pk*.35,zs],[0,sy,zs]].map(a=>new THREE.Vector3(...a)));
   put(new THREE.TubeGeometry(curve,48,.42*I,8,false),l.fin==='copper'||l.fin==='aged'?'dark':'metal');
   const s=R/(7.6*I),prof=l.type==='gflat'?[[1.2,0],[1.2,-1.6],[2.4,-2],[6,-3.4],[7.4,-3.9],[7.6,-4.2],[7.4,-4.25]]:l.type==='gdome'?[[1,0],[1,-1.3],[2.2,-1.6],[3.6,-2.4],[4.8,-3.4],[5.6,-4.8],[6,-5.8],[7.2,-6.2],[7.6,-6.5],[7.4,-6.55]]:[[1,0],[1,-.9],[1.3,-2.3],[2,-3.8],[3.6,-5.1],[6,-5.8],[7.5,-6],[7.6,-6.25],[7.4,-6.3]];
   const sh=lathe(prof.map(([r,y])=>[r*I*s,y*I]),'metal',36);sh.translate(0,sy,zs);put(sh,'metal');const nk=new THREE.CylinderGeometry(.9*I,.9*I,1*I,12);nk.translate(0,sy+.3*I,zs);put(nk,'metal');
-  const yb=sy+prof[prof.length-1][1]*I;const bl=new THREE.SphereGeometry(1.5*I,12,8);bl.translate(0,yb+1.4*I,zs);put(bl,'flame')}
- // into the world: x along the wall, z out
- const M4=new THREE.Matrix4().makeBasis(new THREE.Vector3(u.x,0,u.y),new THREE.Vector3(0,1,0),new THREE.Vector3(o.x,0,o.y));M4.setPosition(c.x,l.z,c.y);
- const col=LFC(l.fin),LM=ctx.LM||(ctx.LM={}),met=(c,r=.38,mt=.3)=>LM[c]||(LM[c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:r,metalness:mt,side:THREE.DoubleSide})),mats=ctx.elev?{metal:mc('#fff'),dark:mc('#fff'),glass:mc('#fff'),flame:mc('#fff'),brass:mc('#fff')}:{metal:met(col),dark:met('#1f2022',.6,.2),brass:met('#b4975a',.35,.55),
-  glass:ctx.glass||(ctx.glass=new THREE.MeshStandardMaterial({color:'#dfe6ea',transparent:true,opacity:.18,roughness:.05,metalness:0,side:THREE.DoubleSide,depthWrite:false})),
-  flame:ctx.flame||(ctx.flame=new THREE.MeshStandardMaterial({color:'#ffd9a0',emissive:'#ffb24d',emissiveIntensity:1.2,roughness:.5}))};
- for(const k in parts){if(!parts[k].length)continue;const P=[];for(const g of parts[k]){g.applyMatrix4(M4);P.push(...g.attributes.position.array)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,mats[k],0,0,0,0,k!=='glass',false)}}
+  const yb=sy+prof[prof.length-1][1]*I;const bl=new THREE.SphereGeometry(1.5*I,12,8);bl.translate(0,yb+1.4*I,zs);put(bl,'bulb')}
+ const merged={};
+ for(const [k,list] of Object.entries(parts)){
+  const g=new THREE.BufferGeometry(),count=list.reduce((sum,p)=>sum+p.attributes.position.count,0);
+  for(const name of ['position','normal']){
+   const arr=new Float32Array(count*3);let offset=0;
+   for(const p of list){const v=p.attributes[name].array;arr.set(v,offset);offset+=v.length}
+   g.setAttribute(name,new THREE.BufferAttribute(arr,3))
+  }
+  merged[k]=g
+ }
+ return merged
+}
+function light3d(l,ctx){
+ const F=lightFrame(l);if(!F)return;
+ const {c,o}=F,rot=Math.atan2(o.x,o.y),{elev,mc,add}=ctx;
+ const cache=ctx.lightCache??=new Map(),key=[l.type,l.size,l.src,LTY(l.type).fam==='goose'?l.fin:''].join('/');
+ if(!cache.has(key))cache.set(key,lightMeshes(l,elev));
+ const lm=ctx.LM??={},col=LFC(l.fin);
+ const material=(k,hex,lightness=1,metalness=.38,roughness=.34)=>{
+  const key=k+hex;
+  if(lm[key])return lm[key];
+  const mat=new THREE.MeshStandardMaterial({color:new THREE.Color(hex).convertSRGBToLinear().multiplyScalar(lightness),metalness,roughness,side:THREE.DoubleSide});
+  if(k==='metal')colorSurface(mat,'lanternMetal',surfaceNoise,`
+   vec2 sheet=vec2(dot(hsP.xz,vec2(.75,.66)),hsP.y);
+   diffuseColor.rgb*=.88+.16*fb(sheet*9.)+.08*no(sheet*vec2(32.,150.));`,`
+   vec3 ray=reflect(normalize(hsP-cameraPosition),normalize(hsN));
+   float sky=smoothstep(-.15,.65,ray.y);
+   outgoingLight+=(.012+diffuseColor.rgb*.09)*(.44+sky);
+  `);
+  return lm[key]=mat
+ };
+ const white=elev&&mc('#fff');
+ for(const [k,geo] of Object.entries(cache.get(key))){
+  let mat=white;
+  if(!elev)switch(k){
+   case 'glass':
+    if(!lm.glass){
+     lm.glass=new THREE.MeshStandardMaterial({color:0xc2d5da,transparent:true,opacity:.08,roughness:.08,side:THREE.DoubleSide,depthWrite:false});
+     colorSurface(lm.glass,'lanternGlass',surfaceNoise,'',`
+      vec3 eye=normalize(cameraPosition-hsP),pane=normalize(hsN);
+      vec3 ray=reflect(-eye,pane);
+      float grazing=pow(1.-clamp(abs(dot(eye,pane)),0.,1.),4.);
+      vec2 q=vec2(dot(ray.xz,vec2(.83,.56)),ray.y)+vec2(dot(hsP.xz,vec2(.016,-.011)),hsP.y*.024);
+      float sky=smoothstep(-.24,.42,ray.y);
+      float glint=smoothstep(.5,.83,fb(q*vec2(64.,97.)));
+      outgoingLight=mix(vec3(.075,.092,.10),vec3(.65,.79,.91),sky)+.48*glint;
+      diffuseColor.a=.072+.09*sky+.18*grazing+.074*glint;`)
+    }
+    mat=lm.glass;break;
+   case 'bulb':mat=material(k,'#fff5da',1,0,.25);break;
+   case 'lining':mat=material(k,col,.53,.27,.47);break;
+   case 'edge':mat=material(k,col,.63);break;
+   case 'brass':mat=material(k,'#c09854',1,.48,.32);break;
+   case 'iron':case 'dark':mat=material(k,'#262528',1,.22,.51);break;
+   default:mat=material(k,col,1,l.fin==='black'?.18:.38)
+  }
+  const mesh=add(geo,mat,c.x,l.z,c.y,rot,k!=='glass'&&k!=='bulb',false);
+  if(k==='glass')mesh.userData.lanternGlass=true
+ }
+}
 
 const FIXDEF={toilet:{w:1.67,d:2.33,name:'Toilet'},vanity:{w:3,d:1.83,name:'Vanity'},tub:{w:5,d:2.5,name:'Tub'},shower:{w:3,d:3,name:'Shower'},freetub:{w:5.5,d:2.67,name:'Freestanding tub'},fireplace:{w:6,d:1.5,name:'Fireplace'}};
 const FP_STY=[['mantel','Painted mantel'],['brick','Brick'],['stone','Stone to ceiling'],['modern','Modern linear']];
@@ -5542,7 +5930,7 @@ function setTool(t){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','light','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['gvent','lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
@@ -7020,19 +7408,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(sel&&sel.kind==='ppost'){const[rid,xy]=String(sel.id).split('|'),rm=M.rooms.find(r=>r.id===rid);if(!rm){sel=null;return renderInsp0()}const gone=(rm.noPost||[]).length;
   insp.innerHTML=`<h4>Porch column</h4><div class="sub">${esc(rm.name)}</div><p class="note">The beam above stays in place, so you can open up a corner or a span. Deleting puts it back if you undo.</p><div class="acts"><button class="btn" id="ppor">Select whole porch</button>${gone?`<button class="btn" id="ppback">Bring back ${gone===1?'the removed column':'all '+gone+' removed columns'}</button>`:''}<button class="btn" id="del">Delete column</button></div>`;
   $('#ppor').onclick=()=>{sel={kind:'room',id:rm.id};changedSel()};if($('#ppback'))$('#ppback').onclick=()=>{const b=snapshot();delete rm.noPost;commit(b)};$('#del').onclick=delSel;return}
- if(sel&&sel.kind==='light'){const l=LT(sel.id);if(!l){sel=null;return renderInsp0()}const d=ltDims(l),t=d.t,inch=v=>Math.round(v*12)+'"';
+ if(sel&&sel.kind==='light'){const l=LT(sel.id);if(!l){sel=null;return renderInsp0()}
   const near=M.openings.filter(o=>o.wallId===l.wallId&&o.type==='door').sort((a,b)=>Math.abs(a.s-l.s)-Math.abs(b.s-l.s))[0],pairOK=near&&Math.abs(near.s-l.s)<near.w/2+4;
-  insp.innerHTML=`<h4>${esc(t.name)}</h4><div class="sub">${inch(d.H)} tall · ${inch(d.W)} wide · ${inch(d.P)} out from the wall</div>${lightLibHTML(l.type)}
-  <div class="f"><label>Size</label>${segHTML('lsz',[['s','Small'],['m','Medium'],['l','Large']],l.size||'m')}</div>
-  <div class="f"><label>Finish</label><div class="swrow">${LFIN.map(([k,n,c])=>`<button class="swc" data-lfin="${k}" style="background:${c}" aria-pressed="${k===(l.fin||'copper')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
-  ${t.fam==='lantern'?`<div class="f"><label>Light</label>${segHTML('lsrc',[['gas','Gas flame'],['bulb','Electric']],l.src||'gas')}</div>`:''}
-  <div class="f"><label for="lz">${t.fam==='goose'?'Arm height':'Center height'}</label><input type="text" id="lz" value="${esc(fmt(l.z))}"></div>
-  <div class="acts">${pairOK?'<button class="btn" id="lpair">Match on the other side of the door</button>':''}<button class="btn" id="del">Delete</button></div>
-  <p class="note">Drag it along the wall on the plan or an elevation. On an elevation you can drag it up and down too.</p>`;
-  const ed=fn=>{const b2=snapshot();fn();commit(b2)},keep=fn=>v=>ed(()=>{const z0=ltDefZ(l.type,l.size),off=l.z-z0;fn(v);l.z=+(ltDefZ(l.type,l.size)+off).toFixed(4);LTOOL={type:l.type,size:l.size,fin:l.fin,src:l.src||'gas'};saveLT()});
-  insp.querySelectorAll('[data-lt]').forEach(x=>x.onclick=()=>keep(v=>{l.type=v})(x.dataset.lt));
-  bindSeg('lsz',v=>{const z0=ltDefZ(l.type,l.size),off=l.z-z0;l.size=v;l.z=+(ltDefZ(l.type,v)+off).toFixed(4);LTOOL.size=v;saveLT()});if($('#lsrc'))bindSeg('lsrc',v=>{l.src=v;LTOOL.src=v;saveLT()});
-  insp.querySelectorAll('[data-lfin]').forEach(x=>x.onclick=()=>ed(()=>{l.fin=x.dataset.lfin;LTOOL.fin=l.fin;saveLT()}));
+  insp.innerHTML=`${lightPanel(l,true)}
+  <div class="f"><label for="lz">${LTY(l.type).fam==='goose'?'Arm height':'Center height'}</label><input type="text" id="lz" value="${esc(fmt(l.z))}"></div>
+  <div class="acts">${pairOK?'<button class="btn" id="lpair">Match on the other side of the door</button>':''}<button class="btn" id="del">Delete</button></div>`;
+  const ed=fn=>{const b2=snapshot();fn();commit(b2)};
+  bindLightPanel(l,true);
   $('#lz').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=30)){toast('Keep it between 1\' and 30\'');return renderInsp()}ed(()=>{l.z=v})};
   if($('#lpair'))$('#lpair').onclick=()=>ed(()=>{const s2=2*near.s-l.s;let ex=LIGHTS().find(x=>x!==l&&x.wallId===l.wallId&&Math.abs(x.s-s2)<.5);if(ex)Object.assign(ex,{type:l.type,size:l.size,fin:l.fin,src:l.src,z:l.z,s:s2});else{ex={...l,id:uid('lt'),s:s2};LIGHTS().push(ex)}toast('Matching light added')});
   $('#del').onclick=delSel;return}
@@ -7044,12 +7426,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${WALLAUTO?`<p class="note" style="color:var(--mut)">Walls with the house on both sides become inside partitions. The rest are outside walls. Pick a type to use it for every wall instead.</p>`:''}
   ${WALLMODE==='rect'?`<p class="note" style="color:var(--mut)">Sides that land on a wall already there reuse it. Draw a box against the house for an addition, or inside it for a closet or bath.</p>`:''}`;
   for(const[id,fn]of[['wmode',v=>{WALLMODE=v}],['wauto',v=>{if(v==='auto')WALLAUTO=true;else{WALLAUTO=false;curWallType=v}}]]){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;fn(v);drag=null;setHint();renderInsp();draw()}}return}
- if(!sel&&tool==='light'){insp.innerHTML=`<h4>Exterior lights</h4><div class="sub">Pick a light, then click an outside wall to hang it. Near a door it snaps beside the casing.</div>${lightLibHTML(LTOOL.type)}
-  <div class="f"><label>Size</label>${segHTML('lsz',[['s','Small'],['m','Medium'],['l','Large']],LTOOL.size)}</div>
-  <div class="f"><label>Finish</label><div class="swrow">${LFIN.map(([k,n,c])=>`<button class="swc" data-lfin="${k}" style="background:${c}" aria-pressed="${k===LTOOL.fin}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
-  <p class="note">${esc(LTY(LTOOL.type).note)}.</p>`;
-  insp.querySelectorAll('[data-lt]').forEach(x=>x.onclick=()=>{LTOOL.type=x.dataset.lt;saveLT();lightGhost=null;renderInsp();draw()});
-  bindSeg('lsz',v=>{LTOOL.size=v;saveLT();lightGhost=null;draw()});insp.querySelectorAll('[data-lfin]').forEach(x=>x.onclick=()=>{LTOOL.fin=x.dataset.lfin;saveLT();renderInsp()});return}
+ if(!sel&&tool==='light'){
+  insp.innerHTML=lightPanel(LTOOL,false);bindLightPanel(LTOOL,false);return
+ }
  if(sel&&sel.kind==='fix'){const f=FX(sel.id);if(!f){sel=null;return renderInsp0()}const D=FIXDEF[f.kind];
   insp.innerHTML=`<h4>${D.name}</h4><div class="sub">${fmt(f.w)} × ${fmt(f.d)}</div>
   <div class="f"><label>Type</label>${segHTML('fxk',Object.entries(FIXDEF).map(([k,v])=>[k,v.name.replace('Freestanding tub','Free tub')]),f.kind)}</div>
@@ -7667,6 +8046,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  canvas.addEventListener('pointerup',e=>{if(R3&&R3.consumed){R3.consumed=false;down=null;return}if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;down=null;const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
   const hit=ray.intersectObjects(MESHES(group),false).find(h=>h.object.userData.tag&&belowCut(h));
+  if(tool==='light'){T3.placeLight(hit);return}
   if(joinFrom){const from=RF(joinFrom),tg=hit&&hit.object.userData.tag,to=tg&&(tg.kind==='roof'?RF(tg.id):tg.kind==='gable'?RF(String(tg.id).split('|')[0]):null);joinFrom=null;setHint();
    if(from&&to&&to!==from){const b=snapshot(),ok=addJoin(from,to);commit(b);sel={kind:'roof',id:from.id};changedSel();if(ok!==false)toast(`${from.name} now runs into ${to.name}`)}else{toast('Join cancelled. Click a roof to join to');draw()}return}
   // a wall, window, room or cabinet on another level: that level becomes the active one, then it is selected
@@ -7875,8 +8255,7 @@ function colorSurface(mat,key,common,body,light='',uniforms={}){
    .replace('#include <opaque_fragment>',light+'\n#include <opaque_fragment>')
  }
 }
-function colorMaterials(m){
- const noise=`float hs(vec2 p){
+const surfaceNoise=`float hs(vec2 p){
  vec3 t=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));t+=dot(t,t.yzx+19.19);return fract((t.x+t.y)*t.z);
 }
 float no(vec2 p){
@@ -7884,6 +8263,8 @@ float no(vec2 p){
  return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);
 }
 float fb(vec2 p){return .52*no(p)+.28*no(p*2.1)+.14*no(p*4.3)+.06*no(p*8.9);}`;
+function colorMaterials(m){
+ const noise=surfaceNoise;
  m.edge.visible=m.trim.visible=m.hatch.visible=false;
  m.frame.color.set('#f9f7f1');m.frame.roughness=.65;
  m.wall.color.set('#f4f2ed');m.door.color.set('#e6e3db');
@@ -8074,7 +8455,7 @@ function porchSection(t){
  return t.porchId||null
 }
 // Keep the merged surface of each independently selectable part separate.
-const mergeByPart=t=>t?.dm||PORCH_PARTS[t?.kind]||t?.kind==='ppost'||t?.kind==='foundationPart'||t?.kind==='fdItem'&&t.part==='wall';
+const mergeByPart=t=>t?.dm||t?.kind==='light'||PORCH_PARTS[t?.kind]||t?.kind==='ppost'||t?.kind==='foundationPart'||t?.kind==='fdItem'&&t.part==='wall';
 function merge3d(){const G=R3.group;G.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(G.matrixWorld).invert(),bins=new Map(),lbins=new Map(),mx=new THREE.Matrix4();
  G.traverse(o=>{if(!o.visible||o.userData.merged)return;
   if(o.isMesh&&o.userData.base&&!Array.isArray(o.material)&&o.material===o.userData.base&&o.geometry&&o.geometry.attributes.position){const tg=o.userData.tag,k=[o.material.uuid,o.castShadow?1:0,o.receiveShadow?1:0,o.renderOrder,mergeByPart(tg)?tg.kind+':'+tg.id:tg&&tg.kind==='roof'?(tg.rid||tg.id):porchSection(tg)].join('|');/* each roof merges on its own, so Lines can tell two roofs apart where they meet */(bins.get(k)||bins.set(k,[]).get(k)).push(o)}
@@ -9300,7 +9681,7 @@ function inkRender(cam){const r=R3.renderer,sz=r.getDrawingBufferSize(new THREE.
  /* the move arrows stay out of the line passes and are drawn on top as they are, light blue with no outlines */
  const OV=sc.children.filter(o=>o.userData.overlay&&o.visible);for(const o of OV)o.visible=false;
  /* the model's own outline strokes are left out: the line pass finds every real edge itself, and a stroke lying on a floor or wall would only flicker against it */
- const EL=[];sc.traverse(o=>{if(o.isLineSegments&&o.visible&&R3.m&&(o.material===R3.m.edge||o.material===R3.m.trim)){EL.push(o);o.visible=false}});
+ const EL=[];sc.traverse(o=>{if(o.visible&&(o.userData.lanternGlass||o.isLineSegments&&R3.m&&(o.material===R3.m.edge||o.material===R3.m.trim))){EL.push(o);o.visible=false}});
  K.bMat.uniforms.uPaper.value=1;/* surfaces are the background colour: the house reads by its lines alone */sc.overrideMaterial=K.bMat;r.setRenderTarget(K.base);r.render(sc,cam);if(view3.cut){sc.overrideMaterial=null;pocheRender('#b9bcc3')}/* cut walls filled solid in Lines too */
  sc.background=null;r.setClearColor(0x000000,0);sc.overrideMaterial=K.nMat;r.setRenderTarget(K.n);r.clear();r.render(sc,cam);
  sc.overrideMaterial=K.iMat;r.setRenderTarget(K.i);r.clear();r.render(sc,cam);
@@ -10221,7 +10602,12 @@ function elevGhost(P){const d=EV.data[SV.md],w=P.w,u=dir(w),k=u.x*d.rv.x+u.y*d.r
  }
  if(tool==='window'||tool==='door'||tool==='opening'){const dt=tool==='door'?(P.li===curLv?pickDT(w):DT(DOORT.ext)):null,W0=TOPT.win,ow=tool==='window'?W0.w:dt?dt.w:DEF[tool].w,oh=tool==='window'?W0.h:dt?dt.h:DEF[tool].h,sill=tool==='window'?Math.max(0,W0.head-W0.h):0;if(L<ow+1.2)return null;
   const s2=Math.max(ow/2+.6,Math.min(L-ow/2-.6,Math.round(P.s*2)/2)),h0=at(s2-ow/2),h1=at(s2+ow/2);return{k:tool,x0:Math.min(h0,h1),x1:Math.max(h0,h1),z0:lz+sill,z1:lz+sill+oh,ux:tool==='window'?W0.ux||1:1,style:W0.style,sashes:W0.sashes||1}}
- if(tool==='light'){const D2=LTY(LTOOL.type),sc=LSZ[LTOOL.size||'m'],hw=D2.W/24*sc,hh=D2.H/12*sc,zc=lz+(typeof ltDefZ==='function'?ltDefZ(LTOOL.type,LTOOL.size):6),h=at(P.s);return{k:'light',x0:h-hw,x1:h+hw,z0:zc-hh/2,z1:zc+hh/2}}
+ if(tool==='light'){
+  const l=lightOnWall(w,P.s,LTOOL.type,LTOOL.size,P.li===curLv?M.openings:LVL()[P.li].openings||[]);
+  if(!l)return null;
+  const {W,H}=ltDims(LTOOL),zc=lz+ltDefZ(LTOOL.type,LTOOL.size),h=at(l.s);
+  return{k:'light',x0:h-W/2,x1:h+W/2,z0:zc-H/2,z1:zc+H/2}
+ }
  return null}
 function elevGhostSVG(G){const A='#2f55d4',a=mkW2S([G.x0,G.z1]),b=mkW2S([G.x1,G.z0]),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);if(G.k==='window'&&G.style==='round'){const r=Math.min(w,h)/2,cx=x+w/2,cy=y+h/2;return`<circle cx="${cx}" cy="${cy}" r="${r}" fill="rgba(47,85,212,.12)" stroke="${A}" stroke-width="1.6"/><circle cx="${cx}" cy="${cy}" r="${r*.86}" fill="none" stroke="${A}" stroke-width=".9"/><line x1="${cx}" y1="${cy-r*.86}" x2="${cx}" y2="${cy+r*.86}" stroke="${A}" stroke-width=".8"/><line x1="${cx-r*.86}" y1="${cy}" x2="${cx+r*.86}" y2="${cy}" stroke="${A}" stroke-width=".8"/>`}let s=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(47,85,212,.12)" stroke="${A}" stroke-width="1.6"/>`;
  if(G.k==='garage')return s+garageSVG(G.width,G.height,(l,r,lo,hi,fill)=>`<rect x="${x+w*l/G.width}" y="${y+h*(1-hi/G.height)}" width="${w*(r-l)/G.width}" height="${h*(hi-lo)/G.height}" stroke="${A}" stroke-width=".9" fill="${fill}" fill-opacity=".45"/>`);
@@ -10233,7 +10619,7 @@ function elevPlace(e){const P=elevWallPt(e);const how={garage:'Click a wall to p
  if(fixedOpeningTool()){if(!P)return toast(how);return placeFixedOpening(fixedOpeningAt(P.w,P.s,P.li),P.li)}
  if(!P){toast(how);return}if(P.li!==curLv)switchLevel(P.li);const b=snapshot(),p={x:P.x,y:P.y};
  if(tool==='gvent'){const r=gvPlace(p);if(!r){M=JSON.parse(b);toast(how);return}sel={kind:'gvent',id:r.v.id};commit(b);return}
- if(tool==='light'){const g=lightPlace(p,LTOOL.type,LTOOL.size);if(!g){toast(how);return}const l=addLight(g);sel={kind:'light',id:l.id};commit(b);return}
+ if(tool==='light'){const g=lightOnWall(P.w,P.s,LTOOL.type,LTOOL.size);if(!g){toast(how);return}const l=addLight(g);sel={kind:'light',id:l.id};commit(b);return}
  const n0=M.openings.length;addOpening(tool,p.x,p.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(!o){toast(how);return}clampO(o);sel={kind:'opening',id:o.id};commit(b)}
 function elevHit(e){const d=EV.data[SV.md];if(!d||!d.pick)return null;const p=elevPt(e.clientX,e.clientY),tg=d.pick(p.x,-p.y);return tg&&tg.kind==='ctop'?{kind:'cab',id:tg.id}:tg}
 function elevHL(){if(SV.kind!=='elev'||!EV.svg)return;const d=EV.data[SV.md];if(!d||!d.byKey)return;const hs=EV.svg.querySelector('.evs'),hh=EV.svg.querySelector('.evh');if(!hs)return;
@@ -11027,9 +11413,52 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(hot===key)return;
   hot=key;drawGrips(hndAt())
  };
+ // Keep the fixture preview out of picks, shadow maps and the Lines pass.
+ const fixturePreview=new THREE.Group();
+ fixturePreview.visible=false;fixturePreview.userData.overlay=true;R3.scene.add(fixturePreview);
+ const fixtureTint=new THREE.MeshBasicMaterial({color:'#426eed',side:THREE.DoubleSide,transparent:true,opacity:.63});
+ function fixtureAt(hit){
+  const tag=hit?.object.userData.tag;
+  if(!tag||!['wall','opening','gable'].includes(tag.kind))return null;
+  const p=hit.point,F=findWall3(tag)||wallAtPt3(p);
+  if(!F)return null;
+  const {w,li,ops}=F,u=dir(w),{type,size}=LTOOL;
+  const l=lightOnWall(w,(p.x-w.a.x)*u.x+(p.z-w.a.y)*u.y,type,size,ops);
+  if(!l)return null;
+  const z=p.y-lvZ(li),standard=ltDefZ(type,size);
+  l.z=Math.abs(z-standard)<.42?standard:Math.round(z*12)/12;
+  const {H,W}=ltDims(LTOOL);
+  if(l.z<Math.max(1,H/2)||l.z>30)return null;
+  if(ops.some(o=>o.wallId===w.id&&Math.abs(l.s-o.s)<(o.w+W)/2&&
+   l.z+H/2>(o.sill||0)&&l.z-H/2<(o.sill||0)+o.h))return null;
+  const level=li===curLv?null:enterLevel(li);
+  try{
+   const frame=lightFrame(l);if(!frame)return null;
+   return {li,l,frame}
+  }finally{if(level)exitLevel(level)}
+ }
+ function previewFixture(pl){
+  const {frame:{c,o},l,li}=pl, key=[LTOOL.type,LTOOL.size,LTOOL.src,LTOOL.fin].join('/');
+  if(fixturePreview.userData.key!==key){
+   for(const mesh of fixturePreview.children)mesh.geometry.dispose();
+   fixturePreview.clear();
+   for(const geo of Object.values(lightMeshes(LTOOL,true)))fixturePreview.add(new THREE.Mesh(geo,fixtureTint));
+   fixturePreview.userData.key=key
+  }
+  fixturePreview.position.set(c.x,lvZ(li)+l.z,c.y);
+  fixturePreview.rotation.y=Math.atan2(o.x,o.y);
+  fixturePreview.visible=true
+ }
+ T3.placeLight=hit=>{
+  const pl=fixtureAt(hit);clearPreview();
+  if(!pl){toast('Click a clear spot on an outside wall');return}
+  if(pl.li!==curLv)switchLevel(pl.li);
+  const before=snapshot(),l=addLight(pl.l);
+  sel={kind:'light',id:l.id};commit(before)
+ };
  const clearPreview=()=>{
   T3.place=null;
-  if(ghost.visible){ghost.visible=false;render3(true)}
+  if(ghost.visible||fixturePreview.visible){ghost.visible=fixturePreview.visible=false;render3(true)}
  };
  T3.clearPreview=clearPreview;
  function gripTitle(a,it){
@@ -11342,9 +11771,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(D.edge==='b'){const bt=Math.max(0,Math.min(z1-1,snap(z)));o.sill=bt;o.h=z1-bt}
     clampO(o);if(!garageDoor(o))toast(D.edge==='l'||D.edge==='r'?`Width ${fmt(o.w)}`:D.edge==='t'?`Head ${fmt(o.sill+o.h)}`:`Sill ${fmt(o.sill)} · height ${fmt(o.h)}`)}
    sel={kind:'opening',id:D.id};live();return}
-  if(e.buttons)return;const h=pick(e),tg=h&&h.object.userData.tag,hadPreview=ghost.visible;let cur=view3.mode==='3d'?'grab':'default';
+  if(e.buttons)return;const h=pick(e),tg=h&&h.object.userData.tag,hadPreview=ghost.visible||fixturePreview.visible;let cur=view3.mode==='3d'?'grab':'default';
   {const hg=hndHit(e);setHot(hg);if(hg||rotHit(e)){clearPreview();canvas.style.cursor=hg?'grab':CUROTC;return}}
-  ghost.visible=false;for(const board of ghost.children)board.visible=false;T3.place=null;
+  ghost.visible=fixturePreview.visible=false;for(const board of ghost.children)board.visible=false;T3.place=null;
+  if(tool==='light'){
+   const pl=fixtureAt(h);
+   if(pl){previewFixture(pl);T3.place=pl;cur='copy'}else cur='not-allowed'
+  }
   if(tool==='select'&&tg){cur=tg.part==='step'?'grab':'pointer';let ao=tg.kind==='wall'&&openingNear(tg.id,h.point);if(ao&&!(sel&&sel.kind==='opening'&&sel.id===ao.id))ao=null;if((tg.kind==='opening'&&sel&&sel.kind==='opening'&&sel.id===tg.id)||ao){const o=ao||M.openings.find(x=>x.id===tg.id),oh=o&&openingHit(o,h.point);if(oh&&oh.edge)cur=oh.edge==='l'||oh.edge==='r'?'ew-resize':'ns-resize'}}
   if(fixedOpeningTool()&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){
    const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));cur='not-allowed';
@@ -11382,7 +11815,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
   canvas.style.cursor=cur;
-  if(hadPreview||ghost.visible)render3(true)
+  if(hadPreview||ghost.visible||fixturePreview.visible)render3(true)
  },{capture:true});
  const end=e=>{if(!D)return;if(D.type==='cuslide'){const c=CB(D.id);if(c){const dir=(D.moved?Math.sign(D.k):D.side)*((D.ax.x*c.ux+D.ax.y*c.uy)>0?1:-1);if(D.axis===0&&!D.moved){if(cuStep(c,dir))D.moved=true;else toast('That is as far as it goes')}else if(D.axis===1&&!D.moved){const G=cuG(c),bb=cuBody(c);if(cuMoveTo(c,{x:bb.x+G.n.x*D.side*.25,y:bb.y+G.n.y*D.side*.25},.4))D.moved=true}else if(D.moved&&D.axis===0&&!c.free){const st=cuStops(c);if(st){const f=st.F.face,uu={x:c.ux,y:c.uy},t0=(c.x-f.A.x)*uu.x+(c.y-f.A.y)*uu.y,nx=dir>0?st.S.find(v=>v>=t0-1e-6):[...st.S].reverse().find(v=>v<=t0+1e-6);if(nx!=null&&Math.abs(nx-t0)<1){c.x=f.A.x+uu.x*nx;c.y=f.A.y+uu.y*nx}}}live()}}
   const b=D.before,mv=D.moved,hd=D.hnd;D=null;hot=null;gripField(null);if(hd){canvas.style.cursor='grab';R3.consumed=true}R3.controls.enabled=true;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}if(mv){R3.consumed=true;commit(b)}else render3(true)};
