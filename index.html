@@ -694,7 +694,7 @@ html.dark #insp{background:var(--panel)}
        <button title="Zoom out" aria-label="Zoom out" data-scale="1.25"><svg viewBox="0 0 20 20"><path d="M3 10H17"/></svg></button>
        <button title="Zoom in" aria-label="Zoom in" data-scale=".8"><svg viewBox="0 0 20 20"><path d="M3 10H17M10 3V17"/></svg></button>
        <button title="Fit model" aria-label="Fit model"><svg viewBox="0 0 20 20"><path d="M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13"/></svg></button>
-      </div><div class="vcap" id="vcap">Click to select · drag a handle to adjust · drag window or door edges to resize · drag empty space to orbit</div></div>
+      </div><div class="vcap" id="vcap">Click to select · drag a handle to adjust · drag window or door edges to resize · drag to orbit · Shift-drag to box select</div></div>
     </section>
     <section class="insp" id="insp"></section>
   </aside>
@@ -5536,7 +5536,7 @@ const bindHead=dm=>{const el=$('#dhead');if(el)el.onchange=e=>{const v=parseLen(
 
 /* ------------------------------------------------------------------ text notes */
 const NOTES=()=>M.notes||(M.notes=[]),NT=id=>NOTES().find(n=>n.id===id),NSZ={s:10.5,m:12.5,l:16};
-function notesSVG(){let g='';for(const n of NOTES()){const on=sel&&sel.kind==='note'&&sel.id===n.id,P=toS(n),fsz=NSZ[n.size||'m'],lines=String(n.text||'').split('\n');
+function notesSVG(){let g='';for(const n of NOTES()){const on=itemSelected('note',n.id),P=toS(n),fsz=NSZ[n.size||'m'],lines=String(n.text||'').split('\n');
   g+=`<g data-note="${n.id}" style="cursor:${on?'move':'pointer'}">`;const wmax=Math.max(...lines.map(l=>l.length))*fsz*.56+8,hh=lines.length*fsz*1.3+6;
   g+=`<rect x="${N(P.x-4)}" y="${N(P.y-fsz-2)}" width="${N(wmax)}" height="${N(hh)}" rx="4" fill="${on?'rgba(47,85,212,.07)':'transparent'}" stroke="${on?'#2f55d4':'none'}" stroke-width="1" data-note="${n.id}"/>`;
   lines.forEach((l,i)=>{g+=`<text x="${N(P.x)}" y="${N(P.y+i*fsz*1.3)}" font-size="${fsz}" font-weight="${n.size==='l'?600:500}" fill="#16171a" pointer-events="none">${esc(l)}</text>`});g+='</g>'}return g}
@@ -5960,16 +5960,16 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // rooms
  for(const rm0 of M.rooms)for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${on?'rgba(47,85,212,.08)':'#ffffff'}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
  /* room separation lines: dashed, plan only */
- if(!PR)for(const q of SEPS()){const on=sel&&sel.kind==='sep'&&sel.id===q.id,A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
+ if(!PR)for(const q of SEPS()){const on=itemSelected('sep',q.id),A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
  /* headroom under the roof up here: under 5' hatched (not floor area), 5' to 7' tinted */
  g+=wallOverlay(planKey());
  if(curLv>0&&drawingOptions(planKey()).headroom&&!PR){const HM=headroomMap();if(HM)for(const id in HM)for(const q of HM[id].runs){if(q.k===2)continue;const a=toS({x:q.x0,y:q.y0}),b=toS({x:q.x1,y:q.y1});g+=`<rect x="${N(Math.min(a.x,b.x))}" y="${N(Math.min(a.y,b.y))}" width="${N(Math.abs(b.x-a.x)+.4)}" height="${N(Math.abs(b.y-a.y)+.4)}" fill="${q.k===0?'url(#hdrh)':'rgba(47,85,212,.07)'}" pointer-events="none"/>`}}
  g=`<defs><pattern id="deck" width="${N(Math.max(4,view.s*.5))}" height="${N(Math.max(4,view.s*.5))}" patternUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="${PR?'#f7f6f3':'#e6e3dc'}"/><line x1="0" y1="0" x2="100%" y2="0" stroke="#d4d0c7" stroke-width="1"/></pattern>${PLAN_SYMBOLS}<pattern id="hdrh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f1f2f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b9bcc4" stroke-width="1"/></pattern></defs>`+g;
  // cabinets
- g+=cuTopsSVG();for(const c of CABS())if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);for(const c of CABS())if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,sel&&sel.kind==='cab'&&sel.id===c.id);
+ g+=cuTopsSVG();for(const c of CABS())if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,itemSelected('cab',c.id));for(const c of CABS())if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,itemSelected('cab',c.id));
  if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
- for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))g+=furnSVG(f,sel&&sel.kind==='furn'&&sel.id===f.id);if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
- for(const f of FIX())g+=fixSVG(f,sel&&sel.kind==='fix'&&sel.id===f.id);for(const l of LIGHTS())g+=lightSVG(l,sel&&sel.kind==='light'&&sel.id===l.id);if(tool==='light'&&lightGhost)g+=lightSVG({...LTOOL,...lightGhost,z:0},false,true);if(tool==='bath'&&fixGhost)g+=fixSVG(fixGhost,false,true);
+ for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))g+=furnSVG(f,itemSelected('furn',f.id));if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
+ for(const f of FIX())g+=fixSVG(f,itemSelected('fix',f.id));for(const l of LIGHTS())g+=lightSVG(l,itemSelected('light',l.id));if(tool==='light'&&lightGhost)g+=lightSVG({...LTOOL,...lightGhost,z:0},false,true);if(tool==='bath'&&fixGhost)g+=fixSVG(fixGhost,false,true);
  if(tool==='cab'&&cabGhost){
   if(cabGhost.island){
    const {G,W,D,left,back,ok,poly}=cabGhost,ink=ok?'#315de5':'#b85d44';
@@ -5991,7 +5991,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   let de='';
   if(PR)for(const w of M.walls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
   g+=HM+planWallCut(d,{mask:HMA,jambs:HL,exterior:de});
-  for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=sel&&sel.kind==='stair'&&sel.id===st.id,col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
+  for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
    const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
    for(const f of L.flights)body+=rp(flightRect(f,w));for(const q of L.landings)body+=rp(q);
    const at=(f,t,q)=>({x:f.S.x+f.d.x*t+f.p.x*q,y:f.S.y+f.d.y*t+f.p.y*q});
@@ -6003,7 +6003,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    g+=`<g data-stair="${st.id}" style="cursor:${on?'move':'pointer'}">${body}${up?tl+rl:''}<path d="${pd}" fill="none" stroke="${col}" stroke-width="1.2" marker-end="url(#arr)"/><text x="${N(lc.x)}" y="${N(lc.y)}" text-anchor="middle" dy="4" style="font:600 10px var(--mono);letter-spacing:.1em;fill:${col};paint-order:stroke;stroke:#fff;stroke-width:3px">${up?'UP':'DN'}</text></g>`;
    /* on the floor above, the guard round the hole */
    if(!up)for(const r of stairGuardRuns(st))g+=`<g pointer-events="none">${ln(r.A,r.B,2.2)}</g>`}
-  for(const c of CHIMS()){const on=sel&&sel.kind==='chim'&&sel.id===c.id,A=toS({x:c.x-c.w/2,y:c.y-c.d/2});g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(c.w*view.s)}" height="${N(c.d*view.s)}" fill="url(#chimh)" stroke="${on?'#2f55d4':'#1d1e20'}" stroke-width="${on?2.5:1.4}" data-chim="${c.id}" style="cursor:${on?'move':'pointer'}"/>`}
+  for(const c of CHIMS()){const on=itemSelected('chim',c.id),A=toS({x:c.x-c.w/2,y:c.y-c.d/2});g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(c.w*view.s)}" height="${N(c.d*view.s)}" fill="url(#chimh)" stroke="${on?'#2f55d4':'#1d1e20'}" stroke-width="${on?2.5:1.4}" data-chim="${c.id}" style="cursor:${on?'move':'pointer'}"/>`}
   const porchMark=(rm,kind,attr='stroke',id=rm.id,color='#1d1e20')=>{
    const on=sel&&((sel.kind===kind&&sel.id===id)||(sel.kind==='room'&&(sel.id===rm.id||sel.id===rm.wrapOf)));
    return `${attr}="${on?'#2f55d4':color}" data-prpart="${kind}" data-prid="${id}" style="cursor:pointer"`
@@ -6011,7 +6011,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   for(const rm of M.rooms){if(!rm.porch)continue;for(const{A:ra,B:rb,run}of porchRails(rm))for(const k of[-.12,.12]){const A=toS({x:ra.x+run.nx*k,y:ra.y+run.ny*k}),B2=toS({x:rb.x+run.nx*k,y:rb.y+run.ny*k});g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" ${porchMark(rm,'prail')} stroke-width="1.2"/>`}}
  g+=porchStepsPlanSVG();
   for(const rm of M.rooms){if(!rm.porch||rm.roof==='none')continue;for(const run of porchRuns(rm)){const A=toS(run.P(run.a)),B2=toS(run.P(run.b));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" ${porchMark(rm,'pbeam')} stroke-width="1" stroke-dasharray="2 3"/>`}if(rm.support==='brackets')for(const q of bracketLayout(rm)){const A=toS(q.at(0)),B=toS(q.at(q.reach));g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" ${porchMark(rm,'pbracket','stroke',rm.id,'#565963')} stroke-width="${N(Math.max(1,q.size*view.s))}" stroke-dasharray="4 3"/>`}for(const q of porchPosts(rm)){const A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q),rd=(rm.colStyle==='round'||rm.colStyle==='turned');g+=rd?`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`:`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" ${porchMark(rm,'ppost','fill',ppostId(rm,q))}/>`}}
-  for(const q of POSTS()){const on=sel&&sel.kind==='post'&&sel.id===q.id,A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q);if(q.style==='round'||q.style==='turned'){g+=`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`;continue}g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`}
+  for(const q of POSTS()){const on=itemSelected('post',q.id),A=toS({x:q.x-q.s/2,y:q.y-q.s/2}),C=toS(q);if(q.style==='round'||q.style==='turned'){g+=`<circle cx="${N(C.x)}" cy="${N(C.y)}" r="${N(Math.max(2.5,q.s*view.s/2))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`;continue}g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(Math.max(5,q.s*view.s))}" height="${N(Math.max(5,q.s*view.s))}" fill="${on?'#2f55d4':'#1d1e20'}" data-post="${q.id}" style="cursor:${on?'move':'pointer'}"/>`}
   // each wall's layers inside its outline, cut back where another wall tees into it
   if(DETAIL()!=='coarse'){let cl='',ln='';const JN=joins(),cuts={},fine=DETAIL()==='fine';
    for(const w of M.walls)for(const e of JN[w.id]||[]){if(!e||e.k!=='tee'||!e.tw)continue;const d=.14,ix=-e.v.x*d,iy=-e.v.y*d;for(const id of e.tw)(cuts[id]=cuts[id]||[]).push([e.L,e.R,{x:e.R.x+ix,y:e.R.y+iy},{x:e.L.x+ix,y:e.L.y+iy}])}
@@ -6024,9 +6024,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
     cl+=`<mask id="${cid}"><path d="M${PT(shp(w))}Z" fill="#fff"/>${(cuts[w.id]||[]).map(q=>`<path d="M${PT(q)}Z" fill="#000"/>`).join('')}</mask>`;ln+=wallLayersSVG(w,ty,cid,fine)}
    for(const pc of DP){if(pc.win||!pc.ty||pc.ty.layers.length<2)continue;const PT=q=>q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L'),cid='dc'+pc.w.id.replace(/[^\w-]/g,'')+(pc.corner?'k'+DP.indexOf(pc):''),u=dir(pc.w),n={x:-u.y,y:u.x},xs=pc.xs||Math.sign(n.x*pc.out.x+n.y*pc.out.y)||1;cl+=`<mask id="${cid}"><path d="M${PT(pc.mask||pc.poly)}Z" fill="#fff"/></mask>`;ln+=wallLayersSVG(pc.w,pc.ty,cid,fine,xs)}
    g+=`<defs>${WLDEFS}${cl}</defs><g class="wdet" pointer-events="none">${ln}</g>`}
-  for(const w of M.walls){const on=wallSelected(w.id),hv=hover&&hover.kind==='wall'&&hover.id===w.id;const dtl=!PR&&DETAIL()!=='coarse';g+=`<polygon points="${P(shp(w))}" fill="${on?(dtl?'rgba(47,85,212,.42)':'#2f55d4'):hv?(dtl?'rgba(29,30,32,.16)':'#3b3d42'):'transparent'}" data-wall="${w.id}" style="cursor:${tool==='select'?(Math.abs(dir(w).x)>Math.abs(dir(w).y)?'ns-resize':'ew-resize'):'inherit'}"/>`}}
+  for(const w of M.walls){const on=wallSelected(w.id),hv=hover&&hover.kind==='wall'&&hover.id===w.id;const dtl=!PR&&DETAIL()!=='coarse';g+=`<polygon points="${P(shp(w))}" fill="${on?(dtl?'rgba(47,85,212,.42)':'#2f55d4'):hv?(dtl?'rgba(29,30,32,.16)':'#3b3d42'):'transparent'}" data-wall="${w.id}" style="cursor:${on&&groupSelected()?'move':tool==='select'?(Math.abs(dir(w).x)>Math.abs(dir(w).y)?'ns-resize':'ew-resize'):'inherit'}"/>`}}
  // openings
- for(const o of M.openings)g+=openingSVG(o,sel&&sel.kind==='opening'&&sel.id===o.id?'on':'');
+ for(const o of M.openings)g+=openingSVG(o,itemSelected('opening',o.id)?'on':'');
  for(const o of M.openings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
  if(ghost)g+=`<g opacity=".7">${openingSVG(ghost,'on')}</g>`;
  // roofs (overhead, dashed)
@@ -6089,7 +6089,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
 /* ------------------------------------------------------------------ hints & tools */
-const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, keep clicking walls, corners or openings to chain more, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Click to select, then drag to move · on a wall, that moves just that section · <kbd>Shift</kbd>-drag to move the whole wall line · click to edit · <kbd>Space</kbd> + drag to pan',
+const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, keep clicking walls, corners or openings to chain more, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Drag a box to select · <kbd>Shift</kbd>-click to add or remove · drag a selection to move · <kbd>Space</kbd> + drag to pan',
  room:'Click inside walls to make that space a room · drag across an open space to split it with a separation line',
  split:'Click a wall where it should break in two · snaps to whole and half feet and to walls that meet it · each piece can then take its own type, height or move',
  roof:'Click a room for a roof fit to it, or drag over the walls for one of any size · it snaps to the outside corners',
@@ -6127,7 +6127,11 @@ function setHint(){
  update3dHint();
  if(copyingWindow()){$('#hint').textContent=windowCopyHint;return}
  if(tool==='garage'){$('#hint').textContent=HINT.garage;return}
- if(window.SV&&SV.kind==='elev'){$('#hint').innerHTML={dim:'Click a highlighted line or point, then another, keep clicking points to chain more, then click open space where the line goes · middle mouse pans',text:'Click where the note goes, type it, then <kbd>Enter</kbd>',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change'}[tool]||'Drag to pan · scroll to zoom · <kbd>F</kbd> to fit · use Annotate to mark up';return}$('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
+ if(window.SV&&SV.kind==='elev'){$('#hint').innerHTML={dim:'Click a highlighted line or point, then another, keep clicking points to chain more, then click open space where the line goes · middle mouse pans',text:'Click where the note goes, type it, then <kbd>Enter</kbd>',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change'}[tool]||'Drag a box to select · middle mouse pans · scroll to zoom · <kbd>F</kbd> to fit';return}
+ if(tool==='select'&&!joinFrom&&$('#app').classList.contains('m-3d')){
+  $('#hint').innerHTML='<kbd>Shift</kbd>-drag a box to select · drag a selection to move · drag empty space to orbit';return
+ }
+ $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t){
  if(SV?.kind==='elev'&&EV.place){EV.place=null;EV.svg.style.cursor='';mkRender()}
@@ -6205,6 +6209,10 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  // select
  {const td=e.target.closest&&e.target.closest('[data-tdim]');if(td&&sel&&sel.kind==='wall'){e.preventDefault();setTimeout(()=>tdimEdit(td),0);return}}
  let t=e.target;{const pri=document.elementsFromPoint(e.clientX,e.clientY).find(el=>el.dataset&&(el.dataset.open||el.dataset.oend||el.dataset.handle||el.dataset.cabend||el.dataset.dwall||el.dataset.dorm));if(pri&&!(t.dataset&&(t.dataset.open||t.dataset.oend||t.dataset.handle||t.dataset.cabend)))t=pri}
+ if(tool==='select'){
+  const tag=planItem(t),sameWall=e.shiftKey&&tag?.kind==='wall'&&sel?.kind==='wall'&&sel.id===tag.id;
+  if(tag&&!sameWall&&startSelectionGesture(e,'plan',tag,(_,dx,dy)=>[dx/view.s,dy/view.s]))return
+ }
  if(t.dataset.handle&&sel&&sel.kind==='wall'){const w=W(sel.id),pt=w[t.dataset.handle],linked=[{w,k:t.dataset.handle}];// only this wall's end moves; hold Alt to carry the whole corner with it
  if(e.altKey)for(const x of M.walls)for(const k of['a','b'])if(x!==w&&Math.hypot(x[k].x-pt.x,x[k].y-pt.y)<EPS)linked.push({w:x,k});drag={type:'end',linked,opsAt:M.openings.filter(o=>linked.some(l=>l.w.id===o.wallId)).map(o=>{const x=W(o.wallId),u=dir(x);return{o,p:{x:x.a.x+u.x*o.s,y:x.a.y+u.y*o.s}}}),fixed:{...w[t.dataset.handle==='a'?'b':'a']},w,before:snapshot()};return}
  if(t.dataset.oend&&sel&&sel.kind==='opening'){drag={type:'oend',id:sel.id,k:+t.dataset.oend,before:snapshot()};return}
@@ -6241,8 +6249,12 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(t.dataset.open){const was=sel&&sel.kind==='opening'&&sel.id===t.dataset.open;sel={kind:'opening',id:t.dataset.open};if(was)drag={type:'open',id:t.dataset.open,before:snapshot()};changedSel();return}
  if(t.dataset.wall){if(!(e.shiftKey&&sel?.kind==='wall'&&sel.id===t.dataset.wall)&&toggleWallSelection(e,t.dataset.wall))return;const was=sel&&sel.kind==='wall'&&sel.id===t.dataset.wall;sel={kind:'wall',id:t.dataset.wall};if(!was){changedSel();return}drag={type:'wmove',id:t.dataset.wall,start:p,before:snapshot(),d:0,moved:false,whole:e.shiftKey};{const w=W(t.dataset.wall),u=dir(w),n={x:-u.y,y:u.x};drag.lines=[];// line up centerlines, or either face flush with a parallel wall's face (a 2x6 flush with a 2x4)
  for(const x of M.walls){if(x===w||Math.abs(dir(x).x*u.x+dir(x).y*u.y)<.999)continue;const o=(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y,dt=(x.t-w.t)/2;drag.lines.push({d:o,f:0});if(Math.abs(dt)>.005){drag.lines.push({d:o+dt,f:w.t/2},{d:o-dt,f:-w.t/2})}}drag.lines=drag.lines.filter(q=>Math.abs(q.d)>EPS)};changedSel();return}
- if(t.dataset.room){sel={kind:'room',id:t.dataset.room};changedSel();return}
- /* pressing on empty canvas pans at once; it clears the selection only if it was a click, so nothing redraws before the plan moves */
+ if(t.dataset.room){
+  const tag={kind:'room',id:t.dataset.room};
+  if(startSelectionGesture(e,'plan',tag))return;
+  sel=tag;changedSel();return
+ }
+ if(startSelectionGesture(e,'plan',null))return;
  drag={type:'pan',x:L.x,y:L.y,tx:view.tx,ty:view.ty,soft:!!sel}});
 svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='pan'){/* slide the canvas as one composited layer while dragging; settle the view on release */if(drag.cx==null){drag.cx=e.clientX-(L.x-drag.x);drag.cy=e.clientY-(L.y-drag.y)}const dx=e.clientX-drag.cx,dy=e.clientY-drag.cy;view.tx=drag.tx+dx;view.ty=drag.ty+dy;svg.style.willChange='transform';svg.style.transform=`translate(${dx}px,${dy}px)`;return}
@@ -7602,14 +7614,34 @@ function bindViewSection(key){
   }
  }
 }
-function wallSelected(id){return sel?.kind==='wall'?sel.id===id:sel?.kind==='walls'&&sel.ids.includes(id)}
+function groupSelected(){return sel?.kind==='walls'||sel?.kind==='multi'}
+function itemSelected(kind,id){
+ return groupSelected()?sel.items.some(t=>t.kind===kind&&t.id===id):sel?.kind===kind&&sel.id===id
+}
+function wallSelected(id){return itemSelected('wall',id)}
+function movableTag(t){
+ if(!t)return null;
+ const kind=t.kind==='ctop'?'cab':t.kind,o=moveObjects[kind]?.(t.id);
+ if(!o||kind==='cab'&&!isU(o)||kind==='stair'&&o.lv!==curLv)return null;
+ return {kind,id:t.id}
+}
+function pickItems(tags,add=false,toggle=false){
+ const picked=new Map();
+ if(add)for(const t of groupSelected()?sel.items:[movableTag(sel)])if(t)picked.set(tagKey(t),t);
+ for(const t of tags){
+  const k=tagKey(t);
+  if(toggle&&picked.has(k))picked.delete(k);else picked.set(k,t)
+ }
+ // Wall-hosted items travel with their host and don't obscure the wall height field.
+ for(const [k,t] of picked)if(['opening','light'].includes(t.kind)&&picked.has('wall:'+moveObjects[t.kind](t.id).wallId))picked.delete(k);
+ const items=[...picked.values()],ids=items.filter(t=>t.kind==='wall').map(t=>t.id);
+ sel=items.length<2?items[0]||null:ids.length===items.length?
+  {kind:'walls',items,ids,id:ids.join('|')}:{kind:'multi',items,ids,id:[...picked.keys()].join('|')};
+ EV.sel=null;changedSel()
+}
 function toggleWallSelection(e,id){
  if(!(e?.shiftKey||e?.ctrlKey||e?.metaKey)||!W(id))return false;
- const ids=new Set(sel?.kind==='walls'?sel.ids:sel?.kind==='wall'?[sel.id]:[]);
- if(ids.has(id))ids.delete(id);else ids.add(id);
- const list=[...ids];
- sel=list.length>1?{kind:'walls',ids:list,id:list.join('|')}:list.length?{kind:'wall',id:list[0]}:null;
- changedSel();return true
+ pickItems([{kind:'wall',id}],true,true);return true
 }
 function bindWallHeight(walls){
  const field=$('#wht');
@@ -7705,15 +7737,15 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="stats"><div><b>${Math.round(area).toLocaleString()}</b><span>sq ft</span></div><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
   <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>`;
   if($('#whin'))$('#whin').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=20)){toast("Walls run 1' to 20'");return renderInsp()}const b=snapshot();M.wallH=v;commit(b)};return}
- if(sel.kind==='walls'){
-  const walls=sel.ids.map(W).filter(Boolean);
-  if(walls.length<2){sel=walls.length?{kind:'wall',id:walls[0].id}:null;return renderInsp()}
-  const heights=walls.map(w=>wallHeight(w)),mixed=heights.some(h=>Math.abs(heights[0]-h)>.001);
-  insp.innerHTML=`<h4>${walls.length} walls selected</h4><div class="sub">Shift-click a wall to add or remove it</div>
-   <div class="f"><label for="wht">Height</label><input id="wht" type="text" placeholder="Mixed" value="${mixed?'':esc(fmt(heights[0]))}"></div>
-   <p class="note">Changes apply to all selected walls.</p>
-   <div class="acts"><button class="btn" id="wall-height-reset">Reset to automatic</button></div>`;
-  bindWallHeight(walls);return
+ if(groupSelected()){
+  const walls=sel.ids.map(W).filter(Boolean),mixed=walls.some(w=>Math.abs(wallHeight(w)-wallHeight(walls[0]))>.001);
+  const onlyWalls=sel.kind==='walls';
+  insp.innerHTML=`<div class="eye">${onlyWalls?'Walls':'Selection'}</div><h4>${sel.items.length} ${onlyWalls?'walls':'items'} selected</h4>
+   ${walls.length?`<div class="f"><label for="wht">${onlyWalls?'Height':'Wall height'}</label><input id="wht" type="text" placeholder="Mixed" value="${mixed?'':esc(fmt(wallHeight(walls[0])))}"></div>
+   <div class="acts"><button class="btn" id="wall-height-reset">Reset to automatic</button></div>`:''}
+   <div class="note">Drag a selected item to move the group. Arrow keys move it 1″, or 6″ with Shift.</div>
+   <div class="note">Shift-click to add or remove items.</div>`;
+  if(walls.length)bindWallHeight(walls);return
  }
  if(sel.kind==='wall'){const w=W(sel.id);if(!w){sel=null;return renderInsp()}const n=M.openings.filter(o=>o.wallId===w.id).length;
   const ty=WT(w.type)||WTS()[0],ext=WTS().filter(t=>t.fn==='ext'),int=WTS().filter(t=>t.fn==='int'),same=M.walls.filter(x=>x.type===ty.id).length;
@@ -9979,7 +10011,7 @@ let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,ke
  // Keep the original part visible in blue without its merged surface competing for depth.
  const previewFinish=!!exDialog||propPage==='Materials'&&!!insp.querySelector('.prop-tabs')||!!typeEdit;
  const selected=t=>t&&sel&&!previewFinish&&(
-  (sel.kind==='walls'&&t.kind==='wall'&&wallSelected(t.id))||
+  (groupSelected()&&itemSelected(t.kind==='ctop'?'cab':t.kind,t.id))||
   (sel.kind===t.kind&&sel.id===t.id&&(t.kind!=='foundationPart'||sel.part===t.part))||
   (sel.kind==='fdn'&&t.kind==='foundationPart'&&!t.porchId)||
   (sel.kind==='dgroup'&&t.dm===sel.id)||(porch&&inPorch(t)));
@@ -10971,7 +11003,12 @@ function elevZoom(f,cx,cy){if(!EV.vb)return;const p=elevPt(cx,cy),w=Math.min(400
 function elevPt(cx,cy){const r=EV.el.getBoundingClientRect(),h=EV.vb.w*r.height/Math.max(1,r.width);return{x:EV.vb.x+(cx-r.left)/r.width*EV.vb.w,y:EV.vb.y+(cy-r.top)/r.height*h}}
 const elevPx=()=>EV.vb.w/Math.max(1,EV.el.getBoundingClientRect().width);// feet per screen pixel
 // pan and zoom on the elevation itself; clicking empty paper clears the markup selection
-function elevDown(e){if(!EV.vb)return;e.preventDefault();EV.svg.setPointerCapture(e.pointerId);EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(EV.ptr.size===1&&tool==='select'&&cheMarqDown(e))return;
+function elevDown(e){if(!EV.vb)return;
+ if(tool==='select'&&!CHE&&!EV.ptr.size&&e.button===0){
+  const rv=EV.data[SV.md]?.rv;
+  if(rv&&startSelectionGesture(e,'elev',elevHit(e),(_,dx)=>[dx*elevPx()*rv.x,dx*elevPx()*rv.z]))return
+ }
+ e.preventDefault();EV.svg.setPointerCapture(e.pointerId);EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});if(EV.ptr.size===1&&tool==='select'&&cheMarqDown(e))return;
  if(EV.ptr.size===2){const[a,b]=[...EV.ptr.values()];EV.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};EV.drag=null;return}
  if(EV.sel){EV.sel=null;mkRender()}
  if(e.button===0&&ELEVT.includes(tool)){elevPlace(e);return}
@@ -11054,7 +11091,7 @@ function elevHL(){if(SV.kind!=='elev'||!EV.svg)return;const d=EV.data[SV.md];if(
  const sk=sel?tagKey(sel):'',hk=EV.hov&&EV.hov!==sk?EV.hov:'';
  const {sections,inPorch}=porchHighlight(sel);
  const parts=sections.size?Object.values(d.byKey).filter(entry=>inPorch(entry.tg))
-  :sel?.kind==='walls'?Object.values(d.byKey).filter(entry=>entry.tg.kind==='wall'&&wallSelected(entry.tg.id))
+  :groupSelected()?Object.values(d.byKey).filter(entry=>itemSelected(entry.tg.kind==='ctop'?'cab':entry.tg.kind,entry.tg.id))
   :sel?.kind==='dgroup'?Object.values(d.byKey).filter(entry=>entry.tg.dm===sel.id):null;
  const selectedPath=parts?parts.map(entry=>entry.d).join('')
   :d.byKey[sk]?.d;
@@ -11175,6 +11212,308 @@ function cheMarqMove(e){const m=EV.marq;if(!m)return false;m.x1=e.clientX;m.y1=e
 function cheMarqUp(){const m=EV.marq;if(!m)return false;EV.marq=null;if(!m.add)CHS.clear();const x0=Math.min(m.x0,m.x1),x1=Math.max(m.x0,m.x1),y0=Math.min(m.y0,m.y1),y1=Math.max(m.y0,m.y1);
  if(x1-x0>3||y1-y0>3)mkSvg.querySelectorAll('.cph').forEach(h=>{const r=h.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;if(cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1)CHS.add(h.dataset.s+':'+h.dataset.i)});mkRender();return true}
 CHEDBL=()=>mkSvg.addEventListener('dblclick',e=>{const h=e.target.closest('.cph');if(!h)return;const V=cheView();if(!V)return;const c=V.c,i=+h.dataset.i,P=cheEnsure(c)[h.dataset.s];if(i===0||i===P.length-1)return toast('The bottom and top points stay');const b=snapshot();P.splice(i,1);CHS.clear();commit(b)});
+/* Move a selection as one edit. Resolve the joints from their original locations
+   so a shared corner, opening or roof edge can only move once per gesture. */
+function moveWallSet(ids,dx,dy,carried){
+ const picked=M.walls.filter(w=>ids.has(w.id)),points=new Map(),shift=new Map(),returns=[];
+ const key=p=>Math.round(p.x*1e6)+','+Math.round(p.y*1e6);
+ const joints=p=>points.get(key(p))||[];
+ const parallel=(u,v)=>Math.abs(u.x*v.y-u.y*v.x)<EPS;
+ for(const w of M.walls)for(const p of [w.a,w.b]){
+  const a=joints(p);a.push(w);points.set(key(p),a)
+ }
+ const put=(p,x,y)=>shift.set(key(p),{x,y});
+ for(const w of picked)for(const p of [w.a,w.b])put(p,dx,dy);
+ for(const w of picked){
+  const u=dir(w),L=len(w),d=dy*u.x-dx*u.y;
+  if(Math.abs(d)<EPS)continue;
+  // A split section steps away from its unselected continuation. Keep a
+  // single return there, never an extra wall between two selected sections.
+  for(const p of [w.a,w.b]){
+   if(!joints(p).some(o=>!ids.has(o.id)&&parallel(u,dir(o))))continue;
+   const q={x:p.x+dx,y:p.y+dy};
+   if(!returns.some(r=>key(r.a)===key(p)))returns.push({id:uid('w'),a:{...p},b:q,t:w.t,type:w.type,autoReturn:true});
+   shift.delete(key(p))
+  }
+  // Partitions ending partway along a wall stretch only across its run.
+  for(const o of M.walls)if(!ids.has(o.id))for(const p of [o.a,o.b]){
+   const x=p.x-w.a.x,y=p.y-w.a.y,s=x*u.x+y*u.y;
+   if(!shift.has(key(p))&&s>EPS&&s<L-EPS&&Math.abs(x*u.y-y*u.x)<EPS)put(p,-u.y*d,u.x*d)
+  }
+ }
+ // Keep square corners square. Carry just the transverse component down
+ // each attached orthogonal run, allowing its other end to slide.
+ const queue=[...shift.keys()];
+ for(let i=0;i<queue.length;i++){
+  const k=queue[i],delta=shift.get(k);
+  for(const w of points.get(k)||[]){
+   if(ids.has(w.id))continue;
+   const axis=Math.abs(w.a.x-w.b.x)<EPS?'x':Math.abs(w.a.y-w.b.y)<EPS?'y':null;
+   if(!axis||!delta[axis])continue;
+   const other=key(w.a)===k?key(w.b):key(w.a),prev=shift.get(other)||{x:0,y:0};
+   if(prev[axis])continue;
+   shift.set(other,{...prev,[axis]:delta[axis]});queue.push(other)
+  }
+ }
+ const spans=[],moves=new Map(),closed=new Set();
+ for(const w of M.walls){
+  const delta=p=>ids.has(w.id)?{x:dx,y:dy}:shift.get(key(p))||{x:0,y:0};
+  const a=delta(w.a),b=delta(w.b);
+  if(!(a.x||a.y||b.x||b.y))continue;
+  const u=dir(w),L=len(w),dl=(b.x-a.x)*u.x+(b.y-a.y)*u.y;
+  // An inch-long return created by the last nudge may close again.
+  if(w.autoReturn&&Math.abs(L+dl)<EPS&&Math.hypot(w.a.x+a.x-w.b.x-b.x,w.a.y+a.y-w.b.y-b.y)<EPS&&
+   ![...M.openings,...LIGHTS()].some(o=>o.wallId===w.id)){closed.add(w.id);continue}
+  if(dl<-EPS&&L+dl<(w.autoReturn?EPS:.3))return 'That would shorten a connecting wall too far';
+  if(a.x===dx&&b.x===dx&&a.y===dy&&b.y===dy)carried.add(w.id);
+  const axis=Math.abs(u.x)<EPS?'x':Math.abs(u.y)<EPS?'y':null;
+  if(axis&&a[axis]){
+   const cross=axis==='x'?'y':'x',ends=[w.a[cross],w.b[cross]];
+   spans.push({axis,c:w.a[axis],lo:Math.min(...ends),hi:Math.max(...ends),d:a[axis],t:w.t})
+  }
+  moves.set(w.id,{a,b,u});
+  w.a={x:w.a.x+a.x,y:w.a.y+a.y};w.b={x:w.b.x+b.x,y:w.b.y+b.y}
+ }
+ if(closed.size)M.walls=M.walls.filter(w=>!closed.has(w.id));
+ M.walls.push(...returns);
+ // Leave openings in place on stretched neighbours. A translated wall
+ // carries its own windows, doors and lights with it.
+ for(const o of [...M.openings,...LIGHTS()]){
+  const m=moves.get(o.wallId);if(!m||m.a.x===m.b.x&&m.a.y===m.b.y)continue;
+  const w=W(o.wallId),u=dir(w);
+  o.s=(m.u.x*o.s-m.a.x)*u.x+(m.u.y*o.s-m.a.y)*u.y;
+  if(o.s<(o.w||0)/2-EPS||o.s>len(w)-(o.w||0)/2+EPS)return 'A door, window or light would no longer fit'
+ }
+ // Test both edges against the original rectangle, including runs split
+ // into several selected sections. A translated room keeps its full width.
+ function follow(rect,roof){
+  const pos={x:roof?rect.x0:rect.x,y:roof?rect.y0:rect.y};
+  const end={x:roof?rect.x1:rect.x+rect.w,y:roof?rect.y1:rect.y+rect.h};
+  for(const axis of ['x','y']){
+   const cross=axis==='x'?'y':'x',size=axis==='x'?'w':'h';
+   const edge=v=>{
+    let reach=pos[cross],d=0;
+    for(const s of spans)if(s.axis===axis&&Math.abs(v-s.c)<=s.t/2+.1&&s.lo<=reach+s.t+.1&&s.hi>reach){
+     reach=s.hi;d=s.d;if(reach>=end[cross]-s.t-.1)return d
+    }
+    return 0
+   };
+   const a=edge(pos[axis]),b=edge(end[axis]);
+   if(!a&&!b)continue;
+   if(b<a&&end[axis]-pos[axis]+b-a<(roof?3:2))return false;
+   if(roof){rect[axis+'0']+=a;rect[axis+'1']+=b}
+   else{rect[axis]+=a;rect[size]+=b-a;if(rect.seed&&a===b)rect.seed[axis]+=a}
+  }
+  return true
+ }
+ spans.sort((a,b)=>a.lo-b.lo);
+ for(const r of M.rooms.flatMap(RRECTS))if(!follow(r,false))return 'That would make a room too small';
+ for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===curLv&&!follow(r,true))return 'That would make a roof too small';
+ JK=null;ENCL=null;
+ return ''
+}
+const moveObjects={wall:W,opening:id=>M.openings.find(o=>o.id===id),light:LT,post:PS,chim:CH,stair:ST,note:NT,fix:FX,furn:FU,cab:CB,sep:id=>SEPS().find(q=>q.id===id)};
+function moveItems(items,dx,dy){
+ const walls=new Set(items.filter(t=>t.kind==='wall').map(t=>t.id)),cabs=[],openings=new Set();
+ const carried=new Set(walls);
+ if(walls.size){const why=moveWallSet(walls,dx,dy,carried);if(why)return why}
+ let moved=!!walls.size;
+ for(const {kind,id} of items){
+  const o=moveObjects[kind]?.(id);if(!o)return 'Select items on the active level';
+  if(kind==='wall')continue;
+  if(kind==='opening'||kind==='light'){
+   if(carried.has(o.wallId))continue;
+   const w=W(o.wallId),u=dir(w),ds=dx*u.x+dy*u.y;
+   if(Math.abs(ds)<EPS)continue;
+   const margin=kind==='opening'?o.w/2+.6:ltDims(o).W/2+.1;
+   if(o.s+ds<Math.min(margin,o.s)-EPS||o.s+ds>Math.max(len(w)-margin,o.s)+EPS)return 'Keep the selection within the wall';
+   o.s+=ds;if(kind==='opening')openings.add(id)
+  }else if(kind==='sep'){
+   for(const p of [o.a,o.b]){p.x+=dx;p.y+=dy}
+  }else{
+   if(kind==='cab')cabs.push(o);
+   o.x+=dx;o.y+=dy
+  }
+  moved=true
+ }
+ for(const o of M.openings)if(openings.has(o.id)&&M.openings.some(p=>!openings.has(p.id)&&o.wallId===p.wallId&&
+  Math.abs(o.s-p.s)<(o.w+p.w)/2-EPS&&openingBottom(o)<openingBottom(p)+p.h&&openingBottom(p)<openingBottom(o)+o.h))return 'An opening would overlap another opening';
+ for(const c of cabs)if(cuHits(c,c))return 'A cabinet would overlap a wall or another cabinet';
+ return moved?'':'These items move along their wall'
+}
+
+/* Use the same visible geometry as a click. The plan already has pick shapes
+   and the elevation renderer has bounds for each element's visible lines. */
+const planPickKeys={wall:'wall',open:'opening',light:'light',post:'post',chim:'chim',stair:'stair',note:'note',fix:'fix',furn:'furn',cab:'cab',sep:'sep'};
+const planPickQuery=Object.keys(planPickKeys).map(k=>'[data-'+k+']').join(',');
+function planItem(el){
+ const node=el.closest(planPickQuery);if(!node)return null;
+ for(const [k,kind] of Object.entries(planPickKeys))if(node.dataset[k])return movableTag({kind,id:node.dataset[k]})
+}
+function screenItems(view,crossing){
+ if(view==='3d')return visible3dItems(crossing);
+ const out=new Map();
+ const include=(tag,x0,y0,x1,y1)=>{
+  if(!tag)return;
+  const k=tagKey(tag),a=out.get(k);
+  if(!a)out.set(k,{tag,x0,x1,y0,y1});
+  else{a.x0=Math.min(a.x0,x0);a.y0=Math.min(a.y0,y0);a.x1=Math.max(a.x1,x1);a.y1=Math.max(a.y1,y1)}
+ };
+ if(view==='plan'){
+  for(const el of svg.querySelectorAll(planPickQuery)){
+   const r=el.getBoundingClientRect();
+   if(r.width||r.height)include(planItem(el),r.left,r.top,r.right,r.bottom)
+  }
+ }else{
+  const r=EV.el.getBoundingClientRect(),s=1/elevPx(),x=r.left-EV.vb.x*s,y=r.top-EV.vb.y*s;
+  for(const a of Object.values(EV.data[SV.md]?.byKey||{}))include(movableTag(a.tg),x+a.x0*s,y+a.y0*s,x+a.x1*s,y+a.y1*s)
+ }
+ return [...out.values()]
+}
+// One offscreen ID pass when a 3D box is released. Hidden walls must not
+// get picked through the house. Non-movable surfaces still occlude picks.
+function visible3dItems(crossing){
+ const {renderer,group,persp}=R3,r=renderer.domElement.getBoundingClientRect();
+ const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
+ const scene=new THREE.Scene(),byKey=new Map(),entries=[],materials=[];
+ const target=new THREE.WebGLRenderTarget(w,h),prior=renderer.getRenderTarget();
+ scene.background=new THREE.Color(0);group.updateMatrixWorld(true);
+ try{
+  for(const m of MESHES(group)){
+   const t=m.userData.tag,k=t&&tagKey(t);
+   if(!byKey.has(k)){
+    const tag=movableTag(t);
+    if(tag)entries.push({tag,x0:w,y0:h,x1:-1,y1:-1});
+    byKey.set(k,tag?entries.length:0)
+   }
+   const id=byKey.get(k);
+   if(!materials[id]){
+    const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,toneMapped:false});
+    mat.color.setRGB((id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);
+    materials[id]=mat
+   }
+   const mesh=new THREE.Mesh(m.geometry,materials[id]);mesh.matrixAutoUpdate=false;mesh.matrix.copy(m.matrixWorld);scene.add(mesh)
+  }
+  const pixels=new Uint8Array(w*h*4);
+  renderer.setRenderTarget(target);renderer.render(scene,persp);renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+  for(let y=h-1,i=0;y>=0;y--)for(let x=0;x<w;x++,i+=4){
+   const id=pixels[i]+256*pixels[i+1]+65536*pixels[i+2];if(!id)continue;
+   const a=entries[id-1];if(!a)continue;
+   if(crossing&&(r.left+x<crossing.l||r.left+x>crossing.r||r.top+y<crossing.t||r.top+y>crossing.b))continue;
+   if(x<a.x0)a.x0=x;if(x>a.x1)a.x1=x;if(y<a.y0)a.y0=y;if(y>a.y1)a.y1=y
+  }
+  return entries.filter(a=>a.x1>=0).map(a=>({tag:a.tag,x0:r.left+a.x0,x1:r.left+a.x1+1,y0:r.top+a.y0,y1:r.top+a.y1+1}))
+ }finally{renderer.setRenderTarget(prior);target.dispose();for(const mat of materials)mat.dispose()}
+}
+// A drag shows a temporary copy. The model and undo stack stay untouched until release.
+function movePreview(viewName,overlay){
+ if(viewName==='3d'){
+  const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:0x2f55d4,side:THREE.DoubleSide,transparent:true,opacity:.33});
+  g.userData.overlay=true;R3.group.updateMatrixWorld(true);
+  for(const m of MESHES(R3.group)){
+   const t=m.userData.tag;
+   if(!t||!itemSelected(t.kind==='ctop'?'cab':t.kind,t.id))continue;
+   const copy=new THREE.Mesh(m.geometry,mat);
+   copy.matrixAutoUpdate=false;copy.matrix.copy(m.matrixWorld);copy.userData.overlay=true;g.add(copy)
+  }
+  R3.scene.add(g);
+  return {move:(dx,dy)=>{g.position.set(dx,0,dy);render3(true)},clear:()=>{R3.scene.remove(g);mat.dispose();render3(true)}}
+ }
+ if(viewName==='elev'){
+  const lines=EV.svg.querySelector('.evs').cloneNode(false);
+  lines.removeAttribute('class');lines.setAttribute('opacity','.65');EV.svg.appendChild(lines);
+  return {move:(dx,dy)=>{const rv=EV.data[SV.md].rv;lines.setAttribute('transform','translate('+(dx*rv.x+dy*rv.z)+' 0)')},clear:()=>lines.remove()}
+ }
+ for(const a of screenItems('plan')){
+  if(!itemSelected(a.tag.kind,a.tag.id))continue;
+  const rect=document.createElement('div');
+  rect.style.cssText='position:absolute;box-sizing:border-box;border:1px solid #2f55d4;background:rgba(47,85,212,.16)';
+  Object.assign(rect.style,{left:a.x0+'px',top:a.y0+'px',width:Math.max(2,a.x1-a.x0)+'px',height:Math.max(2,a.y1-a.y0)+'px'});
+  if(a.tag.kind==='wall'){
+   const r=svg.getBoundingClientRect();
+   const pts=wallShape(W(a.tag.id)).map(p=>{const q=toS(p);return (r.left+q.x-a.x0)+'px '+(r.top+q.y-a.y0)+'px'});
+   rect.style.clipPath='polygon('+pts.join(',')+')';rect.style.background='rgba(47,85,212,.42)'
+  }
+  overlay.appendChild(rect)
+ }
+ return {move:(dx,dy)=>{overlay.style.transform='translate('+dx*view.s+'px,'+dy*view.s+'px)'},clear:()=>{}}
+}
+let selectionGesture=null;
+function startSelectionGesture(e,view,hit,project){
+ if(tool!=='select'||e.button!==0||spaceDown||e.altKey||joinFrom||e.pointerType==='touch'||selectionGesture)return false;
+ const tag=movableTag(hit),modifier=e.shiftKey||e.ctrlKey||e.metaKey;
+ const moving=!modifier&&groupSelected()&&tag&&itemSelected(tag.kind,tag.id);
+ if(!moving){
+  if(view==='3d'&&!e.shiftKey)return false;
+  if(view!=='3d'&&hit&&hit.kind!=='room'&&!(view==='elev'&&hit.kind==='wall')&&!(modifier&&tag))return false
+ }
+ const el=view==='3d'?R3.renderer.domElement:view==='plan'?svg:EV.svg;
+ const x=e.clientX,y=e.clientY,initial=sel,li=curLv;
+ let overlay=null,preview=null,delta;
+ const stop=evt=>{evt.preventDefault();evt.stopImmediatePropagation()};
+ function update(evt){
+  if(evt.pointerId!==e.pointerId)return;
+  stop(evt);
+  const dx=evt.clientX-x,dy=evt.clientY-y;
+  if(!overlay&&Math.hypot(dx,dy)<4)return;
+  if(!overlay){
+   overlay=document.createElement('div');overlay.className='selection-box';
+   overlay.style.cssText='position:fixed;z-index:80;pointer-events:none;box-sizing:border-box;border:1px solid #2f55d4;background:rgba(47,85,212,.10)';
+   document.body.appendChild(overlay);
+   if(moving){
+    overlay.style.cssText+=';border:0;background:none;left:0;top:0';
+    preview=movePreview(view,overlay)
+   }
+  }
+  if(!moving){
+   Object.assign(overlay.style,{left:Math.min(x,evt.clientX)+'px',top:Math.min(y,evt.clientY)+'px',width:Math.abs(dx)+'px',height:Math.abs(dy)+'px',borderStyle:dx<0?'dashed':'solid'});
+   $('#hint').textContent=dx<0?'Select anything the box touches':'Select items fully inside the box';return
+  }
+  const d=project(evt,dx,dy);
+  if(!d)return;
+  delta=d.map(n=>Math.round(n*12)/12);
+  preview.move(...delta);
+  $('#hint').textContent='Move '+initial.items.length+' items · '+fmt(Math.hypot(...delta))+' · Esc to cancel'
+ }
+ function clear(){
+  preview?.clear();overlay?.remove();selectionGesture=null;
+  removeEventListener('pointermove',update,true);removeEventListener('pointerup',end,true);
+  removeEventListener('pointercancel',cancel,true);removeEventListener('keydown',key,true);removeEventListener('blur',cancel);
+  el.removeEventListener('lostpointercapture',cancel);
+  if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
+  setHint()
+ }
+ function cancel(){clear()}
+ function key(evt){if(evt.key==='Escape'){stop(evt);cancel()}else if(evt.key.startsWith('Arrow'))stop(evt)}
+ function end(evt){
+  if(evt.pointerId!==e.pointerId)return;
+  stop(evt);
+  if(tool!=='select'||curLv!==li||initial!==sel)return clear();
+  update(evt);clear();
+  if(!overlay){
+   if(hit&&hit.kind==='room'){sel=hit;changedSel()}
+   else if(tag)pickItems([tag],modifier,modifier);
+   else if(hit&&view!=='plan')selTag(hit,evt);
+   else if(!modifier){sel=null;changedSel()}
+   return
+  }
+  if(moving){
+   if(!delta||!delta.some(Boolean))return;
+   const before=snapshot(),why=moveItems(initial.items,...delta);
+   if(why){M=JSON.parse(before);changedSel();toast(why);return}
+   commit(before);return
+  }
+  const l=Math.min(x,evt.clientX),r=Math.max(x,evt.clientX),t=Math.min(y,evt.clientY),b=Math.max(y,evt.clientY);
+  const tags=screenItems(view,evt.clientX<x?{l,r,t,b}:null).filter(a=>evt.clientX<x?
+   a.x1>=l&&a.x0<=r&&a.y1>=t&&a.y0<=b:a.x0>=l&&a.x1<=r&&a.y0>=t&&a.y1<=b).map(a=>a.tag);
+  pickItems(tags,view==='3d'?e.ctrlKey||e.metaKey:modifier)
+ }
+ stop(e);selectionGesture={cancel};el.setPointerCapture(e.pointerId);
+ addEventListener('pointermove',update,true);addEventListener('pointerup',end,true);
+ addEventListener('pointercancel',cancel,true);addEventListener('keydown',key,true);addEventListener('blur',cancel);
+ el.addEventListener('lostpointercapture',cancel);
+ return true
+}
 // arrow keys nudge whatever is selected: 1", or 6" with Shift. On a plan they move it in plan; on an elevation, across the view and up
 addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(!mv||e.metaKey||e.ctrlKey||e.altKey)return;
  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||document.querySelector('.sx.open')||(window.CHE&&CHS.size))return;
@@ -11214,6 +11553,13 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
   }
   if(k==='opening'){const o=M.openings.find(x=>x.id===id),w=o&&W(o.wallId);if(o&&w){const u=dir(w),L=len(w);let ds=px*u.x+py*u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;if(Math.abs(ds)>1e-9){o.s=Math.max(o.w/2+.6,Math.min(L-o.w/2-.6,o.s+ds));done=true}
     if(vert&&dz&&garageDoor(o)){o.sill=garageLimit(o,w,Math.round((openingBottom(o)+dz)*48)/48);done=true}else if(vert&&dz&&o.type==='window'){const lim=winTop(o,w,o.s);o.sill=Math.max(0,Math.min(lim-o.h,Math.round((o.sill+dz)*48)/48));done=true}if(!done)why='That way runs across the wall'}}
+  else if(groupSelected()){
+   if(Math.hypot(px,py)<EPS)why='Use Left or Right to move across this view';
+   else{
+    why=moveItems(sel.items,px,py);done=!why;
+    if(why){M=JSON.parse(b);changedSel()}
+   }
+  }
   else if(k==='wall'&&!elev){const w=W(id);if(w){const u=dir(w),d=px*-u.y+py*u.x;if(Math.abs(d)>1e-9){done=moveSeg(id,d);if(!done){M=JSON.parse(b);why='The wall cannot move that far'}}else why='Walls nudge across their length'}}
   else if(k==='light'){const l=LT(id),F=l&&lightFrame(l);if(F){let ds=px*F.u.x+py*F.u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;const hw=ltDims(l).W/2,L=len(F.w);if(Math.abs(ds)>1e-9){l.s=Math.max(hw+.1,Math.min(L-hw-.1,l.s+ds));done=true}if(vert&&dz){l.z=Math.max(1,l.z+dz);done=true}if(!done)why='That way runs across the wall'}}
   else if(['chim','post','stair','note','fix'].includes(k)){const o=k==='chim'?CH(id):k==='post'?PS(id):k==='stair'?ST(id):k==='note'?NOTES().find(x=>x.id===id):FX(id);if(o&&(px||py)){o.x+=px;o.y+=py;done=true}}
@@ -11718,6 +12064,15 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  const cam=()=>view3.mode==='3d'?R3.persp:R3.ortho;
  const setRay=e=>{const r=canvas.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam())};
  const pick=e=>{setRay(e);return ray.intersectObjects(MESHES(R3.group),false).find(h=>h.object.userData.tag&&belowCut(h))};
+ canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0||tool!=='select'||(!e.shiftKey&&!groupSelected())||view3.mode!=='3d')return;
+  const h=pick(e),hit=h?.object.userData.tag;
+  startSelectionGesture(e,'3d',hit,evt=>{
+   setRay(evt);
+   const p=onPlane(new THREE.Vector3(0,1,0),h.point);
+   return p&&[p.x-h.point.x,p.z-h.point.z]
+  })
+ },true);
  canvas.addEventListener('contextmenu',e=>{e.preventDefault();const h=pick(e);ctxMenu(e.clientX,e.clientY,ctxFor(h&&cuTagFix({...h.object.userData.tag},{x:h.point.x,y:h.point.z})))});
  R3.controls.addEventListener('change',()=>{if(SWE)drawSweepUI()});
  const onPlane=(nrm,pt)=>{const pl=new THREE.Plane().setFromNormalAndCoplanarPoint(nrm,pt),v=new THREE.Vector3();return ray.ray.intersectPlane(pl,v)?v:null};
@@ -12304,6 +12659,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
+  if(tool==='select'&&tg&&groupSelected()&&itemSelected(tg.kind,tg.id))cur='move';
   canvas.style.cursor=cur;
   if(hadPreview||ghost.visible||fixturePreview.visible)render3(true)
  },{capture:true});
