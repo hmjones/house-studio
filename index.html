@@ -601,6 +601,7 @@ html.dark #insp{background:var(--panel)}
 .ex-palette canvas{width:100%;height:17px}
 .ex-link{font-size:12px;font-weight:530;padding:5px 0;color:var(--mut)}
 .ex-link:hover{color:var(--ink);text-decoration:underline}
+#fbtop-default{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .ex-dialog{position:fixed;inset:0 12px 0 auto;margin:auto 0;width:min(354px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);padding:0;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 46px #1c160f24,0 2px 9px #1c160f12;font-size:13px;line-height:1.4}
 .ex-dialog::backdrop{background:transparent}
 .ex-heading{position:sticky;top:0;z-index:1;background:var(--panel);display:flex;gap:8px;align-items:center;padding:17px 16px 12px;border-bottom:1px solid var(--line)}
@@ -5594,10 +5595,11 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    const own=Math.abs(u.x)>=Math.abs(u.y),cvx=(q,e)=>!inRoom(q.x+u.x*e*.6+n.x*sd*.6,q.y+u.y*e*.6+n.y*sd*.6),k0=cvx(w.a,-1),k1=cvx(w.b,1),xo=own?out:out-t,s0=k0?-xo:out-t,s1=k1?L+xo:L-out+t;
    const P=(s2,o)=>({x:w.a.x+u.x*s2+n.x*sd*o,y:w.a.y+u.y*s2+n.y*sd*o});// masonry is laid up off the footing: full brick or stone walls all the way, or a base on framed walls capped at a set height
    const {base,slab}=run,stemTop=slab||base!==0||F.type==='slab'?base:-F.fd;
-   const vtop=base+(mas?0:F.baseTop),vx=own?out+vt:out,vs0=k0?-vx:out,vs1=k1?L+vx:L-out;
+   // Store the rise from the local floor so the ledge follows a lowered slab.
+   const vtop=base+(mas?0:(edit.baseTop??F.baseTop)),vx=own?out+vt:out,vs0=k0?-vx:out,vs1=k1?L+vx:L-out;
    const fc=c,fwid=edit.fwid||F.fw,// footing always centered under the foundation wall; at 24" it leaves room for the veneer
    capH=F.cap==='rowlock'?4/12:F.cap==='cast'?3.5/12:0,proj=F.cap==='cast'?1.5/12:1/12;
-   const cuts=[],deckCuts=[],veneerCuts=vt&&vtop+(mas?0:capH)>0;for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
+   const cuts=[],deckCuts=[],veneerCuts=vt&&vtop+(mas?0:capH)>Math.min(0,base);for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
     const shared=recess&&entryDeck(src,recess);
     if((garageDoor(o)&&bot<0||bot<base)&&os+half>0&&os-half<L)deckCuts.push([Math.max(s0,os-half),Math.min(s1,os+half),bot]);
     if(shared)deckCuts.push([os-half,os+half]);
@@ -8133,17 +8135,29 @@ function fdDrawingSVG(fd,background){
  }
  return g
 }
-function masonryTopField(F,fromWall=false){
+function masonryTopField(F,id){
+ const local=id?F.parts?.[id]?.baseTop:null;
+ const scope=!id?'Default for walls below siding. Custom heights stay in place.':
+  local==null?'Follows foundation. Edit to change this wall only.':
+  `This wall only. <button type="button" class="ex-link" id="fbtop-default">Use foundation default (${esc(fmtF(F.baseTop))})</button>`;
  return `<div class="f"><label for="fbtop">Masonry top above floor</label>
-  <input type="text" id="fbtop" value="${esc(fmtF(F.baseTop))}"${fromWall?' aria-describedby="fbtop-scope"':''}></div>
-  ${fromWall?'<p class="ex-help" id="fbtop-scope">Applies to all foundation walls below siding.</p>':''}`
+  <input type="text" id="fbtop" value="${esc(fmtF(local??F.baseTop))}" aria-describedby="fbtop-scope"></div>
+  <div class="ex-help" id="fbtop-scope">${scope}</div>`
 }
-function bindMasonryTop(){
+function bindMasonryTop(id){
  const input=insp.querySelector('#fbtop');if(!input)return;
+ const apply=v=>{
+  const b=snapshot();
+  if(id)setFoundationEdit(id,{baseTop:v});
+  else M.fdn={...M.fdn,baseTop:v};
+  commit(b)
+ };
+ const reset=insp.querySelector('#fbtop-default');
+ if(reset)reset.onclick=()=>apply(null);
  input.onchange=()=>{
   const parsed=tdParse(input.value),v=parsed?(parsed.rel||1)*parsed.v:parseLen(input.value);
   if(!(v>=0&&v<=8)){toast("Set the top between the floor and 8'");return renderInsp()}
-  const b=snapshot();M.fdn={...M.fdn,baseTop:v};commit(b)
+  apply(v)
  }
 }
 function foundationSection(q){
@@ -8225,14 +8239,16 @@ function foundationPanel(){
  const fd=fdnCalc(),{id,part}=sel,q=foundationPart(fd,id);
  if(!q){sel={kind:'fdn',id:'fdn'};return renderInsp0()}
  const labels={wall:q.porchId?'Porch foundation wall':'Foundation wall',foot:'Strip footing',pier:'Pier',pad:'Pad footing'};
+ const hasLedge=part==='wall'&&q.vt&&!q.full&&!q.porchId;
  const keys={wall:['t','offset'],foot:['fwid'],pier:['offset','size'],pad:['w','d']}[part];
  const custom=keys.some(k=>fd.F.parts?.[id]?.[k]!=null);
+ const customTop=hasLedge&&fd.F.parts?.[id]?.baseTop!=null;
  const field=(key,label,v)=>'<div class="f"><label for="fd-'+key+'">'+label+'</label><input type="text" id="fd-'+key+'" value="'+esc(fmt(v))+'"></div>';
  const motion=foundationMotion(fd,q,part),inPlan=pbCur()==='fdn';
  let fields='',note='',to='';
  if(part==='wall'){
   fields=foundationSection(q);
-  if(q.vt&&!q.full&&!q.porchId)fields+=masonryTopField(fd.F,true);
+  if(hasLedge)fields+=masonryTopField(fd.F,id);
   fields+=field('t','Block size',q.t);
   if(motion)fields+=field('offset','Offset from framing',q.offset);
   note=motion?(inPlan?'Drag the wall or use the arrow keys. ':'')+'Positive offsets move outward. The footing follows.':'The outside edge follows the porch.';
@@ -8248,12 +8264,12 @@ function foundationPanel(){
   if(q.axis)to='pier'
  }
  const desc=q.a?fmt(len(q))+' long':q.axis?'Girder '+(q.gi+1):'Chimney';
- insp.innerHTML='<h4>'+labels[part]+'</h4><div class="sub">'+desc+' · '+(custom?'Custom':'Automatic')+'</div>'+fields+
+ insp.innerHTML='<h4>'+labels[part]+'</h4><div class="sub">'+desc+' · '+(custom||customTop?'Custom':'Automatic')+'</div>'+fields+
   '<p class="note" style="color:var(--mut)">'+note+'</p><div class="acts">'+(to?'<button class="btn" id="fdOther">Select '+labels[to].toLowerCase()+'</button>':'')+
   (custom?'<button class="btn" id="fdReset">Reset to automatic</button>':'')+
   (q.porchId&&!inPlan?'<button class="btn" id="fdPorch">Whole porch</button>':'')+
   '<button class="btn" id="fdBack">Whole foundation</button></div>';
- bindMasonryTop();
+ if(hasLedge)bindMasonryTop(id);
  if($('#fdPorch'))$('#fdPorch').onclick=()=>selectPorchPart('room',q.porchId);
  $('#fdBack').onclick=()=>{sel={kind:'fdn',id:'fdn'};changedSel()};
  if(to)$('#fdOther').onclick=()=>{sel.part=to;changedSel()};
@@ -8262,7 +8278,11 @@ function foundationPanel(){
   const button=document.createElement('button');button.className='btn';button.textContent='Delete pier';
   button.onclick=fdDelete;$('#fdBack').parentElement.appendChild(button)
  }
- if(custom)$('#fdReset').onclick=()=>apply(Object.fromEntries(keys.map(k=>[k,null])));
+ if(custom)$('#fdReset').onclick=()=>{
+  const patch=Object.fromEntries(keys.map(k=>[k,null]));
+  if(customTop)patch.baseTop=null;
+  apply(patch)
+ };
  for(const key of keys){
   const el=$('#fd-'+key);if(!el)continue;
   el.onchange=()=>{
