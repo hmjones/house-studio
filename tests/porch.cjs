@@ -377,7 +377,36 @@ const {chromium}=require('playwright')
    return [r.join===main.id,faces.length,faces.reduce((n,f)=>n+parea(f),0)]
   })()`)
   assert.ok(join[0]&&join[1]<200&&Math.abs(join[2]-(30*22-10))<.001)
+  // An older porch can have a shed default and a separately edited hip
+  // roof. Refreshing while upstairs must keep the original roof object.
+  const roofState=`(()=>{
+   const p=levelArr(0,'rooms').find(x=>x.porch),r=M.roofs.find(q=>q.porchOf===p.id)
+   return [r?.id,r?.type,r?.pitch,r?.hipSidePitch,r?.hipCurve,r?.ov,r?.tails,p.roofHeight]
+  })()`
+  const originalId=await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();addRoom(-14,-10,28,20,'Living')
+   const p=Object.assign(addPorch(-4.5,10,9,4.5),{roof:'shed',pitch:4,roofHeight:8.5})
+   syncPorches()
+   const r=M.roofs.find(q=>q.porchOf===p.id)
+   Object.assign(r,{edited:true,type:'hip',hipCurve:42,hipSidePitch:8,ov:1.5,tails:'square'})
+   r.__sig=porchSig(r)
+   addLevel();saveNow();return r.id
+  })()`)
+  const expected=[originalId,'hip',4,8,42,1.5,'square',8.5]
+  assert.deepEqual(await run(roofState),expected)
+  await page.reload()
+  assert.equal(await run('curLv'),1)
+  await run('build3dMain();switchLevel(0)')
+  assert.deepEqual(await run(roofState),expected)
+  // Refresh from the ground floor before the 500 ms local save fires.
+  await run(`sel={kind:'roof',id:M.roofs.find(q=>q.porchOf).id};changedSel();saveNow();
+   const slider=document.querySelector('#hipCurve');slider.value=61
+   slider.dispatchEvent(new Event('input'));slider.dispatchEvent(new Event('change'))`)
+  await page.reload()
+  assert.equal(await run('curLv'),0)
+  expected[4]=61
+  assert.deepEqual(await run(roofState),expected)
   assert.deepEqual(errors,[])
-  console.log('Porch heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
+  console.log('Porch reload, heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

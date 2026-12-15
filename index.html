@@ -10825,6 +10825,11 @@ function stairGuardRuns(st){const L=stairLayout(st),R=stairRects(st),last=L.flig
 // ── Levels: each floor keeps its own walls, rooms, openings and cabinets. The level being edited lives in
 // M.walls/M.rooms/…; the others wait in M.levels[i]. Roofs, dormers, chimneys and stairs are shared.
 let curLv=0,LVZ=0,SWP=null;
+function restoreActiveLevel(){
+ // The model already holds the active level's rooms and walls. Never
+ // switchLevel here, as that would stash them over the previous level.
+ curLv=Math.max(0,Math.min(M.curLv||0,LVL().length-1))
+}
 const LVL=()=>M.levels||(M.levels=[{name:'Level 1',z:0,h:M.wallH}]);
 const lvH=i=>i===curLv&&!SWP?M.wallH:(LVL()[i]||{}).h||9,lvZ=i=>(LVL()[i]||{}).z||0;
 // The setting belongs to the porch so resizing it or rebuilding its roof keeps the height.
@@ -10848,7 +10853,7 @@ const loadStore=()=>{try{return JSON.parse(localStorage.getItem(STORE))||{projec
 const putStore=st=>{try{localStorage.setItem(STORE,JSON.stringify(st));return true}catch(e){return false}};
 // Host hook: an embedding app (ArchRender) can take over saving with HouseStudio.onSave(fn); fn gets {id,name,model}
 const HOST={save:null,change:null};
-function saveNow(){if(!PID)return;if(LVL().length>1||M.levels)stashActive();if(HOST.save){try{HOST.save({id:PID,name:M.name||'Untitled house',model:JSON.parse(JSON.stringify(M))});const el=$('#saved');if(el)el.textContent='Saved'}catch(e){const el=$('#saved');if(el)el.textContent='Not saved'}return}const st=loadStore();st.projects[PID]={name:M.name||'Untitled house',updated:Date.now(),data:JSON.stringify(M),rev:CL.rev[PID]};st.current=PID;if(CL.on)cloudPrune(st);const ok=putStore(st);if(CL.on){cloudSaveSoon();return}const el=$('#saved');if(el)el.textContent=ok?'Saved':'Not saved: browser storage is full'}
+function saveNow(){clearTimeout(saveT);saveT=0;if(!PID)return;if(LVL().length>1||M.levels)stashActive();if(HOST.save){try{HOST.save({id:PID,name:M.name||'Untitled house',model:JSON.parse(JSON.stringify(M))});const el=$('#saved');if(el)el.textContent='Saved'}catch(e){const el=$('#saved');if(el)el.textContent='Not saved'}return}const st=loadStore();st.projects[PID]={name:M.name||'Untitled house',updated:Date.now(),data:JSON.stringify(M),rev:CL.rev[PID]};st.current=PID;if(CL.on)cloudPrune(st);const ok=putStore(st);if(CL.on){cloudSaveSoon();return}const el=$('#saved');if(el)el.textContent=ok?'Saved':'Not saved: browser storage is full'}
 /* ------------------------------------------------------------------ ArchRender cloud
    Signed in to ArchRender, every house saves to the account (Supabase table studio_houses), a couple of
    seconds after the last edit. The browser keeps its own copy as an instant backup. Each save names the
@@ -10894,8 +10899,11 @@ async function cloudBoot(){CL.on=true;const reveal=()=>{document.documentElement
  catch(e){console.warn('cloud boot',e);reveal();toast('Could not reach your ArchRender account. Working on this computer for now');savedTxt('Saved on this computer · will sync')}}
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&CL.on){saveNow();cloudSave()}});
 function saveSoon(){clearTimeout(saveT);const el=$('#saved');if(el)el.textContent='Saving…';saveT=setTimeout(saveNow,500)}
+// Finish a pending local edit when refresh beats the autosave timer.
+// An idle tab must not write an older copy over another tab's changes.
+addEventListener('pagehide',()=>{if(saveT)saveNow()});
 const blankModel=()=>({name:'Untitled house',walls:[],openings:[],rooms:[],dims:[],notes:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'sage',cabTop:'marble'});
-function openProject(id){if(CL.on)return cloudOpen(id);const st=loadStore(),p=st.projects[id];if(!p)return;saveNow();PID=id;M=JSON.parse(p.data);st.current=id;putStore(st);hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})}
+function openProject(id){if(CL.on)return cloudOpen(id);saveNow();const st=loadStore(),p=st.projects[id];if(!p)return;PID=id;M=JSON.parse(p.data);st.current=id;putStore(st);hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})}
 function newProject(fromSample){saveNow();PID=newPID();CL.snapAt=0;if(fromSample)sample();else M=blankModel();hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});if(!fromSample)setTool('room')}
 /* credits and usage: read from the ArchRender profile, shown in the studio's own style */
 async function creditsOpen(){if(!AR.sb||!AR.user){location.assign('/usage');return}$('#credm')?.remove();
@@ -11005,7 +11013,7 @@ let lastSelCab=false;function changedSel(){
  // A 3D or elevation hit can belong to a different level. Switching clears selection.
  const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked);
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});curLv=Math.min(M.curLv||0,LVL().length-1);try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(SHV.id)sheetClose();
@@ -13378,6 +13386,9 @@ window.HouseStudio={version:1,
  onSave(fn){HOST.save=typeof fn==='function'?fn:null},
  schedule(){const S=schedule();return{doors:S.doors.map(({ids,...g})=>g),windows:S.wins.map(({ids,...g})=>g)}}};
 init3d();init3dTools();{const st=loadStore(),p=st.current&&st.projects[st.current];if(p){try{M=JSON.parse(p.data);PID=st.current}catch(e){sample();PID=uid('prj')}}else{sample();PID=uid('prj')}
+// setTool draws immediately. Porch cleanup must see the correct level
+// before that first draw, or it removes the saved roofs on Level 1.
+restoreActiveLevel();
 pbMount();pbApply();
  // a project started from an older Cambridge sample: keep it as a copy and open the current sample in its place
  if(M.name==='Cambridge'&&(M.sampleV||0)<SAMPLE_V){const old=JSON.stringify(M),st2=loadStore();st2.projects[uid('prj')]={name:'Cambridge (before update)',updated:Date.now()-1000,data:old};putStore(st2);sample();setTimeout(()=>toast('The Cambridge sample was updated. Your earlier copy is under Projects as "Cambridge (before update)"'),900)}}setTool('select');changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});
