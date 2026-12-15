@@ -1788,7 +1788,7 @@ function borrowedWall(w,li){if(li<1||!isExtW(w))return false;const lw=(LVL()[li-
 // Elevation surface patterns: finish drawn as lines in (s,z) on a face, skipping holes; clip(s,z) can trim to a gable triangle
 function hatch2d(f,s0,s1,z0,z1,holes,top,axisStart=0){const out=[],k=f.kind,exp=(f.exp||5)/12;let seed=Math.abs(Math.round((s0*7+z0*13)*100))%997+11;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
  const zTop=s=>top?Math.min(z1,top(s)):z1;
- const H=(z,a,b)=>{let segs=[[a,b]];for(const h0 of holes){let h=h0;if(h0.poly){const ch=polyChordY(h0.poly,z);if(!ch)continue;h=[ch[0],ch[1],-1e9,1e9]}if(z>h[2]&&z<h[3])segs=segs.flatMap(([x,y])=>h[1]<=x||h[0]>=y?[[x,y]]:[...(h[0]>x?[[x,h[0]]]:[]),...(h[1]<y?[[h[1],y]]:[])])}
+ const H=(z,a,b)=>{let segs=[[a,b]];for(const h0 of holes){let h=h0;if(h0.poly){const ch=polyChordY(h0.poly,z);if(!ch)continue;h=[ch[0],ch[1],-1e9,1e9]}if(z>h[2]+1e-7&&z<h[3]-1e-7)segs=segs.flatMap(([x,y])=>h[1]<=x||h[0]>=y?[[x,y]]:[...(h[0]>x?[[x,h[0]]]:[]),...(h[1]<y?[[h[1],y]]:[])])}
   if(top){/* each course runs right up to the roof line above it: the crossing is found exactly, not to the nearest sample */
    const cross=(a0,b0)=>{let lo=a0,hi=b0;const oa=zTop(a0)>=z;for(let it=0;it<30;it++){const m=(lo+hi)/2;if((zTop(m)>=z)===oa)lo=m;else hi=m}return(lo+hi)/2};
    segs=segs.map(([x,y])=>{const xs=[];const N=48;let prev=x,pok=zTop(x)>=z,in0=pok?x:null;for(let i=1;i<=N;i++){const t=x+(y-x)*i/N,ok=zTop(t)>=z;if(ok!==pok){const c=cross(prev,t);if(ok)in0=c;else{xs.push([in0,c]);in0=null}}prev=t;pok=ok}if(in0!=null)xs.push([in0,y]);return xs}).flat()}
@@ -1803,13 +1803,17 @@ function hatch2d(f,s0,s1,z0,z1,holes,top,axisStart=0){const out=[],k=f.kind,exp=
   // the strip above a bump-out and the gable (already in world coordinates).
   const ch=8/36,bl=8/12;
   let r=Math.floor((zb+z0)/ch+1e-6);
-  for(let z=r*ch-zb;z<z1-.005;z+=ch,r++){
+  // Derive each joint from its course number. Summing pitches can put
+  // a plate joint just inside a cut shared by two stacked wall faces.
+  for(;r*ch-zb<z1-.005;r++){
+   const z=r*ch-zb;
    // The lower wall stops short of its top edge. Include a joint exactly
    // on the plate in the face that continues up to the roof.
    if(z>z0+.005||(top&&Math.abs(z-z0)<1e-6))H(z,s0,s1);
    const offset=(r%2?bl/2:0)-axisStart;
    const x0=offset+bl*(Math.floor((s0-offset)/bl+1e-6)+1);
-   for(let x=x0;x<s1-1e-6;x+=bl)V2(x,Math.max(z,z0),Math.min(z+ch,z1))
+   // Keep the visible portion of a head joint when a cut crosses a course.
+   for(let x=x0;x<s1-1e-6;x+=bl)V(x,Math.max(z,z0),Math.min(z+ch,z1))
   }
  }
  else if(k==='stone'){let z=z0;while(z<z1-.05){const ch=Math.min(z1-z,.45+rnd()*.7);H(z+ch,s0,s1);let x=s0+rnd()*.8;while(x<s1){V2(x,z,z+ch);x+=.8+rnd()*1.6}z+=ch}}
@@ -10461,7 +10465,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(!GHOSTW&&elev&&WF&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'){const ex=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'){const G=o.R;return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(o.dws)return[a,b,z0,1e3];if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
-    const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>bases.flatMap(run=>{const a=Math.max(e0s,r0,run.a===0?-Infinity:run.a),b=Math.min(e1s,r1,run.b===L?Infinity:run.b);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0+run.base,HT,holes,CLIP&&!fixedTop?(q=>{/* upper-floor walls stop under the roof, and so do their courses */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=wallRoof(px,py,-50,false);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]})),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
+    const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>bases.flatMap(run=>{const a=Math.max(e0s,r0,run.a===0?-Infinity:run.a),b=Math.min(e1s,r1,run.b===L?Infinity:run.b);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0+run.base,HT,holes,CLIP&&!fixedTop?(q=>{/* Match the wall mesh's bearing footprint and height limits. */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=wallRoof(px,py);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]})),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
     const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
   // exterior walls rise to meet the roof above them (Revit's Attach Top), so porches and catslides close up
   const endRoofs=gableWalls.continuous.get(w.id);
@@ -10941,7 +10945,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));geo.computeVertexNormals();
   if(curvedHip&&m===MAT.color)smoothHip(geo);
-  add(geo,skin,0,0,0);
+  add(geo,skin,0,0,0).userData.roofSkin=true;
   if(metal||curvedHip){
    const folds=roofFolds(faces,E,metal);
    if(folds)add(folds,metal?coveringMaterial(m,cover,'rib'):skin,0,0,0).userData.roofFolds=true
@@ -11762,6 +11766,7 @@ const elevTop=()=>Math.max(lastTop,M.wallH,...(typeof CHIMS==='function'?CHIMS()
 // really see is drawn; outlines print heavy, edges medium, surface patterns (siding, roof courses) fine ──
 function hlClip(poly,pl){const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],sp=pl[0]*p[0]+pl[1]*p[1]+pl[2]*p[2]-pl[3],sq=pl[0]*q[0]+pl[1]*q[1]+pl[2]*q[2]-pl[3];if(sp>=0)out.push(p);if((sp>=0)!==(sq>=0)){const t=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return out}
 function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const inv=camera.matrixWorldInverse,P=new THREE.Vector3(),visUp=x=>{for(let o=x;o;o=o.parent)if(!o.visible)return false;return true};
+ const roofTriangles=[],roofGroups=new Map();
  const T=[],segs=[],TGI=[],TGL=[],TGM=new Map(),GSE=new Map();// TGI: tag index per triangle; T: flat array per triangle u0,v0,d0,u1,v1,d1,u2,v2,d2 ; segs: [ua,va,da,ub,vb,db,weight]
  const prj=(x,y,z,m)=>{P.set(x,y,z).applyMatrix4(m).applyMatrix4(inv);return[P.x,P.y,-P.z]};
  const kq=v=>Math.round(v*200)/200;
@@ -11769,7 +11774,7 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
   if(x.isMesh&&x.geometry&&x.geometry.attributes.position){const mt=x.material,ms=Array.isArray(mt)?mt:[mt];if(!mt||ms.every(q=>!q||q.visible===false||(q.transparent&&q.opacity<.6)))return;
    const g=x.geometry,pos=g.attributes.position.array,idx=g.index?g.index.array:null,n=idx?idx.length:pos.length/3,m=x.matrixWorld;
    const Wd=i=>{const j=(idx?idx[i]:i)*3;P.set(pos[j],pos[j+1],pos[j+2]).applyMatrix4(m);return[P.x,P.y,P.z]},pj=w=>{P.set(w[0],w[1],w[2]).applyMatrix4(inv);return[P.x,P.y,-P.z]},mc=CL?[]:null;
-   const E=new Map(),tg=x.userData.tag;let ti=-1;if(tg){const kk=tg.kind+':'+tg.id;ti=TGM.get(kk);if(ti==null){ti=TGL.length;TGL.push(tg);TGM.set(kk,ti)}}
+   const E=new Map(),tg=x.userData.tag;let ti=-1;if(tg){const kk=tg.kind+':'+tg.id;ti=TGM.get(kk);if(ti==null){ti=TGL.length;TGL.push(tg);TGM.set(kk,ti)}if(tg.inkRoof)roofGroups.set(tg.id,tg.inkRoof)}
    for(let i=0;i+2<n;i+=3){let polys=[[Wd(i),Wd(i+1),Wd(i+2)]];
     if(CL){// a section: keep what lies past the cut (and within its ends); where a face crosses the cut, note the crossing for the cut outline
      let poly=polys[0];for(let k=1;k<CL.length&&poly.length>=3;k++)poly=hlClip(poly,CL[k]);if(poly.length<3)continue;
@@ -11779,7 +11784,9 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
     for(const w of polys){const a=pj(w[0]),b=pj(w[1]),c=pj(w[2]),ar=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
     // world-space normal for the crease test
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const nl=Math.hypot(nx,ny,nz);if(nl<1e-9)continue;nx/=nl;ny/=nl;nz/=nl;
-    if(Math.abs(ar)>1e-7){T.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);TGI.push(ti)}
+    if(Math.abs(ar)>1e-7){
+     if(x.userData.roofSkin&&!opt.roofPlan&&!CL&&Math.abs(ny)>.01)roofTriangles.push(TGI.length);
+     T.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);TGI.push(ti)}
     for(const[p,q]of[[a,b],[b,c],[c,a]]){const k1=kq(p[0])+','+kq(p[1])+','+kq(p[2]),k2=kq(q[0])+','+kq(q[1])+','+kq(q[2]),key=k1<k2?k1+'|'+k2:k2+'|'+k1;let e=E.get(key);if(!e){e={p,q,ns:[]};E.set(key,e)}e.ns.push([nx,ny,nz])}}}
    if(mc&&mc.length){// chain the crossings into closed outlines of what the cut passes through
     const key=q=>Math.round(q[0]*1e3)+','+Math.round(q[1]*1e3)+','+Math.round(q[2]*1e3),adj=new Map();mc.forEach((sg,i)=>{for(const e2 of[0,1]){const k=key(sg[e2]);if(!adj.has(k))adj.set(k,[]);adj.get(k).push([i,e2])}});const used=new Uint8Array(mc.length);MI++;
@@ -11793,6 +11800,11 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
      /* both run the same way, and the other covers this one's middle or this one covers the other's */const om=[(o.p[0]+o.q[0])/2,(o.p[1]+o.q[1])/2,(o.p[2]+o.q[2])/2];if(onE(m,o)||onE(om,e)){e.seam=true;break}}}}
    for(const e of E.values()){if(e.seam)continue;let feat=e.ns.length===1;if(!feat){feat=true;// an edge between coplanar triangles is a seam, not a line
      for(let i=0;i<e.ns.length&&feat;i++)for(let j=i+1;j<e.ns.length;j++){const u=e.ns[i],v=e.ns[j];if(Math.abs(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])>.985){feat=false;break}}}
+    // Trace the silhouette of a curved shade or arm and its sharp folds.
+    if(tg?.kind==='light'&&e.ns.length===2){
+     const [a,b]=e.ns;
+     feat=(a[2]>1e-6)!==(b[2]>1e-6)||Math.abs(a[0]*b[0]+a[1]*b[1]+a[2]*b[2])<.65
+    }
     // Round hardware needs its projected outline, without all the faceted edges.
     if(tg?.kind==='cab'&&(g.type==='SphereGeometry'||g.type==='CylinderGeometry')&&e.ns.length===2)
      feat=e.ns.some(n=>n[2]>.00001)&&e.ns.some(n=>n[2]<=.00001);
@@ -11800,6 +11812,14 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
      if(e.ns.length===1&&tg&&(tg.kind==='wall'||tg.kind==='gable'||tg.kind==='dwall')){const k=[e.p,e.q].map(q=>kq(q[0])+','+kq(q[1])+','+kq(q[2])).sort().join('|');let g2=GSE.get(k);if(!g2){g2={e,ns:[],ti};GSE.set(k,g2)}g2.ns.push(e.ns[0]);continue}
      segs.push([e.p[0],e.p[1],e.p[2],e.q[0],e.q[1],e.q[2],2,ti])}}}
   else if(!opt.roofPlan&&x.isLine&&x.geometry&&x.geometry.type!=='EdgesGeometry'&&x.geometry.attributes.position){const pos=x.geometry.attributes.position.array,m=x.matrixWorld,st=x.isLineSegments?6:3;
+   // A side wall seen edge-on has no projected face. Its vertical mortar
+   // joints and siding ends would collapse into strokes on the next wall.
+   if(x.material===R3.m.hatch&&pos.length>=6){
+    const u=prj(pos[0],pos[1],pos[2],m)[0];
+    let edgeOn=true;
+    for(let i=3;i<pos.length;i+=3)if(Math.abs(prj(pos[i],pos[i+1],pos[i+2],m)[0]-u)>1e-6){edgeOn=false;break}
+    if(edgeOn) return
+   }
    for(let i=0;i+5<pos.length;i+=st){if(CL){P.set(pos[i],pos[i+1],pos[i+2]).applyMatrix4(m);let A=[P.x,P.y,P.z];P.set(pos[i+3],pos[i+4],pos[i+5]).applyMatrix4(m);let B=[P.x,P.y,P.z],ok=true;
      for(const pl of CL){const sa=pl[0]*A[0]+pl[1]*A[1]+pl[2]*A[2]-pl[3],sb=pl[0]*B[0]+pl[1]*B[1]+pl[2]*B[2]-pl[3];if(sa<0&&sb<0){ok=false;break}if(sa<0||sb<0){const tt=sa/(sa-sb),X=[A[0]+(B[0]-A[0])*tt,A[1]+(B[1]-A[1])*tt,A[2]+(B[2]-A[2])*tt];if(sa<0)A=X;else B=X}}
      if(!ok)continue;const pa=prj(A[0],A[1],A[2],new THREE.Matrix4()),pb=prj(B[0],B[1],B[2],new THREE.Matrix4());segs.push([...pa,...pb,1]);continue}
@@ -11820,6 +11840,37 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  // the nearest surface at a point, with its plane
  const front=(u,v)=>{const i=Math.floor((u-u0)/cs),j=Math.floor((v-v0)/cs);if(!(i>=0&&j>=0&&i<nu&&j<nv))return null;let best=null;for(const t of G[i+j*nu]){const o=t*9;if(!inTri(u,v,T[o],T[o+1],T[o+3],T[o+4],T[o+6],T[o+7]))continue;const d=PL[t*3]*u+PL[t*3+1]*v+PL[t*3+2];if(!best||d<best.d)best={d,A:PL[t*3],B:PL[t*3+1],t}}return best};
  const inTri=(u,v,ax,ay,bx,by,cx,cy)=>{const d1=(u-bx)*(ay-by)-(ax-bx)*(v-by),d2=(u-cx)*(by-cy)-(bx-cx)*(v-cy),d3=(u-ax)*(cy-ay)-(cx-ax)*(v-ay);return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))};
+ // A roof can end inside a wall. The visible flashing line is then an
+ // intersection of two faces, with no mesh edge for the outline pass.
+ // Clip their line of equal depth to each triangle, then let the usual
+ // hidden-line pass remove the parts behind windows, trim or other roofs.
+ for(const t of roofTriangles){
+  const i=4*t;
+  for(const w of cand(BB[i],BB[i+2],BB[i+1],BB[i+3])){
+   const j=4*w,kind=TGL[TGI[w]]?.kind;
+   if((kind!=='wall'&&kind!=='gable'&&kind!=='dwall')||Math.abs(PL[3*w+1])>.001||
+      BB[j]>=BB[i+1]||BB[j+1]<=BB[i]||BB[j+2]>=BB[i+3]||BB[j+3]<=BB[i+2])continue;
+   const A=PL[3*t]-PL[3*w],B=PL[3*t+1]-PL[3*w+1],C=PL[3*t+2]-PL[3*w+2];
+   const len=Math.hypot(A,B);if(len<1e-6)continue;
+   const dx=-B/len,dy=A/len,px=dy*(-C/len),py=dx*(C/len);
+   let lo=-Infinity,hi=Infinity;
+   for(const id of [t,w]){
+    const k=id*9;
+    let min=Infinity,max=-Infinity;
+    for(let a=k;a<k+9;a+=3){
+     const b=a===k+6?k:a+3,x=T[a],y=T[a+1],f=A*x+B*y+C,g=A*T[b]+B*T[b+1]+C;
+     if(Math.abs(f)>1e-7&&f*g>=0)continue;
+     const r=Math.abs(f)<1e-7?0:f/(f-g),s=(x+r*(T[b]-x))*dx+(y+r*(T[b+1]-y))*dy;
+     min=Math.min(min,s);max=Math.max(max,s)
+    }
+    lo=Math.max(lo,min);hi=Math.min(hi,max);
+    if(hi-lo<1e-5)break
+   }
+   if(hi-lo<1e-5)continue;
+   const point=s=>{const x=px+s*dx,y=py+s*dy;return [x,y,PL[3*w]*x+PL[3*w+1]*y+PL[3*w+2]]};
+   segs.push([...point(lo),...point(hi),2,TGI[t]])
+  }
+ }
  /* a wall's or gable's outer edge where the same face carries on past it (the top of a wall under its gable, a wall meeting the gable piece above) is a seam, not a line: on both sides of it the nearest surface lies in one plane at the edge's own depth */
  for(const g2 of GSE.values()){const e=g2.e,du=e.q[0]-e.p[0],dv=e.q[1]-e.p[1],L=Math.hypot(du,dv);if(L<1e-6)continue;const nu2=-dv/L,nv2=du/L,np=Math.max(1,Math.ceil(L/.4)),dl=.04;let run=null;
   const flush=(t1)=>{if(run==null)return;const A=run,P=t=>[e.p[0]+(e.q[0]-e.p[0])*t,e.p[1]+(e.q[1]-e.p[1])*t,e.p[2]+(e.q[2]-e.p[2])*t];segs.push([...P(A),...P(t1),2,g2.ti]);run=null};
@@ -11831,13 +11882,17 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  for(const s of segs){const[au,av,ad,bu,bv,bd,wt]=s,du=bu-au,dv=bv-av,L2=du*du+dv*dv;if(L2<1e-8)continue;const hid=[];
   // Pattern strokes are the finest layer. Roof junctions are geometry.
   if(wt===1&&!opt.roofPlan&&(opt.detail==='medium'||opt.detail==='coarse'))continue;
-  const cabinetry=TGL[s[7]]?.kind==='cab',EPS=cabinetry?.001:.03;
+  // Fine profiles need closer samples and shorter strokes to keep trim returns and shade outlines.
+  const kind=TGL[s[7]]?.kind,cabinetry=kind==='cab';
+  const small=cabinetry||kind==='light'||kind==='opening'||kind==='dwin';
+  const EPS=small||wt===1||kind==='roof' ? .001 : .03;
+  const minLength=small ? .004 : kind==='roof' ? .01 : .05,inset=wt===1 ? 1e-7 : .001;
   for(const t of cand(au,av,bu,bv)){if(BB[t*4]>Math.max(au,bu)||BB[t*4+1]<Math.min(au,bu)||BB[t*4+2]>Math.max(av,bv)||BB[t*4+3]<Math.min(av,bv))continue;const o=t*9;
    // the stretch of the segment inside the triangle (in 2D)
    let t0=0,t1=1;const ar=(T[o+3]-T[o])*(T[o+7]-T[o+1])-(T[o+6]-T[o])*(T[o+4]-T[o+1]),sg=ar>0?1:-1;let ok=true;
-   for(const[p,q]of[[0,3],[3,6],[6,0]]){const ex=T[o+q]-T[o+p],ey=T[o+q+1]-T[o+p+1],f0=sg*(ex*(av-T[o+p+1])-ey*(au-T[o+p])),f1=sg*(ex*(bv-T[o+p+1])-ey*(bu-T[o+p])),el=Math.hypot(ex,ey),m0=f0/el+1e-4,m1=f1/el+1e-4;
+   for(const[p,q]of[[0,3],[3,6],[6,0]]){const ex=T[o+q]-T[o+p],ey=T[o+q+1]-T[o+p+1],f0=sg*(ex*(av-T[o+p+1])-ey*(au-T[o+p])),f1=sg*(ex*(bv-T[o+p+1])-ey*(bu-T[o+p])),el=Math.hypot(ex,ey);
     // keep where inside (value > 0), with a hair of slack so edges on a triangle's border are not hidden by it
-    const a0=f0/el-1e-3,a1=f1/el-1e-3;if(a0<0&&a1<0){ok=false;break}if(a0<0||a1<0){const tt=a0/(a0-a1);if(a0<0)t0=Math.max(t0,tt);else t1=Math.min(t1,tt)}}
+    const a0=f0/el-inset,a1=f1/el-inset;if(a0<0&&a1<0){ok=false;break}if(a0<0||a1<0){const tt=a0/(a0-a1);if(a0<0)t0=Math.max(t0,tt);else t1=Math.min(t1,tt)}}
    if(!ok||t1-t0<1e-6)continue;
    // in front where the triangle's depth is less than the segment's
    const A=PL[t*3],B=PL[t*3+1],C=PL[t*3+2],g0=(A*au+B*av+C)-ad+EPS,g1=(A*bu+B*bv+C)-bd+EPS;// hidden where g<0
@@ -11847,11 +11902,31 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
   const Ls=Math.sqrt(L2),nx0=-dv/Ls,ny0=du/Ls;
   // judge each visible stretch along its length (every 3"), since one edge can be a real corner for part of its run and only a joint for the rest
   const WK={wall:1,gable:1,dwall:1},sameEl=(i,j)=>i===j||(i>=0&&j>=0&&WK[TGL[i].kind]&&WK[TGL[j].kind]);// walls, the gables over them and a dormer's walls joined in one plane read as one surface
-  const cls=t=>{const mu=au+du*t,mv=av+dv*t,md=ad+(bd-ad)*t,o=cabinetry?.004:wt===1?.06:.12,sa=front(mu+nx0*o,mv+ny0*o),sb=front(mu-nx0*o,mv-ny0*o);
+  const endStroke=wt===1&&Math.abs(du)<1e-6&&Math.abs(bd-ad)<1e-6;
+  const probeClose=!opt.roofPlan&&(kind==='roof'||WK[kind]||endStroke);
+  const o=small ? .004 : wt===1 ? .06 : .12;
+  const cls=t=>{const mu=au+du*t,mv=av+dv*t,md=ad+(bd-ad)*t,sa=front(mu+nx0*o,mv+ny0*o),sb=front(mu-nx0*o,mv-ny0*o);
+   // Probe close to the stroke too. At a narrow rake the wider samples
+   // can land beyond the trim, exposing hidden edges of a wall behind it.
+   if(probeClose){
+    const a=front(mu+nx0*.003,mv+ny0*.003),b=front(mu-nx0*.003,mv-ny0*.003);
+    if(a&&b&&sameEl(TGI[a.t],TGI[b.t])&&a.d<=md+.002&&b.d<=md+.002&&
+       (wt===2||TGL[TGI[a.t]]?.kind==='roof')&&
+       Math.abs(a.A-b.A)<.002&&Math.abs(a.B-b.B)<.002&&
+       Math.abs(a.d-b.d-(a.A*nx0+a.B*ny0)*.006)<.001)return 0
+   }
    if(wt===1)return sa&&sb&&sa.d<md-EPS&&sb.d<md-EPS?0:1;// a pattern line behind the surface on both sides sits in a joint: hidden
    if(!sa||!sb)return 3;// empty paper on one side: the outline, heavy
    if(sa.d<md-EPS&&sb.d<md-EPS){// both sides nearer: a back edge peeking through a joint, unless both surfaces run down to the line itself, which is an inside crease (a valley seen from above)
     const ea=sa.d-(sa.A*nx0+sa.B*ny0)*o,eb=sb.d+(sb.A*nx0+sb.B*ny0)*o;if(Math.abs(ea-md)<.04&&Math.abs(eb-md)<.04&&(Math.abs(sa.A-sb.A)>.02||Math.abs(sa.B-sb.B)>.02))return 2;return 0}
+   // The 3D Lines pass shares a finish across joined roof slopes. Drop
+   // the same internal edge here, but keep ridges and the exposed rake.
+   const left=TGL[TGI[sa.t]],right=TGL[TGI[sb.t]];
+   if(left?.kind==='roof'&&right?.kind==='roof'&&
+      (roofGroups.get(left.id)||left.id)===(roofGroups.get(right.id)||right.id)&&
+      Math.abs(sa.A-sb.A)<.001&&Math.abs(sa.B-sb.B)<.001&&
+      Math.abs(sa.d-(sa.A*nx0+sa.B*ny0)*o-md)<.002&&
+      Math.abs(sb.d+(sb.A*nx0+sb.B*ny0)*o-md)<.002)return 0;
    if(opt.roofPlan&&Math.abs(sa.A-sb.A)<.02&&Math.abs(sa.B-sb.B)<.02&&Math.abs(sa.d-sb.d)<.45)return 0;// roof plan: two pieces lying in one slope (deck over tails, two roofs run together) read as one surface
    // Keep openings and changes of plane at coarse detail. Suppress small
    // relief within the same element, such as sash bars and applied trim.
@@ -11862,8 +11937,8 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    if(cabinetry)return Math.abs(sa.d-sb.d)<.001&&Math.abs(sa.d-md)<.001&&Math.abs(sa.A-sb.A)<.01&&Math.abs(sa.B-sb.B)<.01?0:1;
    if(sameEl(TGI[sa.t],TGI[sb.t])&&Math.abs(sa.d-md)<.05&&Math.abs(sb.d-md)<.05&&Math.abs(sa.d-sb.d)<.03&&Math.abs(sa.A-sb.A)<.01&&Math.abs(sa.B-sb.B)<.01){const na=front(mu+nx0*.02,mv+ny0*.02),nb=front(mu-nx0*.02,mv-ny0*.02);return na&&nb&&na.d<md+EPS&&nb.d<md+EPS?0:2}// the same flat surface of one element on both sides: a seam between pieces
    return 2};
-  const emit=(t0,t1,w)=>{if(!w||(t1-t0)*Ls<(cabinetry?.004:.05))return;const pu=au+du*t0,pv=av+dv*t0,qu=au+du*t1,qv=av+dv*t1;out[w].push(pu,pv,qu,qv);if(s[7]>=0)(BT[s[7]]||(BT[s[7]]=[])).push(pu,pv,qu,qv)};
-  for(const[a,b]of vis){if((b-a)*Ls<(cabinetry?.004:.02))continue;const n=Math.max(1,Math.min(400,Math.ceil((b-a)*Ls/.25)));let r0=a,c0=cls(a+(b-a)*.5/n);
+  const emit=(t0,t1,w)=>{if(!w||(t1-t0)*Ls<minLength)return;const pu=au+du*t0,pv=av+dv*t0,qu=au+du*t1,qv=av+dv*t1;out[w].push(pu,pv,qu,qv);if(s[7]>=0)(BT[s[7]]||(BT[s[7]]=[])).push(pu,pv,qu,qv)};
+  for(const[a,b]of vis){if((b-a)*Ls<Math.min(minLength,.02))continue;const n=Math.max(1,Math.min(400,Math.ceil((b-a)*Ls/.25)));let r0=a,c0=cls(a+(b-a)*.5/n);
    for(let i=1;i<n;i++){const c=cls(a+(b-a)*(i+.5)/n);if(c!==c0){let lo=a+(b-a)*(i-.5)/n,hi=a+(b-a)*(i+.5)/n;for(let k=0;k<9;k++){const m=(lo+hi)/2;if(cls(m)===c0)lo=m;else hi=m}const tb=(lo+hi)/2;emit(r0,tb,c0);r0=tb;c0=c}}emit(r0,b,c0)}}
  // the cut outline is in front of everything, so it is drawn whole and heavy
  for(const[ti,lp]of CUT)for(let i=0;i+1<lp.length;i++){out[3].push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1]);if(ti>=0)(BT[ti]||(BT[ti]=[])).push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1])}

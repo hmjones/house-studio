@@ -145,6 +145,47 @@ const {chromium}=require('playwright')
   assert.notEqual(joint.seam[1][0],joint.seam[2][0])
   await run('M.roofs[2].join=null;changed();build3dMain()')
   assert.equal(await run('!!roofFaceAt(20.43,4,M.roofs[1].id)&&!roofFaceAt(20.43,12,M.roofs[2].id)'),true)
+  // The front drawing and sheet use the projected strokes rather than the 3D ink.
+  await run(`INK=false;setMode('plan');sel=null;
+   // Split the upper wall so the garage overhang crosses a wall joint.
+   const upper=M.walls.find(w=>w.a.y===9&&w.b.y===9&&Math.max(w.a.x,w.b.x)>20);
+   splitWall(upper,Math.abs(upper.a.x-15));changed();switchLevel(0);
+   const [,wing,garage]=M.roofs;addJoin(garage,wing);
+   const t=wtThick(WT('wt-brick'));
+   for(const x of [10.5,30.5]){addWallSeg({x,y:9},{x,y:16},t,'wt-brick');M.walls.at(-1).ht=12}
+   garage.y0=9.9;garage.gableTypes={y1:'wt-brick'};
+   const hip=addRoofRect(15.703125,44.5-t/2,24.796875,46.796875,'hip');Object.assign(hip,{onLv:0,pitch:10,tails:'square'});
+   const lightWall=M.walls.find(w=>w.a.x===10.5&&w.b.x===10.5&&Math.abs(w.b.y-w.a.y)>20);
+   M.lights=[{id:'goose',wallId:lightWall.id,s:8,type:'gflat',size:'l',fin:'copper',z:7.5}];
+   ensureTypes();changed();`)
+  const elevation=await run(`(()=>{
+   const {R,off,cy}=captureElev('front',.25);
+   const segments=(a,dx=off,dy=cy)=>{
+    const lines=[];
+    for(let i=0;i<a.length;i+=4)lines.push([a[i]+dx,a[i+1]+dy,a[i+2]+dx,a[i+3]+dy]);
+    return lines
+   };
+   const hatch=segments(R.lines[1]),edges=segments(R.lines[2]),outline=segments(R.lines[3]);
+   // A 12' plate lands on a mortar joint, while a cut just above it crosses one.
+   const brick=segments(hatch2d({kind:'brick'},0,4,10,13,[[0,2,9,12],[2,4,9,12.1]]),0,0);
+   const light=segments(R.byTag[R.tags.findIndex(t=>t.id==='goose')]||[]);
+   const across=(a,b,x)=>Math.min(a,b)<x&&Math.max(a,b)>x;
+   const vertical=(u,v)=>([x,y,X,Y])=>Math.abs(x-u)<.001&&Math.abs(X-u)<.001&&across(y,Y,v);
+   const horizontal=(u,v)=>([x,y,X,Y])=>Math.abs(y-v)<.001&&Math.abs(Y-v)<.001&&across(x,X,u);
+   return {
+    seam:edges.some(vertical(10.796875,21)),
+    ridgeStep:outline.some(vertical(10.796875,27)),
+    plateJoint:hatch.some(horizontal(14,12))&&brick.some(horizontal(1,12)),
+    cutJoint:brick.some(vertical(8/3,12.15))&&!brick.some(vertical(8/3,12.05)),
+    siding:hatch.some(horizontal(9.5,12.5)),
+    strayStroke:hatch.some(vertical(9.796875,12.4)),
+    flashing:edges.some(horizontal(20,11.9002)),
+    shade:light.some(([x,y,X,Y])=>y<7.3&&Y<7.3&&Math.abs(x-X)>.25&&Math.abs(y-Y)>.05)
+   }
+  })()`)
+  assert.deepEqual(elevation,{
+   seam:false,ridgeStep:true,plateJoint:true,cutJoint:true,siding:true,strayStroke:false,flashing:true,shade:true
+  })
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
