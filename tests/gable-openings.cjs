@@ -561,6 +561,24 @@ const {chromium}=require('playwright')
    return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.kind==='wall'&&Math.abs(h.point.x-9.796875)<.001)
   })()`),false,'one exterior skin at the junction')
   assert.deepEqual(errors,[])
-  console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment and normals passed')
+  // A lower rear plate should leave the opposite plane and ridge in place.
+  await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();addRoom(-12,-8,24,16,'Wing');addLevel();
+   const wing=addRoofRect(-12,-8,12,8,'gable');
+   Object.assign(wing,{onLv:1,ridge:'x',pitch:8});
+   sel={kind:'roof',id:wing.id};changed();renderInsp()`)
+  const heights=()=>run(`(()=>{
+   const r=RF(sel.id),B=roofBase(r);
+   return [-8,0,8].map(y=>gableTop(r,B,y)-r.th)
+  })()`)
+  const initialPlates=await heights()
+  await page.getByText('Details',{exact:true}).last().click()
+  await page.locator('#rplate-y0').selectOption('0')
+  const lowered=await heights()
+  assert.equal(lowered[0],await run('lvZ(0)+lvH(0)'))
+  assert.deepEqual(lowered.slice(1),initialPlates.slice(1))
+  await page.locator('#rplate-y0').selectOption('')
+  assert.deepEqual(await heights(),initialPlates)
+  assert.deepEqual(errors,[])
+  console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment, normals and independent plates passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

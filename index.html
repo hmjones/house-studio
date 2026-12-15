@@ -1186,7 +1186,7 @@ function hipSweepFaces(r,B,faces,base=RPL(r)+(r.th||0)){
    that side of the roof bears on them, so its eave rises with them. A wall raised along only part of an eave leaves the roof alone. */
 // During a 3D build another story may temporarily occupy M.walls.
 const bearingWalls=i=>SWP?(LVL()[i].walls||[]):levelArr(i,'walls');
-function eaveWalls(r,s){const i=Math.min((r&&r.onLv)||0,LVL().length-1),lh=lvH(i),hz=s[0]==='y',v=r[s],a0=hz?r.x0:r.y0,a1=hz?r.x1:r.y1,span=a1-a0,out=[];if(!(span>.5))return{lh,cov:0,raised:0,ws:out};
+function eaveWalls(r,s,i=Math.min((r&&r.onLv)||0,LVL().length-1)){const lh=lvH(i),hz=s[0]==='y',v=r[s],a0=hz?r.x0:r.y0,a1=hz?r.x1:r.y1,span=a1-a0,out=[];if(!(span>.5))return{lh,cov:0,raised:0,ws:out};
  for(const w of bearingWalls(i)){if(!isExtW(w))continue;const d=dir(w);if(hz?Math.abs(d.y)>.02:Math.abs(d.x)>.02)continue;const wv=hz?w.a.y:w.a.x;if(Math.abs(wv-v)>w.t/2+.6)continue;
   const a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y),ov=Math.min(b,a1)-Math.max(a,a0);if(ov>.5)out.push({w,ov,h:w.ht>0?w.ht:lh})}
  const cov=out.reduce((t,o)=>t+o.ov,0)/span,raised=out.filter(o=>o.h>lh+.01).reduce((t,o)=>t+o.ov,0)/span;return{lh,cov,raised,ws:out}}
@@ -1232,17 +1232,28 @@ function wallPlate(w,li=curLv){
 }
 // Offsets trim the wall independently of the plate that carries the roof.
 function wallHeight(w,li=curLv){return wallPlate(w,li)+(w?.topOffset||0)}
+// A straight gable can spring from a lower story on just one side.
+function splitPlateGable(r){
+ return r.type==='gable'&&!r.porchOf&&!sweepOf(r)&&!Object.values(r.ends||{}).includes('hip')
+}
+function lowerPlate(r,s){
+ const i=r.plateLevels?.[s];
+ if(!Number.isInteger(i)||i<0||i>=Math.min(r.onLv||0,LVL().length-1)||!splitPlateGable(r))return null;
+ const E=eaveWalls(r,s,i);
+ return lvZ(i)+(E.cov>=.8?Math.min(...E.ws.map(o=>o.h)):E.lh)
+}
 function plateRaw(r,s){
  if(roofBearing(r))return 0;
  const E=eaveWalls(r,s);
  if(E.raised<.8)return 0;
  return Math.max(0,Math.min(...E.ws.map(o=>o.h))-E.lh)
 }
-function plateOff(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.type==='shed'))return 0;const o=plateRaw(r,s);if(o<.01||r.type==='shed')return o;
+function plateOff(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.type==='shed'))return 0;const lower=r.plateLevels?lowerPlate(r,s):null;if(lower!=null)return lower-RPL(r);
+ const o=plateRaw(r,s);if(o<.01||r.type==='shed')return o;
  /* a hipped end can't rest on walls of two heights: with hips, the roof only lifts when every wall under it is raised alike */
  const ax=r.ridge==='x'?true:r.ridge==='y'?false:(r.x1-r.x0)>=(r.y1-r.y0),cs=ax?['y0','y1']:['x0','x1'],es=ax?['x0','x1']:['y0','y1'],hips=es.filter(k=>endStyle(r,k)==='hip');
  if(!hips.length)return cs.includes(s)?o:0;return[...cs,...hips].every(k=>Math.abs(plateRaw(r,k)-o)<.01)?o:0}
-const hasPlate=r=>['x0','x1','y0','y1'].some(k=>plateOff(r,k)>.01);
+const hasPlate=r=>['x0','x1','y0','y1'].some(k=>Math.abs(plateOff(r,k))>.01);
 const endStyle=(r,k)=>(r.ends&&r.ends[k])||(r.type==='hip'?'hip':'gable');
 const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r));
 const joinedSide=(B,k)=>B.side===k||(B.sides||[]).includes(k);
@@ -6480,7 +6491,12 @@ function roofEdgesHTML(r,B){B=B||roofBase(r);const nm={y0:'Back',y1:'Front',x0:'
 function roofSidesHTML(r){if(r.type==='shed')return roofEdgesHTML(r);if(r.type!=='gable'&&r.type!=='hip')return'';const B=roofBase(r),nm={y0:'Back',y1:'Front',x0:'Left',x1:'Right'},T=r.join&&RF(r.join),matched=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false,sw=!!sweepOf(r);
  const cs=crossSides(B),es=endSides(B),pv=s=>+(sideP(r,s,B)*12).toFixed(2),lo=B.alongX?B.F.y0:B.F.x0,hi=B.alongX?B.F.y1:B.F.x1,pa=sideP(r,cs[0],B),pb=sideP(r,cs[1],B),oa=plateOff(r,cs[0]),ob=plateOff(r,cs[1]),rg=Math.max(0,Math.min(hi-lo,(ob-oa+pb*(hi-lo))/(pa+pb)));
  let h=`<div class="sec">Slopes</div>`;
- for(const {s} of roofPlanes(r,B))h+=`<div class="f"><label for="rsp-${s}">${nm[s]} slope</label><input type="text" id="rsp-${s}" value="${pv(s)}/12"${matched||sw?' disabled':''}></div>`;
+ for(const {s} of roofPlanes(r,B)){h+=`<div class="f"><label for="rsp-${s}">${nm[s]} slope</label><input type="text" id="rsp-${s}" value="${pv(s)}/12"${matched||sw?' disabled':''}></div>`;
+  if(splitPlateGable(r)&&r.onLv>0&&!matched&&cs.includes(s)&&cs.every(k=>k!==B.side&&!B.wsides.includes(k))){
+   const opts=LVL().slice(0,r.onLv).map((l,i)=>`<option value="${i}"${r.plateLevels?.[s]===i?' selected':''}>${esc(l.name)}</option>`).join('');
+   h+=`<div class="f"><label for="rplate-${s}">${nm[s]} plate</label><select id="rplate-${s}" title="Adjust this slope to keep the ridge in place"><option value="">Follow roof</option>${opts}</select></div>`
+  }
+ }
  h+=`<p class="note">${matched?'Pitch follows the roof it joins.':sw?'A curved roof keeps one pitch per side through its curve settings.':`Each slope bears on the walls under its eave, so the ridge sits where the slopes meet: ${fmt(rg)} from the ${nm[cs[0]].toLowerCase()} wall line, ${fmt((hi-lo)-rg)} from the ${nm[cs[1]].toLowerCase()}. Click a pitch on the plan to edit it.`}</p>`;
  if(r.sp&&Object.keys(r.sp).length&&!matched)h+=`<div class="acts"><button class="btn" id="rspclr">Same pitch all around</button></div>`;
  h+=roofEdgesHTML(r,B);
@@ -6494,6 +6510,23 @@ function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz
   if(near!=null&&Math.abs(f-near)<.2&&(aligned==null||Math.abs(f-near)<Math.abs(aligned-near)))aligned=f;
   if(best==null||(f-best)*sg>0)best=f}return aligned??best}
 function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1']){const el=$('#rsp-'+s);if(el)el.onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.sp={...(r.sp||{})};delete r.sp[s];if(Math.abs(v-(porchHip(r)?sideP(r,s,B)*12:r.pitch))>1e-6)r.sp[s]=v;if(!Object.keys(r.sp).length)delete r.sp;if(porchHip(r))r.__sig=porchSig(r);commit(b)};
+  const level=$('#rplate-'+s);
+  if(level)level.onchange=()=>{
+   // Intersect the current planes before changing the bearing. Only the
+   // selected side gets a new pitch, leaving the opposite plane intact.
+   const other=crossSides(B).find(k=>k!==s),span=Math.abs(B.F[s]-B.F[other]);
+   const p=sideP(r,s,B),q=sideP(r,other,B),o=plateOff(r,s);
+   const run=(span*q+plateOff(r,other)-o)/(p+q);
+   const next={...r,plateLevels:{...r.plateLevels}};
+   if(level.value==='')delete next.plateLevels[s];else next.plateLevels[s]=Number(level.value);
+   const pitch=12*(p*run+o-plateOff(next,s))/run;
+   if(!(run>0&&run<span&&pitch>=1&&pitch<=24)){
+    toast('That plate cannot keep the ridge within the available pitch range.');return renderInsp()
+   }
+   const b=snapshot();
+   if(Object.keys(next.plateLevels).length)r.plateLevels=next.plateLevels;else delete r.plateLevels;
+   r.sp={...r.sp,[s]:pitch};commit(b)
+  };
   bindSeg('rend-'+s,v=>{const E2={...(r.ends||{})};if(v==='wall'){E2[s]='wall';const h=roofWallAt(r,s,true);if(h){const opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[s];if(s.endsWith('0')?h.face<r[opp]-1:h.face>r[opp]+1)r[s]=h.face}}else if(v==='eave'||v==='open')delete E2[s];else E2[s]=v;r.ends=E2;
    /* every free end the same: it is simply that kind of roof */const es=r.type==='gable'||r.type==='hip'?endSides(B):[];if((v==='hip'||v==='gable')&&es.every(k=>(joinedSide(B,k)&&E2[k]!=='wall')||(E2[k]||r.type)===v)){r.type=v;for(const k of es)if(E2[k]===v)delete E2[k]}if(!Object.keys(E2).length)delete r.ends});
   const pe=$('#rpos-'+s);if(pe)pe.onchange=e=>{const v=parseLen(e.target.value);if(!isFinite(v)){toast('Type a distance, like 1 6 or -4');return renderInsp()}const wl=endWallLine(r,s),opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[s];let nv=wl==null?v:(s.endsWith('1')?wl+v:wl-v);
@@ -9674,7 +9707,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
   <p class="note">Joining works like Revit's Join Roof: the side runs into the other roof, the hidden part is trimmed, and valleys form where the planes meet. A roof can run into several roofs, one per side.</p>`;
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
-  if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
+  if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;delete r.plateLevels;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
    r.type=v;delete r.ends;
    if(wall&&v!=='flat'){
     r.ends={[wall]:'wall'};
