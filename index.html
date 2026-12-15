@@ -1641,7 +1641,7 @@ function borrowedWall(w,li){if(li<1||!isExtW(w))return false;const lw=(LVL()[li-
  // the wall below only carries on up where a roof covers it; where the roof has been pulled back, this wall is built on its own
  const T=lvZ(li)+1;for(const t of[.3,L/2,L-.3]){const x=w.a.x+u.x*t,y=w.a.y+u.y*t;if(roofUnder(x,y,T-LVZ)==null)return false}return true}
 // Elevation surface patterns: finish drawn as lines in (s,z) on a face, skipping holes; clip(s,z) can trim to a gable triangle
-function hatch2d(f,s0,s1,z0,z1,holes,top){const out=[],k=f.kind,exp=(f.exp||5)/12;let seed=Math.abs(Math.round((s0*7+z0*13)*100))%997+11;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
+function hatch2d(f,s0,s1,z0,z1,holes,top,axisStart=0){const out=[],k=f.kind,exp=(f.exp||5)/12;let seed=Math.abs(Math.round((s0*7+z0*13)*100))%997+11;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
  const zTop=s=>top?Math.min(z1,top(s)):z1;
  const H=(z,a,b)=>{let segs=[[a,b]];for(const h0 of holes){let h=h0;if(h0.poly){const ch=polyChordY(h0.poly,z);if(!ch)continue;h=[ch[0],ch[1],-1e9,1e9]}if(z>h[2]&&z<h[3])segs=segs.flatMap(([x,y])=>h[1]<=x||h[0]>=y?[[x,y]]:[...(h[0]>x?[[x,h[0]]]:[]),...(h[1]<y?[[h[1],y]]:[])])}
   if(top){/* each course runs right up to the roof line above it: the crossing is found exactly, not to the nearest sample */
@@ -1653,7 +1653,20 @@ function hatch2d(f,s0,s1,z0,z1,holes,top){const out=[],k=f.kind,exp=(f.exp||5)/1
  const zb=typeof LVZ==='number'?LVZ:0,ph=e=>Math.ceil((zb+z0+.02)/e)*e-zb;
  if(k==='lap'||k==='shingle'){for(let z=ph(exp);z<z1-.01;z+=exp)H(z,s0,s1);if(k==='shingle'){let r=0;for(let z=ph(exp)-exp;z<z1-.01;z+=exp,r++){let x=s0+rnd()*.6;while(x<s1){V2(x,Math.max(z,z0),Math.min(z+exp,z1));x+=.35+rnd()*.5}}}}
  else if(k==='bb'){const sp=(f.exp||16)/12,bw=2.5/24;for(let x=s0+sp/2;x<s1;x+=sp){V(x-bw,z0,z1);V(x+bw,z0,z1)}}
- else if(k==='brick'){const ch=8/36,bl=8/12,c0=ph(ch);let r=Math.round((zb+c0)/ch);for(let z=c0;z<z1-.005;z+=ch,r++){H(z,s0,s1)}r=Math.round((zb+c0)/ch)-1;for(let z=c0-ch;z<z1-.005;z+=ch,r++){const za=Math.max(z,z0);for(let x=s0+(r%2?bl/2:0);x<s1;x+=bl)V2(x,za,Math.min(z+ch,z1))}}
+ else if(k==='brick'){
+  // Use the same building origin as the 3D running bond across split walls,
+  // the strip above a bump-out and the gable (already in world coordinates).
+  const ch=8/36,bl=8/12;
+  let r=Math.floor((zb+z0)/ch+1e-6);
+  for(let z=r*ch-zb;z<z1-.005;z+=ch,r++){
+   // The lower wall stops short of its top edge. Include a joint exactly
+   // on the plate in the face that continues up to the roof.
+   if(z>z0+.005||(top&&Math.abs(z-z0)<1e-6))H(z,s0,s1);
+   const offset=(r%2?bl/2:0)-axisStart;
+   const x0=offset+bl*(Math.floor((s0-offset)/bl+1e-6)+1);
+   for(let x=x0;x<s1-1e-6;x+=bl)V2(x,Math.max(z,z0),Math.min(z+ch,z1))
+  }
+ }
  else if(k==='stone'){let z=z0;while(z<z1-.05){const ch=Math.min(z1-z,.45+rnd()*.7);H(z+ch,s0,s1);let x=s0+rnd()*.8;while(x<s1){V2(x,z,z+ch);x+=.8+rnd()*1.6}z+=ch}}
  function V2(x,a,b){if(x<=s0||x>=s1)return;for(const h of holes){if(h.poly){const ch=polyChordX(h.poly,x);if(ch&&b>ch[0]&&a<ch[1])return;continue}if(x>h[0]&&x<h[1]&&b>h[2]&&a<h[3])return}const t=zTop(x);if(a>=t)return;out.push(x,a,x,Math.min(b,t))}
  return out}
@@ -9335,7 +9348,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      }
      if(elev&&WF&&wty.finish){
       const courses=(map,x0,x1,z,holes)=>{
-       const values=hatch2d(wty.finish,x0,x1,0,z,holes),pts=[];
+       const values=hatch2d(wty.finish,x0,x1,0,z,holes,null,map===back?WF.axisStart:0),pts=[];
        for(let i=0;i<values.length;i+=2)pts.push(...map(values[i],values[i+1]));
        if(!pts.length)return;
        const geo=new THREE.BufferGeometry();
@@ -9374,7 +9387,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(!GHOSTW&&elev&&WF&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'){const ex=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'){const G=o.R;return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;if(String(o.id).startsWith('dw'))return[a,b,o.sill,1e3];return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
-    const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>{const a=Math.max(e0s,r0),b=Math.min(e1s,r1);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0,HT,holes,CLIP?(q=>{/* upper-floor walls stop under the roof, and so do their courses */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=ruF(px,py,-50,false);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null):[]}),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
+    const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>{const a=Math.max(e0s,r0),b=Math.min(e1s,r1);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0,HT,holes,CLIP?(q=>{/* upper-floor walls stop under the roof, and so do their courses */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=ruF(px,py,-50,false);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]}),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
     const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
   // exterior walls rise to meet the roof above them (Revit's Attach Top), so porches and catslides close up
   if(WF&&autoTop(w)&&!CLIP&&!GEW.has(w.id)&&!(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))){const ex2=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
@@ -9422,23 +9435,25 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      /* a wall dormer's window through this wall: its sides and sill are lined, so the wall's thickness reads as a reveal */
      for(const h of DHO.filter(h=>h.wallId===w.id&&h.sill!=null)){const zb2=Math.max(H,h.sill);for(const c of[h.s0,h.s1]){if(c<a||c>b)continue;/* the jamb runs the window's full height in one piece */const zt2=h.head!=null?h.head:H;if(zt2<=zb2+.01)continue;V2.push(...P2(c,zb2,eo),...P2(c,zt2,eo),...P2(c,zt2,io),...P2(c,zb2,eo),...P2(c,zt2,io),...P2(c,zb2,io))}
       if(zb2>H+.01&&h.s1>a&&h.s0<b){const c0=Math.max(a,h.s0),c1=Math.min(b,h.s1);V2.push(...P2(c0,zb2,eo),...P2(c1,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,io))}}
-     if(elev&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'&&tt.some(t=>t>H+.3)){const top=q=>{let i=0;while(i<ss.length-2&&ss[i+1]<q)i++;const f=(q-ss[i])/((ss[i+1]-ss[i])||1);return tt[i]+(tt[i+1]-tt[i])*Math.max(0,Math.min(1,f))};const hs=hatch2d(wty.finish,a,b,H,Math.max(...tt),[...hiO.map(([o0,o1,zt,zb2,rp])=>rp||[o0-.32,o1+.32,zb2>H+.01?zb2-.4:H-1,zt+.55]),...gvHatchHoles(w,LI)],top);for(let i=0;i<hs.length;i+=2)HPf.push(...P2(hs[i],hs[i+1],xs*(w.t/2+.012)))}}
+     if(elev&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'&&tt.some(t=>t>H+.3)){const top=q=>{let i=0;while(i<ss.length-2&&ss[i+1]<q)i++;const f=(q-ss[i])/((ss[i+1]-ss[i])||1);return tt[i]+(tt[i+1]-tt[i])*Math.max(0,Math.min(1,f))};const hs=hatch2d(wty.finish,a,b,H,Math.max(...tt),[...hiO.map(([o0,o1,zt,zb2,rp])=>rp||[o0-.32,o1+.32,zb2>H+.01?zb2-.4:H-1,zt+.55]),...gvHatchHoles(w,LI)],top,WF.axisStart);for(let i=0;i<hs.length;i+=2)HPf.push(...P2(hs[i],hs[i+1],xs*(w.t/2+.012)))}}
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}
     if(HPf.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HPf,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}}
   WF=null}TAG=null;H=H0;
- // Fill the strip of the house exposed when a bump-out drops below its floor's plate.
- // Use the two mitered wall ends for the width and the adjoining finish for the courses.
+ // Close the gap above a lower bump-out up to the adjoining walls' plate.
+ // Their height can differ from the level default, e.g. a raised garage.
  for(const r of M.roofs){
   if((r.onLv||0)!==LI)continue;
   const bearing=roofBearing(r),back=bearing?.back;
-  if(!back||bearing.height>=H0-.001)continue;
+  if(!back)continue;
   const ax=back[0],q=ax==='x'?'y':'x',sg=back[1]==='0'?1:-1;
   const returns=M.walls.filter(w=>bearing.walls.has(w.id)&&Math.abs(dir(w)[ax])>.99);
   const ends=returns.flatMap(w=>[w.a,w.b]).filter(p=>Math.abs(p[ax]-r[back])<1).sort((a,b)=>a[q]-b[q]);
   if(ends.length!==2)continue;
   const flanks=ends.map(p=>M.walls.find(w=>isExtW(w)&&Math.abs(dir(w)[q])>.99&&[w.a,w.b].some(a=>Math.hypot(a.x-p.x,a.y-p.y)<.01)));
   if(flanks.some(w=>!w)||flanks[0]===flanks[1])continue;
-  const w=flanks[0],ty=exWallType(WT(w.type),w),z=bearing.height;
+  const plate=Math.min(...flanks.map(w=>wallHeight(w,LI))),z=bearing.height;
+  if(z>=plate-.001)continue;
+  const w=flanks[0],ty=exWallType(WT(w.type),w);
   const u=dir(w),n={x:-u.y,y:u.x},xs=sg*n[ax],d=w.a[ax]+sg*w.t/2;
   const endsAt=(x,i)=>wallShape(x).slice().sort((a,b)=>Math.abs(a[q]-ends[i][q])-Math.abs(b[q]-ends[i][q])).slice(0,2).sort((a,b)=>sg*(b[ax]-a[ax]));
   const [[a,b],[c,h]]=flanks.map(endsAt);
@@ -9447,9 +9462,11 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   WF={w,u,n,xs,masonry:isMasonry(ty),axisSign:Math.sign(u[q]),axisStart:w.a[q]*u[q],runs:[[s0,s1]],mat:elev?m.wall:finishTex(ty.finish,false)};
   const poly=[a,c,h,b];
   if(xs*u[q]<0)poly.reverse();
-  prism(poly,z,H0,m.wall,H0);
+  H=plate;
+  prism(poly,z,plate,m.wall,plate);
+  H=H0;
   if(elev&&ty.finish.kind!=='paint'&&ty.finish.kind!=='stucco'){
-   const hs=hatch2d(ty.finish,s0,s1,z,H0,[]),pts=[];
+   const hs=hatch2d(ty.finish,s0,s1,z,plate,[],null,WF.axisStart),pts=[];
    for(let j=0;j<hs.length;j+=2){
     const t=w.a[q]+u[q]*hs[j],off=d+sg*.012;
     pts.push(...(ax==='x'?[off,hs[j+1],t]:[t,hs[j+1],off]))

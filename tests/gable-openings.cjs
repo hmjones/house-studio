@@ -125,11 +125,11 @@ const {chromium}=require('playwright')
    }
    Object.assign(M.roofs[1],{type:'hip',join:null,ridge:'x',ends:{y0:'wall'},pitch:6});
    sel=null;INK=false;LOOK='color';changed();build3dMain()`)
-  const faces=async(side,q,kind='gable',match=true)=>{
+  const faces=async(side,q,kind='gable',match=true,plate=9)=>{
    const [lower,upper]=await run(`(()=>{
     const ax='${side[0]}',sign=${side.endsWith('1')?1:-1},q=${q};
     R3.group.updateMatrixWorld(true);
-    return [8.9,9.1].map(y=>{
+    return [${plate}-.1,${plate}+.1].map(y=>{
      const origin=ax==='x'?new THREE.Vector3(sign*30,y,q):new THREE.Vector3(q,y,30*sign);
      const outward=ax==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign);
      const ray=new THREE.Raycaster(origin,outward.clone().negate());
@@ -222,6 +222,31 @@ const {chromium}=require('playwright')
   assert.deepEqual(await plates(),[10.5,8])
   await run('undo()')
   assert.deepEqual(await plates(),[10.5,9])
+  // Raising the five walls around a garage moves its gable above the level
+  // default. The two shoulders and the center over the lower hip still close.
+  await run(`pickItems(M.walls.filter(w=>Math.max(w.a.y,w.b.y)<=14.001).map(w=>({kind:'wall',id:w.id})))`)
+  assert.equal(await run('sel.ids.length'),5)
+  await height("12'")
+  assert.deepEqual(await plates(),[12,9])
+  // Compare the underlying finishes without the selection highlight.
+  await run('sel=null;changedSel();build3dMain()')
+  for(const x of [-2.8,0,2.8]){
+   const [kind,z]=await rayAt(x,11.9)
+   assert.ok(kind==='wall'&&Math.abs(z-14.464)<.002,'raised garage wall closes above the hip at '+x)
+   await faces('y1',x,'gable',true,12)
+  }
+  // A 12' plate falls exactly on a mortar joint. The strip and gable
+  // must read as one wall even though the strip uses local coordinates.
+  const courses=await run(`(()=>{
+   const brick={kind:'brick'},top=()=>13
+   const joints=(a,b,origin)=>hatch2d(brick,-3.5-origin,3.5-origin,a,b,[],top,origin)
+    .map((v,i)=>Math.round((i%2?v:v+origin)*10000)||0)
+   return [joints(11,13,0),[...joints(11,12,5.5),...joints(12,13,0)]]
+  })()`)
+  assert.deepEqual(courses[1],courses[0],'continuous brick courses over the bump-out in elevation')
+  await run('undo();build3dMain()')
+  assert.deepEqual(await plates(),[10.5,9])
+  assert.equal((await rayAt(2.8,11.9))[0],'gable')
   // The default joined gable wing needs its own lower starting height, too.
   await run(`Object.assign(M.roofs[1],{type:'gable',join:M.roofs[0].id,ridge:'auto',pitch:14});
    delete M.roofs[1].ends;build3dMain()`)
