@@ -430,6 +430,47 @@ const {chromium}=require('playwright')
    assert.ok(kind==='wall'&&Math.abs(z+14.464)<.002,'rear brick reaches the rake at '+x)
   }
   await checkGable()
+  // The roof renders from Level 1, while the gable window belongs to Level 2.
+  // Its shutters must be present on the exterior of the brick in both cases.
+  await run(`switchLevel(0);addOpening('window',0,-14,3,{h:4,sill:3,shut:'board',shc:'#455652'});
+   switchLevel(1);INK=false;LOOK='color';sel={kind:'opening',id:M.openings[0].id};changed();changedSel()`)
+  await page.locator('#osh .sxb').click()
+  await page.locator('#osh [data-v=louvered]').click()
+  await pause()
+  assert.equal(await page.locator('#insp [data-shc]').count(),0)
+  const checkShutters=async()=>{
+   await run('build3dMain()')
+   const [half,y]=await run('(()=>{const o=levelArr(1,"openings")[0];return [o.w/2,lvZ(1)+o.sill+1]})()')
+   for(const x of [-half-.08,half+.08]){
+    const [kind,z]=await rayAt(x,y)
+    assert.ok(kind==='opening'&&z>14.5,'gable shutter outside the brick at '+x)
+   }
+  }
+  await checkShutters()
+  await page.locator('#insp .prop-tabs button',{hasText:'Materials'}).click()
+  const paint=page.locator('#insp [data-finish="project:shutters"]')
+  assert.match(await paint.innerText(),/Mixed colors/)
+  await paint.click()
+  await page.locator('#ex-hex').fill('#567067')
+  await page.waitForFunction(()=>window.check("R3.m.shutter.color.clone().convertLinearToSRGB().getHexString()==='567067'"))
+  await page.keyboard.press('Escape')
+  const savedColors=()=>run("[levelArr(0,'openings')[0].shc||null,M.exteriorMaterials?.shutters?.color||null]")
+  assert.deepEqual(await savedColors(),['#455652',null])
+  await page.locator('#insp .ex-palette').click()
+  await page.locator('dialog [data-finish="project:shutters"]').click()
+  await page.locator('#ex-hex').fill('#567067')
+  await page.locator('.ex-apply').click()
+  assert.deepEqual(await savedColors(),[null,'#567067'])
+  await run('undo()')
+  assert.deepEqual(await savedColors(),['#455652',null])
+  await run('redo();saveNow();openProject(PID);switchLevel(0);setMode("3d")')
+  await checkShutters()
+  assert.deepEqual(await run(`(()=>{
+   const ids=new Set()
+   R3.group.traverse(m=>{if(m.isMesh&&m.userData.base===R3.m.shutter)ids.add(m.userData.tag.id)})
+   return [R3.m.shutter.color.clone().convertLinearToSRGB().getHexString(),ids.size,levelArr(0,'openings')[0].shut,levelArr(1,'openings')[0].shut]
+  })()`),['567067',2,'board','louvered'])
+  await run('switchLevel(1)')
   await run('sel={kind:"roof",id:M.roofs[0].id};delSel()')
   assert.equal(await run('M.openings.length'),0,'deleting the roof removes its hosted windows')
   assert.deepEqual(errors,[])

@@ -1359,7 +1359,7 @@ function fmtIn(x){const w=Math.floor(x+1e-6),f=Math.round((x-w)*16);if(f===0)ret
 // exterior finish textures, drawn on a canvas; uv is in feet so one tile = tw by th feet
 // Exterior finish choices live on the project, wall type or individual part.
 // A finish changes the surface only. Thickness, exposure and air space stay with construction.
-const EX_LABELS={brick:'Brick',stone:'Stone',roof:'Roof covering',lap:'Lap siding',bb:'Board and batten',shingle:'Shingle siding',stucco:'Stucco',paint:'Paint',trim:'Exterior trim',parged:'Parged block',deck:'Porch floor',frame:'Bracket finish'};
+const EX_LABELS={brick:'Brick',stone:'Stone',roof:'Roof covering',lap:'Lap siding',bb:'Board and batten',shingle:'Shingle siding',stucco:'Stucco',paint:'Paint',trim:'Exterior trim',shutters:'Shutters',parged:'Parged block',deck:'Porch floor',frame:'Bracket finish'};
 const EX_CATALOG={
  brick:[['Antique red','#94584a'],['Reclaimed','#874f3c','reclaimed'],['Old Virginia','#7a463a'],['Whitewashed','#d1bca8','wash'],['Painted white','#ebe7df','painted'],['Buff','#bea17e'],['Weathered taupe','#a18a7b'],['Charcoal','#514b47']],
  stone:[['Limewashed fieldstone','#c9c2b4','lime'],['Tennessee fieldstone','#aa927a','field'],['Indiana limestone','#ded6c6','cut'],['Gray cobble','#a7a296','cobble'],['Sand ledgestone','#c8ad8e','ledge'],['Blue ledgestone','#85898c','ledge']],
@@ -1374,7 +1374,10 @@ const EX_CATALOG={
  frame:[['Match trim','#f9f7f1','paint'],['Dark oak','#715340','wood'],['Charcoal','#292c32','black']]
 };
 const EX_MORTARS=[['Natural',''],['Warm white','#e9e1d3'],['Sand','#cfb999'],['Cool gray','#aaa9a5'],['Charcoal','#544f4c']];
+// Shutters have their own project setting but share saved paints with My Materials.
+const SHUTTER_PAINTS=[['Charcoal','#2e3236'],['Forest green','#1f3b2d'],['Navy','#2b3a4f'],['Oxblood','#5a2e2b'],['Warm white','#f3f1ec'],['Sage gray','#8a8f86']].map(([name,color])=>({kind:'paint',name,color}));
 function exteriorOptions(kind){
+ if(kind==='shutters')return SHUTTER_PAINTS;
  const list=kind==='deck'?[['Standard','#bdb6aa',''],...Object.entries(FLOOR_FIN).filter(([id])=>id!=='carpet').map(([id,[col,name]])=>[name,col,id])]:EX_CATALOG[kind];
  if(kind==='frame')return list.map(([name,color,pattern])=>({kind,name,color:pattern==='paint'?exProject('trim').value.color:color,pattern}));
  return list.map(([name,color,pattern])=>({kind,name,color,pattern}))
@@ -1382,10 +1385,23 @@ function exteriorOptions(kind){
 let exPreview=null,exDialog=null;
 // Keep the many intermediate colors from dragging a picker out of the permanent GPU cache.
 const exPreviewCleanup=[],exSamples=new Map();
+function legacyShutterFinish(){
+ const colors=new Set(),base=SHUTTER_PAINTS[0];
+ for(let i=0;i<LVL().length;i++)for(const o of levelArr(i,'openings')){
+  if(o.shut&&o.shut!=='none')colors.add(o.shc||base.color)
+ }
+ if(colors.size>1)return {...base,name:'Mixed colors'};
+ const [color]=colors;
+ if(!color||color===base.color)return null;
+ return SHUTTER_PAINTS.find(f=>f.color===color)||{kind:'paint',name:'Custom paint',color}
+}
 function exProject(kind){
  const base=exteriorOptions(kind)[0],key='project:'+kind;
- const own=M.exteriorMaterials?.[kind];
- return exChoice(key,kind,'Project '+EX_LABELS[kind].toLowerCase(),base,own,f=>{
+ const own=M.exteriorMaterials?.[kind]||(kind==='shutters'?legacyShutterFinish():null);
+ return exChoice(key,base.kind,'Project '+EX_LABELS[kind].toLowerCase(),base,own,f=>{
+  // Old projects keep their individual colors until the first shared edit.
+  // This runs inside the same undo step as applying or resetting the paint.
+  if(kind==='shutters')for(let i=0;i<LVL().length;i++)for(const o of levelArr(i,'openings'))delete o.shc;
   if(f)(M.exteriorMaterials??={})[kind]=f;
   else if(M.exteriorMaterials){delete M.exteriorMaterials[kind];if(!Object.keys(M.exteriorMaterials).length)delete M.exteriorMaterials}
  },'Original finish')
@@ -4993,7 +5009,11 @@ function doorPlan(o,g,L,off,col){const{w,p0,p1}=g,t=dType(o),sd=o.side||1,T=w.t/
 
 // shutters: a narrow window gets one, its full width; a wider one a pair, each half
 // how far a facade runs past a wall's own ends: the walls continuing it in line, and the openings along it
-function facadeRun(w){const u=dir(w),n={x:-u.y,y:u.x},on=p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y)<.05,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999,sOf=p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
+function facadeRun(w){
+ // A generated gable can host windows from several floors. Compare their
+ // clearances in the same coordinates as the window being drawn.
+ if(w.gable)return {lo:0,hi:w.gable.P.L,ops:gableWindows(w.id,w.gable.li).map(o=>({o,s0:o.s-o.w/2,s1:o.s+o.w/2}))};
+ const u=dir(w),n={x:-u.y,y:u.x},on=p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y)<.05,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999,sOf=p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
  const ch=new Set([w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(ch.has(x)||!par(x)||!on(x.a)||!on(x.b))continue;if([...ch].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<.05)))){ch.add(x);grew=true}}}
  let lo=1e9,hi=-1e9;const ops=[];for(const c of ch){for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}const cu=dir(c);for(const o of M.openings)if(o.wallId===c.id){const cs=sOf({x:c.a.x+cu.x*o.s,y:c.a.y+cu.y*o.s});ops.push({o,s0:cs-o.w/2,s1:cs+o.w/2})}}return{lo,hi,ops}}
 // gutters: per roof, K-style with rectangular 2x3 downspouts or half round with 3" round downspouts
@@ -5156,16 +5176,29 @@ function eaveRunsFB(faces,E,F){const runs=[];
   const ax=sd.k[0]==='x'?1:0,a=Math.min(p[ax],q[ax]),b=Math.max(p[ax],q[ax]),ov=Math.max(0,Math.abs(E[sd.k]-F[sd.k]));const pl=plane3(f[0],f[1],f[2]);runs.push({k:sd.k,o:sd.o,ax,v:E[sd.k],a,b,z:p[2],ov,m:pl?Math.max(0,-(pl.a*sd.o.x+pl.b*sd.o.y)):0})}}
  // pieces of one eave (a swept or split slope) join into one run
  runs.sort((m,n)=>m.k<n.k?-1:m.k>n.k?1:m.z-n.z||m.a-n.a);const out=[];for(const q of runs){const l=out[out.length-1];if(l&&l.k===q.k&&Math.abs(l.z-q.z)<.02&&q.a<=l.b+.05)l.b=Math.max(l.b,q.b);else out.push({...q})}return out}
-const SHUT_STY=[['none','None'],['louvered','Louvered'],['board','Board and batten']],SHUT_COL=['#2e3236','#1f3b2d','#2b3a4f','#5a2e2b','#f3f1ec','#8a8f86'];
+const SHUT_STY=[['none','None'],['louvered','Louvered'],['board','Board and batten']];
 // a narrow window gets one shutter its full width, a wider one a pair of halves; stacked units (a transom over a window) each get their own shutters
 const shutOne=o=>o.w<2.5;
-function shutPlan(o,w){const u=w&&dir(w),xs=w?extSide(w,{x:-u.y,y:u.x}):1,p=(o.shside==='left'?-1:1)*xs;// left and right as seen from outside
+function shutPlan(o,w){const u=w&&dir(w),xs=w?.gable?.P.sd??(w?extSide(w,{x:-u.y,y:u.x}):1),p=(o.shside==='left'?-1:1)*xs;// left and right as seen from outside
  const k=1/12;return shutOne(o)?[{sd:p,ws:[o.w-k]}]:[{sd:-1,ws:[o.w/2-k]},{sd:1,ws:[o.w/2-k]}]}// an inch shy of the opening, so a closed pair clears the stops
 const shutTot=q=>q.ws.reduce((x,y)=>x+y,0),shutPairs=o=>shutPlan(o).length>1;
 // which sides actually get shutters: hinged at the opening edge, they need open wall beside the window, clear of corners, other openings and their shutters. A pair goes up together or not at all; a single tries the other side
-function shutFit(o,w){if(!o.shut||o.shut==='none'||!w)return[];const FR=facadeRun(w),me=FR.ops.find(q=>q.o===o);if(!me)return[];const CW=.29,gap=.04,PL=shutPlan(o,w);
- const zone=q=>{if(q.o.type==='window'&&q.o.shut&&q.o.shut!=='none'){const qw=W(q.o.wallId),fl=qw&&(dir(qw).x*dir(w).x+dir(qw).y*dir(w).y)<0?-1:1,P2=shutPlan(q.o,qw),l=P2.find(x=>x.sd*fl<0),r=P2.find(x=>x.sd*fl>0);return[q.s0-Math.max(CW,l?shutTot(l):0),q.s1+Math.max(CW,r?shutTot(r):0)]}const ex=q.o.type==='window'?CW:.3;return[q.s0-ex,q.s1+ex]};
- const fits=(sd,T)=>{const x0=sd<0?me.s0-T:me.s1,x1=x0+T;if(x0<FR.lo+.05||x1>FR.hi-.05)return false;return!FR.ops.some(q=>{if(q.o===o)return false;const[z0,z1]=zone(q);return z0<x1+gap&&z1>x0-gap})};
+function shutFit(o,w){if(!o.shut||o.shut==='none'||!w)return[];
+ // Projecting a sill to the roof level produces a copy of the saved opening.
+ const FR=facadeRun(w),me=FR.ops.find(q=>q.o===o||o.id&&q.o.id===o.id);
+ if(!me)return[];
+ const CW=.29,gap=.04,PL=shutPlan(o,w);
+ const zone=q=>{if(q.o.type==='window'&&q.o.shut&&q.o.shut!=='none'){const qw=w.gable?w:W(q.o.wallId),fl=qw&&(dir(qw).x*dir(w).x+dir(qw).y*dir(w).y)<0?-1:1,P2=shutPlan(q.o,qw),l=P2.find(x=>x.sd*fl<0),r=P2.find(x=>x.sd*fl>0);return[q.s0-Math.max(CW,l?shutTot(l):0),q.s1+Math.max(CW,r?shutTot(r):0)]}const ex=q.o.type==='window'?CW:.3;return[q.s0-ex,q.s1+ex]};
+ const fits=(sd,T)=>{
+  const x0=sd<0?me.s0-T:me.s1,x1=x0+T;
+  if(x0<FR.lo+.05||x1>FR.hi-.05)return false;
+  if(w.gable&&Math.min(w.gable.P.at(x0),w.gable.P.at(x1))<o.sill+o.h)return false;
+  return !FR.ops.some(q=>{
+   if(q===me)return false;
+   if(w.gable&&(q.o.sill>=o.sill+o.h+gap||o.sill>=q.o.sill+q.o.h+gap))return false;
+   const[z0,z1]=zone(q);return z0<x1+gap&&z1>x0-gap
+  })
+ };
  if(PL.length>1)return PL.every(q=>fits(q.sd,shutTot(q)))?PL:[];const q=PL[0];return fits(q.sd,shutTot(q))?[q]:fits(-q.sd,shutTot(q))?[{sd:-q.sd,ws:q.ws}]:[]}
 /* ------------------------------------------------------------------ door and window schedule */
 function levelArr(i,k){return i===curLv?(M[k]||[]):(LVL()[i][k]||[])}
@@ -6110,7 +6143,7 @@ function openingSVG(o,cls=''){const g=openingGeo(o);if(!g)return'';const{w,u,n,p
  const col=cls?'#2f55d4':'#1d1e20';
  s+=L(off(p0,w.t/2),off(p0,-w.t/2),1.2,col)+L(off(p1,w.t/2),off(p1,-w.t/2),1.2,col);
  if(o.type==='window'){s+=L(off(p0,w.t/2),off(p1,w.t/2),.9,col)+L(off(p0,-w.t/2),off(p1,-w.t/2),.9,col)+L(p0,p1,.7,col);
-  if(o.shut&&o.shut!=='none'){const xs=extSide(w,n),k=xs*(w.t/2+.14),du={x:(p1.x-p0.x)/o.w,y:(p1.y-p0.y)/o.w},at=(p,d)=>({x:p.x+du.x*d,y:p.y+du.y*d});
+  if(o.shut&&o.shut!=='none'){const xs=w.gable?.P.sd??extSide(w,n),k=xs*(w.t/2+.14),du={x:(p1.x-p0.x)/o.w,y:(p1.y-p0.y)/o.w},at=(p,d)=>({x:p.x+du.x*d,y:p.y+du.y*d});
    for(const q of shutFit(o,w)){let e=q.sd<0?p0:p1;for(const W2 of q.ws){const f=at(e,q.sd*W2);s+=L(off(e,k),off(f,k),2.4,col)+L(off(f,k*.8),off(f,k*1.2),.8,col);e=f}}}const ux=unitsOf(o).ux;for(let i=1;i<ux;i++){const f=i/ux,pm={x:p0.x+(p1.x-p0.x)*f,y:p0.y+(p1.y-p0.y)*f};s+=L(off(pm,w.t/2),off(pm,-w.t/2),1.1,col)}}
  else if(o.type==='door'&&o.rec&&recGeo(o,w,recH())){const G=recGeo(o,w,recH()),xs=extSide(w,n),Pw=(s2,e)=>({x:w.a.x+u.x*s2+n.x*xs*e,y:w.a.y+u.y*s2+n.y*xs*e}),ins=.8/view.s,Q=[Pw(G.a+ins,G.eb+ins),Pw(G.b-ins,G.eb+ins),Pw(G.b-ins,w.t/2),Pw(G.a+ins,w.t/2)];
   /* a recessed entry: the hole through the wall is drawn with the walls; here its floor, the head overhead (dashed) and the door at the back */
@@ -6935,17 +6968,19 @@ function openFinishes(initial){
  function palette(){
   const body=libraryTabs(header('Materials','Exterior finishes',initial?()=>picker(initial):null));
   body.innerHTML='<p class="ex-help">Choose a finish to update all linked surfaces. Individual overrides stay in place.</p>';
-  for(const [title,keys]of [['Siding and trim',['trim','lap','bb','shingle','stucco','paint']],['Masonry',['brick','stone','parged']],['Roof and porch',['roof','deck']]]){
+  for(const [title,keys]of [['Siding and trim',['trim','shutters','lap','bb','shingle','stucco','paint']],['Masonry',['brick','stone','parged']],['Roof and porch',['roof','deck']]]){
    const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div);
    for(const k of keys){const s=exProject(k);body.append(exRow(s,EX_LABELS[k],()=>picker(s,palette)))}
   }
  }
  function picker(s,back,record=null){
   const project=s.key.startsWith('project:'),k=s.kind;
-  const content=header(EX_LABELS[k],record?'Edit saved material':project?'Project materials':s.scope,back);
+  const slot=s.key==='project:shutters'?'shutters':k;
+  const content=header(EX_LABELS[slot],record?'Edit saved material':project?'Project materials':s.scope,back);
   const body=record||k==='frame'||k==='deck'?content:libraryTabs(content,s,()=>revert());
   const help=document.createElement('p');help.className='ex-help';
-  help.textContent=k==='trim'?'Updates exterior casings, roof trim and painted porch trim throughout the project.':
+  help.textContent=slot==='shutters'?'Updates every shutter in the project. Choose the style and side on each window.':
+   k==='trim'?'Updates exterior casings, roof trim and painted porch trim throughout the project.':
    project?'Applies to every linked '+(k==='roof'?'roof.':k==='brick'?'brick surface, including rowlocks.':EX_LABELS[k].toLowerCase()+' surface.'):
    s.scope==='Wall type'?'Updates walls of this type that use the shared finish.':
    s.own?'This finish is independent. Use '+s.source.toLowerCase()+' to restore the link.':'Using '+s.source.toLowerCase()+'. Choose a finish to override it here.';
@@ -6958,7 +6993,7 @@ function openFinishes(initial){
   let draft={...s.value},custom=null,hovered=null;
   const revert=()=>preview(custom&&custom.querySelector('.ex-draft')?.hidden===false&&(custom.tagName!=='DETAILS'||custom.open)?s:null,draft);
   const choose=f=>close(s,f);
-  for(const f of record?[]:exteriorOptions(k)){
+  for(const f of record?[]:exteriorOptions(slot)){
    const b=exButton(f.name,()=>choose(f),'ex-card');b.dataset.name=f.name;
    b.setAttribute('aria-pressed',f.name===s.value.name&&f.color===s.value.color&&!s.value.mortar);
    b.prepend(exSample(f));grid.append(b);
@@ -7103,6 +7138,7 @@ function exteriorPages(materials,k,pr,whole){
  if(['opening','dwin'].includes(k)){
   const o=k==='opening'&&M.openings.find(o=>o.id===sel.id);
   if(o&&panelGarage(o))add(garageFinish(o),'Door paint');
+  if(o?.type==='window'&&o.shut&&o.shut!=='none')add(exProject('shutters'),'Project shutters');
   if(k==='dwin'||o&&W(o.wallId)&&isExtW(W(o.wallId)))add(exProject('trim'),'Project exterior trim')
  }else if(k==='ppost'||k==='post'||materials.querySelector('.ex-row')&&['wall','roof','gable','dgroup','dormer','dwall','room','pbeam','pbracket','prail'].includes(k))add(exProject('trim'),'Project exterior trim');
  if(materials.querySelector('.ex-row'))materials.append(exPalette())
@@ -8046,7 +8082,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${o.type==='opening'?`<div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>`:''}
   ${isW?`<div class="f"><label>Style</label>${segHTML('ost',[['dh','Double hung'],['casement','Casement'],['round','Round']],o.style||'dh')}</div>
   <div class="f"><label>Shutters</label>${segHTML('osh',SHUT_STY,o.shut||'none')}</div>
-  ${o.shut&&o.shut!=='none'?`${shutOne(o)?`<div class="f"><label>Shutter side</label>${segHTML('oshs',[['left','Left'],['right','Right']],o.shside||'right')}</div>`:''}<div class="f"><label>Shutter color</label><div class="swrow">${SHUT_COL.map(x=>`<button class="swc" data-shc="${x}" style="background:${x}" aria-pressed="${x===(o.shc||'#2e3236')}" aria-label="Color ${x}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 10px">${(()=>{const PL=shutPlan(o,W(o.wallId)),n2=PL.reduce((x,q)=>x+q.ws.length,0),ux=unitsOf(o).ux,ok=shutFit(o,W(o.wallId)).length;const uy=unitsOf(o).uy;return ok?`${uy>1?`${n2>1?'A pair':'One shutter'} for each of the ${uy} stacked units, ${fmt(shutTot(PL[0]))} wide`:shutOne(o)?`One shutter, ${fmt(o.w-1/12)} wide, covers this narrow window`:`A pair, each ${fmt(o.w/2-1/12)} wide`}, ${fmt(o.h)} tall, hinged at the window opening.`:`No room for ${n2>1?'these shutters':'a shutter'} here: ${PL.map(q=>`${fmt(shutTot(q))} of clear wall on the ${q.sd<0?'left':'right'}`).join(' and ')}, past corners and other windows.`})()}</p>`:''}`:''}
+  ${o.shut&&o.shut!=='none'?`${shutOne(o)?`<div class="f"><label>Shutter side</label>${segHTML('oshs',[['left','Left'],['right','Right']],o.shside||'right')}</div>`:''}<p class="note" style="margin:-2px 0 10px">${(()=>{const PL=shutPlan(o,W(o.wallId)),n2=PL.reduce((x,q)=>x+q.ws.length,0),ux=unitsOf(o).ux,ok=shutFit(o,W(o.wallId)).length;const uy=unitsOf(o).uy;return ok?`${uy>1?`${n2>1?'A pair':'One shutter'} for each of the ${uy} stacked units, ${fmt(shutTot(PL[0]))} wide`:shutOne(o)?`One shutter, ${fmt(o.w-1/12)} wide, covers this narrow window`:`A pair, each ${fmt(o.w/2-1/12)} wide`}, ${fmt(o.h)} tall, hinged at the window opening.`:`No room for ${n2>1?'these shutters':'a shutter'} here: ${PL.map(q=>`${fmt(shutTot(q))} of clear wall on the ${q.sd<0?'left':'right'}`).join(' and ')}, past corners and other windows.`})()}</p>`:''}`:''}
   <div class="f"><label for="ow">Width</label><input type="text" id="ow" value="${esc(fmt(o.w))}" placeholder="3 6 = 3'-6&quot;"></div>
   <div class="f"><label for="oh">Height</label><input type="text" id="oh" value="${esc(fmt(o.h))}"></div>
   ${garageDoor(o)?garageOffsetHTML(o):''}
@@ -8063,7 +8099,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts">${isW?`<button class="btn" id="wdup" title="Duplicate window (${MOD}D)">Duplicate</button>`:''}${o.type==='door'&&dT.fam!=='garage'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
   if(isW)$('#wdup').onclick=()=>duplicateWindow(o);
   if(garageDoor(o))bindGarageOffset(o);
-  bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});insp.querySelectorAll('[data-shc]').forEach(x=>x.onclick=()=>{const bb=snapshot();o.shc=x.dataset.shc;commit(bb)});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;if(DLOPEN)DLCAT=dT.cat;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v;if(garageDoor(o))o.sill=garageLimit(o,W(o.wallId),o.sill||0)});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
+  bindSeg('ot',v=>{o.type=v;o.h=DEF[v].h;o.sill=DEF[v].sill||0});bindRecInsp(o);bindSeg('osh',v=>{o.shut=v});bindSeg('oshs',v=>{o.shside=v});if(dT){$('#dtpick').onclick=()=>{DLOPEN=!DLOPEN;if(DLOPEN)DLCAT=dT.cat;renderInsp()};if(DLOPEN)bindDoorLib(insp,id=>{DLOPEN=false;applyDT(o,id)});bindSeg('dsw',v=>{o.w=+v;clampO(o);if(o.w<+v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`)});bindSeg('dsh',v=>{o.h=+v;if(garageDoor(o))o.sill=garageLimit(o,W(o.wallId),o.sill||0)});bindSeg('dlp',v=>{const[x,y]=v.split('x').map(Number);o.lgx=x;o.lgy=y})}bindSeg('ost',v=>{o.style=v;if(v==='round'){/* round stays round: square to the smaller side, head kept */const head=o.sill+o.h,d=Math.min(o.w,o.h);o.w=o.h=d;o.sill=Math.max(0,head-d);delete o.ux;delete o.uy;delete o.uhs;delete o.ugy}});
   $('#ow').onchange=e=>{const v=parseLen(e.target.value);if(v>=1){const b=snapshot();o.w=v;clampO(o);if(o.w<v-.01)toast(`Limited to ${fmt(o.w)} by the wall length`);if(o.style==='round'&&o.type==='window'){const head=o.sill+o.h;o.h=o.w;o.sill=Math.max(0,head-o.h)}commit(b)}else{toast("Width must be at least 1'");renderInsp()}};
   const cnt=(id,k,max,auto)=>{const el=$('#'+id);if(!el)return;el.onchange=e=>{const t=e.target.value.trim().toLowerCase();const b=snapshot();if(auto&&(t===''||t==='auto')){delete o[k];return commit(b)}const v=parseInt(t,10);if(!(v>=1&&v<=max)){toast(`Enter a whole number from 1 to ${max}${auto?', or leave it blank for auto':''}`);return renderInsp()}o[k]=v;if(!auto&&v===1)delete o[k];if(k==='uy'){delete o.uhs;delete o.ugy}commit(b)}};
   bindMasonryFields(o);
@@ -8987,6 +9023,8 @@ function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return
  const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
   edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})};
  m.extTrim=k==='color'?m.frame.clone():m.frame;
+ m.shutter=m.frame.clone();m.shutter.userData.fk='shutter';
+ m.shutterGroove=m.frame.clone();m.shutterGroove.userData.fk='shutter-groove';
  if(k==='color'){m.extTrim.roughness=.65;colorMaterials(m)}
  return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
@@ -9038,7 +9076,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
  const ventHatches=new Map(),ventCuts=new Map();
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
-  m.extTrim.color.set(exProject('trim').value.color)
+  m.extTrim.color.set(exProject('trim').value.color);
+  m.shutter.color.set(exProject('shutters').value.color).convertSRGBToLinear();
+  m.shutterGroove.color.copy(m.shutter.color).multiplyScalar(.55)
  }
  while(G.children.length){const c=G.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
  const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges&&m.edge.visible){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);GT.add(ed)}return me};
@@ -9492,7 +9532,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     if(S==='carriage'){const c=Math.max(6,Math.round(W2/.6));for(let j=1;j<c;j++){const x=s0+W2*j/c;box(x-.015,x+.015,z0,z0+sh*(n-1),D,.16,og,true)}box(mid-.04,mid+.04,z0,zt,D,.17,og,true)}break}
    default:leaf(s0,s1,z0,zt,t.sty,off)}};
  // functional shutters: each the height of the window and half its width, so closed they would cover it; a narrow window gets one, its full width
- shutParts=(a,b,z0,z1,o,box,w,u,n,xs,T,MS)=>{const th=.09,E=T/2,off=MS?E+.065:E+.14,P=[],NN=[],PB=[],NB=[],mat=mmatC(elev,o.shc||'#2e3236'),HW=mmatC(elev,'#1c1d1f');// on siding the shutter sits on the casing, on masonry against the brick
+ shutParts=(a,b,z0,z1,o,box,w,u,n,xs,T,MS)=>{const th=.09,E=T/2,off=MS?E+.065:E+.14,P=[],NN=[],PB=[],NB=[],
+   legacy=o.shc&&!M.exteriorMaterials?.shutters&&exPreview?.key!=='project:shutters',
+   mat=legacy?mmatC(elev,o.shc):m.shutter,HW=mmatC(elev,'#1c1d1f');// on siding the shutter sits on the casing, on masonry against the brick
   const push=(x0,x1,y0,y1,zc,dz,rx=0)=>{const g=new THREE.BoxGeometry(x1-x0,y1-y0,dz).toNonIndexed();if(rx)g.rotateX(rx);g.translate((x0+x1)/2,(y0+y1)/2,zc);P.push(...g.attributes.position.array);NN.push(...g.attributes.normal.array)};
   const zc=off*xs,tr=.25,br=.33,mr=.2,back=off-th/2;
   const panel=(x0,x1,z0,z1)=>{if(o.shut==='board'){// vertical boards about 7" wide with a groove between, battens across the back
@@ -9517,7 +9559,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const sl=Math.min(.95,W2*.42);for(const hz of[rails[0],rails[rails.length-1]]){const s0=sd<0?e-sl:e,s1=sd<0?e:e+sl;box(s0,s1,hz-.05,hz+.05,HW,.02,back-.012,false);const pa=sd<0?e:e-.04;box(pa,pa+.04,hz-.06,hz+.06,HW,off+th/2-E,E+(off+th/2-E)/2,false)}
     // an S-shaped shutter dog on the wall at the free edge holds it open
     const fx=sd<0?x0-.14:x1+.05;box(fx,fx+.09,q0+H*.25,q0+H*.25+.18,HW,.04,E+.04,false)}}
-  const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,mmatC(elev,'#'+new THREE.Color(o.shc||'#2e3236').multiplyScalar(.55).getHexString()))};
+  const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,legacy?mmatC(elev,'#'+new THREE.Color(o.shc).multiplyScalar(.55).getHexString()):m.shutterGroove)};
  winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?masonryFrameCenter(E,MS.V):E-.2,ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
   if(st==='round'&&SH){if(FWD){const b0=box,s0=SH,P=T*.5+.3;box=(p,q,r,t,mt,th,off=0,e)=>b0(p,q,r,t,mt,th,off+P,e);SH=(S,c,mt,th,off=0,e)=>s0(S,c,mt,th,off+P,e)}const cx=(a+b)/2,cz=(z0+z1)/2,R=Math.min(b-a,z1-z0)/2,ring=(r0,r1)=>{const S=new THREE.Shape();S.absarc(0,cz,r1,0,Math.PI*2,false);if(r0>0){const h=new THREE.Path();h.absarc(0,cz,r0,0,Math.PI*2,true);S.holes.push(h)}return S};
