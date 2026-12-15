@@ -516,8 +516,9 @@ html.dark #cutbar .cbk::before{background:#34363c}
 #cutbar .cbt{position:absolute;inset:0;z-index:1;pointer-events:none}#cutbar .cbt i{position:absolute;left:28px;width:3px;height:1px;background:var(--faint);opacity:.6}
 #cutbar .cbt i.mj{left:26px;width:5px;opacity:1}
 #cutbar .cbt b{position:absolute;right:41px;transform:translateY(-50%);font:500 8.5px/1 var(--mono,ui-monospace,monospace);color:var(--faint);white-space:nowrap}
-#cutbar .cbt em{position:absolute;left:40px;transform:translateY(-50%);font:600 8.5px/1 inherit;font-style:normal;color:var(--mut);white-space:nowrap}
-#cutbar .cbt em::before{content:"";position:absolute;left:-10px;top:50%;width:8px;height:1px;background:var(--mut)}
+#cutbar .cbt button{position:absolute;left:40px;pointer-events:auto;background:none;cursor:pointer;border:0;padding:5px 1px;transform:translateY(-50%);font:600 8.5px/1 inherit;font-style:normal;color:var(--mut);white-space:nowrap}
+#cutbar .cbt button:hover{color:var(--acc)}
+#cutbar .cbt button::before{content:"";position:absolute;left:-10px;top:50%;width:8px;height:1px;background:var(--mut)}
 #cutbar .cbh{position:absolute;z-index:3;left:19px;width:30px;height:9px;margin-top:-4.5px;border-radius:4.5px;background:#fbfaf8;box-shadow:0 0 0 1px rgba(0,0,0,.13),0 1px 2px rgba(0,0,0,.08);transition:box-shadow .12s,background .12s}
 #cutbar.drag .cbh,#cutbar:hover .cbh{background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.12)}
 html.dark #cutbar .cbh{background:#3a3c42;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05)}
@@ -775,8 +776,15 @@ function commit(before){
  }
  try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear();try{refitRooms()}catch(e){console.warn(e)}JK=null;recordChange(before)}
 function recordChange(before){if(before!==snapshot()){hist.push(before);if(hist.length>120)hist.shift();fut=[];changed()}}
-function undo(){if(!hist.length)return;fut.push(snapshot());M=JSON.parse(hist.pop());sel=null;changed()}
-function redo(){if(!fut.length)return;hist.push(snapshot());M=JSON.parse(fut.pop());sel=null;changed()}
+function restoreEdit(state){
+ const plan=planIndex();M=JSON.parse(state);sel=null;restoreActiveLevel();
+ // History snapshots contain the edited object's arrays. Restore those
+ // before rebinding to the drawing that is actually on screen.
+ if(LVL()[plan])bindLevel(plan);
+ changed()
+}
+function undo(){if(!hist.length)return;fut.push(snapshot());restoreEdit(hist.pop())}
+function redo(){if(!fut.length)return;hist.push(snapshot());restoreEdit(fut.pop())}
 const W=id=>M.walls.find(w=>w.id===id)||gableWindowWall(id);
 const len=w=>Math.hypot(w.b.x-w.a.x,w.b.y-w.a.y);
 const dir=w=>{const L=len(w)||1;return{x:(w.b.x-w.a.x)/L,y:(w.b.y-w.a.y)/L}};
@@ -2223,7 +2231,7 @@ function ventTarget(face,wall,z){
 }
 function placeVent(pl){
   if(!pl){toast('Click an exterior gable with room for a vent');return}
-  if(pl.li!==curLv)switchLevel(pl.li);
+  if(pl.li!==curLv)editLevel(pl.li);
   const {v}=pl,existing=GV().find(o=>!o.off&&(o.roofId?o.roofId===v.roofId&&o.end===v.end:v.wallId&&o.wallId===v.wallId));
   if(existing){sel={kind:'gvent',id:existing.id};setTool('select');changedSel();return}
   const before=snapshot(),id=uid('gv');
@@ -5025,7 +5033,7 @@ function garageAt(w,s,li=curLv){
 }
 function placeFixedOpening(o,li=curLv){
  if(!o){toast(copyingWindow()?'Choose a wall with room for this window':'Choose a clear wall or a smaller garage door');return}
- if(li!==curLv)switchLevel(li);
+ if(li!==curLv)editLevel(li);
  const before=snapshot(),id=uid('o');
  M.openings.push({...o,id});sel={kind:'opening',id};commit(before);setTool('select')
 }
@@ -5815,7 +5823,7 @@ function dormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(d
   if(hit){const ti=W2-tS,hp=rect(-ti,ti,qIn,qEnd),cs=[];for(const w of M.walls){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-hit.q)>.05)continue;const t0=(w.a.x-dm.x)*G.u.x+(w.a.y-dm.y)*G.u.y,t1=(w.b.x-dm.x)*G.u.x+(w.b.y-dm.y)*G.u.y;if(Math.min(t0,t1)<ti-.05&&Math.max(t0,t1)>-ti+.05)cs.push({id:w.id,poly:hp})}
    if(cs.length)out.push({hole:true,dm,cuts:cs,poly:hp,ti,qIn,qEnd,P})}}return out}
 function dormerPlanSVG(){let g='<defs><marker id="darr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f55d4"/></marker></defs>';const PT=q=>q.map(p=>{const S=toS(p);return N(S.x)+','+N(S.y)}).join(' ');
- for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const on=sel&&((sel.kind==='dormer'||sel.kind==='dgroup')&&sel.id===dm.id||(sel.kind==='dwall'&&sel.id.startsWith(dm.id+':'))||(sel.kind==='dwin'&&sel.id===dm.id)),col=on?'#2f55d4':'#1d1e20',W2=G.W/2,qEnd=dormerReach(dm,G),tS=dormerT(dm).tS;
+ for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const on=itemSelected('dgroup',dm.id)||sel&&((sel.kind==='dormer'||sel.kind==='dgroup')&&sel.id===dm.id||(sel.kind==='dwall'&&sel.id.startsWith(dm.id+':'))||(sel.kind==='dwin'&&sel.id===dm.id)),col=on?'#2f55d4':'#1d1e20',W2=G.W/2,qEnd=dormerReach(dm,G),tS=dormerT(dm).tS;
   const P=(t,q)=>{const p=G.toW(t,q,0);return{x:p[0],y:p[1]}},tF0=dormerT(dm).tF;
   // the roof above shows dashed only while the dormer is selected, like other roofs
   if(on)for(const f of G.faces)g+=`<polygon points="${PT(f.map(p=>({x:p[0],y:p[1]})))}" fill="none" stroke="#2f55d4" stroke-width=".9" stroke-dasharray="6 4" pointer-events="none"/>`;
@@ -6444,7 +6452,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  for(const o of planOpenings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
  if(ghost)g+=`<g opacity=".7">${openingSVG(ghost,'on')}</g>`;
  // roofs (overhead, dashed)
- for(const r of M.roofs){const{B,faces}=planRoofFaces(r),on=sel&&sel.kind==='roof'&&sel.id===roofOwner(r),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
+ for(const r of M.roofs){const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
   const onE=(p,q)=>[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
   /* each edge once; an edge between two pieces of the same plane (how curved or trimmed slopes are built) is not a roof line, so only eaves, rakes, ridges, hips and valleys show */
   const EG=new Map(),kp=p=>p[0].toFixed(2)+','+p[1].toFixed(2);for(const f of faces){const pl=f.length>2?plane3(f[0],f[1],f[2]):null;for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.hypot(q[0]-p[0],q[1]-p[1])<1e-3)continue;const k=[kp(p),kp(q)].sort().join('|');const e=EG.get(k);if(e)e.pls.push(pl);else EG.set(k,{p,q,pls:[pl]})}}
@@ -6548,6 +6556,13 @@ function setHint(){
  $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t){
+ if(whole3D()&&t!==tool){
+  porchPlane=null;
+  if(interiorTool(t)){
+   const i=['room','cab','cabgrp','furn','fix','wall'].includes(sel?.kind)?objectLevel(sel):-1;
+   editLevel(i>=0?i:cutFloor())
+  }
+ }
  if(SV?.kind==='elev'&&EV.place){EV.place=null;EV.svg.style.cursor='';mkRender()}
  if(t==='garage'&&fdnView&&pbCur()==='fdn'){toast('Choose a floor plan to place a garage door');return}
  if(t==='door'&&DLCAT==='Garage')DLCAT=null;
@@ -7551,7 +7566,7 @@ function organizeInspector(){
  }
  show(pages.some(([name])=>name===propPage)?propPage:'Design')
 }
-function renderInsp(){renderInsp0();tidyInsp();pairFields();const h=insp.querySelector('h4');if(h&&!insp.querySelector('.eye')){const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),k=!sel?((tool!=='select'&&tool!=='pan'&&document.querySelector(`#ribbon .tool[data-tool="${tool==='fireplace'?'fireplace':tool}"]`)?.closest('.pane')?.querySelector('.dtitle')?.textContent)||'Project'):sel.kind==='cab'?'Cabinets':sel.kind==='cabgrp'?'Cabinets':sel.kind==='fix'?'Bath':sel.kind==='dwin'?'Window':sel.kind==='fdn'||sel.kind==='foundationPart'||sel.kind==='girder'?'Foundation':sel.kind==='lot'||sel.kind==='drive'?'Site':sel.kind==='gvent'?'Opening':sel.kind==='ppost'||PORCH_PARTS[sel.kind]?'Porch':sel.kind==='furn'?'Furniture':sel.kind==='vp'?'View on sheet':sel.kind==='sheet'?'Sheet':sel.kind==='note'?'Text':sel.kind==='dim'?'Dimension':sel.kind==='stair'?'Stairs':sel.kind==='sep'?'Rooms':sel.kind==='wall'&&fdnView?'Level 1 · Wall above':sel.kind==='gable'?'Gable wall':sel.kind==='post'?'Column':sel.kind==='chim'?'Chimney':sel.kind==='room'&&(M.rooms.find(x=>x.id===sel.id)||{}).porch?'Porch':o?(o.type==='opening'?'Cased opening':o.type[0].toUpperCase()+o.type.slice(1)):sel.kind[0].toUpperCase()+sel.kind.slice(1);h.insertAdjacentHTML('beforebegin',`<div class="eye">${k}</div>`)}organizeInspector();exteriorInspector();if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())}
+function renderInsp(){renderInsp0();tidyInsp();pairFields();const h=insp.querySelector('h4');if(h&&!insp.querySelector('.eye')){const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),k=!sel?((tool!=='select'&&tool!=='pan'&&document.querySelector(`#ribbon .tool[data-tool="${tool==='fireplace'?'fireplace':tool}"]`)?.closest('.pane')?.querySelector('.dtitle')?.textContent)||'Project'):sel.kind==='cab'?'Cabinets':sel.kind==='cabgrp'?'Cabinets':sel.kind==='fix'?'Bath':sel.kind==='dwin'?'Window':sel.kind==='fdn'||sel.kind==='foundationPart'||sel.kind==='girder'?'Foundation':sel.kind==='lot'||sel.kind==='drive'?'Site':sel.kind==='gvent'?'Opening':sel.kind==='ppost'||PORCH_PARTS[sel.kind]?'Porch':sel.kind==='furn'?'Furniture':sel.kind==='vp'?'View on sheet':sel.kind==='sheet'?'Sheet':sel.kind==='note'?'Text':sel.kind==='dim'?'Dimension':sel.kind==='stair'?'Stairs':sel.kind==='sep'?'Rooms':sel.kind==='wall'&&fdnView?'Level 1 · Wall above':sel.kind==='gable'?'Gable wall':sel.kind==='post'?'Column':sel.kind==='chim'?'Chimney':sel.kind==='room'&&(M.rooms.find(x=>x.id===sel.id)||{}).porch?'Porch':o?(o.type==='opening'?'Cased opening':o.type[0].toUpperCase()+o.type.slice(1)):sel.kind[0].toUpperCase()+sel.kind.slice(1);h.insertAdjacentHTML('beforebegin',`<div class="eye">${k}</div>`)}organizeInspector();exteriorInspector();buildingAction();levelControls();if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())}
 function setGirderPosition(fd,i,v){
  if(!fd.girders.some(g=>g.gi===i&&fdnGirderInside(fd,v,g)))return false;
  setFoundationEdit(fd.girderKey(i),{offset:v-fd.autoPositions[i]||null});
@@ -8060,16 +8075,52 @@ function bindViewSection(key){
 }
 function groupSelected(){return sel?.kind==='walls'||sel?.kind==='multi'}
 function itemSelected(kind,id){
- return groupSelected()?sel.items.some(t=>t.kind===kind&&t.id===id):sel?.kind===kind&&sel.id===id
+ return groupSelected()?groupHas({kind,id}):sel?.kind===kind&&sel.id===id
 }
 function wallSelected(id){return itemSelected('wall',id)}
+function itemObject(t){
+ const key=levelKeys[t.kind];
+ if(!key)return moveObjects[t.kind]?.(t.id);
+ for(let i=0;i<LVL().length;i++){
+  const o=levelArr(i,key).find(o=>o.id===t.id);if(o)return o
+ }
+}
 function movableTag(t){
  if(!t)return null;
- const kind=t.kind==='ctop'?'cab':t.kind,o=moveObjects[kind]?.(t.id);
- if(!o||kind==='cab'&&!isU(o)||kind==='stair'&&o.lv!==curLv)return null;
+ if(t.dm||isDormerPart(t)||t.kind==='dgroup')return {kind:'dgroup',id:t.dm||t.id.split(':')[0]};
+ if(t.kind==='gable')return {kind:'roof',id:t.id.split('|')[0]};
+ if(t.kind==='roof')return RF(t.id)&&!RF(t.id).porchOf?{kind:'roof',id:t.id}:null;
+ const kind=t.kind==='ctop'?'cab':t.kind;
+ if(!Object.hasOwn(moveObjects,kind))return null;
+ const o=itemObject(t);
+ if(!o||kind==='cab'&&!isU(o)||kind==='stair'&&o.lv!==curLv&&!whole3D())return null;
  return {kind,id:t.id}
 }
-function pickItems(tags,add=false,toggle=false){
+// Compute the full highlight once per selection. Hosted details move with
+// their owner, even when picked through a different mesh or drawing.
+function selectionKeys(items){
+ const keys=new Set(items.map(tagKey));
+ const walls=carriedWallIds(items);
+ for(const id of walls)keys.add('wall:'+id);
+ for(const r of M.roofs)if(followsWalls(r,walls))keys.add('roof:'+r.id);
+ for(const d of DORS())if(keys.has('roof:'+d.roof))keys.add('dgroup:'+d.id);
+ for(let i=0;i<LVL().length;i++)for(const kind of ['opening','light','gvent']){
+  for(const o of levelArr(i,levelKeys[kind])){
+   const rid=o.roofId||o.wallId?.match(/^gable:([^|]+)/)?.[1];
+   if(keys.has('wall:'+o.wallId)||rid&&keys.has('roof:'+rid))keys.add(kind+':'+o.id)
+  }
+ }
+ return keys
+}
+function groupHas(t){
+ if(!t||!groupSelected())return false;
+ const key=t.dm||isDormerPart(t)?'dgroup:'+(t.dm||t.id.split(':')[0]):
+  t.kind==='gable'?'roof:'+t.id.split('|')[0]:t.kind==='ctop'?'cab:'+t.id:tagKey(t);
+ if(t.kind==='foundationPart'&&t.part==='wall'&&t.id?.startsWith('wall:'))
+  return t.id.split(':')[1].split('+').every(id=>sel.keys.has('wall:'+id));
+ return sel.keys.has(key)
+}
+function pickItems(tags,add=false,toggle=false,building=false){
  const picked=new Map();
  if(add)for(const t of groupSelected()?sel.items:[movableTag(sel)])if(t)picked.set(tagKey(t),t);
  for(const t of tags){
@@ -8077,14 +8128,143 @@ function pickItems(tags,add=false,toggle=false){
   if(toggle&&picked.has(k))picked.delete(k);else picked.set(k,t)
  }
  // Wall-hosted items travel with their host and don't obscure the wall height field.
- for(const [k,t] of picked)if(['opening','light'].includes(t.kind)&&picked.has('wall:'+moveObjects[t.kind](t.id).wallId))picked.delete(k);
+ for(const [k,t] of picked){
+  if(t.kind==='dgroup'&&picked.has('roof:'+DM(t.id)?.roof))picked.delete(k);
+  if(!['opening','light'].includes(t.kind))continue;
+  const host=itemObject(t)?.wallId;
+  if(picked.has('wall:'+host)||host?.startsWith('gable:')&&picked.has('roof:'+host.slice(6).split('|')[0]))picked.delete(k)
+ }
  const items=[...picked.values()],ids=items.filter(t=>t.kind==='wall').map(t=>t.id);
  sel=items.length<2?items[0]||null:ids.length===items.length?
   {kind:'walls',items,ids,id:ids.join('|')}:{kind:'multi',items,ids,id:[...picked.keys()].join('|')};
+ if(groupSelected()){sel.keys=selectionKeys(items);sel.building=building}
  EV.sel=null;changedSel()
 }
+// Follow physical connections, never a common level or a shared roof height.
+// A detached garage may have a split end wall, several roofs and no room label.
+function buildingItems(seed){
+ const walls=LVL().flatMap((_,i)=>levelArr(i,'walls').map(w=>({i,w})));
+ const ids=new Set(),queue=[];
+ function add(entry){
+  if(!entry||ids.has(entry.w.id))return;
+  ids.add(entry.w.id);queue.push(entry)
+ }
+ const roof=seed.kind==='roof'||seed.kind==='gable'?RF(seed.id.split('|')[0]):null;
+ const id=seed.kind==='opening'?itemObject(seed)?.wallId:seed.id;
+ const start=roof?roofSupports(roof).flat()[0]?.id:id;
+ add(walls.find(({w})=>w.id===start));
+ function touches(p,w){
+  const u=dir(w),x=p.x-w.a.x,y=p.y-w.a.y,s=x*u.x+y*u.y;
+  return s>=-EPS&&s<=len(w)+EPS&&Math.abs(x*u.y-y*u.x)<EPS
+ }
+ for(const {i,w} of queue)for(const e of walls){
+  const v=e.w;
+  if(ids.has(v.id)||Math.abs(e.i-i)>1)continue;
+  if(w.on?.id===v.id||v.on?.id===w.id||
+   (e.i===i||isExtW(w)&&isExtW(v))&&
+   (touches(v.a,w)||touches(v.b,w)||touches(w.a,v)||touches(w.b,v)))add(e)
+ }
+ // Check both directions through the connected ground outline so an open
+ // wall or a neighbouring building doesn't collect unrelated furniture.
+ const base=Math.min(...queue.map(o=>o.i));
+ const outline=queue.filter(e=>e.i===base&&isExtW(e.w)).map(e=>e.w);
+ const inside=p=>{
+  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+  let left=0,right=0;
+  for(const {a,b} of outline)if((a.y>p.y)!==(b.y>p.y)){
+   if(a.x+(b.x-a.x)*(p.y-a.y)/(b.y-a.y)>p.x)right++;else left++
+  }
+  return !!(left%2&&right%2)
+ };
+ for(const e of walls)if(inside(e.w.a)&&inside(e.w.b))add(e);
+ const items=queue.map(({w})=>({kind:'wall',id:w.id}));
+ for(const r of M.roofs)if(followsWalls(r,ids))items.push({kind:'roof',id:r.id});
+ const include=(kind,o)=>{if(inside(o))items.push({kind,id:o.id})};
+ for(const kind of ['cab','fix','furn','light','sep'])for(let i=0;i<LVL().length;i++){
+  for(const o of levelArr(i,levelKeys[kind])){
+   if(kind==='light'&&o.wallId||kind==='cab'&&!isU(o))continue;
+   if(kind==='sep'){if(inside(o.a)&&inside(o.b))items.push({kind,id:o.id})}
+   else include(kind,o)
+  }
+ }
+ for(const [kind,list] of [['post',M.posts],['chim',M.chims],['stair',M.stairs]])for(const o of list||[])include(kind,o);
+ return items
+}
+// A loose object can move to another floor. A hosted opening needs an
+// aligned stretch of wall with room for it at the same offset.
+function openingHostOn(o,i){
+ const w=W(o.wallId);if(!w||w.gable||garageDoor(o))return;
+ const u=dir(w),p={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s};
+ for(const v of levelArr(i,'walls')){
+  const d=dir(v),x=p.x-v.a.x,y=p.y-v.a.y,s=x*d.x+y*d.y;
+  if(Math.abs(x*d.y-y*d.x)>.03||Math.abs(d.x*u.y-d.y*u.x)>.01)continue;
+  if(openingSlot(v,i,s,o,i>0||openingBottom(o)+o.h>wallHeight(v,i))===s)return {wallId:v.id,s}
+ }
+}
+function levelControls(){
+ if(!whole3D()||typeEdit||LVL().length<2)return;
+ const title=insp.querySelector('h4');if(!title)return;
+ const floors=LVL().map((l,i)=>[i,esc(l.name)]);
+ const show=(label,options,value,choose)=>{
+  const row=document.createElement('div');row.className='f';
+  row.innerHTML='<label>'+label+'</label>'+segHTML('placementFloor',options,value);
+  (title.nextElementSibling?.matches('.sub')?title.nextElementSibling:title).after(row);
+  row.querySelector('.sxb').setAttribute('aria-label',label);
+  row.querySelector('.sx').onclick=e=>{const v=e.target.dataset.v;if(v!=null)choose(v)}
+ };
+ if(!sel&&tool==='porch'){
+  show('Porch floor',[['auto','Auto'],...floors],porchPlane??'auto',v=>{
+   T3.cancelPorch?.();porchPlane=v==='auto'?null:+v;renderInsp()
+  });return
+ }
+ if(!sel&&interiorTool(tool)){
+  show('Place on',floors,curLv,v=>{
+   editLevel(+v);if(view3.cut)view3.cutH=lvZ(+v)+4;
+   T3.clearPreview?.();renderInsp();schedule3d()
+  });return
+ }
+ if(!sel||!['cab','cabgrp','fix','furn','opening'].includes(sel.kind)||propPage==='Materials')return;
+ const group=sel.kind==='cabgrp',key=group?'cabs':levelKeys[sel.kind];
+ const objects=group?M.cabs.filter(c=>c.grp===sel.id):[itemObject(sel)],o=objects[0];
+ if(!o||sel.kind==='cab'&&o.grp)return;
+ const hosts=new Map();
+ const options=sel.kind!=='opening'?floors:floors.filter(([i])=>{
+  if(i===curLv)return true;
+  const host=openingHostOn(o,i);if(host)hosts.set(i,host);return !!host
+ });
+ if(options.length<2)return;
+ show('Floor',options,curLv,v=>{
+  const i=+v;if(i===curLv)return;
+  const before=snapshot(),from=curLv;
+  editLevel(i);
+  if(key==='cabs'&&objects.some(c=>cuHits(c,c))){
+   editLevel(from);toast('There is no room for the cabinet on that floor');return
+  }
+  const src=levelArr(from,key);
+  for(const obj of objects){
+   src.splice(src.indexOf(obj),1);
+   if(hosts.has(i))Object.assign(obj,hosts.get(i));
+   M[key].push(obj)
+  }
+  if(view3.cut)view3.cutH=lvZ(i)+4;
+  commit(before)
+ })
+}
+function buildingAction(){
+ if(!sel||typeEdit||propPage==='Materials'||!['wall','roof','opening','gable'].includes(sel.kind))return;
+ if(sel.kind==='opening'&&!garageDoor(itemObject(sel)||{})||sel.kind==='roof'&&RF(sel.id)?.porchOf)return;
+ const title=insp.querySelector('h4');if(!title)return;
+ const row=document.createElement('div');row.className='acts';
+ row.innerHTML='<button type="button" class="btn" id="selectBuilding" title="Select connected walls, their roofs and contents on every floor">Select building</button>';
+ row.firstChild.onclick=()=>{
+  const items=buildingItems(sel);
+  if(items.length<2)return toast('No connected building found');
+  pickItems(items,false,false,true)
+ };
+ (title.nextElementSibling?.matches('.sub')?title.nextElementSibling:title).after(row)
+}
 function toggleWallSelection(e,id){
- if(!(e?.shiftKey||e?.ctrlKey||e?.metaKey)||!W(id))return false;
+ if(!(e?.shiftKey||e?.ctrlKey||e?.metaKey)||!itemObject({kind:'wall',id}))return false;
  pickItems([{kind:'wall',id}],true,true);return true
 }
 function bindWallHeight(walls){
@@ -8174,6 +8354,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label>Exterior walls</label>${segHTML('dtoe',[['frame','Framing'],['face','Finish face']],DTO().ext)}</div>
   <div class="f"><label>Interior walls</label>${segHTML('dtoi',[['center','Centerline'],['face','Faces']],DTO().int)}</div>
   <p class="note" style="color:var(--mut)">Framing measures to the studs. Finish face includes the exterior finish.</p>`;bindDimTo();return}
+ if(!sel&&whole3D()){
+  const count=k=>LVL().reduce((n,_,i)=>n+levelArr(i,k).filter(o=>!o.porch).length,0);
+  insp.innerHTML=`<div class="eye">3D view</div><h4>${esc(M.name)}</h4>
+   <div class="stats"><div><b>${LVL().length}</b><span>levels</span></div><div><b>${count('rooms')}</b><span>rooms</span></div><div><b>${count('openings')}</b><span>openings</span></div></div>
+   <div class="note">Shift-drag from left to right to select everything inside the box, including hidden walls. Drag from right to left to select visible parts the box touches.</div>`;
+  return
+ }
  if(!sel){const DA=dormerAreas(),area=M.rooms.reduce((a,r)=>r.porch?a:a+roomArea(r,DA,true),0),wl=M.walls.reduce((a,w)=>a+len(w),0);
   const isPlan=idle&&pbCur().startsWith('lv:');
   insp.innerHTML=`${isPlan?`<div class="eye">Floor plan</div><h4>${esc(LVL()[curLv].name)}</h4>${viewSection(planKey())}<h5 class="drawing-heading">Level</h5>`:`<h4>${esc(M.name)}</h4>`}
@@ -8182,10 +8369,15 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>`;
   if($('#whin'))$('#whin').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=20)){toast("Walls run 1' to 20'");return renderInsp()}const b=snapshot();M.wallH=v;commit(b)};return}
  if(groupSelected()){
-  const walls=sel.ids.map(W).filter(Boolean),mixed=walls.some(w=>Math.abs(wallHeight(w)-wallHeight(walls[0]))>.001);
+  const tags=sel.items.filter(t=>t.kind==='wall'),walls=tags.map(itemObject);
+  const heights=tags.map((t,j)=>wallHeight(walls[j],objectLevel(t))),mixed=heights.some(h=>Math.abs(h-heights[0])>.001);
   const onlyWalls=sel.kind==='walls';
-  insp.innerHTML=`<div class="eye">${onlyWalls?'Walls':'Selection'}</div><h4>${sel.items.length} ${onlyWalls?'walls':'items'} selected</h4>
-   ${walls.length?`<div class="f"><label for="wht">${onlyWalls?'Height':'Wall height'}</label><input id="wht" type="text" placeholder="Mixed" value="${mixed?'':esc(fmt(wallHeight(walls[0])))}"></div>
+  const count=(n,name)=>n?n+' '+name+(n===1?'':'s'):'';
+  const summary=[count(walls.length,'wall'),count(M.roofs.filter(r=>sel.keys.has('roof:'+r.id)).length,'roof'),
+   count(DORS().filter(d=>sel.keys.has('dgroup:'+d.id)).length,'dormer')].filter(Boolean);
+  insp.innerHTML=`<div class="eye">${onlyWalls?'Walls':'Selection'}</div><h4>${sel.building?'Building':sel.items.length+(onlyWalls?' walls':' items')} selected</h4>
+   ${summary.length>1?`<div class="sub">${summary.join(' · ')}</div>`:''}
+   ${walls.length?`<div class="f"><label for="wht">${onlyWalls?'Height':'Wall height'}</label><input id="wht" type="text" placeholder="Mixed" value="${mixed?'':esc(fmt(heights[0]))}"></div>
    <div class="acts"><button class="btn" id="wall-height-reset">Reset to automatic</button></div>`:''}
    <div class="note">Drag a selected item to move the group. Arrow keys move it 1″, or 6″ with Shift.</div>
    <div class="note">Shift-click to add or remove items.</div>`;
@@ -8789,9 +8981,8 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
   if(tool==='gvent'){T3.placeVent(hit);return}
   if(joinFrom){const from=RF(joinFrom),tg=hit&&hit.object.userData.tag,to=tg&&(tg.kind==='roof'?RF(tg.id):tg.kind==='gable'?RF(String(tg.id).split('|')[0]):null);joinFrom=null;setHint();
    if(from&&to&&to!==from){const b=snapshot(),ok=addJoin(from,to);commit(b);sel={kind:'roof',id:from.id};changedSel();if(ok!==false)toast(`${from.name} now runs into ${to.name}`)}else{toast('Join cancelled. Click a roof to join to');draw()}return}
-  // a wall, window, room or cabinet on another level: that level becomes the active one, then it is selected
-  {const tg=hit&&hit.object.userData.tag,key={wall:'walls',opening:'openings',room:'rooms',cab:'cabs',light:'lights',gvent:'gvents'}[tg&&tg.kind];if(key&&!(M[key]||[]).some(x=>x.id===tg.id)){const li=LVL().findIndex((L,i)=>i!==curLv&&(L[key]||[]).some(x=>x.id===tg.id));if(li>=0){switchLevel(li);toast(LVL()[li].name+' is active')}}}
   const tag=hit?.object.userData.tag;
+  if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey)focusObject(tag);
   if(tool==='select'&&tag?.kind==='wall'&&toggleWallSelection(e,tag.id))return;
   sel=hit?cuTagFix({...hit.object.userData.tag},{x:hit.point.x,y:hit.point.z}):null;changedSel()});
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const r=canvas.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
@@ -9199,7 +9390,7 @@ function porchSection(t){
  return t.porchId||null
 }
 // Keep the merged surface of each independently selectable part separate.
-const mergeByPart=t=>t?.dm||t?.kind==='light'||PORCH_PARTS[t?.kind]||t?.kind==='ppost'||t?.kind==='foundationPart'||t?.kind==='fdItem'&&t.part==='wall';
+const mergeByPart=t=>t?.dm||t?.kind==='light'||t?.kind==='opening'||t?.kind==='gable'||PORCH_PARTS[t?.kind]||t?.kind==='ppost'||t?.kind==='foundationPart'||t?.kind==='fdItem'&&t.part==='wall';
 function merge3d(){const G=R3.group;G.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(G.matrixWorld).invert(),bins=new Map(),lbins=new Map(),mx=new THREE.Matrix4();
  G.traverse(o=>{if(!o.visible||o.userData.merged)return;
   if(o.isMesh&&o.userData.base&&!Array.isArray(o.material)&&o.material===o.userData.base&&o.geometry&&o.geometry.attributes.position){const tg=o.userData.tag,k=[o.material.uuid,o.castShadow?1:0,o.receiveShadow?1:0,o.renderOrder,mergeByPart(tg)?tg.kind+':'+tg.id:tg&&tg.kind==='roof'?(tg.rid||tg.id):porchSection(tg)].join('|');/* each roof merges on its own, so Lines can tell two roofs apart where they meet */(bins.get(k)||bins.set(k,[]).get(k)).push(o)}
@@ -9224,8 +9415,8 @@ function dgPaint(){if(!DGH||!R3)return;const{id,mat}=DGH;R3.group.traverse(o=>{c
 function build3d(){if(!(DG&&tool==='dormer'&&R3&&view3.mode==='3d'))return build3dMain();const dm=placeDormerCandidate(DG);dm.__g=1;let ok=false;try{if(!PASTE)dormerToHead(dm);ok=dormerOK(dm)}catch(e){}DG.ok=!!ok;
  DGH={id:dm.id,mat:ok?DGMAT.ok:DGMAT.no};try{build3dMain();dgPaint()}finally{M.dormers=DORS().filter(x=>x!==dm);DGH=null}
  render3()}
-function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0()}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
-function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
+function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
+function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
  const ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[];
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
@@ -9276,7 +9467,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   const md=8/36,n=Math.max(1,Math.round((b-a+2*extra)/md)),w=n*md;
   return {md,n,w,s0:(a+b-w)/2}
  };
- BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))&&!elev,TOPLV=curLv;// a cutaway shows the active level with the ones above it lifted off
+ BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))&&!elev;// Lift off the floors above the placement plane.
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const H0=M.wallH;let H=H0,WB0=0;
  // upper floors: a floor system under each room
@@ -10654,7 +10845,7 @@ let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,ke
  // Keep the original part visible in blue without its merged surface competing for depth.
  const previewFinish=!!exDialog||propPage==='Materials'&&!!insp.querySelector('.prop-tabs')||!!typeEdit;
  const selected=t=>t&&sel&&!previewFinish&&(
-  (groupSelected()&&itemSelected(t.kind==='ctop'?'cab':t.kind,t.id))||
+  groupHas(t)||
   (sel.kind===t.kind&&sel.id===t.id&&(t.kind!=='foundationPart'||sel.part===t.part))||
   (sel.kind==='fdn'&&t.kind==='foundationPart'&&!t.porchId)||
   (sel.kind==='dgroup'&&t.dm===sel.id)||(porch&&inPorch(t)));
@@ -10685,13 +10876,19 @@ function pocheRender(col){const r=R3.renderer,sc=R3.scene,pm=R3.pocheMat||(R3.po
 let CBK=null;function cutRange(){let hi=0;for(let i=0;i<LVL().length;i++)hi=Math.max(hi,lvZ(i)+lvH(i));if(R3&&R3.group){const b=new THREE.Box3().setFromObject(R3.group);if(isFinite(b.max.y))hi=Math.max(hi,b.max.y)}return{lo:R3?.cutMin??0,hi:Math.ceil(hi+1)}}
 function cutBarSync(){const bar=document.getElementById('cutbar');if(!bar)return;const on=view3.cut&&view3.mode==='3d';bar.hidden=!on;$('#view').classList.toggle('cutx',!!on);document.body.classList.toggle('cutx',!!on);if(!on)return;
  const key=BUILDN+'|'+LVL().length;if(CBK!==key){CBK=key;const{lo,hi}=cutRange();bar.dataset.lo=lo;bar.dataset.hi=hi;let t='';for(let f=Math.ceil(lo);f<=hi;f++){const y=(1-(f-lo)/(hi-lo))*100;t+=`<i class="${f%5===0?'mj':''}" style="top:${y}%"></i>`;if(f%5===0)t+=`<b style="top:${y}%">${f}'</b>`}
-  LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<em style="top:${y}%" title="${esc(L.name)} floor">${esc(L.name.replace(/^Level\s*/,'L'))}</em>`});document.getElementById('cbt').innerHTML=t}
+  LVL().forEach((L,i)=>{const y=(1-(lvZ(i)-lo)/(hi-lo))*100;t+=`<button type="button" data-floor="${i}" style="top:${y}%" title="Cut through ${esc(L.name)}" aria-label="Cut through ${esc(L.name)}">${esc(L.name.replace(/^Level\s*/,'L'))}</button>`});document.getElementById('cbt').innerHTML=t}
  const lo=+bar.dataset.lo,hi=+bar.dataset.hi,v=Math.max(lo,Math.min(hi,view3.cutH??4));document.getElementById('cbh').style.top=(1-(v-lo)/(hi-lo))*100+'%';
  let lv=0;for(let i=0;i<LVL().length;i++)if(v>=lvZ(i)-1e-6)lv=i;document.getElementById('cbv').innerHTML=`<b>${fmt(v)}</b><small>${footingsOnly()?'Footings':esc(LVL()[lv].name.replace(/^Level\s*/,'L'))}${v-lvZ(lv)>1e-6&&Math.abs(lvZ(lv))>1e-6?' +'+fmt(v-lvZ(lv)).replace(/-0"$/,''):''}</small>`}
 function cutBarInit(){const bar=document.getElementById('cutbar');if(!bar||bar.dataset.on)return;bar.dataset.on=1;
  const setY=y=>{const r=document.getElementById('cbk').getBoundingClientRect(),lo=+bar.dataset.lo,hi=+bar.dataset.hi;let v=lo+(1-(y-r.top)/r.height)*(hi-lo);v=Math.max(lo,Math.min(hi,Math.round(v*12)/12));
   /* the floors and 4' above each (the usual plan cut) catch the handle */for(let i=0;i<LVL().length;i++)for(const z of[lvZ(i),lvZ(i)+4])if(Math.abs(v-z)<.25)v=z;view3.cutH=v;render3(true)};
- bar.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();bar.setPointerCapture(e.pointerId);bar.classList.add('drag');setY(e.clientY);
+ bar.addEventListener('click',e=>{
+  const i=e.target.dataset.floor;if(i==null)return;
+  view3.cutH=lvZ(+i)+4;
+  if(interiorTool(tool)){sel=null;editLevel(+i);renderInsp();schedule3d()}
+  render3(true)
+ });
+ bar.addEventListener('pointerdown',e=>{if(e.target.dataset.floor!=null)return;e.preventDefault();e.stopPropagation();bar.setPointerCapture(e.pointerId);bar.classList.add('drag');setY(e.clientY);
   const mv=ev=>setY(ev.clientY),up=()=>{bar.classList.remove('drag');bar.removeEventListener('pointermove',mv);bar.removeEventListener('pointerup',up);bar.removeEventListener('pointercancel',up)};
   bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up)});
  bar.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();view3.cutH=Math.round(((view3.cutH??4)+(e.deltaY<0?.5:-.5))*2)/2;const lo=+bar.dataset.lo,hi=+bar.dataset.hi;view3.cutH=Math.max(lo,Math.min(hi,view3.cutH));render3(true)},{passive:false})}
@@ -10783,7 +10980,7 @@ $('#footingsbtn').onclick=()=>{
  $('#footingsbtn').title=view3.footings?'Hide concrete footings':'Show concrete footings below grade';
  build3d()
 };
-cutBarInit();$('#cutbtn').onclick=()=>{view3.cut=!view3.cut;if(view3.cut&&view3.cutH==null)view3.cutH=lvZ(curLv)+4;$('#cutbtn').setAttribute('aria-pressed',view3.cut);schedule3d()};
+cutBarInit();$('#cutbtn').onclick=()=>{view3.cut=!view3.cut;if(view3.cut&&view3.cutH==null)view3.cutH=4;$('#cutbtn').setAttribute('aria-pressed',view3.cut);schedule3d()};
 $('#vseg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;view3.mode=v;$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  update3dHint();if(R3)R3.controls.enabled=v==='3d';build3d()});
 
@@ -10841,7 +11038,52 @@ function porchForRoof(r){
 const RPL=r=>{const i=Math.min((r&&r.onLv)||0,LVL().length-1);return(porchForRoof(r)?.roofHeight??roofBearing(r)?.height??lvH(i))+lvZ(i)};
 const LKEYS=['walls','openings','rooms','cabs','dims','notes','fix','lights','furn','seps','gvents'];
 function stashActive(){const L=LVL()[curLv];L.h=M.wallH;for(const k of LKEYS)L[k]=M[k]||[]}
-function switchLevel(i){T3.cancelPorch?.();if(i===curLv||!LVL()[i])return;dimD=null;dimSnap=null;stashActive();const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=i;M.curLv=i;sel=null;draw();renderInsp();renderLevels();schedule3d();if(PID)saveSoon()}
+// The plan is a view. 3D tools borrow the arrays of their host without navigating
+// to its plan. Only explicit plan navigation changes the saved plan.
+const whole3D=()=>$('#app').classList.contains('m-3d');
+let planReturn=null,porchPlane=null;
+const cutFloor=()=>view3.cut?levelAtHeight(view3.cutH??4):0;
+const interiorTool=t=>t==='cab'||t==='ilight';
+function bindLevel(i){
+ if(i===curLv||!LVL()[i])return;
+ stashActive();const L=LVL()[i];
+ for(const k of LKEYS)M[k]=L[k]||[];
+ M.wallH=L.h;curLv=i;M.curLv=i;JK=null;ENCL=null
+}
+function planIndex(){return planReturn?.pid===PID&&LVL()[planReturn.i]?planReturn.i:curLv}
+function editLevel(i){
+ if(i===curLv||!LVL()[i])return;
+ if(!whole3D()){switchLevel(i);return}
+ planReturn={pid:PID,i:planIndex()};bindLevel(i)
+}
+function projectModel(){
+ const i=planIndex();if(i===curLv)return M;
+ stashActive();const L=LVL()[i],m={...M,curLv:i,wallH:L.h};
+ for(const k of LKEYS)m[k]=L[k]||[];
+ return m
+}
+function switchLevel(i){
+ T3.cancelPorch?.();planReturn=null;if(i===curLv||!LVL()[i])return;
+ dimD=null;dimSnap=null;bindLevel(i);sel=null;draw();renderInsp();renderLevels();schedule3d();if(PID)saveSoon()
+}
+const levelKeys={wall:'walls',opening:'openings',room:'rooms',cab:'cabs',ctop:'cabs',light:'lights',gvent:'gvents',fix:'fix',furn:'furn',note:'notes',dim:'dims',sep:'seps'};
+function objectLevel(t){
+ if(!t)return -1;
+ if(t.kind==='cabgrp')return LVL().findIndex((_,i)=>levelArr(i,'cabs').some(o=>o.grp===t.id));
+ const key=levelKeys[t.kind],id=porchSection(t);
+ if(key||id)return LVL().findIndex((_,i)=>levelArr(i,key||'rooms').some(o=>o.id===(id||t.id)));
+ if(t.kind==='roof'||t.kind==='gable'){
+  const r=RF(t.id.split('|')[0]);
+  if(r?.porchOf)return objectLevel({kind:'room',id:r.porchOf});
+  return r?.onLv??0
+ }
+ if(t.kind==='stair')return ST(t.id)?.lv??-1;
+ return selectedDormerLevel(t)??-1
+}
+function focusObject(t){
+ const i=objectLevel(t);if(i<0||i===curLv)return;
+ const keep=sel;editLevel(i);sel=keep
+}
 function addLevel(){const b=snapshot();stashActive();const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+1;LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const n=stackLevel(LVL().length-1);commit(b);switchLevel(LVL().length-1);toast(n?`Level ${top+2} added at ${fmt(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
 // build helpers: swap a level in for drawing, then put things back
 function enterLevel(i){if(i===curLv){LVZ=lvZ(i);return{i,z:LVZ}}stashActive();SWP={wallH:M.wallH,arr:LKEYS.map(k=>M[k])};const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;LVZ=L.z||0;ensureTypes();return{i,z:LVZ}}
@@ -10853,7 +11095,7 @@ const loadStore=()=>{try{return JSON.parse(localStorage.getItem(STORE))||{projec
 const putStore=st=>{try{localStorage.setItem(STORE,JSON.stringify(st));return true}catch(e){return false}};
 // Host hook: an embedding app (ArchRender) can take over saving with HouseStudio.onSave(fn); fn gets {id,name,model}
 const HOST={save:null,change:null};
-function saveNow(){clearTimeout(saveT);saveT=0;if(!PID)return;if(LVL().length>1||M.levels)stashActive();if(HOST.save){try{HOST.save({id:PID,name:M.name||'Untitled house',model:JSON.parse(JSON.stringify(M))});const el=$('#saved');if(el)el.textContent='Saved'}catch(e){const el=$('#saved');if(el)el.textContent='Not saved'}return}const st=loadStore();st.projects[PID]={name:M.name||'Untitled house',updated:Date.now(),data:JSON.stringify(M),rev:CL.rev[PID]};st.current=PID;if(CL.on)cloudPrune(st);const ok=putStore(st);if(CL.on){cloudSaveSoon();return}const el=$('#saved');if(el)el.textContent=ok?'Saved':'Not saved: browser storage is full'}
+function saveNow(){clearTimeout(saveT);saveT=0;if(!PID)return;if(LVL().length>1||M.levels)stashActive();if(HOST.save){try{HOST.save({id:PID,name:M.name||'Untitled house',model:JSON.parse(JSON.stringify(projectModel()))});const el=$('#saved');if(el)el.textContent='Saved'}catch(e){const el=$('#saved');if(el)el.textContent='Not saved'}return}const st=loadStore();st.projects[PID]={name:M.name||'Untitled house',updated:Date.now(),data:JSON.stringify(projectModel()),rev:CL.rev[PID]};st.current=PID;if(CL.on)cloudPrune(st);const ok=putStore(st);if(CL.on){cloudSaveSoon();return}const el=$('#saved');if(el)el.textContent=ok?'Saved':'Not saved: browser storage is full'}
 /* ------------------------------------------------------------------ ArchRender cloud
    Signed in to ArchRender, every house saves to the account (Supabase table studio_houses), a couple of
    seconds after the last edit. The browser keeps its own copy as an instant backup. Each save names the
@@ -10868,7 +11110,7 @@ function cloudPrune(st){const ids=Object.keys(st.projects).filter(id=>id!==PID&&
 async function cloudList(){const{data,error}=await AR.sb.from('studio_houses').select('id,name,updated_at,rev').is('deleted_at',null).order('updated_at',{ascending:false}).limit(100);if(!error&&data)CL.list=data;return CL.list}
 function cloudSaveSoon(){if(!CL.on)return;clearTimeout(CL.t);savedTxt('Saving…');CL.t=setTimeout(cloudSave,1800)}
 async function cloudSave(){if(!CL.on||!PID)return;clearTimeout(CL.t);if(CL.busy){CL.again=true;return}CL.busy=true;CL.again=false;
- const id=PID,js=JSON.stringify(M),body={name:M.name||'Untitled house',model:JSON.parse(js)};
+ const id=PID,js=JSON.stringify(projectModel()),body={name:M.name||'Untitled house',model:JSON.parse(js)};
  /* nothing new since the last save (just opened, or only the view moved): no write */if(CL.rev[id]!=null&&CL.last[id]===js){CL.busy=false;if(id===PID)savedTxt('Saved');return}
  try{let rev=CL.rev[id];
   if(rev==null){const{data,error}=await AR.sb.from('studio_houses').insert({id,...body}).select('rev,updated_at').single();
@@ -10963,8 +11205,8 @@ function pmItems(){const st=loadStore(),list=CL.on?CL.list.filter(x=>x.id!==PID)
  return[{l:'New',ic:'plus',sub:[{l:'Blank project',ic:'file',fn:()=>newProject(false)},{l:'From the Cambridge sample',ic:'file',fn:()=>newProject(true)}]},
   {l:'Open',ic:'open',sub:[...(list.length?list.map(([id,p])=>({l:p.name||'Untitled house',k:ago(p.updated),fn:()=>openProject(id)})):[{l:'No other projects yet',off:true}]),'-',{l:'Import project file…',ic:'imp',fn:imp}]},
   '-',{h:'Edit'},{l:'Undo',ic:'undo',k:K('Ctrl+Z'),off:!hist.length,fn:undo},{l:'Redo',ic:'redo',k:K('Ctrl+Shift+Z'),off:!fut.length,fn:redo},
-  '-',{l:'Rename…',ic:'pen',fn:pmRename},{l:'Duplicate',ic:'dup',fn:()=>{saveNow();const d=JSON.parse(JSON.stringify(M));d.name=(M.name||'Untitled')+' copy';PID=newPID();CL.snapAt=0;M=d;hist=[];fut=[];changed();saveNow();toast('Duplicated. You are now working in the copy')}},
-  {l:'Export',ic:'exp',sub:[{l:'Project file (.json)',ic:'file',fn:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:M},null,1),'application/json','Project file saved')}},{l:'3D model (.glb)',ic:'file',fn:()=>exportGlb()}]},
+  '-',{l:'Rename…',ic:'pen',fn:pmRename},{l:'Duplicate',ic:'dup',fn:()=>{saveNow();const d=JSON.parse(JSON.stringify(projectModel()));d.name=(M.name||'Untitled')+' copy';PID=newPID();CL.snapAt=0;M=d;hist=[];fut=[];changed();saveNow();toast('Duplicated. You are now working in the copy')}},
+  {l:'Export',ic:'exp',sub:[{l:'Project file (.json)',ic:'file',fn:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:projectModel()},null,1),'application/json','Project file saved')}},{l:'3D model (.glb)',ic:'file',fn:()=>exportGlb()}]},
   '-',{l:'Delete project',ic:'del',danger:true,fn:()=>{if(!confirmDel())return;if(CL.on){const gone=PID;cloudTrash(gone).then(ok=>{if(!ok)return;PID=null;const next=CL.list[0];if(next)cloudOpen(next.id);else newProject(true);toast('Moved to Trash')});return}const st2=loadStore();delete st2.projects[PID];const next=Object.entries(st2.projects).sort((a,b)=>b[1].updated-a[1].updated)[0];st2.current=next?next[0]:null;putStore(st2);PID=null;if(next)openProject(next[0]);else newProject(true)}}]}
 function pmList(items,cls){return`<div class="pm ${cls||''}" role="menu">`+items.map((it,i)=>it==='-'?'<hr>':it.h?`<div class="pmh">${esc(it.h)}</div>`:`<button role="menuitem" data-i="${i}"${it.off?' disabled':''}${it.danger?' class="dz"':''}${it.sub?' aria-haspopup="menu"':''}>${pmIc(it.ic)}<span class="pml">${esc(it.l)}</span>${it.k?`<span class="pmk">${esc(it.k)}</span>`:''}${it.sub?'<svg class="pmc" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 3L7.6 6l-3 3"/></svg>':''}</button>`).join('')+'</div>'}
 function pmClose(){$('#pmenu')?.remove();$('#pbtn').setAttribute('aria-expanded','false');removeEventListener('pointerdown',pmOff,true)}
@@ -10978,9 +11220,9 @@ function pmOpen(){pmClose();if(CL.on)cloudList();const items=pmItems(),w=documen
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#pmenu'))pmClose()});
 function projectMenu(x,y){return pmOpen();const st=loadStore(),list=Object.entries(st.projects).filter(([id])=>id!==PID).sort((a,b)=>b[1].updated-a[1].updated).slice(0,8);
  const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' hr ago':Math.round(m/1440)+' days ago'};
- ctxMenu(x,y,[{label:'New blank project',fn:()=>newProject(false)},{label:'New from the Cambridge sample',fn:()=>newProject(true)},{label:'Duplicate this project',fn:()=>{saveNow();const d=JSON.parse(JSON.stringify(M));d.name=(M.name||'Untitled')+' copy';PID=newPID();CL.snapAt=0;M=d;hist=[];fut=[];changed();saveNow();toast('Duplicated. You are now working in the copy')}},
+ ctxMenu(x,y,[{label:'New blank project',fn:()=>newProject(false)},{label:'New from the Cambridge sample',fn:()=>newProject(true)},{label:'Duplicate this project',fn:()=>{saveNow();const d=JSON.parse(JSON.stringify(projectModel()));d.name=(M.name||'Untitled')+' copy';PID=newPID();CL.snapAt=0;M=d;hist=[];fut=[];changed();saveNow();toast('Duplicated. You are now working in the copy')}},
   ...(list.length?['-',...list.map(([id,p])=>({label:`Open ${p.name} · ${ago(p.updated)}`,fn:()=>openProject(id)}))]:[]),'-',
-  {label:'Export project file',fn:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:M},null,1),'application/json','Project file saved')}},
+  {label:'Export project file',fn:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:projectModel()},null,1),'application/json','Project file saved')}},
   {label:'Export 3D model (.glb)',fn:()=>exportGlb()},
   {label:'Import project file…',fn:()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t),m=j.model||j;if(!Array.isArray(m.walls))throw 0;saveNow();PID=newPID();M=m;hist=[];fut=[];sel=null;curLv=0;changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});toast('Imported '+(M.name||'project'))}catch(e){toast('That file is not a House Studio project')}})};i.click()}},
   '-',{label:'Delete this project',danger:true,fn:()=>{if(!confirmDel())return;const st2=loadStore();delete st2.projects[PID];const next=Object.entries(st2.projects).sort((a,b)=>b[1].updated-a[1].updated)[0];st2.current=next?next[0]:null;putStore(st2);PID=null;if(next)openProject(next[0]);else newProject(true)}}])}
@@ -10993,14 +11235,14 @@ function activateWindowLevel(tag){
  let li=selectedDormerLevel(tag);
  if(tag?.kind==='opening'&&!M.openings.some(o=>o.id===tag.id))
   li=LVL().findIndex((_,i)=>levelArr(i,'openings').some(o=>o.id===tag.id&&o.wallId?.startsWith('gable:')));
- if(li>=0&&li!==curLv){switchLevel(li);sel=tag}
+ if(li>=0&&li!==curLv){editLevel(li);sel=tag}
 }
 function activatePorchLevel(tag){
  const id=tag?.kind==='roof'?RF(tag.id)?.porchOf:porchSection(tag);
  if(!id||M.rooms.some(r=>r.id===id))return;
  const i=LVL().findIndex((_,i)=>i!==curLv&&levelArr(i,'rooms').some(r=>r.id===id&&r.porch));
  if(i<0)return;
- switchLevel(i);toast(LVL()[i].name+' is active')
+ editLevel(i)
 }
 function porchHighlight(tag){
  const porch=tag?.kind==='room'&&M.rooms.find(r=>r.porch&&r.id===tag.id);
@@ -11011,7 +11253,8 @@ function porchHighlight(tag){
 }
 let lastSelCab=false;function changedSel(){
  // A 3D or elevation hit can belong to a different level. Switching clears selection.
- const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked);
+ if(whole3D()||SV.kind==='elev')focusObject(sel);
+ else{const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked)}
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
 function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
@@ -11693,8 +11936,7 @@ function elevMove(e){if(!EV.vb)return;if(cheMarqMove(e))return;if(EV.ptr.has(e.p
 function elevUp(e){EV.ptr.delete(e.pointerId);if(cheMarqUp())return;if(EV.ptr.size<2)EV.pinch=null;if(EV.odrag){const D=EV.odrag;EV.odrag=null;if(D.k!=='dormer'||e.type!=='pointercancel')opDragEnd(D);elevHL()}EV.drag=null;EV.el.classList.remove('drag')}
 
 // selecting and editing model elements right on an elevation
-function selTag(tg,e){if(!tg){if(sel){sel=null;changedSel()}return}const key={wall:'walls',opening:'openings',room:'rooms',cab:'cabs',light:'lights',gvent:'gvents'}[tg.kind];
- if(key&&!(M[key]||[]).some(x=>x.id===tg.id)){const li=LVL().findIndex((L,i)=>i!==curLv&&(L[key]||[]).some(x=>x.id===tg.id));if(li>=0){switchLevel(li);toast(LVL()[li].name+' is active')}}
+function selTag(tg,e){if(!tg){if(sel){sel=null;changedSel()}return}
  EV.sel=null;if(tg.kind==='wall'&&toggleWallSelection(e,tg.id))return;sel={...tg};changedSel()}
 const tagKey=t=>t?t.kind+':'+t.id:'';
 /* tools that place things on walls work right on an elevation: the click finds the wall under it, on whichever floor, and the point along it */
@@ -11757,7 +11999,7 @@ function elevPlace(e){const P=elevWallPt(e);const how={garage:'Click a wall to p
  if(tool==='gvent')return placeVent(P?.vent);
  if(P?.win)return placeFixedOpening(P.win,P.li);
  if(fixedOpeningTool()){if(!P)return toast(how);return placeFixedOpening(fixedOpeningAt(P.w,P.s,P.li),P.li)}
- if(!P){toast(how);return}if(P.li!==curLv)switchLevel(P.li);const b=snapshot(),p={x:P.x,y:P.y};
+ if(!P){toast(how);return}if(P.li!==curLv)editLevel(P.li);const b=snapshot(),p={x:P.x,y:P.y};
 
  if(tool==='light'){const g=lightOnWall(P.w,P.s,LTOOL.type,LTOOL.size);if(!g){toast(how);return}const l=addLight(g);sel={kind:'light',id:l.id};commit(b);return}
  const n0=M.openings.length;addOpening(tool,p.x,p.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(!o){toast(how);return}clampO(o);sel={kind:'opening',id:o.id};commit(b)}
@@ -11766,7 +12008,7 @@ function elevHL(){if(SV.kind!=='elev'||!EV.svg)return;const d=EV.data[SV.md];if(
  const sk=sel?tagKey(sel):'',hk=EV.hov&&EV.hov!==sk?EV.hov:'';
  const {sections,inPorch}=porchHighlight(sel);
  const parts=sections.size?Object.values(d.byKey).filter(entry=>inPorch(entry.tg))
-  :groupSelected()?Object.values(d.byKey).filter(entry=>itemSelected(entry.tg.kind==='ctop'?'cab':entry.tg.kind,entry.tg.id))
+  :groupSelected()?Object.values(d.byKey).filter(entry=>groupHas(entry.tg))
   :sel?.kind==='dgroup'?Object.values(d.byKey).filter(entry=>entry.tg.dm===sel.id):null;
  const selectedPath=parts?parts.map(entry=>entry.d).join('')
   :d.byKey[sk]?.d;
@@ -11893,7 +12135,24 @@ function cheMarqUp(){const m=EV.marq;if(!m)return false;EV.marq=null;if(!m.add)C
 CHEDBL=()=>mkSvg.addEventListener('dblclick',e=>{const h=e.target.closest('.cph');if(!h)return;const V=cheView();if(!V)return;const c=V.c,i=+h.dataset.i,P=cheEnsure(c)[h.dataset.s];if(i===0||i===P.length-1)return toast('The bottom and top points stay');const b=snapshot();P.splice(i,1);CHS.clear();commit(b)});
 /* Move a selection as one edit. Resolve the joints from their original locations
    so a shared corner, opening or roof edge can only move once per gesture. */
-function moveWallSet(ids,dx,dy,carried){
+function roofSupports(r){
+ return ['x0','x1','y0','y1'].map(k=>eaveWalls(r,k).ws.map(o=>o.w)).filter(side=>side.length)
+}
+function followsWalls(r,ids){
+ if(r.porchOf||!ids.size)return false;
+ const sides=roofSupports(r);
+ // An attached roof may have no supporting wall at its back.
+ return sides.length>=2&&sides.every(side=>side.every(w=>ids.has(w.id)))
+}
+function shiftRoofDetails(r,dx,dy){
+ if(r.ridgeAt!=null)r.ridgeAt+=roofBase(r).alongX?dy:dx;
+ for(const d of DORS())if(d.roof===r.id){d.x+=dx;d.y+=dy}
+}
+function translateRoof(r,dx,dy){
+ r.x0+=dx;r.x1+=dx;r.y0+=dy;r.y1+=dy;
+ shiftRoofDetails(r,dx,dy)
+}
+function moveWallSet(ids,dx,dy,carried,roofs){
  const picked=M.walls.filter(w=>ids.has(w.id)),points=new Map(),shift=new Map(),returns=[];
  const key=p=>Math.round(p.x*1e6)+','+Math.round(p.y*1e6);
  const joints=p=>points.get(key(p))||[];
@@ -11987,21 +12246,73 @@ function moveWallSet(ids,dx,dy,carried){
  }
  spans.sort((a,b)=>a.lo-b.lo);
  for(const r of M.rooms.flatMap(RRECTS))if(!follow(r,false))return 'That would make a room too small';
- for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===curLv&&!follow(r,true))return 'That would make a roof too small';
+ for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===curLv&&!roofs.has(r.id)){
+  const {x0,y0,x1,y1}=r;
+  if(!follow(r,true))return 'That would make a roof too small';
+  // Only a translation carries the ridge and dormers. A single moving
+  // eave resizes the roof and leaves the other edges anchored.
+  const tx=Math.abs((r.x0-x0)-(r.x1-x1))<EPS?r.x0-x0:0;
+  const ty=Math.abs((r.y0-y0)-(r.y1-y1))<EPS?r.y0-y0:0;
+  if(tx||ty){shiftRoofDetails(r,tx,ty);roofs.add(r.id)}
+ }
  JK=null;ENCL=null;
  return ''
 }
 const moveObjects={wall:W,opening:id=>M.openings.find(o=>o.id===id),light:LT,post:PS,chim:CH,stair:ST,note:NT,fix:FX,furn:FU,cab:CB,sep:id=>SEPS().find(q=>q.id===id)};
+function carriedWallIds(items){
+ const ids=new Set(items.filter(t=>t.kind==='wall').map(t=>t.id));
+ for(let i=1;i<LVL().length;i++)for(const w of levelArr(i,'walls')){
+  if(w.on&&ids.has(w.on.id))ids.add(w.id)
+ }
+ return ids
+}
 function moveItems(items,dx,dy){
+ const initial=curLv,levels=new Map(),roofs=new Set(),dormers=[],wallIds=carriedWallIds(items);
+ for(const t of items){
+  if(t.kind==='roof'){roofs.add(t.id);continue}
+  if(t.kind==='dgroup'){dormers.push(DM(t.id));continue}
+  const i=levelKeys[t.kind]?objectLevel(t):initial;
+  if(i<0)return 'An item is no longer available';
+  if(!levels.has(i))levels.set(i,[]);
+  levels.get(i).push(t)
+ }
+ // Work from the original supports before any floor moves. Stacked walls
+ // track their lower wall on commit, so their roofs must follow too.
+ for(const r of M.roofs)if(followsWalls(r,wallIds))roofs.add(r.id);
+ for(const id of roofs)translateRoof(RF(id),dx,dy);
+ let moved=!!roofs.size;
+ try{
+  for(const [i,list] of levels){
+   bindLevel(i);
+   const result=moveLevelItems(list,dx,dy,roofs);
+   if(result)return result;
+   if(result!==null)moved=true
+  }
+ }finally{bindLevel(initial)}
+ // A box may include both ends of a stacking link. Retain that link
+ // when both walls were translated together.
+ for(let i=1;i<LVL().length;i++)for(const w of levelArr(i,'walls')){
+  if(!w.on||!wallIds.has(w.on.id))continue;
+  const below=levelArr(i-1,'walls').find(o=>o.id===w.on.id);
+  if(below&&['a','b'].every(k=>Math.hypot(w[k].x-below[k].x,w[k].y-below[k].y)<EPS)){
+   w.on.a={...below.a};w.on.b={...below.b}
+  }
+ }
+ const free=dormers.filter(d=>d&&!roofs.has(d.roof));
+ for(const d of free){d.x+=dx;d.y+=dy;moved=true}
+ if(free.some(d=>!dormerOK(d)))return 'Keep the dormers on their roof and clear of each other';
+ return moved?'':'These items move along their wall'
+}
+function moveLevelItems(items,dx,dy,roofs){
  const walls=new Set(items.filter(t=>t.kind==='wall').map(t=>t.id)),cabs=[],openings=new Set();
  const carried=new Set(walls);
- if(walls.size){const why=moveWallSet(walls,dx,dy,carried);if(why)return why}
+ if(walls.size){const why=moveWallSet(walls,dx,dy,carried,roofs);if(why)return why}
  let moved=!!walls.size;
  for(const {kind,id} of items){
-  const o=moveObjects[kind]?.(id);if(!o)return 'Select items on the active level';
+  const o=moveObjects[kind]?.(id);if(!o)return 'An item is no longer available';
   if(kind==='wall')continue;
   if(kind==='opening'||kind==='light'){
-   if(carried.has(o.wallId))continue;
+   if(carried.has(o.wallId)||o.wallId?.startsWith('gable:')&&roofs.has(o.wallId.slice(6).split('|')[0]))continue;
    const w=W(o.wallId),u=dir(w),ds=dx*u.x+dy*u.y;
    if(Math.abs(ds)<EPS)continue;
    const margin=kind==='opening'?o.w/2+.6:ltDims(o).W/2+.1;
@@ -12018,19 +12329,19 @@ function moveItems(items,dx,dy){
  for(const o of M.openings)if(openings.has(o.id)&&M.openings.some(p=>!openings.has(p.id)&&o.wallId===p.wallId&&
   Math.abs(o.s-p.s)<(o.w+p.w)/2-EPS&&openingBottom(o)<openingBottom(p)+p.h&&openingBottom(p)<openingBottom(o)+o.h))return 'An opening would overlap another opening';
  for(const c of cabs)if(cuHits(c,c))return 'A cabinet would overlap a wall or another cabinet';
- return moved?'':'These items move along their wall'
+ return moved?'':null // This floor may contain only constrained openings.
 }
 
 /* Use the same visible geometry as a click. The plan already has pick shapes
    and the elevation renderer has bounds for each element's visible lines. */
-const planPickKeys={wall:'wall',open:'opening',light:'light',post:'post',chim:'chim',stair:'stair',note:'note',fix:'fix',furn:'furn',cab:'cab',sep:'sep'};
+const planPickKeys={dorm:'dgroup',roof:'roof',wall:'wall',open:'opening',light:'light',post:'post',chim:'chim',stair:'stair',note:'note',fix:'fix',furn:'furn',cab:'cab',sep:'sep'};
 const planPickQuery=Object.keys(planPickKeys).map(k=>'[data-'+k+']').join(',');
 function planItem(el){
  const node=el.closest(planPickQuery);if(!node)return null;
  for(const [k,kind] of Object.entries(planPickKeys))if(node.dataset[k])return movableTag({kind,id:node.dataset[k]})
 }
 function screenItems(view,crossing){
- if(view==='3d')return visible3dItems(crossing);
+ if(view==='3d'&&(crossing||view3.cut))return visible3dItems(crossing);
  const out=new Map();
  const include=(tag,x0,y0,x1,y1)=>{
   if(!tag)return;
@@ -12038,7 +12349,31 @@ function screenItems(view,crossing){
   if(!a)out.set(k,{tag,x0,x1,y0,y1});
   else{a.x0=Math.min(a.x0,x0);a.y0=Math.min(a.y0,y0);a.x1=Math.max(a.x1,x1);a.y1=Math.max(a.y1,y1)}
  };
- if(view==='plan'){
+ if(view==='3d'){
+  // Include fully enclosed hidden parts, e.g. the back of a garage.
+  // A visible sliver of a longer wall cannot count as the whole wall.
+  const {renderer,group,persp}=R3,r=renderer.domElement.getBoundingClientRect();
+  group.updateMatrixWorld(true);persp.updateMatrixWorld();
+  const vp=new THREE.Matrix4().multiplyMatrices(persp.projectionMatrix,persp.matrixWorldInverse);
+  const matrix=new THREE.Matrix4(),p=new THREE.Vector3(),tags=new Map();
+  for(const m of MESHES(group)){
+   const t=m.userData.tag;if(!t)continue;
+   const k=tagKey(t);
+   if(!tags.has(k))tags.set(k,movableTag(t));
+   const tag=tags.get(k);if(!tag)continue;
+   matrix.multiplyMatrices(vp,m.matrixWorld);
+   const pos=m.geometry.attributes.position;
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+   for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+    if(p.z<-1||p.z>1){left=-Infinity;right=Infinity;break}
+    left=Math.min(left,p.x);right=Math.max(right,p.x);
+    top=Math.min(top,-p.y);bottom=Math.max(bottom,-p.y)
+   }
+   include(tag,r.left+(1+left)*r.width/2,r.top+(1+top)*r.height/2,
+    r.left+(1+right)*r.width/2,r.top+(1+bottom)*r.height/2)
+  }
+ }else if(view==='plan'){
   for(const el of svg.querySelectorAll(planPickQuery)){
    const r=el.getBoundingClientRect();
    if(r.width||r.height)include(planItem(el),r.left,r.top,r.right,r.bottom)
@@ -12049,8 +12384,7 @@ function screenItems(view,crossing){
  }
  return [...out.values()]
 }
-// One offscreen ID pass when a 3D box is released. Hidden walls must not
-// get picked through the house. Non-movable surfaces still occlude picks.
+// Crossing selection and cutaways only pick visible parts.
 function visible3dItems(crossing){
  const {renderer,group,persp}=R3,r=renderer.domElement.getBoundingClientRect();
  const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
@@ -12067,7 +12401,7 @@ function visible3dItems(crossing){
    }
    const id=byKey.get(k);
    if(!materials[id]){
-    const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,toneMapped:false});
+    const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,toneMapped:false,clippingPlanes:view3.cut?[cutPlane()]:null});
     mat.color.setRGB((id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);
     materials[id]=mat
    }
@@ -12091,7 +12425,7 @@ function movePreview(viewName,overlay){
   g.userData.overlay=true;R3.group.updateMatrixWorld(true);
   for(const m of MESHES(R3.group)){
    const t=m.userData.tag;
-   if(!t||!itemSelected(t.kind==='ctop'?'cab':t.kind,t.id))continue;
+   if(!groupHas(t))continue;
    const copy=new THREE.Mesh(m.geometry,mat);
    copy.matrixAutoUpdate=false;copy.matrix.copy(m.matrixWorld);copy.userData.overlay=true;g.add(copy)
   }
@@ -12104,7 +12438,7 @@ function movePreview(viewName,overlay){
   return {move:(dx,dy)=>{const rv=EV.data[SV.md].rv;lines.setAttribute('transform','translate('+(dx*rv.x+dy*rv.z)+' 0)')},clear:()=>lines.remove()}
  }
  for(const a of screenItems('plan')){
-  if(!itemSelected(a.tag.kind,a.tag.id))continue;
+  if(!groupHas(a.tag))continue;
   const rect=document.createElement('div');
   rect.style.cssText='position:absolute;box-sizing:border-box;border:1px solid #2f55d4;background:rgba(47,85,212,.16)';
   Object.assign(rect.style,{left:a.x0+'px',top:a.y0+'px',width:Math.max(2,a.x1-a.x0)+'px',height:Math.max(2,a.y1-a.y0)+'px'});
@@ -12121,7 +12455,7 @@ let selectionGesture=null;
 function startSelectionGesture(e,view,hit,project){
  if(tool!=='select'||e.button!==0||spaceDown||e.altKey||joinFrom||e.pointerType==='touch'||selectionGesture)return false;
  const tag=movableTag(hit),modifier=e.shiftKey||e.ctrlKey||e.metaKey;
- const moving=!modifier&&groupSelected()&&tag&&itemSelected(tag.kind,tag.id);
+ const moving=!modifier&&groupHas(hit);
  if(!moving){
   if(view==='3d'&&!e.shiftKey)return false;
   if(view!=='3d'&&hit&&hit.kind!=='room'&&!(view==='elev'&&hit.kind==='wall')&&!(modifier&&tag))return false
@@ -12152,7 +12486,7 @@ function startSelectionGesture(e,view,hit,project){
   if(!d)return;
   delta=d.map(n=>Math.round(n*12)/12);
   preview.move(...delta);
-  $('#hint').textContent='Move '+initial.items.length+' items · '+fmt(Math.hypot(...delta))+' · Esc to cancel'
+  $('#hint').textContent='Move '+(initial.building?'building':initial.items.length+' items')+' · '+fmt(Math.hypot(...delta))+' · Esc to cancel'
  }
  function clear(){
   preview?.clear();overlay?.remove();selectionGesture=null;
@@ -12243,7 +12577,7 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
   else if(k==='light'){const l=LT(id),F=l&&lightFrame(l);if(F){let ds=px*F.u.x+py*F.u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;const hw=ltDims(l).W/2,L=len(F.w);if(Math.abs(ds)>1e-9){l.s=Math.max(hw+.1,Math.min(L-hw-.1,l.s+ds));done=true}if(vert&&dz){l.z=Math.max(1,l.z+dz);done=true}if(!done)why='That way runs across the wall'}}
   else if(['chim','post','stair','note','fix'].includes(k)){const o=k==='chim'?CH(id):k==='post'?PS(id):k==='stair'?ST(id):k==='note'?NOTES().find(x=>x.id===id):FX(id);if(o&&(px||py)){o.x+=px;o.y+=py;done=true}}
   else if(k==='cab'){const c=CB(id);if(c&&isU(c)){const b0=cuBody(c);done=cuMoveTo(c,{x:b0.x+px,y:b0.y+py},.01);if(!done)why='It cannot go that way'}else if(c&&c.ox!=null&&!elev){c.ox+=px;c.oy+=py;done=true}else why='Cabinet runs follow their wall'}
-  else if(k==='roof'&&!elev){const r=RF(id);if(r){r.x0+=px;r.x1+=px;r.y0+=py;r.y1+=py;done=true}}
+  else if(k==='roof'&&!elev){const r=RF(id);if(r){translateRoof(r,px,py);done=true}}
   else if(k==='dim'){const d=DMN(id);if(d&&d.off!=null){d.off+=(mv[0]||-mv[1])*st;done=true}}}
  else return;
  e.preventDefault();e.stopImmediatePropagation();if(done){commit(b);$('#hint').innerHTML=`Nudged ${e.shiftKey?'6"':'1"'} · hold Shift for 6"`}else if(why)toast(why)},true);
@@ -12633,7 +12967,16 @@ function runAct(a){
  if(a==='render'){$('#renderbtn').click();return}}
 $('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;if(b.dataset.soon)return toast(`${b.dataset.soon} is on the roadmap`);if(b.dataset.act)return runAct(b.dataset.act)});
 function vmTop(){const md=document.querySelector('.model');if(md)document.documentElement.style.setProperty('--vmtop',md.getBoundingClientRect().top+12+'px')}addEventListener('resize',vmTop);
-function setMode(m){T3.cancelPorch?.();const app=$('#app');app.classList.remove('m-plan','m-3d');if(m!=='split')app.classList.add('m-'+m);vmTop();renderLevels();renderInsp();if(m!=='plan'&&R3STALE)build3d();$('#vmode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));requestAnimationFrame(()=>{if(m!=='3d')fit();schedule3d()})}
+function setMode(m){T3.cancelPorch?.();
+ if(m==='3d'&&!whole3D()){
+  porchPlane=null;
+  if(fdnView&&sel?.kind==='fdn'){sel=null;applyHL()}
+ }
+ if(m!=='3d'&&whole3D()){
+  const i=planIndex();planReturn=null;
+  if(i!==curLv||groupSelected()){sel=null;typeEdit=null;bindLevel(i);draw();applyHL()}
+ }
+ const app=$('#app');app.classList.remove('m-plan','m-3d');if(m!=='split')app.classList.add('m-'+m);vmTop();renderLevels();renderInsp();if(m!=='plan'&&R3STALE)build3d();$('#vmode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));requestAnimationFrame(()=>{if(m!=='3d')fit();schedule3d()})}
 $('#vmode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('#sharebtn').onclick=()=>toast('Sharing arrives with ArchRender accounts');
 $('#helpbtn').onclick=()=>{const K=[['V','Select'],['H','Pan'],['W','Wall'],['R','Room'],['D','Door'],['N','Window'],['O','Opening'],['T','Roof'],['K','Cabinets'],['F','Fit the plan'],['⌘K','Find'],['Del','Delete selection'],['⌘Z','Undo'],['⌘C','Copy a door, window, furniture or fixture'],['⌘V','Paste it where you click'],['Esc','Cancel or deselect'],['Space','Hold and drag to pan'],['Shift','Drag a wall to move the whole line']];
@@ -12647,7 +12990,7 @@ function findIndex(){const it=[];
  for(const c of CABS()){if(isU(c)){const rm=roomAtPt(cuBody(c));it.push({t:`${CT[c.t][1]}, ${cuIn(c.w)}${rm?' · '+rm.name:''}`,k:'Cabinets',run:()=>{sel={kind:'cab',id:c.id};changedSel()}});continue}const rm=RM(c.room);it.push({t:`${CABNAME[c.layer]}${rm?' · '+rm.name:''}${c.edge?', '+{n:'top',s:'bottom',w:'left',e:'right'}[c.edge]+' wall':''}`,k:'Cabinets',run:()=>{sel={kind:'cab',id:c.id};changedSel()}})}
  const seenT=new Set();document.querySelectorAll('#ribbon .tool').forEach(b=>{const lab=b.dataset.label||'';if(seenT.has(lab))return;seenT.add(lab);
   if(b.dataset.tool)it.push({t:lab,k:'Tool',run:()=>setTool(b.dataset.tool)});else if(b.dataset.act)it.push({t:lab,k:'Action',run:()=>runAct(b.dataset.act)});else if(b.dataset.soon)it.push({t:lab,k:'Soon',run:()=>toast(`${b.dataset.soon} is on the roadmap`)})});
- it.push({t:'Export 3D model (.glb)',k:'File',run:()=>exportGlb()},{t:'Fit the plan',k:'View',run:()=>fit()},{t:'Plan view',k:'View',run:()=>{elevLeave();setMode('plan')}},{t:'3D view',k:'View',run:()=>{elevLeave();setMode('3d')}},{t:'Undo',k:'Action',run:()=>undo()},{t:'Redo',k:'Action',run:()=>redo()},{t:'Keyboard shortcuts',k:'Help',run:()=>$('#helpbtn').click()},{t:'Export project file',k:'Project',run:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:M},null,1),'application/json','Project file saved')}},{t:'Projects menu',k:'Project',run:()=>pmOpen()});
+ it.push({t:'Export 3D model (.glb)',k:'File',run:()=>exportGlb()},{t:'Fit the plan',k:'View',run:()=>fit()},{t:'Plan view',k:'View',run:()=>{elevLeave();setMode('plan')}},{t:'3D view',k:'View',run:()=>{elevLeave();setMode('3d')}},{t:'Undo',k:'Action',run:()=>undo()},{t:'Redo',k:'Action',run:()=>redo()},{t:'Keyboard shortcuts',k:'Help',run:()=>$('#helpbtn').click()},{t:'Export project file',k:'Project',run:()=>{stashActive();saveFile(fileBase()+'.house.json',JSON.stringify({app:'House Studio',v:1,model:projectModel()},null,1),'application/json','Project file saved')}},{t:'Projects menu',k:'Project',run:()=>pmOpen()});
  return it}
 function renderFind(){const q=findIn.value.trim().toLowerCase();if(!q){findRes.hidden=true;return}const all=findIndex();
  findItems=all.filter(i=>i.t.toLowerCase().includes(q)||i.k.toLowerCase().startsWith(q)).sort((a,b)=>a.t.toLowerCase().indexOf(q)-b.t.toLowerCase().indexOf(q)).slice(0,9);findIx=Math.min(findIx,Math.max(0,findItems.length-1));
@@ -12777,6 +13120,12 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  footprint.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:hidden;display:none';
  footprint.setAttribute('aria-hidden','true');canvas.after(footprint);
  let draft=null;
+ function cabinetFloor(hit){
+  if(!whole3D())return curLv;
+  const t=hit?.object.userData.tag;
+  const i=t&&['room','wall','opening','cab','ctop','cabgrp'].includes(t.kind)?objectLevel(t):-1;
+  return i>=0?i:curLv
+ }
  const porchMode=()=>tool==='porch'&&view3.mode==='3d';
  const clearFootprint=()=>{
   footprint.style.display='none';
@@ -12791,7 +13140,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  const porchPoint=e=>{
   const h=pick(e),tag=h?.object.userData.tag;
   const wall=tag&&['wall','opening'].includes(tag.kind)?findWall3(tag):null;
-  const li=draft?.li??wall?.li??curLv,z=lvZ(li)-.25;
+  const floor=tag?.kind==='room'||porchSection(tag)?objectLevel(tag):-1;
+  const li=draft?.li??porchPlane??wall?.li??(floor>=0?floor:0),z=lvZ(li)-.25;
   const walls=li===curLv?M.walls:LVL()[li].walls;
   const v=onPlane(new THREE.Vector3(0,1,0),new THREE.Vector3(0,z,0));
   let pt=v&&{x:v.x,y:v.z};
@@ -12853,9 +13203,9 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   e.stopImmediatePropagation();
   const {li,x,y}=draft,rect=porchPreview(porchPoint(e));clearFootprint();
   if(Math.hypot(e.clientX-x,e.clientY-y)<4||!rect?.valid){toast('Drag a porch at least 3 ft wide and 3 ft deep');return}
-  if(li!==curLv)switchLevel(li);
+  if(li!==curLv)editLevel(li);
   const before=snapshot(),r=addPorch(rect.x,rect.y,rect.w,rect.h);
-  sel={kind:'room',id:r.id};setTool('select');commit(before)
+  sel={kind:'room',id:r.id};porchPlane=null;setTool('select');commit(before)
  },true);
  for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(draft?.id===e.pointerId)clearFootprint()},true);
  canvas.addEventListener('pointerleave',()=>{if(!draft)T3.cancelPorch()});
@@ -12918,7 +13268,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  T3.placeLight=hit=>{
   const pl=fixtureAt(hit);clearPreview();
   if(!pl){toast('Click a clear spot on an outside wall');return}
-  if(pl.li!==curLv)switchLevel(pl.li);
+  if(pl.li!==curLv)editLevel(pl.li);
   const before=snapshot(),l=addLight(pl.l);
   sel={kind:'light',id:l.id};commit(before)
  };
@@ -12960,7 +13310,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  T3.placeVent=hit=>{
   const tag=hit?.object.userData.tag,pl=ventAt3(hit);
   clearPreview();
-  if(tag?.kind==='gvent'){const found=gvFind(tag.id);if(found)switchLevel(found.i);sel={...tag};setTool('select');changedSel();return}
+  if(tag?.kind==='gvent'){const found=gvFind(tag.id);if(found)editLevel(found.i);sel={...tag};setTool('select');changedSel();return}
   placeVent(pl)
  };
  const clearPreview=()=>{
@@ -13252,7 +13602,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    const pl=T3.place;ghost.visible=false;R3.consumed=true;
    placeFixedOpening(pl?.[tool],pl?.li);return
   }
-  if((tool==='door'||tool==='window'||tool==='opening')&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')&&T3.place){const pl=T3.place;if(pl.li!==curLv)switchLevel(pl.li);const b=snapshot(),n0=M.openings.length;if(PASTE&&PASTE.type===tool){const{id,wallId,s:_s,...pp}=PASTE;addOpening(tool,pl.x,pl.y,pp.w,{...pp,...(pl.ex?{h:pl.ex.h,sill:pl.ex.sill}:{})})}else if(pl.ex)addOpening(tool,pl.x,pl.y,pl.ex.w,{h:pl.ex.h,sill:pl.ex.sill});else addOpening(tool,pl.x,pl.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(o){sel={kind:'opening',id:o.id};clampO(o)}const wasPaste=!!PASTE;PASTE=null;commit(b);if(wasPaste)toast(`Pasted · ${MOD}V again for another`);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
+  if((tool==='door'||tool==='window'||tool==='opening')&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')&&T3.place){const pl=T3.place;if(pl.li!==curLv)editLevel(pl.li);const b=snapshot(),n0=M.openings.length;if(PASTE&&PASTE.type===tool){const{id,wallId,s:_s,...pp}=PASTE;addOpening(tool,pl.x,pl.y,pp.w,{...pp,...(pl.ex?{h:pl.ex.h,sill:pl.ex.sill}:{})})}else if(pl.ex)addOpening(tool,pl.x,pl.y,pl.ex.w,{h:pl.ex.h,sill:pl.ex.sill});else addOpening(tool,pl.x,pl.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(o){sel={kind:'opening',id:o.id};clampO(o)}const wasPaste=!!PASTE;PASTE=null;commit(b);if(wasPaste)toast(`Pasted · ${MOD}V again for another`);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
   if(tool==='dormer'){if(tg.kind!=='roof'){toast('Click a sloped roof face');R3.consumed=true;return}const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(!hf||Math.hypot(hf.pl.a,hf.pl.b)<.15){toast('Click a sloped roof face');R3.consumed=true;return}
    const b=snapshot(),copy=PASTE?.type==='dormer';DG=null;
    const dm=placeDormerCandidate(dormerTarget(hf,h.point.x,h.point.z));if(!copy)dormerToHead(dm);
@@ -13264,7 +13614,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(dh.edge){D={type:'dov',id:dm.id,edge:dh.edge,pt:v.clone(),before:snapshot(),x:e.clientX,y:e.clientY,moved:false}}
     else return;
     R3.controls.enabled=false;R3.userMoved=true;canvas.setPointerCapture(e.pointerId);return}}
-  if(tool==='cab'){if(islandDraft){ghost.visible=false;R3.consumed=true;placeIsland({x:h.point.x,y:h.point.z});return}const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(!F||!F.ok){toast(F&&F.why||'Point at a wall or the floor inside a room');R3.consumed=true;return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
+  if(tool==='cab'){editLevel(cabinetFloor(h));if(islandDraft){ghost.visible=false;R3.consumed=true;placeIsland({x:h.point.x,y:h.point.z});return}const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(!F||!F.ok){toast(F&&F.why||'Point at a wall or the floor inside a room');R3.consumed=true;return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
  },{capture:true});
  canvas.addEventListener('pointermove',e=>{
   if(D){if(!D.moved&&Math.hypot(e.clientX-D.x,e.clientY-D.y)<4)return;D.moved=true;setRay(e);
@@ -13334,7 +13684,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     T3.place={li,gable:true,window:o};cur='copy'
    }
   }else if(fixedOpeningTool()&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){
-   const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));cur='not-allowed';
+   const F=(tg.kind!=='gable'&&findWall3(tg))||wallAtPt3(h.point);cur='not-allowed';
    if(F){
     const {w,li}=F,u=dir(w),o=fixedOpeningAt(w,(h.point.x-w.a.x)*u.x+(h.point.z-w.a.y)*u.y,li);
     if(o){
@@ -13344,7 +13694,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     }
    }
   }
-  else if((tool==='door'||tool==='window'||tool==='opening')&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){const F=wallAtPt3(h.point)||(tg.kind!=='gable'&&findWall3(tg));if(F){const{w,li}=F,{u}=wallFrame(w),L=len(w),Dd=PASTE&&PASTE.type===tool?PASTE:DEF[tool],lz=LVL()[li]&&LVL()[li].z||0,PH=li===curLv?M.wallH:(LVL()[li].h||M.wallH);
+  else if((tool==='door'||tool==='window'||tool==='opening')&&tg&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')){const F=(tg.kind!=='gable'&&findWall3(tg))||wallAtPt3(h.point);if(F){const{w,li}=F,{u}=wallFrame(w),L=len(w),Dd=PASTE&&PASTE.type===tool?PASTE:DEF[tool],lz=LVL()[li]&&LVL()[li].z||0,PH=li===curLv?M.wallH:(LVL()[li].h||M.wallH);
     // pointing up into a gable above this floor's plate: a smaller gable window in the wall below, at the pointer's height, under the rake
     const gab=tool==='window'&&h.point.y>lz+PH+.3,hh=gab?3:Dd.h,ww=Math.min(gab?2.5:Dd.w,L-1.2);if(ww>=1){
     let sill=gab?Math.max(PH+.75,Math.round((h.point.y-lz-hh/2)*4)/4):(Dd.sill||0);
@@ -13353,9 +13703,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     let s0=(h.point.x-w.a.x)*u.x+(h.point.z-w.a.y)*u.y;s0=Math.max(lo,Math.min(hi,Math.round(s0*2)/2));let s=null;
     s=look();if(s==null&&gab)while(s==null&&sill>PH+.5){sill-=.25;s=look()}
     const ok=s!=null;if(!ok)s=s0;const c={x:w.a.x+u.x*s,y:w.a.y+u.y*s},z0=sill+lz;ghost.scale.set(ww,hh,w.t+.12);ghost.position.set(c.x,z0+hh/2,c.y);ghost.rotation.set(0,-Math.atan2(u.y,u.x),0);ghost.material.color.set(ok?'#2f55d4':'#9a9ca1');ghost.visible=true;T3.place=ok?{...c,li,ex:gab?{w:ww,h:hh,sill}:null}:null;cur=ok?'copy':'not-allowed'}}}
-  if(tool==='cab'&&h&&islandDraft){
+  if(tool==='cab'&&h){
+   const previous=curLv;
+   try{
+    bindLevel(cabinetFloor(h));
+    if(islandDraft){
    const f=islandFit({x:h.point.x,y:h.point.z});ghost.scale.set(f.W,3,f.D);ghost.position.set(f.x,lvZ(curLv)+1.5,f.y);ghost.rotation.set(0,-Math.atan2(f.uy,f.ux),0);ghost.material.color.set(f.ok?'#2f55d4':'#9a9ca1');ghost.visible=true;cur=f.ok?'copy':'not-allowed'
-  }else if(tool==='cab'&&h){const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(F){const g0={...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side||'R'},[z0,z1]=cuZ(g0),D=cuD(g0),b=cuBody(g0),lz=(LVL()[curLv]||{}).z||0;ghost.scale.set(CUTOOL.w,z1-z0,D);ghost.position.set(b.x,lz+(z0+z1)/2,b.y);ghost.rotation.set(0,-Math.atan2(F.uy,F.ux),0);ghost.material.color.set(F.ok?'#2f55d4':'#9a9ca1');if(g0.t==='uopen'){
+  }else{const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(F){const g0={...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side||'R'},[z0,z1]=cuZ(g0),D=cuD(g0),b=cuBody(g0),lz=(LVL()[curLv]||{}).z||0;ghost.scale.set(CUTOOL.w,z1-z0,D);ghost.position.set(b.x,lz+(z0+z1)/2,b.y);ghost.rotation.set(0,-Math.atan2(F.uy,F.ux),0);ghost.material.color.set(F.ok?'#2f55d4':'#9a9ca1');if(g0.t==='uopen'){
     const {count,step}=shelfLayout(g0);
     ghost.scale.y=SHELF_THICKNESS;ghost.position.y=lz+z0+SHELF_THICKNESS/2;
     for(let i=1;i<count;i++){
@@ -13364,11 +13718,14 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
      board.position.y=i*step/SHELF_THICKNESS;board.visible=true
     }
    }
-   ghost.visible=true;cur=F.ok?'copy':'not-allowed'}}if(tool==='dormer'){let nd=null;if(tg&&tg.kind==='roof'){const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(hf&&Math.hypot(hf.pl.a,hf.pl.b)>=.15)nd=dormerTarget(hf,h.point.x,h.point.z)}
+   ghost.visible=true;cur=F.ok?'copy':'not-allowed'}}
+   }finally{bindLevel(previous)}
+  }
+  if(tool==='dormer'){let nd=null;if(tg&&tg.kind==='roof'){const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(hf&&Math.hypot(hf.pl.a,hf.pl.b)>=.15)nd=dormerTarget(hf,h.point.x,h.point.z)}
    if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
-  if(tool==='select'&&tg&&groupSelected()&&itemSelected(tg.kind,tg.id))cur='move';
+  if(tool==='select'&&tg&&groupHas(tg))cur='move';
   canvas.style.cursor=cur;
   if(hadPreview||ghost.visible||fixturePreview.visible)render3(true)
  },{capture:true});
@@ -13380,7 +13737,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
 
 // ── Embedding API for a host app (ArchRender): load a project, read it back, and take over saving ──
 window.HouseStudio={version:1,
- getProject(){stashActive();return{id:PID,name:M.name,model:JSON.parse(JSON.stringify(M))}},
+ getProject(){stashActive();return{id:PID,name:M.name,model:JSON.parse(JSON.stringify(projectModel()))}},
  loadProject(model,id){M=JSON.parse(JSON.stringify(model));PID=id||uid('prj');hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})},
  newProject(fromSample){newProject(!!fromSample)},
  onSave(fn){HOST.save=typeof fn==='function'?fn:null},

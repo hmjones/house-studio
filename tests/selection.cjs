@@ -135,6 +135,75 @@ const {chromium}=require('playwright')
   await dragBox([(x0+x1)/2+px*.5,(y0+y1)/2],[(x0+x1)/2+px*1.5,(y0+y1)/2])
   const c=await run('M.openings.map(o=>o.s)')
   assert.ok(c.every((s,i)=>s===b[i]+1),'drag both windows in elevation')
+  // A detached garage has its own roof, garage door and two wall dormers.
+  // Its upper windows may open into a different level from its roof bearing.
+  await run(`elevLeave();setMode('plan');M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   addRoom(-40,-10,16,20,'Living');addLevel();switchLevel(0);
+   addRoom(-10,-14,20,28,'Garage');
+   for(const w of M.walls.slice(4))Object.assign(w,{type:'wt-brick',ht:12});
+   ensureTypes();addOpening('door',-10,-6,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   {
+    const edge=M.walls[4].t/2;
+    const r=Object.assign(addRoofRect(-10-edge,-14-edge,10+edge,14+edge,'gable'),{onLv:0,ridge:'y',ridgeAt:0,pitch:12,th:.75});
+    for(const y of [-6,6])addDormer({roof:r.id,x:r.x0,y,wall:true,type:'shed',pitch:6,h:6,curb:-2.75,gx:3,gy:4});
+   }
+   sel=null;changed();setTool('select');fit();changedSel()`)
+  const garageState=()=>run(`[levelArr(0,'walls')[4].a.x,M.roofs[0].x0,M.roofs[0].x1,M.roofs[0].ridgeAt,...DORS().map(d=>d.x)]`)
+  const start=await garageState()
+  assert.equal(start.length,6)
+  const translated=dx=>start.map(x=>x+dx)
+  await run("pickItems(M.walls.slice(4).map(w=>({kind:'wall',id:w.id})))")
+  await page.keyboard.press('Shift+ArrowRight')
+  assert.deepEqual(await garageState(),translated(.5))
+  await page.keyboard.press('Control+z')
+  assert.deepEqual(await garageState(),start)
+  // The saved floor plan survives 3D clicks and edits on the other floor.
+  await run(`switchLevel(1);setMode('3d');setTool('select');build3dMain();
+   R3.userMoved=true;R3.controls.target.set(0,8,0);R3.persp.position.set(0,20,72);
+   R3.controls.update();render3(true);sel=null;changedSel()`)
+  await pause()
+  assert.equal(await page.locator('#whin').count(),0)
+  const bounds=await run('screenItems("3d").filter(a=>a.tag.kind==="wall"&&levelArr(0,"walls").slice(4).some(w=>w.id===a.tag.id))')
+  assert.equal(bounds.length,4,'the occluded rear wall participates in a window selection')
+  await run(`sel={kind:'opening',id:levelArr(0,'openings')[0].id};changedSel()`)
+  assert.deepEqual(await run('[curLv,projectModel().curLv,projectModel().walls.length]'),[0,1,4])
+  await page.locator('#selectBuilding').click()
+  assert.deepEqual(await run(`[sel.ids.length,groupHas({kind:'opening',id:M.openings[0].id}),...DORS().map(d=>groupHas({kind:'dwin',id:d.id}))]`),[4,true,true,true])
+  await page.keyboard.press('Shift+ArrowRight')
+  assert.deepEqual(await garageState(),translated(.5))
+  assert.equal(await run("levelArr(0,'walls')[0].a.x"),-40)
+  await page.keyboard.press('Control+z')
+  assert.deepEqual(await garageState(),start)
+  await pause()
+  const box=await run(`screenItems('3d').filter(a=>a.tag.kind!=='wall'||levelArr(0,'walls').slice(4).some(w=>w.id===a.tag.id))`)
+  const edge=(k,fn)=>fn(...box.map(a=>a[k]))
+  await dragBox([edge('x0',Math.min)-4,edge('y0',Math.min)-4],[edge('x1',Math.max)+4,edge('y1',Math.max)+4],true)
+  assert.deepEqual(await run('[sel?.ids?.length,sel?.items?.filter(t=>t.kind==="roof").length]'),[4,1])
+  await page.keyboard.press('Shift+ArrowRight')
+  assert.deepEqual(await garageState(),translated(.5),'roof, ridge and dormers move exactly once')
+  await page.keyboard.press('Control+z')
+  await run("sel={kind:'wall',id:levelArr(0,'walls')[4].id};changedSel();document.querySelector('#wht').value=\"13'\";document.querySelector('#wht').dispatchEvent(new Event('change'));saveNow()")
+  assert.deepEqual(await run(`(()=>{const p=JSON.parse(loadStore().projects[PID].data);return [p.curLv,p.walls.length,p.levels[0].walls[4].ht]})()`),[1,4,13])
+  await run("setMode('plan')")
+  assert.equal(await run('curLv'),1)
+  await run("undo();setMode('3d');sel=null;changedSel();setTool('cab')")
+  await pause()
+  assert.equal(await run('curLv'),0,'a new cabinet defaults to the ground floor regardless of the last plan')
+  await page.locator('#placementFloor .sxb').click()
+  await page.locator('#placementFloor [data-v="1"]').click()
+  assert.equal(await run('curLv'),1)
+  await run("setTool('select');changedSel()")
+  await page.locator('#cutbtn').click()
+  await page.locator('#cbt [data-floor="1"]').click()
+  assert.equal(await run('view3.cutH-lvZ(1)'),4)
+  await page.locator('#cutbtn').click()
+  // Move walls from two levels once and preserve the links to the level below.
+  await run(`pickItems([0,1].flatMap(i=>levelArr(i,'walls').slice(0,4).map(w=>({kind:'wall',id:w.id}))))`)
+  await page.keyboard.press('Shift+ArrowRight')
+  assert.deepEqual(await run(`[levelArr(0,'walls')[0].a.x,levelArr(1,'walls')[0].a.x,levelArr(1,'walls').every(w=>!!w.on)]`),[-39.5,-39.5,true])
+  assert.deepEqual(await garageState(),start)
+  await page.keyboard.press('Control+z')
+  assert.equal(await run("levelArr(1,'walls')[0].a.x"),-40)
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}
