@@ -30,6 +30,14 @@ const {chromium}=require('playwright')
    await page.locator('#insp [aria-label="Roof shape"] [data-shape="'+style+'"]').click()
    await pause()
   }
+  const height=async value=>{
+   await page.fill('#porch-height',value)
+   await page.press('#porch-height','Enter')
+   await pause()
+  }
+  const chooseProfile=async name=>{
+   await page.locator('[data-hip-profile="'+name+'"]').click();await pause()
+  }
   const inspect=()=>run(`(()=>{
    const p=M.rooms.find(r=>r.porch),s=porchStep(p)
    const plan=capturePlan(0,false,()=>[.25]).g
@@ -46,6 +54,7 @@ const {chromium}=require('playwright')
   await roof('none')
   const open=await inspect()
   assert.equal(open.roof,'none')
+  assert.equal(await page.locator('#porch-height').count(),0)
   assert.ok(!open.cover&&!open.posts&&!open.beam&&!open.column&&!open.pads)
   assert.deepEqual(open.step,before.step)
   assert.ok(open.rails)
@@ -160,6 +169,17 @@ const {chromium}=require('playwright')
   })()`)
   assert.equal(heights.length,3)
   assert.ok(heights.every(Number.isFinite)&&Math.max(...heights)-Math.min(...heights)<.001)
+  await height("8' 6")
+  await chooseProfile('Curved')
+  const wrap=await run(`M.roofs.filter(r=>r.porchOf).map(r=>{
+   const {faces,B}=roofFacesRaw(r)
+   return [RPL(r),r.hipCurve,B.yr,faces.length,planRoofFaces(r).faces.length]
+  })`)
+  assert.equal(wrap.length,2)
+  assert.ok(wrap.every(([z,k,peak,n,plan])=>z===8.5&&k===78&&peak===wrap[0][2]&&n>plan))
+  await chooseProfile('Straight')
+  await page.locator('#porch-height-reset').click()
+  assert.ok(await run("M.roofs.filter(r=>r.porchOf).every(r=>!r.hipCurve&&RPL(r)===M.wallH)"))
   const minimum=page.locator('#insp .note').filter({hasText:'Minimum wrap'})
   assert.equal(await page.locator('#ppi').inputValue(),'8/12')
   assert.ok((await minimum.textContent()).includes(await run('fmt(10)')))
@@ -228,9 +248,6 @@ const {chromium}=require('playwright')
    exRoof(hip()).set(exteriorOptions('roof').find(f=>f.name==='Standing seam copper'));
    changed();build3dMain();R3.userMoved=true;R3.controls.target.set(0,8,12);
    R3.persp.position.set(7,14,35);R3.controls.update();render3(true)`)
-  const chooseProfile=async name=>{
-   await page.locator('[data-hip-profile="'+name+'"]').click();await pause()
-  }
   assert.ok(await page.isChecked('#hipLink'))
   const straight=await run('roofFaces(hip()).B.yr')
   await chooseProfile('Curved')
@@ -285,7 +302,82 @@ const {chromium}=require('playwright')
   await page.locator('#hipLink').check()
   await chooseProfile('Straight')
   assert.ok(await run('!sweptHip(hip())&&hip().hipSidePitch==null&&roofFaces(hip()).faces.length===3'))
+  // The beam, posts, ceiling and gable infill follow the roof even well
+  // above the level's default plate. The deck and house walls stay put.
+  await roof('gable')
+  await height("12' 6")
+  const bounds=await run(`(()=>{
+   NOMERGE=true;try{build3dMain()}finally{NOMERGE=false}
+   const out={}
+   R3.group.traverse(m=>{
+    const k=m.userData.tag?.kind
+    if(!m.isMesh||!['pbeam','pceil','ppost','pdeck','gable'].includes(k))return
+    const b=new THREE.Box3().setFromObject(m),a=out[k]??=[Infinity,-Infinity]
+    a[0]=Math.min(a[0],b.min.y);a[1]=Math.max(a[1],b.max.y)
+   })
+   return Object.fromEntries(Object.entries(out).map(([k,a])=>[k,a.map(n=>+n.toFixed(3))]))
+  })()`)
+  assert.deepEqual(bounds.pbeam,[11.5,12.5])
+  assert.equal(bounds.ppost[1],bounds.pbeam[0])
+  assert.equal(bounds.gable[0],12.5)
+  assert.equal(bounds.pceil[1],12.48)
+  assert.equal(bounds.pdeck[1],-.25)
+  await run("sel={kind:'roof',id:hip().id};changedSel()")
+  assert.equal(await page.inputValue('#porch-height'),await run('fmt(12.5)'))
+  await roof('flat')
+  assert.equal(await run("roofFaces(hip()).faces[0][0][2]-hip().th"),12.5)
+  await height("8' 3")
+  assert.equal(await run("RPL(hip())"),8.25)
+  await run("undo()")
+  assert.equal(await run("RPL(hip())"),12.5)
+  await run("redo();M=JSON.parse(snapshot());sel={kind:'roof',id:hip().id};changed();changedSel()")
+  assert.equal(await run("RPL(hip())"),8.25)
+  await page.locator('#porch-height-reset').click()
+  assert.ok(await run("M.wallH=10;changed();RPL(hip())===10"))
+  // A house hip and a dormer hip can curve independently. The dormer
+  // still meets the house when the main slope is no longer a single plane.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-20,-14,40,28,'Living');
+   window.hr=Object.assign(addRoofRect(-20,-14,20,14,'hip'),{pitch:12});
+   addDormer({roof:hr.id,x:0,y:12,type:'hip',pitch:12});
+   window.dm=DORS()[0];dm.type='hip';
+   sel={kind:'dormer',id:dm.id};changed();fit();changedSel();build3dMain()`)
+  const peak=await run('roofFaces(hr).B.yr')
+  const cap=await run('Math.max(...dormerGeo(dm).faces.flat().map(p=>p[2]))')
+  await chooseProfile('Curved')
+  assert.ok(await run("dormerGeo(dm).faces.length>50&&!sweptHip(hr)"))
+  await run("sel={kind:'roof',id:hr.id};changedSel()")
+  assert.equal(await page.locator('#hipLink').count(),0)
+  await chooseProfile('Curved')
+  await page.locator('#hipCurve').press('End');await pause()
+  assert.equal(await run('roofFaces(hr).B.yr'),peak)
+  assert.ok(await run(`(()=>{
+   const {faces,B}=roofFaces(hr),G=dormerGeo(dm)
+   return hr.hipCurve===100&&dm.hipCurve===78&&G?.bands.length>10
+    &&new Set(faces.map(roofFaceSide)).size===4&&planRoofFaces(hr).faces.length===4
+    &&eaveRuns(hr).length===4&&faces.length>90
+    &&Math.abs(faces.reduce((n,f)=>n+parea(f),0)-(B.E.x1-B.E.x0)*(B.E.y1-B.E.y0))<.001
+    &&G.faces.flat().every(([x,y,z])=>roofFaceAt(x,y,hr.id).h<=z+.0001)
+  })()`))
+  assert.equal(await page.locator('.model-grips g:has(> circle)').count(),1)
+  const pitches=await run('build3dMain();captureRoof(.25).g.match(/>[0-9]+:12</g)')
+  assert.deepEqual(pitches,Array(7).fill('>12:12<'))
+  await chooseProfile('Straight')
+  assert.ok(await run('roofFaces(hr).faces.length===4&&sweptHip(dm)'))
+  assert.ok(Math.abs(await run('Math.max(...dormerGeo(dm).faces.flat().map(p=>p[2]))')-cap)<1e-6)
+  // A swept porch intersecting a swept house cuts just the overlapping
+  // strip under the porch, without fragmenting the unaffected slopes.
+  const join=await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();addRoom(-14,-10,28,20,'Living')
+   const main=Object.assign(addRoofRect(-14,-10,14,10,'hip'),{pitch:10,hipCurve:78})
+   const p=Object.assign(addPorch(-5,10,10,5),{roof:'hip',pitch:5,roofHeight:M.wallH})
+   syncPorches()
+   const r=M.roofs.find(q=>q.porchOf===p.id)
+   r.hipCurve=78;syncPorches()
+   const {faces}=roofFaces(main)
+   return [r.join===main.id,faces.length,faces.reduce((n,f)=>n+parea(f),0)]
+  })()`)
+  assert.ok(join[0]&&join[1]<200&&Math.abs(join[2]-(30*22-10))<.001)
   assert.deepEqual(errors,[])
-  console.log('Porch roofs, hip sweeps, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
+  console.log('Porch heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
