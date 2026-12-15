@@ -980,10 +980,32 @@ function roofFromPicks(){const ws=[...RPICK].map(id=>W(id)).filter(Boolean);if(!
  if(x1-x0<1||y1-y0<1){toast('Pick walls that enclose some space: a roof is at least 1 ft across');return}const b=snapshot(),R=TOPT.roof,r=addRoofRect(x0,y0,x1,y1,R.type!=='auto'?R.type:M.roofs.length?'gable':'hip');r.pitch=R.pitch;r.onLv=curLv;r.on=ws.map(w=>w.id);
  if(r.type==='shed'){/* it climbs toward the open side: a wall it was not given to sit on */const open=['y0','y1','x0','x1'].find(k=>!ws.some(w=>{const u=dir(w);return k[0]==='y'?Math.abs(u.y)<.02&&Math.abs(w.a.y-(k==='y0'?y0:y1))<w.t+.1:Math.abs(u.x)<.02&&Math.abs(w.a.x-(k==='x0'?x0:x1))<w.t+.1}));if(open)r.high=open}
  const n=roofAutoWalls(r,R.type);RPICK.clear();sel={kind:'roof',id:r.id};commit(b);setTool('select');toast(`${r.name} sits on ${ws.length} wall${ws.length>1?'s':''}${n?`; ${n>1?n+' edges die':'one edge dies'} into a taller wall`:''}`)}
+function copyRoofTails(r,host){
+ r.tails=host.tails||'none';
+ for(const k of ['tsz','tsp'])if(host[k]!=null)r[k]=host[k]
+}
+// Older wall drags produced a bare join from the original wall centerline
+// to the outside face of the moved wall. Match its return before backfilling.
+function restoreWingTails(r){
+ if(!r.join||r.joinSide||r.on?.length||r.porchOf||r.edited||r.type!=='gable'||r.ridge!=='auto'||r.tails!=null||r.tsz!=null||r.tsp!=null)return;
+ const host=RF(r.join);
+ if(!host||!LVL()[r.onLv||0]||r.ov!==host.ov||r.th!==host.th)return;
+ const near=(a,b)=>Math.abs(a-b)<.02;
+ for(const w of levelArr(r.onLv||0,'walls')){
+  const ax=Math.abs(w.a.y-w.b.y)<.01?'x':'y',cross=ax==='x'?'y':'x',half=w.t/2;
+  if(!near(w.a[cross],w.b[cross])||!(near(w.a[cross]-half,r[cross+'0'])||near(w.a[cross]+half,r[cross+'1'])))continue;
+  for(const i of [0,1]){
+   const edge=r[ax+i],offset=i?-half:half,far=r[ax+(1-i)]-offset;
+   if(!near(edge+offset,host[ax+(1-i)]))continue;
+   if((near(w.a[ax],edge)&&near(w.b[ax],far))||(near(w.b[ax],edge)&&near(w.a[ax],far)))return copyRoofTails(r,host)
+  }
+ }
+}
 function roofWallMigrate(){
  for(const r of M.roofs||[]){
   if(!r.wck){try{roofAutoWalls(r)}catch(e){r.wck=1}}
   else if(r.type==='gable'&&r.ends)resolveBumpRoof(r)
+  restoreWingTails(r)
  }
 }
 function addRoofRect(x0,y0,x1,y1,type){const r={id:uid('f'),onLv:roofBearLv(x0,y0,x1,y1),name:'Roof '+(M.roofs.reduce((m,q)=>Math.max(m,+(q.name.match(/\d+$/)||[0])[0]),0)+1),x0,y0,x1,y1,type:type||'gable',pitch:10,ov:1,th:.75,ridge:'auto',join:null};M.roofs.push(r);return r}
@@ -2847,9 +2869,9 @@ function moveWall(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:
  const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;
  if(ax){const c=ax==='h'?A0.y:A0.x,ext=C.flatMap(q=>ax==='h'?[q.a.x,q.b.x]:[q.a.y,q.b.y]),r0=Math.min(...ext),r1=Math.max(...ext),dd=ax==='h'?n.y*d:n.x*d,t=Math.max(...C.map(q=>q.t))/2+.1;
   for(const r of M.rooms.flatMap(RRECTS)){const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
-   if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;if(r[sz]<2)return false}
+   if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
-   for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t)r[k]+=dd;if(r[k1]-r[k0]<3)return false}}
+   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t)r[k]+=dd;if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
@@ -2870,12 +2892,13 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-
   if(Math.abs(r[p]-c)<tol){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<tol)r[sz]+=dd;else continue;if(r[sz]<2)return false}
  let roofMoved=false;
  for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
-  for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){r[k]+=dd;roofMoved=true}if(r[k1]-r[k0]<3)return false}
+  // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
+  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){r[k]+=dd;roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
  const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
  if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
   if(T){const s=Math.sign(dd),far=c+dd+s*t/2,a0=lo-t/2,a1=hi+t/2,b0=Math.min(c,far),b1=Math.max(c,far);
-   const nr=ax==='h'?addRoofRect(a0,b0,a1,b1,'gable'):addRoofRect(b0,a0,b1,a1,'gable');nr.pitch=T.type==='flat'?10:T.pitch;nr.ov=T.ov;nr.th=T.th;nr.join=T.type==='flat'?null:T.id}}
+   const nr=ax==='h'?addRoofRect(a0,b0,a1,b1,'gable'):addRoofRect(b0,a0,b1,a1,'gable');nr.pitch=T.type==='flat'?10:T.pitch;nr.ov=T.ov;nr.th=T.th;copyRoofTails(nr,T);nr.join=T.type==='flat'?null:T.id}}
  return true}
 
 /* ------------------------------------------------------------------ cabinets
@@ -6110,8 +6133,24 @@ function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1'
 // stays on that wall and the roof simply overhangs further (a deeper rake)
 function gablePlane(r,B,k){const v=B.F[k],wl=endWallLine(r,k,r.onLv||r.porchOf?null:v);if(wl==null)return v;const out=k.endsWith('1')?v-wl:wl-v;return out>.05?wl:v}
 // a wall's top under the roof, but never out under a gable's rake overhang: past the gable wall there is only roof overhang
-function fillUnder(x,y){const ru=roofUnder(x,y);if(ru==null)return null;for(const r of M.roofs){if(!(r.type==='gable'||r.type==='hip')||r.porchOf)continue;const B=roofBase(r),E=B.E;if(x<E.x0||x>E.x1||y<E.y0||y>E.y1)continue;
-  for(const k of endSides(B)){if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;const gp=gablePlane(r,B,k),c=k[0]==='x'?x:y;if(k.endsWith('1')?c>gp+.02:c<gp-.02)return null}}return ru}
+function fillUnder(x,y){
+ const ru=roofUnder(x,y);if(ru==null)return null;
+ for(const r of M.roofs){
+  if(!(r.type==='gable'||r.type==='hip')||r.porchOf)continue;
+  const B=roofFaces(r).B,E=B.E;if(x<E.x0||x>E.x1||y<E.y0||y>E.y1)continue;
+  for(const k of endSides(B)){
+   if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;
+   const gp=gablePlane(r,B,k),c=k[0]==='x'?x:y;
+   if(k.endsWith('1')?c<=gp+.02:c>=gp-.02)continue;
+   // A wing can run under the rake. Inside its bearing footprint the
+   // lower roof still caps the wall, even where the two slopes coincide.
+   const covered=M.roofs.some(w=>!w.porchOf&&w!==r&&x>=w.x0&&x<=w.x1&&y>=w.y0&&y<=w.y1&&
+    roofFaces(w).B.Ts?.some(t=>t.T===r&&t.atEnd&&t.side[0]===k[0]));
+   if(!covered)return null
+  }
+ }
+ return ru
+}
 
 // An opening on an upper floor that would run up through the roof is left out (the wall stays whole) and flagged, never cut through the roof
 let BLOCKED=new Set(),blockedSeen='';

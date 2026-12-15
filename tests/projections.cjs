@@ -1,0 +1,95 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+  await run(`M=blankModel();curLv=0;sel=null;M.wallH=10;setMode('plan');setTool('select');
+   ensureTypes();
+   const room=addRoom(-24,-16,33.5,25,'House',wtThick(WT('wt-lap')));
+   room.seed={x:-7.25,y:-3.5};
+   for(const w of M.walls)w.type='wt-lap';
+   ensureTypes();
+   stashActive();LVL().push({name:'Level 2',z:11,h:3,walls:[],openings:[],rooms:[],cabs:[]});
+   stackLevel(1);
+   const h=M.walls[0].t/2,main=addRoofRect(-24-h,-16-h,9.5+h,9+h,'gable');
+   Object.assign(main,{onLv:1,tails:'square',tsz:'2x8',tsp:16,pitch:12,on:M.walls.filter(w=>w.a.y===w.b.y).map(w=>w.id)});
+   changed();fit();
+   const right=M.walls.find(w=>w.a.x===9.5&&w.b.x===9.5);
+   const prev=snapshot();splitWall(right,11);commit(prev)`)
+  assert.equal(await run(`(()=>{const b=snapshot(),w=M.walls.find(w=>w.a.x===9.5&&w.b.x===9.5&&w.a.y===-16);
+   if(!moveSeg(w.id,-15))return false;commit(b);return true})()`),true)
+  await pause()
+  const tails=()=>run('M.roofs.slice(0,2).map(r=>[r.tails,r.tsz,r.tsp])')
+  const expected=['square','2x8',16]
+  assert.deepEqual(await tails(),[expected,expected])
+  assert.equal(await run('M.roofs[1].join===M.roofs[0].id'),true)
+  // Existing generated wings may predate tail inheritance. Keep explicit choices independent.
+  await run(`for(const key of ['tails','tsz','tsp'])delete M.roofs[1][key];changed()`)
+  assert.deepEqual(await tails(),[expected,expected])
+  await run(`M.roofs[1].tails='none';delete M.roofs[1].tsz;delete M.roofs[1].tsp;changed()`)
+  assert.equal(await run('M.roofs[1].tails'),'none')
+  await run(`delete M.roofs[1].tails;M.roofs[1].joinSide='x0';changed()`)
+  assert.equal(await run('M.roofs[1].tails'),undefined)
+  await run(`delete M.roofs[1].joinSide;changed();M.roofs[0].tsp=24;changed()`)
+  assert.deepEqual(await tails(),[['square','2x8',24],expected])
+
+  // Outside the main gable, fill only under the joined wing. Check the actual mesh too.
+  assert.equal(await run('fillUnder(10,1)'),null)
+  assert.equal(await run('fillUnder(10,-5)===roofUnder(10,-5,10,[M.roofs[1]])'),true)
+  const wallId=await run('M.walls.find(w=>w.a.y===-5&&w.b.y===-5).id')
+  await run("setMode('3d')")
+  await page.waitForFunction(()=>window.check('!!R3.group && MESHES(R3.group).some(m=>m.userData.tag?.id===M.walls.at(-1).id)'))
+  assert.equal(await run(`(()=>{
+   R3.group.updateMatrixWorld(true);
+   const meshes=MESHES(R3.group).filter(m=>m.userData.tag?.id===M.walls.at(-1).id);
+   for(const x of [9.81,10,10.5,11,12])for(const z of [10.1,11,13]){
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,z,-1),new THREE.Vector3(0,0,-1));
+    const hit=ray.intersectObjects(meshes,false)[0];
+    if(!hit||Math.abs(hit.point.z-(-5+M.walls.at(-1).t/2))>.01)return false
+   }
+   return true
+  })()`),true)
+
+  // A shallow, unrelated bay shares the wall's x range. It must not block drag or nudge.
+  await run(`setMode('plan');setTool('select');sel=null;
+   addRoofRect(15,44,24,46.5,'hip');M.roofs.splice(1,0,M.roofs.pop());changed();fit()`)
+  await pause()
+  const [x,y,y2]=await run(`(()=>{
+   const b=svg.getBoundingClientRect(),p=toS({x:17,y:-5}),q=toS({x:17,y:-3});
+   return [b.left+p.x,b.top+p.y,b.top+q.y]
+  })()`)
+  await page.mouse.click(x,y)
+  await pause()
+  assert.equal(await run('sel?.id'),wallId)
+  await page.mouse.down()
+  await page.mouse.move(x,y2,{steps:6})
+  await page.mouse.up()
+  await pause()
+  const position=()=>run(`W(sel.id).a.y`)
+  const moved=await position()
+  assert.ok(Math.abs(moved+3)<.15)
+  await page.keyboard.press('ArrowDown')
+  await pause()
+  assert.ok(Math.abs(await position()-moved-1/12)<.0001)
+  assert.equal(await run('Math.abs(M.roofs[2].y1-W(sel.id).b.y-W(sel.id).t/2)<.0001'),true)
+  assert.deepEqual(await run('[M.roofs[1].y0,M.roofs[1].y1,M.roofs.length]'),[44,46.5,3])
+  assert.deepEqual(errors,[])
+  console.log('Wall projections passed: tail inheritance, saved settings, gable infill, drag and nudge.')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
