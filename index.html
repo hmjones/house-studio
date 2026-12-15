@@ -8061,6 +8061,19 @@ function fdDrawingSVG(fd,background){
  }
  return g
 }
+function masonryTopField(F,fromWall=false){
+ return `<div class="f"><label for="fbtop">Masonry top above floor</label>
+  <input type="text" id="fbtop" value="${esc(fmtF(F.baseTop))}"${fromWall?' aria-describedby="fbtop-scope"':''}></div>
+  ${fromWall?'<p class="ex-help" id="fbtop-scope">Applies to all foundation walls below siding.</p>':''}`
+}
+function bindMasonryTop(){
+ const input=insp.querySelector('#fbtop');if(!input)return;
+ input.onchange=()=>{
+  const parsed=tdParse(input.value),v=parsed?(parsed.rel||1)*parsed.v:parseLen(input.value);
+  if(!(v>=0&&v<=8)){toast("Set the top between the floor and 8'");return renderInsp()}
+  const b=snapshot();M.fdn={...M.fdn,baseTop:v};commit(b)
+ }
+}
 function foundationSection(q){
  const layers=[];
  if(q.vt)layers.push({fn:'finish',mat:q.face==='brick'?'Brick veneer':'Stone veneer',t:(q.vt-q.gap)*12});
@@ -8146,7 +8159,9 @@ function foundationPanel(){
  const motion=foundationMotion(fd,q,part),inPlan=pbCur()==='fdn';
  let fields='',note='',to='';
  if(part==='wall'){
-  fields=foundationSection(q)+field('t','Block size',q.t);
+  fields=foundationSection(q);
+  if(q.vt&&!q.full&&!q.porchId)fields+=masonryTopField(fd.F,true);
+  fields+=field('t','Block size',q.t);
   if(motion)fields+=field('offset','Offset from framing',q.offset);
   note=motion?(inPlan?'Drag the wall or use the arrow keys. ':'')+'Positive offsets move outward. The footing follows.':'The outside edge follows the porch.';
   if(inPlan)to='foot'
@@ -8166,6 +8181,7 @@ function foundationPanel(){
   (custom?'<button class="btn" id="fdReset">Reset to automatic</button>':'')+
   (q.porchId&&!inPlan?'<button class="btn" id="fdPorch">Whole porch</button>':'')+
   '<button class="btn" id="fdBack">Whole foundation</button></div>';
+ bindMasonryTop();
  if($('#fdPorch'))$('#fdPorch').onclick=()=>selectPorchPart('room',q.porchId);
  $('#fdBack').onclick=()=>{sel={kind:'fdn',id:'fdn'};changedSel()};
  if(to)$('#fdOther').onclick=()=>{sel.part=to;changedSel()};
@@ -8858,7 +8874,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${F.type==='none'?'':`<div class="f"><label for="fffh">Floor above grade</label><input type="text" id="fffh" value="${esc(fmt(F.ffh))}"></div>
   ${isC?`<div class="f"><label>Floor framing</label>${segHTML('ffd',[[String(11.5/12),'2x10'],[String(13.5/12),'2x12'],[String(14.125/12),'11 7/8" I-joist']],String(F.fd))}</div>`:''}
   <div class="f"><label>Exposed face</label>${segHTML('fface',[['parged','Parged block'],['brick','Brick veneer'],['stone','Stone veneer']],F.face)}</div>
-  ${F.base!=='none'?`<div class="f"><label for="fbtop">Masonry top above floor</label><input type="text" id="fbtop" value="${esc(fmt(F.baseTop))}"></div>
+  ${F.base!=='none'?`${masonryTopField(F)}
   <div class="f"><label>Capped with</label>${segHTML('fcap',[['rowlock',F.face==='stone'?'Stone cap':'Rowlock'],['cast','Cast stone sill'],['none','Nothing']],F.cap)}</div>`:''}
   <div class="f"><label>Wall</label>${segHTML('fst',[[String(8/12),'8"'],[String(10/12),'10"'],[String(12/12),'12"']],String(F.st))}</div>
   ${FD?`<div class="stats"><div><b>${Math.round(FD.stats.lf)}</b><span>ft of foundation wall</span></div>${isC?`<div><b>${FD.piers.length+FD.supports.length+FD.items.filter(q=>q.kind==='pier').length}</b><span>piers</span></div>`:''}<div><b>${FD.stats.cy.toFixed(1)}</b><span>cu yd of footing concrete</span></div>${F.face!=='parged'&&false?'':`<div><b>${FD.stats.block.toLocaleString()}</b><span>8x16 blocks, about</span></div>`}</div>`:''}
@@ -8878,7 +8894,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   }
   bindSeg('fty',v=>{M.fdn={...(M.fdn||{}),type:v,ffh:v==='slab'?8/12:v==='crawl'||v==='basement'?2.5:FDN().ffh}});bindSeg('fbd',v=>{M.fdn={...(M.fdn||{}),bd:+v}});bindSeg('fbfin',v=>{M.fdn={...(M.fdn||{}),bfin:+v}});bindSeg('fbfl',v=>{const f={...(M.fdn||{})};if(v)f.bfloor=v;else delete f.bfloor;M.fdn=f});bindSeg('ffd',v=>{M.fdn={...(M.fdn||{}),fd:+v}});bindSeg('fface',v=>{M.fdn={...(M.fdn||{}),face:v,cap:v==='stone'&&FDN().cap==='rowlock'?'cast':v==='brick'&&FDN().cap==='cast'?'rowlock':FDN().cap}});
   bindSeg('fcap',v=>{M.fdn={...(M.fdn||{}),cap:v}});
-  {const bt=$('#fbtop');if(bt)bt.onchange=e=>{const v=parseLen(e.target.value);if(!(v>=0&&v<=8)){toast("Set the top between the floor and 8'");return renderInsp()}ed(f=>{f.baseTop=v})}}
+  bindMasonryTop();
   bindSeg('fst',v=>{M.fdn={...(M.fdn||{}),st:+v}});
   const fh=$('#fffh');if(fh)fh.onchange=e=>{const v=parseLen(e.target.value);if(!(v>=.33&&v<=6)){toast('Keep the floor between 4" and 6\' above grade');return renderInsp()}ed(f=>{f.ffh=v})};
   const removed=Object.keys(F.parts||{}).filter(k=>k.startsWith('pier:')&&F.parts[k].removed&&Object.keys(F.parts[k]).length>1);
