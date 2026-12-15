@@ -1307,15 +1307,41 @@ function roofFaces0(r){const v=roofFaces00(r),rc=r.__rakeCut;if(!rc||r.type!=='g
  const cl=(P,g)=>{const o=[];for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],fp=g(p),fq=g(q);if(fp<=1e-9)o.push(p);if((fp<-1e-9&&fq>1e-9)||(fp>1e-9&&fq<-1e-9)){const t=fp/(fp-fq);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return o},
   pos=q=>a?q[0]:q[1],out=q=>sg*(rc.rake-pos(q))-.04,/* the wing's slope tucks a hair under the big roof's edge, so no crack can open along the joint */inn=q=>-out(q),soff=rc.th-.02;
  const faces=[];for(const f of v.faces){const co=f.every(q=>Math.abs(q[2]-top(q[0],q[1]))<.03);
-  const o=cl(f.map(q=>[...q]),out);if(o.length>=3)faces.push(o);
+  // Coplanar slopes share a single edge. The tuck is only for the slope
+  // below the rake, where it prevents a daylight gap under the overhang.
+  const shared=co&&f.every(q=>Math.abs(q[2]-top(q[0],q[1]))<1e-5);
+  const o=cl(f.map(q=>[...q]),shared?q=>sg*(rc.rake-pos(q)):out);
+  if(o.length>=3){
+   faces.push(o);
+   if(shared&&o.some(q=>Math.abs(rc.rake-pos(q))<1e-5))v.B.continues=v.B.T
+  }
   if(!co){let i=cl(f.map(q=>[...q]),inn);for(const pl of rc.pls)if(i.length>=3)i=cl(i,q=>q[2]-(pl.a*q[0]+pl.b*q[1]+pl.c-soff));if(i.length>=3)faces.push(i)}}
  return{...v,faces}}
+// A gable deliberately joined across an open passage must reach the
+// receiving wall below the eave and cut a valley above it. Keep the two
+// bearing footprints separate so room, plate and opening heights stay put.
+function passageEdge(r,{T,side,atEnd,leg,fit}){
+ if(!side||atEnd||leg||fit||r.porchOf||T.porchOf||r.type!=='gable'||T.type!=='gable')return null;
+ const ax=side[0],low=side[1]==='0',edge=ax+(low?'1':'0'),q=ax==='x'?'y':'x';
+ if((r[side]-T[edge])*(low?1:-1)<.05||Math.min(r[q+'1'],T[q+'1'])<=Math.max(r[q+'0'],T[q+'0']))return null;
+ return edge
+}
 function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd);/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
- TUB.add(r.id);try{for(const x of wings){/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F=x.raw.B.F,clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};x.raw={B:x.raw.B,faces:roofFaces0(x.w).faces.map(clip).filter(f=>f.length>=3)}}}finally{TUB.delete(r.id)}
- if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F);for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
+ TUB.add(r.id);try{for(const x of wings){/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
+   // Include the connecting span in the cut, up to the valley itself.
+   let passage=false;
+   for(const t of x.raw.B.Ts)if(t.T===r&&passageEdge(x.w,t)){
+    F[t.side]=x.raw.B.E[t.side];passage=true;
+    (raw.B.passageCuts??=[]).push(x.w.id)
+   }
+   const clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};
+   const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
+   x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
+  }}finally{TUB.delete(r.id)}
+ if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,passageEdge(r,t));for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
 const TUB=new Set();
 function trimUnder(faces0,W){
  // the wing's surface as triangles; under each, the roof keeps only what stands above the wing
@@ -1336,7 +1362,8 @@ function trimUnder(faces0,W){
    pcs=nx;if(!pcs.length)break}
   for(const X of pcs)out.push(X)}
  return out}
-function trimTo(faces0,WE,T,wside,WF){const tr=roofFacesRaw(T),TE=tr.B.E,// trim to the target's eave line, so the wing's eaves stop at its fascia instead of running on under its overhang
+function trimTo(faces0,WE,T,wside,WF,passage){
+ const tr=roofFacesRaw(T),TE=passage?{...tr.B.E,[passage]:tr.B.F[passage]}:tr.B.E,
  tp=tr.faces.filter(f=>{const xs=f.map(p=>p[0]),ys=f.map(p=>p[1]);return Math.min(...xs)<WE.x1-.05&&Math.max(...xs)>WE.x0+.05&&Math.min(...ys)<WE.y1-.05&&Math.max(...ys)>WE.y0+.05}).map(f=>plane3(f[0],f[1],f[2])).filter(Boolean),out=[];
  // inside the target's eave line, keep only the parts above the target, face by face (so a curved or swept target trims cleanly)
  const TF=tr.faces.map(tf=>{let ar=0;for(let i=0;i<tf.length;i++){const p=tf[i],o=tf[(i+1)%tf.length];ar+=p[0]*o[1]-o[0]*p[1]}return{tf,q:plane3(tf[0],tf[1],tf[2]),sg:ar>0?1:-1}}).filter(t=>t.q);
@@ -1722,13 +1749,22 @@ function lineTex(f){const kind=f.kind,exp=(f.exp||5)/12,PX=180;let tw=2,th=2;if(
 /* ── stacked walls: a floor's outside walls set on top of the ones below. Each keeps a note of the wall it stands on, and moves with it until it is moved on its own ── */
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
 const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,F0=B.F||E,cx=(F0.x0+F0.x1)/2,cy=(F0.y0+F0.y1)/2/* which side of a wall the roof is on: by its own footprint, not by how far a join carries it */,out=[];
- for(let i=lv;i<LVL().length;i++)for(const w of levelArr(i,'walls')){if(!isExtW(w)||!(i>lv||w.thru))continue;const u=dir(w),n={x:-u.y,y:u.x},sc=(cx-w.a.x)*n.x+(cy-w.a.y)*n.y;if(Math.abs(sc)<w.t/2+.05)continue;const sg=Math.sign(sc),off=sg*w.t/2,d=p=>((p[0]-w.a.x)*n.x+(p[1]-w.a.y)*n.y-off)*sg;
+ for(let i=lv;i<LVL().length;i++)for(const w of bearingWalls(i)){if(!isExtW(w)||!(i>lv||w.thru))continue;const u=dir(w),n={x:-u.y,y:u.x},sc=(cx-w.a.x)*n.x+(cy-w.a.y)*n.y;if(Math.abs(sc)<w.t/2+.05)continue;const sg=Math.sign(sc),off=sg*w.t/2,d=p=>((p[0]-w.a.x)*n.x+(p[1]-w.a.y)*n.y-off)*sg;
   const cs=[[E.x0,E.y0],[E.x1,E.y0],[E.x1,E.y1],[E.x0,E.y1]],ds=cs.map(d);if(Math.min(...ds)>=.03||Math.max(...ds)<=0)continue;/* a roof that ends right at the wall's face (dying into it) leans on it too */
-  /* the wall has to run the whole way across where the roof meets it */const ts=cs.map(p=>(p[0]-w.a.x)*u.x+(p[1]-w.a.y)*u.y),cr=[];for(let k=0;k<4;k++){const j=(k+1)%4;if((ds[k]>0)!==(ds[j]>0)){const t=ds[k]/(ds[k]-ds[j]);cr.push(ts[k]+(ts[j]-ts[k])*t)}}if(!cr.length||Math.min(...cr)<-w.t-.05||Math.max(...cr)>len(w)+w.t+.05)continue;out.push(d)}
+  /* the wall has to run the whole way across where the roof meets it */const ts=cs.map(p=>(p[0]-w.a.x)*u.x+(p[1]-w.a.y)*u.y),cr=[];for(let k=0;k<4;k++){const j=(k+1)%4;if((ds[k]>0)!==(ds[j]>0)){const t=ds[k]/(ds[k]-ds[j]);cr.push(ts[k]+(ts[j]-ts[k])*t)}}if(!cr.length||Math.min(...cr)<-w.t-.05||Math.max(...cr)>len(w)+w.t+.05)continue;
+  // The wall still owns its height below the connection, but it must
+  // not remove the part of the gable running above it into the valley.
+  const receives=B.Ts?.some(t=>{
+   const k=passageEdge(r,t);if(!k)return false;
+   const ax=k[0],sign=k[1]==='1'?1:-1;
+   return Math.abs(n[ax]*sg-sign)<1e-5&&Math.abs(w.a[ax]+sign*w.t/2-t.T[k])<.05
+  });
+  if(receives)d.passageWall=w.id;
+  out.push(d)}
  RCD.set(r,{n:BUILDN,ds:out});return out}
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
 function roofWallClip(r,faces,B){const ds=roofClipDs(r,B);let out=faces;
- for(const d of ds)out=out.map(f=>{const o=[];for(let k=0;k<f.length;k++){const a=f[k],b=f[(k+1)%f.length],da=d(a),db=d(b);if(da>=0)o.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}}if(o.length<3)return null;for(const k in f)if(isNaN(+k))o[k]=f[k];return o}).filter(Boolean);
+ for(const d of ds)if(!d.passageWall)out=out.map(f=>{const o=[];for(let k=0;k<f.length;k++){const a=f[k],b=f[(k+1)%f.length],da=d(a),db=d(b);if(da>=0)o.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}}if(o.length<3)return null;for(const k in f)if(isNaN(+k))o[k]=f[k];return o}).filter(Boolean);
  return out}
 function stackAdj(w,lv){if(lv<0||!LVL()[lv]||!isExtW(w))return false;const u=dir(w),L=len(w);return levelArr(lv,'walls').some(o=>{if(!isExtW(o))return false;const v=dir(o);if(Math.abs(u.x*v.y-u.y*v.x)>1e-3)return false;if(Math.abs((o.a.x-w.a.x)*-u.y+(o.a.y-w.a.y)*u.x)>.05)return false;const p0=(o.a.x-w.a.x)*u.x+(o.a.y-w.a.y)*u.y,p1=(o.b.x-w.a.x)*u.x+(o.b.y-w.a.y)*u.y;return Math.min(L,Math.max(p0,p1))-Math.max(0,Math.min(p0,p1))>.3})}
 function stackLevel(i,under){if(i<1||!LVL()[i])return 0;const lw=levelArr(i-1,'walls').filter(isExtW).filter(o=>!under||under.some(r=>{const mx=(o.a.x+o.b.x)/2,my=(o.a.y+o.b.y)/2;return mx>=r.x0-.05&&mx<=r.x1+.05&&my>=r.y0-.05&&my<=r.y1+.05}));let up=levelArr(i,'walls');if(i!==curLv&&!LVL()[i].walls)LVL()[i].walls=up=[];let n=0;
@@ -5394,7 +5430,7 @@ function tailShared(r,q,end,sd,sp){if(!M.roofs.includes(r))return null;const me=
 function rakeEdges(r){if(r.type==='flat')return[];const{B,faces}=roofFaces(r);return rakeUncovered(r,rakeEdgesFB(faces,B.E).filter(e=>e.k!==B.side&&!(B.sides||[]).includes(e.k)))}// the joined end is not a rake
 // where another roof carries on past a rake at the same height, that stretch of rake is buried in the roof: no barge rafter or rake trim there
 function rakeUncovered(r,es){if(!M.roofs.some(o=>o!==r))return es;const out=[],N=16;
- for(const e of es){const cov=[];for(let i=0;i<=N;i++){const t=i/N,x=e.p[0]+(e.q[0]-e.p[0])*t+e.o.x*.2,y=e.p[1]+(e.q[1]-e.p[1])*t+e.o.y*.2,z=e.p[2]+(e.q[2]-e.p[2])*t;cov.push(roofOver(r,x,y,z-.3,z+1.2))/* buried only by a roof at about its own height, not by an eave far overhead */}
+ for(const e of es){const cov=[];for(let i=0;i<=N;i++){const t=Math.min(1-1e-6,Math.max(1e-6,i/N)),x=e.p[0]+(e.q[0]-e.p[0])*t+e.o.x*.2,y=e.p[1]+(e.q[1]-e.p[1])*t+e.o.y*.2,z=e.p[2]+(e.q[2]-e.p[2])*t;cov.push(roofOver(r,x,y,z-.3,z+1.2))/* buried only by a roof at about its own height, not by an eave far overhead */}
   if(!cov.some(Boolean)){out.push(e);continue}
   const at=t=>[e.p[0]+(e.q[0]-e.p[0])*t,e.p[1]+(e.q[1]-e.p[1])*t,e.p[2]+(e.q[2]-e.p[2])*t];let i=0;
   while(i<=N){if(cov[i]){i++;continue}let j=i;while(j<N&&!cov[j+1])j++;const t0=i===0?0:(i-.5)/N,t1=j===N?1:(j+.5)/N;if(t1-t0>.02)out.push({...e,p:at(t0),q:at(t1),part:true});i=j+1}}
@@ -5411,7 +5447,23 @@ function tailSplit(r,B,faces,TR,RK){const F=B.F||B.E,cut=[...TR.map(q=>q.k),...(
 const TAIL_STY=[['none','Closed eave'],['plumb','Plumb cut'],['square','Square cut'],['angled','Angled'],['ogee','Ogee'],['cove','Cove']];
 const GUT_STY=[['none','None'],['k','K-style'],['half','Half round']],GUT_COL=[['#f3f1ec','White'],['#9fa4a6','Galvanized'],['#b8734a','Copper'],['#4a3b2f','Bronze'],['#232426','Black']];
 // the eave runs of a roof: low, level edges on the outside of the roof, each with its outward side and overhang
-function eaveRuns(r){if(r.type==='flat')return[];const{B,faces}=roofFaces(r);return clipEaveToWalls(r,B,splitEaveForDormers(r,eaveRunsFB(faces,B.E,B.F||B.E)))}
+function eaveRuns(r){
+ if(r.type==='flat')return[];
+ const {B,faces}=roofFaces(r),runs=eaveRunsFB(faces,B.E,B.F||B.E,B.passageCuts ? .05 : 1);
+ // Carry the connecting eaves to the receiving wall. At the valley, stop
+ // the host's frieze and tails at the actual cut instead of spanning it.
+ for(const q of runs){
+  for(const t of B.Ts)if(passageEdge(r,t)){
+   if(t.side[1]==='0')q.ca=q.a;else q.cb=q.b
+  }
+  if(B.passageCuts){
+   const ax=q.ax?'y':'x';
+   if(q.a>B.F[ax+'0']+.01&&B.side!==ax+'0')q.ca=q.a;
+   if(q.b<B.F[ax+'1']-.01&&B.side!==ax+'1')q.cb=q.b
+  }
+ }
+ return clipEaveToWalls(r,B,splitEaveForDormers(r,runs))
+}
 /* an eave against a taller wall stops at the wall's outside face too: soffit, frieze, tails and gutter */
 function clipEaveToWalls(r,B,runs){let ds;try{ds=roofClipDs(r,B)}catch(e){return runs}if(!ds||!ds.length)return runs;const out=[];
  for(const q of runs){let p={...q};const P=t=>q.ax?[q.v,t]:[t,q.v];let keep=true;for(const d of ds){const da=d(P(p.a)),db=d(P(p.b));if(da<0&&db<0){keep=false;break}if(da>=0&&db>=0)continue;const t=p.a+(p.b-p.a)*da/(da-db);if(da<0)p={...p,a:t,ca:t};else p={...p,b:t,cb:t}}if(keep&&p.b-p.a>.05)out.push(p)}return out}
@@ -5419,9 +5471,9 @@ function clipEaveToWalls(r,B,runs){let ds;try{ds=roofClipDs(r,B)}catch(e){return
 function splitEaveForDormers(r,runs){let WD=[];try{WD=DORS().filter(d=>d.roof===r.id&&d.wall)}catch(e){}if(!WD.length)return runs;const cuts=[];for(const dm of WD){const G=dormerGeo(dm);if(G&&G.wall)cuts.push({G,dm})}if(!cuts.length)return runs;
  const out=[];for(const q of runs){let pcs=[{...q}];const gaps=[];for(const{G,dm}of cuts){if(q.o.x!==G.d.x||q.o.y!==G.d.y||Math.abs(q.v*(q.o.x+q.o.y)-dormerWallLine(dm,r,G.d))>3)continue;const c=q.ax?dm.y:dm.x,h=G.W/2,s0=c-h,s1=c+h;gaps.push([s0,s1]);const nx=[];
   for(const p of pcs){if(s1<=p.a||s0>=p.b){nx.push(p);continue}if(s0-p.a>.1)nx.push({...p,b:s0,cb:s0});if(p.b-s1>.1)nx.push({...p,a:s1,ca:s1})}pcs=nx}if(gaps.length)for(const p of pcs)p.gaps=gaps;out.push(...pcs)}return out}
-function eaveRunsFB(faces,E,F){const runs=[];
+function eaveRunsFB(faces,E,F,minRun=1){const runs=[];
  const sideOf=(p,q)=>{for(const[k,i,v,o]of[['x0',0,E.x0,{x:-1,y:0}],['x1',0,E.x1,{x:1,y:0}],['y0',1,E.y0,{x:0,y:-1}],['y1',1,E.y1,{x:0,y:1}]])if(Math.abs(p[i]-v)<1e-3&&Math.abs(q[i]-v)<1e-3)return{k,o};return null};
- for(const f of faces){const zmax=Math.max(...f.map(p=>p[2])),zmin=Math.min(...f.map(p=>p[2]));for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.abs(p[2]-q[2])>.01||Math.hypot(p[0]-q[0],p[1]-q[1])<1)continue;/* the low edge of a sloped face: a swept eave's last strip is narrow and nearly flat, so any rise counts */if(zmax<p[2]+.01||p[2]>zmin+.01)continue;const sd=sideOf(p,q);if(!sd)continue;
+ for(const f of faces){const zmax=Math.max(...f.map(p=>p[2])),zmin=Math.min(...f.map(p=>p[2]));for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.abs(p[2]-q[2])>.01||Math.hypot(p[0]-q[0],p[1]-q[1])<minRun)continue;/* the low edge of a sloped face: a swept eave's last strip is narrow and nearly flat, so any rise counts */if(zmax<p[2]+.01||p[2]>zmin+.01)continue;const sd=sideOf(p,q);if(!sd)continue;
   const ax=sd.k[0]==='x'?1:0,a=Math.min(p[ax],q[ax]),b=Math.max(p[ax],q[ax]),ov=Math.max(0,Math.abs(E[sd.k]-F[sd.k]));const pl=plane3(f[0],f[1],f[2]);runs.push({k:sd.k,o:sd.o,ax,v:E[sd.k],a,b,z:p[2],ov,m:pl?Math.max(0,-(pl.a*sd.o.x+pl.b*sd.o.y)):0})}}
  // pieces of one eave (a swept or split slope) join into one run
  runs.sort((m,n)=>m.k<n.k?-1:m.k>n.k?1:m.z-n.z||m.a-n.a);const out=[];for(const q of runs){const l=out[out.length-1];if(l&&l.k===q.k&&Math.abs(l.z-q.z)<.02&&q.a<=l.b+.05)l.b=Math.max(l.b,q.b);else out.push({...q})}return out}
@@ -6260,6 +6312,26 @@ function wallJoins(walls){const joined={};
   (joined[w.id]=joined[w.id]||[])[E.i]=res}
  return joined}
 function wallShape(w){return joinedShape(w,joins())}
+// At a stacked eave the return can be a lower wall extending to the gable.
+// Miter the upper skin against that return without creating an upstairs wall.
+function stackedGableJoins(layout,upper,lower,gables){
+ const result={...layout};
+ for(const w of upper){
+  if(!w.on||!isExtW(w)||!layout[w.id]?.some(e=>e.k==='free'))continue;
+  const support=lower.find(o=>o.id===w.on.id);
+  if(!support)continue;
+  result[w.id]=layout[w.id].map((end,i)=>{
+   if(end.k!=='free')return end;
+   const p=i?w.b:w.a,same=q=>Math.hypot(q.x-p.x,q.y-p.y)<.01;
+   if(!same(support.a)&&!same(support.b))return end;
+   const turn=lower.find(o=>o!==support&&(same(o.a)||same(o.b))&&isExtW(o)&&!o.topFixed&&wallOnGable(o,gables));
+   if(!turn)return end;
+   const miter=wallJoins([w,turn])[w.id]?.[i];
+   return miter?.k==='miter'?miter:end
+  })
+ }
+ return result
+}
 function joinedShape(w,layout){const J=layout[w.id];if(!J||!J[0]||!J[1])return wallPoly(w);return[J[0].L,J[1].L,J[1].R,J[0].R]}
 const P=ps=>ps.map(p=>{const s=toS(p);return N(s.x)+','+N(s.y)}).join(' ');
 function openingGeo(o){const w=W(o.wallId);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x};const c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s};
@@ -9981,7 +10053,16 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // restart the running bond. Wall geometry still uses its local coordinates.
  const finishU=s=>WF?.masonry?WF.axisSign*(s+WF.axisStart):s;
  const finishV=z=>WF?.masonry?z+LVZ:z;
- const profile=wallRoofProfile(LI),carried=new Map();
+ const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map();
+ // Close the upper wall beneath the connecting gable. Sample the roof at
+ // the wall only, so neither the room nor the wall extends across the gap.
+ if(LI>0)for(const r of M.roofs){
+  if(!r.join||r.porchOf||r.type!=='gable'||(r.onLv||0)>=LI)continue;
+  for(const d of roofClipDs(r))if(d.passageWall){
+   if(!passageWalls.has(d.passageWall))passageWalls.set(d.passageWall,[]);
+   passageWalls.get(d.passageWall).push(r)
+  }
+ }
  for(const r of M.roofs){
   if((r.onLv||0)!==LI)continue;
   const b=roofBearing(r);
@@ -9993,6 +10074,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // A miter on a return extends a few inches inside the house. Sample
  // its own roof there, so the corner cannot jump up to the main roof.
  const ruF=(x,y,min,inF)=>{
+  const roofs=passageWalls.get(WF?.w.id);
+  if(roofs&&!WF.w.topFixed){
+   const z=roofUnder(x,y,wallPlate(WF.w,LI),roofs);
+   if(z!=null)return z
+  }
   const support=carried.get(WF?.w.id);
   if(support?.planes?.length){
    const {r:wing,planes}=support;
@@ -10004,7 +10090,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   return profile(x,y,min,inF)
  };
  const GEP=gableEndPlanes(),autoTop=w=>!w.topFixed&&(!(w.ht>0)||Math.abs(w.ht-H0)<.001||carried.has(w.id)),
-  ATT=new Set(LI>0?M.walls.filter(w=>autoTop(w)&&gableAttached(w,LI,GEP)).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G?.wall||dormerHostLevel(G)!==LI)return null;
+  ATT=new Set(LI>0?M.walls.filter(w=>autoTop(w)&&gableAttached(w,LI,GEP)||passageWalls.has(w.id)&&!w.topFixed).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G?.wall||dormerHostLevel(G)!==LI)return null;
   const {top,half}=G.wallJoin;
   WDZ.push(top-lvZ(LI));
   for(const sg of[-1,1])WDE.push([dm.x+G.u.x*sg*half,dm.y+G.u.y*sg*half]);
@@ -10022,7 +10108,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const wallRoof=(x,y,min,inF)=>{
    const z=ruF(x,y,min,inF);return z==null?z:z+topOffset
   };
-  const prism=(poly,z0,z1,mat,stopAt=Infinity)=>{if(GHOSTW||poly.length<3)return;if(eNow()&&!ATT.has(TAG.id)&&!VLT.has(TAG.id)){if(z1>=H-1e-6&&!upOn(poly))z1=H+4}else if(!fixedTop&&attNow()&&z1>=M.wallH+topOffset-1e-6&&(()=>{const w=M.walls.find(x=>x.id===TAG.id);if(!w)return false;const mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;return ruF(mx,my)!=null})())z1=M.wallH+40;/* The gable rises past the plate, but the piece below a window stops at its sill. */
+  const prism=(poly,z0,z1,mat,stopAt=Infinity)=>{if(GHOSTW||poly.length<3)return;if(eNow()&&!ATT.has(TAG.id)&&!VLT.has(TAG.id)){if(z1>=H-1e-6&&!upOn(poly))z1=H+4}else if(!fixedTop&&attNow()&&z1>=M.wallH+topOffset-1e-6&&(()=>{const w=M.walls.find(x=>x.id===TAG.id);if(!w)return false;const mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;return passageWalls.has(w.id)||ruF(mx,my)!=null})())z1=M.wallH+40;/* The gable rises past the plate, but the piece below a window stops at its sill. */
   z1=Math.min(z1,stopAt);if(z1-z0<.01)return;/* trimmed to the roof below */const V=[],X=[],UV=[],k=poly.length;
   const dOf=p=>WF?WF.xs*((p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y):0,MV=WF&&WF.cutD!=null;
   const fan=(pl,z,arr,uv)=>{for(let i=1;i<pl.length-1;i++)for(const p of[pl[0],pl[i],pl[i+1]]){arr.push(p.x,z,p.y);if(uv)uv.push((p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y,dOf(p))}};
@@ -10193,11 +10279,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   box(a-CW-.1,b+CW+.1,z0-.16,z0,F,T*.5+.3,E+.15-T*.25,ed);box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)}
   // interior trim
   {const TR=TRIM(),cw=TR.cw/12;casingSet(box,F,a,b,z0,z1,-E-.03,TR.casing,cw,.06);if(TR.casing!=='none'){box(a-cw-.08,b+cw+.08,z0-.07,z0,F,.28,-E-.1,ed);box(a-cw,b+cw,z0-.3,z0-.07,F,.05,-E-.025,ed)}}};
- const gableWalls=gableWallRoles(),J=joins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=joins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
+ const renderJoins=()=>LI?stackedGableJoins(joins(),M.walls,bearingWalls(LI-1),GEP):joins();
+ const gableWalls=gableWallRoles(),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=renderJoins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
- for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=wallShape(w);
+ for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=joinedShape(w,J);
   const cut=(s0,s1)=>{let q=S.map(p=>[p.x,p.y,0]);if(s0!=null)q=clipPoly(q,-u.x,-u.y,u.x*w.a.x+u.y*w.a.y+s0);if(s1!=null)q=clipPoly(q,u.x,u.y,-(u.x*w.a.x+u.y*w.a.y)-s1);return q.map(p=>({x:p[0],y:p[1]}))};
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
@@ -10756,7 +10843,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const tailUnder=(q,s2,bottom)=>{
    const x=q.ax?q.v:s2,y=q.ax?s2:q.v;
    return UNDER.some(o=>{
-    if(x<=o.x0+.05||x>=o.x1-.05||y<=o.y0+.05||y>=o.y1-.05)return false;
+    if(!B.passageCuts?.includes(o.id)&&(x<=o.x0+.05||x>=o.x1-.05||y<=o.y0+.05||y>=o.y1-.05))return false;
     const hit=roofFaceAt(x,y,o.id);
     return hit&&hit.h>=bottom-.01
    })
@@ -10843,9 +10930,20 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const ALLF=[],ALLE=[];
  for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roofWallClip(r,F01,B),faces=dormerHoleFaces(r,F00,elev),TR=r.tails&&r.tails!=='none'?eaveRuns(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
    return tailSlab(B,faces,TR,rakeEdges(r),r.th)})():slab(faces,r.th,B.E);if(!V.length)continue;for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl})}ALLE.push(...TE);
-  roofSkin(V,faces,B.E,exRoof(r).value,sweptHip(r));
+  const finish=exRoof(r).value;
+  // Give matching continuations one Lines finish, keeping the roof IDs
+  // separate for editing and keeping real valleys distinct at low pitches.
+  if(B.continues){
+   const parent=exRoof(B.continues).value;
+   if(finish.pattern===parent.pattern&&finish.color===parent.color)TAG.inkRoof=B.continues.id
+  }
+  roofSkin(V,faces,B.E,finish,sweptHip(r));
   /* inside the house the roof's underside is a painted drywall ceiling, not roofing: a liner just under the slab, within the outside walls (the eave's soffit covers the rest) */
-  if(!elev&&!r.porchOf){const F=B.F,th=r.th||.75,LV=[];const clip=(P,k,v,keep)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],ia=keep(a[k]),ib=keep(b[k]);if(ia)o.push(a);if(ia!==ib){const t=(v-a[k])/(b[k]-a[k]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return o};
+  if(!elev&&!r.porchOf){
+   const F={...B.F},th=r.th||.75,LV=[];
+   // Finish the underside of a covered passage all the way to the opposite wall.
+   for(const t of B.Ts){const edge=passageEdge(r,t);if(edge)F[t.side]=t.T[edge]}
+   const clip=(P,k,v,keep)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],ia=keep(a[k]),ib=keep(b[k]);if(ia)o.push(a);if(ia!==ib){const t=(v-a[k])/(b[k]-a[k]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return o};
    for(const f of faces){if(f.inner)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;let P=f.map(p=>[p[0],p[1]]);P=clip(P,0,F.x0,x=>x>=F.x0);if(P.length>2)P=clip(P,0,F.x1,x=>x<=F.x1);if(P.length>2)P=clip(P,1,F.y0,y=>y>=F.y0);if(P.length>2)P=clip(P,1,F.y1,y=>y<=F.y1);if(P.length<3)continue;
     const z=q=>pl.a*q[0]+pl.b*q[1]+pl.c-th-.012;let tr;try{tr=THREE.ShapeUtils.triangulateShape(P.map(q=>new THREE.Vector2(q[0],q[1])),[])}catch(e){continue}
     for(const t of tr){let[A,Bq,C]=t.map(i=>P[i]);const cr=(Bq[0]-A[0])*(C[1]-A[1])-(Bq[1]-A[1])*(C[0]-A[0]);if(cr<0)[Bq,C]=[C,Bq];for(const q of[A,Bq,C])LV.push(q[0],z(q),q[1])}}
@@ -11202,7 +11300,7 @@ function inkApply(){if(!R3)return;const on=INK&&view3.mode==='3d';$('#view').cla
  if(view3.mode==='3d')R3.sun.castShadow=!on;
  if(on){R3.ground.visible=false;R3.sun.intensity=.55*Math.PI;R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
  /* every surface gets the number of its material, so the line pass can tell one finish from another */
- if(on){const ids=R3.inkIds||(R3.inkIds=new Map());R3.group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}render3()}
+ if(on){const ids=R3.inkIds||(R3.inkIds=new Map());R3.group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.inkRoof||tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}render3()}
 /* two pieces with the same finish get the same number even when they are separate material objects: colour plus the pattern's picture */
 function inkKey(mm){if(!mm)return'none';/* in Lines everything is one gray, so a finish is its pattern alone: lap at 5" is lap at 5" whatever its colour */if(mm.userData&&mm.userData.fk)return mm.userData.fk;const t=mm.map;let ts='';if(t&&t.image){t.userData=t.userData||{};if(t.userData.inkSig==null){let h=0;try{const u=t.image.toDataURL?t.image.toDataURL():String(t.image.src||t.uuid);for(let i=0;i<u.length;i+=7)h=(h*31+u.charCodeAt(i))|0}catch(e){h=t.uuid}t.userData.inkSig=h}ts=t.userData.inkSig}return(mm.color?mm.color.getHexString():'')+'|'+ts}
 function inkHook(r,sc,c,g,mat,grp){if(!mat||!mat.uniforms)return;const U=mat.uniforms,gi=grp&&grp.materialIndex!=null?grp.materialIndex:0,II=this.userData.inkId;

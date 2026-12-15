@@ -89,7 +89,63 @@ const {chromium}=require('playwright')
   assert.ok(Math.abs(await position()-moved-1/12)<.0001)
   assert.equal(await run('Math.abs(M.roofs[2].y1-W(sel.id).b.y-W(sel.id).t/2)<.0001'),true)
   assert.deepEqual(await run('[M.roofs[1].y0,M.roofs[1].y1,M.roofs.length]'),[44,46.5,3])
+  // A lower gable crosses a passage and runs into an extension of the main slope.
+  await run(`M=blankModel();curLv=0;sel=null;M.wallH=10;setMode('plan');setTool('select');ensureTypes();
+   addRoom(-24,-16,33.5,25,'House',wtThick(WT('wt-lap')));
+   for(const w of M.walls)w.type='wt-lap';
+   ensureTypes();stashActive();
+   LVL().push({name:'Level 2',z:11,h:3,walls:[],openings:[],rooms:[],cabs:[]});stackLevel(1);
+   const h=M.walls[0].t/2,main=addRoofRect(-24-h,-16-h,9.5+h,9+h,'gable');
+   Object.assign(main,{onLv:1,tails:'square',tsz:'2x8',pitch:12,on:M.walls.filter(w=>w.a.y===w.b.y).map(w=>w.id)});
+   const right=M.walls.find(w=>w.a.x===9.5&&w.b.x===9.5);
+   LVL()[1].walls=LVL()[1].walls.filter(w=>w.on.id!==right.id);
+   for(const w of LVL()[1].walls)if(w.a.y===w.b.y)w.ht=4;
+   const prev=snapshot();splitWall(right,6.5);commit(prev);
+   const b=snapshot(),section=M.walls.find(w=>w.a.x===9.5&&w.a.y===-9.5&&w.b.y===9);
+   if(!moveSeg(section.id,-22.5))throw Error('Failed to extend the house');
+   commit(b);
+   const prior=M.walls.length,brick=wtThick(WT('wt-brick'));
+   addRoom(10.5,16,20,28.5,'Garage',brick);
+   for(const w of M.walls.slice(prior)){w.type='wt-brick';w.ht=12}
+   ensureTypes();
+   const g=addRoofRect(10.5-brick/2,16-brick/2,30.5+brick/2,44.5+brick/2,'gable');
+   Object.assign(g,{onLv:0,pitch:14,tails:'square',tsz:'2x8'});
+   addJoin(g,M.roofs[1]);changed();switchLevel(1);setMode('3d');setTool('select');build3dMain();
+   INK=true;inkApply()`)
+  const joint=await run(`(()=>{
+   const [main,wing,g]=M.roofs;
+   R3.group.updateMatrixWorld(true);
+   const ms=MESHES(R3.group),hit=(x,h,y,dx,dy,dz)=>new THREE.Raycaster(new THREE.Vector3(x,h,y),new THREE.Vector3(dx,dy,dz)).intersectObjects(ms,false).filter(h=>h.object.userData.tag);
+   const first=(...a)=>hit(...a)[0]?.point.z;
+   const top=x=>hit(x,36,5,0,-1,0)[0]?.object.userData;
+   return {
+    eaves:[wing,g].map(r=>roofFaces(r).B.ye),
+    corners:[first(32.14,12.3,10,0,0,-1),first(9.65,12.3,-17,0,0,1)],
+    ends:[first(21,18,12,0,0,-1),first(21,18,12,0,0,1)],
+    clear:hit(35,6,12,-1,0,0).filter(h=>h.point.x>9).length,
+    runs:eaveRuns(g).map(q=>[q.a,q.ca]),
+    wing:[20.43,27].map(x=>!!roofFaceAt(x,4,wing.id)),
+    valley:hit(20.43,36,4,0,-1,0)[0]?.object.userData.tag.id===g.id,
+    lower:hit(31.5,36,9.6,0,-1,0).some(h=>h.object.userData.tag.id===g.id),
+    seam:[10.4,11.3,20.5].map(x=>[top(x)?.inkId,top(x)?.tag.id]),
+    ids:M.roofs.map(r=>r.id)
+   }
+  })()`)
+  assert.deepEqual(joint.eaves,[14.75,12-5/12])
+  assert.deepEqual(joint.corners,[9.296875,-16.296875])
+  assert.equal(joint.ends[0],9.296875)
+  assert.ok(Math.abs(joint.ends[1]-15.536458)<.0001)
+  assert.equal(joint.clear,0)
+  assert.deepEqual(joint.runs,[[9.296875,9.296875],[9.296875,9.296875]])
+  assert.deepEqual(joint.wing,[false,true])
+  assert.ok(joint.valley&&joint.lower)
+  // Independent picking, continuous linework only on the matching surfaces.
+  assert.deepEqual(joint.seam.map(pair=>pair[1]),joint.ids)
+  assert.equal(joint.seam[0][0],joint.seam[1][0])
+  assert.notEqual(joint.seam[1][0],joint.seam[2][0])
+  await run('M.roofs[2].join=null;changed();build3dMain()')
+  assert.equal(await run('!!roofFaceAt(20.43,4,M.roofs[1].id)&&!roofFaceAt(20.43,12,M.roofs[2].id)'),true)
   assert.deepEqual(errors,[])
-  console.log('Wall projections passed: tail inheritance, saved settings, gable infill, drag and nudge.')
+  console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
