@@ -429,6 +429,23 @@ const {chromium}=require('playwright')
    const [kind,z]=await rayAt(x,21-Math.abs(x),-1)
    assert.ok(kind==='wall'&&Math.abs(z+14.464)<.002,'rear brick reaches the rake at '+x)
   }
+  // A first-hit test can miss a second face in exactly the same plane.
+  // Check both eave returns, the stepped front walls and the bump-out infill.
+  const joint=await run(`(()=>{
+   const r=M.roofs[0],ws=levelArr(0,'walls'),V=THREE.Vector3
+   const at=(x,y,z,dx,dz)=>{
+    const ray=new THREE.Raycaster(new V(x+dx,y,z+dz),new V(-dx,0,-dz))
+    const hits=ray.intersectObject(R3.group,true).filter(h=>h.object.isMesh&&Math.abs(h.distance-1)<.001)
+    return [...new Set(hits.map(h=>h.object.userData.tag.kind))]
+   }
+   return [-1,1].map(s=>{
+    const w=ws.find(w=>w.a.y===14&&w.b.y===14&&(w.a.x+w.b.x)*s>0)
+    const front=h=>at(7*s,h,r.y1,0,1)
+    return [at(r[s<0?'x0':'x1'],11.23,r.y1-.58,s,0),front(w.ht-.17),front(w.ht+.17)]
+   }).concat([[at(0,11.25,r.y1,0,1),at(0,11.75,r.y1,0,1)]])
+  })()`)
+  const corner=[['wall'],['wall'],['gable']]
+  assert.deepEqual(joint,[corner,corner,[['wall'],['gable']]],'one exterior finish at each raised wall joint')
   await checkGable()
   // The roof renders from Level 1, while the gable window belongs to Level 2.
   // Its shutters must be present on the exterior of the brick in both cases.
@@ -470,6 +487,22 @@ const {chromium}=require('playwright')
    R3.group.traverse(m=>{if(m.isMesh&&m.userData.base===R3.m.shutter)ids.add(m.userData.tag.id)})
    return [R3.m.shutter.color.clone().convertLinearToSRGB().getHexString(),ids.size,levelArr(0,'openings')[0].shut,levelArr(1,'openings')[0].shut]
   })()`),['567067',2,'board','louvered'])
+  // Change wall construction without redrawing the roof. Its extra inch
+  // at the eaves is overhang, even with a thicker gable above the bay.
+  await run(`for(const w of M.walls)if(w.type==='wt-brick')w.type='wt-brick4';
+   M.roofs[0].gableTypes={y1:'wt-brick'};ensureTypes();changed();build3dMain()`)
+  const [projection,edge]=await run('[M.roofs[0].y1,14+wtThick(WT("wt-brick4"))/2]')
+  assert.ok(Math.abs(projection-edge-1/12)<.001)
+  for(const h of [11.25,13.1]){
+   const [kind,z]=await rayAt(7,h)
+   assert.equal(kind,h<12?'wall':'gable')
+   assert.ok(Math.abs(z-edge)<.001,'gable stays flush with the thinner veneer')
+  }
+  assert.deepEqual(await run(`[-1,1].map(s=>{
+   // Start underneath the roof overhang, just outside the original brick.
+   const ray=new THREE.Raycaster(new THREE.Vector3(s*10.65,11.2,13.9),new THREE.Vector3(-s,0,0))
+   return ray.intersectObject(R3.group,true).find(h=>h.object.isMesh)?.object.userData.tag.kind
+  })`),['wall','wall'])
   await run('switchLevel(1)')
   await run('sel={kind:"roof",id:M.roofs[0].id};delSel()')
   assert.equal(await run('M.openings.length'),0,'deleting the roof removes its hosted windows')
