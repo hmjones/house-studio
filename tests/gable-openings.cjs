@@ -208,9 +208,9 @@ const {chromium}=require('playwright')
   await height('8')
   assert.equal(await run('M.walls.filter(w=>w.ht===8).length'),2)
   assert.deepEqual(await plates(),[10.5,8])
-  const rayAt=(x,y)=>run(`(()=>{
+  const rayAt=(x,y,side=1)=>run(`(()=>{
    R3.group.updateMatrixWorld(true)
-   const ray=new THREE.Raycaster(new THREE.Vector3(${x},${y},30),new THREE.Vector3(0,0,-1))
+   const ray=new THREE.Raycaster(new THREE.Vector3(${x},${y},${30*side}),new THREE.Vector3(0,0,${-side}))
    const h=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag)
    return [h?.object.userData.tag.kind,h?.point.z]
   })()`)
@@ -416,6 +416,19 @@ const {chromium}=require('playwright')
   await pause()
   assert.equal(await run('M.openings[0]?.wallId'),draft.wallId)
   assert.equal(await run('curLv'),1)
+  await checkGable()
+  // One front segment has its own height. The two eaves still sit at 12',
+  // but the whole roof no longer shares one bearing height. The continuous
+  // brick wall opposite the bump-out must still close both slopes and the peak.
+  await run(`elevLeave();setMode('3d');setTool('select');sel=null;
+   levelArr(0,'walls').find(w=>w.a.y===14&&w.b.y===14).ht=11.5;
+   changed();changedSel();build3dMain()`)
+  assert.equal(await run('!!roofBearing(M.roofs[0])'),false)
+  for(const x of [-7,0,7]){
+   await faces('y0',x,'wall',true,12)
+   const [kind,z]=await rayAt(x,21-Math.abs(x),-1)
+   assert.ok(kind==='wall'&&Math.abs(z+14.464)<.002,'rear brick reaches the rake at '+x)
+  }
   await checkGable()
   await run('sel={kind:"roof",id:M.roofs[0].id};delSel()')
   assert.equal(await run('M.openings.length'),0,'deleting the roof removes its hosted windows')

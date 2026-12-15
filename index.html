@@ -2535,19 +2535,26 @@ function gableConstruction({wall,tset}){
  const explicit=WT(tset);
  return exWallType(explicit||WT(wall?.type)||WT('wt-lap'),explicit?null:wall)
 }
-function gableFaceWalls(walls=M.walls){
- const ids=new Set();
+function gableWallRoles(walls=M.walls){
+ const separate=new Set(),continuous=new Map();
  for(const r of M.roofs){
   if(r.type!=='gable'&&r.type!=='hip')continue;
   const B=roofBase(r);
   for(const k of endSides(B)){
    if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;
-   const {cover,separate}=gableSupport(r,B,k,walls);
-   // When a split leaves a gap, the gable spans the whole end and the walls stop at the plate.
-   if(separate)for(const w of cover)ids.add(w.id)
+   const support=gableSupport(r,B,k,walls);
+   for(const w of support.cover){
+    // A split end or separate finish gets its own face. Otherwise the wall
+    // must close this end even if the other walls have different heights.
+    if(support.separate)separate.add(w.id);
+    else if(!r.porchOf&&!r.onLv&&!w.topFixed){
+     if(!continuous.has(w.id))continuous.set(w.id,[]);
+     continuous.get(w.id).push(r)
+    }
+   }
   }
  }
- return ids
+ return {separate,continuous}
 }
 // A porch cover can cross a corner or a split in the facade. It never caps
 // house walls, siding or openings, even if no single wall spans its width.
@@ -9545,7 +9552,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   box(a-CW-.1,b+CW+.1,z0-.16,z0,F,T*.5+.3,E+.15-T*.25,ed);box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)}
   // interior trim
   {const TR=TRIM(),cw=TR.cw/12;casingSet(box,F,a,b,z0,z1,-E-.03,TR.casing,cw,.06);if(TR.casing!=='none'){box(a-cw-.08,b+cw+.08,z0-.07,z0,F,.28,-E-.1,ed);box(a-cw,b+cw,z0-.3,z0-.07,F,.05,-E-.025,ed)}}};
- const GEW=gableFaceWalls(),J=joins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=joins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
+ const gableWalls=gableWallRoles(),J=joins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=joins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
@@ -9679,7 +9686,8 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>{const a=Math.max(e0s,r0),b=Math.min(e1s,r1);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0,HT,holes,CLIP?(q=>{/* upper-floor walls stop under the roof, and so do their courses */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=ruF(px,py,-50,false);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]}),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
     const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
   // exterior walls rise to meet the roof above them (Revit's Attach Top), so porches and catslides close up
-  if(WF&&autoTop(w)&&!CLIP&&!GEW.has(w.id)&&!(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))){const ex2=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
+  const endRoofs=gableWalls.continuous.get(w.id);
+  if(WF&&!CLIP&&!gableWalls.separate.has(w.id)&&(autoTop(w)||endRoofs)&&!(tool==='cab'||tool==='bath'||tool==='furn'||(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn')))){const ex2=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
    if(ex2.length>=2){const lo=Math.min(...ex2),hi=Math.max(...ex2),V2=[],X2=[],UV2=[],P2=(s2,z,o)=>[w.a.x+u.x*s2+n.x*o,z,w.a.y+u.y*s2+n.y*o],eo=xs*w.t/2,io=-xs*w.t/2,HPf=[];
     // The wall can run in either direction. Keep the face above the plate
     // oriented outward, just like the prism underneath it.
@@ -9690,7 +9698,9 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
      UV2.push(left,z,right,z,right,finishV(zb),left,z,right,finishV(zb),left,finishV(za))
     };
     /* above the plate the face is outdoors wherever nothing roofs over the far side as high: a room added against a gable end leaves the gable above it outside, so the fill still rises there */
-    const above=carried.has(w.id)?ruF:fillUnder;
+    // A custom height remains the plate. Only extend it within the footprint
+    // of the gable it supports, never up to an unrelated roof above it.
+    const above=!autoTop(w)?(x,y)=>roofUnder(x,y,H-.05,endRoofs,true):carried.has(w.id)?ruF:fillUnder;
     const FR=(()=>{const st=.25,ins=s2=>WF.runs.some(([r0,r1])=>s2>=r0&&s2<=r1),o2=w.t/2+.6,out=[];let cur=null;for(let s2=lo;s2<=hi+1e-6;s2+=st){let on=ins(s2);if(!on){const px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,rw=above(px,py),ro=above(px+n.x*xs*o2,py+n.y*xs*o2);on=rw!=null&&rw>H+.3&&(ro==null||ro<rw-.5)}if(on){if(cur)cur[1]=s2;else cur=[s2,s2]}else if(cur){out.push(cur);cur=null}}if(cur)out.push(cur);
      /* keep the original run ends exactly */for(const[r0,r1]of WF.runs)for(const c of out){if(Math.abs(c[0]-Math.max(lo,r0))<.3)c[0]=Math.min(c[0],r0);if(Math.abs(c[1]-Math.min(hi,r1))<.3)c[1]=Math.max(c[1],r1)}return out.length?out:WF.runs})();
     for(const[r0,r1]of FR){const a=Math.max(lo,r0),b=Math.min(hi,r1);if(b-a<.1)continue;const N2=Math.max(1,Math.ceil((b-a)/.25)),ss=[],tt=[],ttI=[];
@@ -10171,7 +10181,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(r.type==='gable'||(r.type==='hip'&&r.ends)){const H=roofBearing(r)?RPL(r):lvH(0),{F,alongX,side}=B,ends=[],lo=alongX?F.y0:F.x0,hi=alongX?F.y1:F.x1,mid=roofCustom(r)?(()=>{const[c0,c1]=crossSides(B),pa=sideP(r,c0,B),pb=sideP(r,c1,B),oa=plateOff(r,c0),ob=plateOff(r,c1);return Math.max(lo,Math.min(hi,(ob-oa+pb*hi+pa*lo)/(pa+pb)))})():r.ridgeAt!=null?Math.max(lo+.5,Math.min(hi-.5,r.ridgeAt)):(lo+hi)/2,under=q=>gableTop(r,B,q)-r.th;
    const qs=gableQs(r,B,false);
    for(const k of alongX?['x0','x1']:['y0','y1'])if(!joinedSide(B,k)&&endStyle(r,k)==='gable'){const v=gablePlane(r,B,k),ax=alongX?'x':'y',pt=ax==='x'?[v,(F.y0+F.y1)/2]:[(F.x0+F.x1)/2,v];/* an end that falls behind a wall the roof stops at is not built */if(roofClipDs(r,B).some(d=>d(pt)<-.01))continue;ends.push({ax,v,lo,hi,k})}
-   const GLV=gableLevelWalls(r),GEWS=gableFaceWalls(GLV);
+   const GLV=gableLevelWalls(r),GEWS=gableWallRoles(GLV).separate;
    for(const e of ends){
     const support=gableSupport(r,B,e.k,GLV,e.v),{cover,separate}=support;
     if(!separate)continue; // the walls below rise to fill this gable
