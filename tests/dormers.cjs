@@ -178,6 +178,60 @@ const {chromium}=require('playwright')
   await checkExterior()
   await run('switchLevel(0)')
   await checkExterior()
+
+  // The garage has a 12' plate on Level 1. A copied shed dormer's head is
+  // 5' above Level 2, but its 6' window cuts into the brick below that floor.
+  await run(`M=blankModel();curLv=0;M.wallH=10;ensureTypes();addLevel();switchLevel(0);
+   addRoom(-10,-14,20,28,'Garage');
+   for(const w of M.walls)Object.assign(w,{type:'wt-brick',ht:12});
+   ensureTypes();addOpening('door',-10,-6,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   {
+    const edge=M.walls[0].t/2;
+    const r=Object.assign(addRoofRect(-10-edge,-14-edge,10+edge,14+edge,'gable'),{onLv:0,ridge:'y',pitch:12,th:.75});
+    const dm=addDormer({roof:r.id,x:r.x0,y:-6,wall:true,type:'shed',pitch:6,h:6,curb:-2.75,gx:3,gy:4});
+    sel={kind:'dwin',id:dm.id};changed();changedSel()
+   }`)
+  const garageWindow=async expected=>{
+   assert.ok(Math.abs(await head()-expected)<.001,'garage head height '+expected)
+   const result=await run(`(()=>{
+    build3dMain();R3.group.updateMatrixWorld(true);
+    const dm=DORS()[0],g=dormerGeo(dm),sill=g.hP+g.curb;
+    const hits=(dy,z)=>{
+     const ray=new THREE.Raycaster(new THREE.Vector3(dm.x-2,z,dm.y+dy),new THREE.Vector3(1,0,0),0,3);
+     return ray.intersectObject(R3.group,true).filter(h=>h.object.isMesh).map(h=>h.object.userData.tag?.kind)
+    };
+    return [hits(0,sill-.55).includes('wall'),...[-.8,0,.8].map(dy=>{
+     const tags=hits(dy,sill+.65);return tags.includes('dwin')&&!tags.includes('wall')
+    })]
+   })()`)
+   assert.deepEqual(result,[true,true,true,true],'solid below the sill, clear through all three lower panes')
+  }
+  await garageWindow(5)
+  await setHead("5'6\"")
+  await garageWindow(5.5)
+  assert.match(await page.locator('#dheadlevel').innerText(),/Above Level 2 .*16'-6" above Level 1/)
+  await setHead("4'9\"")
+  await garageWindow(4.75)
+  await run('undo()')
+  await garageWindow(5.5)
+  assert.ok(await run("!!dormerElevationMove(DORS()[0],{x:0,z:1},0,-1/12)"),'can nudge below the upper floor')
+  await select()
+  await setHead("7'")
+  assert.match(await page.locator('#toast').innerText(),/4\/12/)
+  assert.equal((await dormer()).pitch,6,'suggesting a pitch must not change it')
+  assert.ok(await head()<6.5)
+  await part('Roof')
+  await page.locator('#dpi .sxb').click()
+  await page.locator('#dpi [data-v="4"]').click()
+  await setHead("7'")
+  await garageWindow(7)
+  await whole()
+  await part('Window')
+  await page.fill('#dwh',"7'")
+  await page.press('#dwh','Enter')
+  assert.equal((await dormer()).h,7)
+  await run('PID=newPID();saveNow();openProject(PID)')
+  await garageWindow(7)
   assert.deepEqual(errors,[])
   console.log('Dormer flush placement, head height, width, eaves, part edits, validation, undo and save passed')
  }finally{await browser.close()}
