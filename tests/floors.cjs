@@ -1,0 +1,98 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-34,-9,16,18,'Main');addRoom(-10,-14,20,28,'Garage');
+   M.rooms[1].ext=[{x:-4,y:14,w:8,h:2}];
+   addOpening('door',-10,-6,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   addOpening('door',-10,6,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   addOpening('door',-34,0,8,{dt:'garage-paneled',h:8,sill:-3});
+   sel=null;changed();fit();setTool('select');changedSel()`)
+  await pause()
+  const select=async(id,v)=>{
+   await page.locator('#'+id+' .sxb').click()
+   await page.locator('#'+id+' [data-v="'+v+'"]').click()
+  }
+  const edit=async(id,s)=>{
+   const field=page.locator('#'+id)
+   await field.fill(s)
+   await field.press('Tab')
+   await pause()
+  }
+  const garage=()=>run('roomFloor(M.rooms[1])')
+  assert.equal((await garage()).type,'framed')
+  await page.locator('#tabs [data-tab="interior"]').click()
+  await page.locator('#ribbon [data-label="Flooring"]').click()
+  await page.locator('#ctx').getByRole('menuitem',{name:'Garage'}).click()
+  assert.equal(await page.locator('#rname').inputValue(),'Garage')
+  await select('rfloorType','slab')
+  assert.deepEqual(await garage(),{type:'slab',depth:4/12,top:-2.5,finish:'concrete',doors:2,mixed:false})
+  assert.deepEqual(await run(`[FDN().type,roomFloor(M.rooms[0]).type,fdItems().length,fdnCalc().piers.length,fdnCalc().girders.length]`),['crawl','framed',0,0,0])
+  assert.equal(await run("fdnCalc().stems.filter(q=>q.slab).length"),4)
+  await edit('rslabThickness','5 1/2"')
+  await edit('rslabOffset',"-1' 6\"")
+  assert.equal((await garage()).top,-1.5)
+  assert.equal((await garage()).depth,5.5/12)
+  await run('undo()')
+  assert.equal((await garage()).top,-2.5)
+  await run('redo()')
+  assert.equal((await garage()).top,-1.5)
+  const saved=await run('window.HouseStudio.getProject().model')
+  await page.evaluate(m=>window.HouseStudio.loadProject(m,'test-floors'),saved)
+  await pause()
+  assert.equal((await garage()).top,-1.5)
+  await run("enterFdn();fit()")
+  const label=page.locator('[data-room-slab]')
+  assert.match(await label.textContent(),/5 1\/2" CONCRETE SLAB/)
+  await label.locator('text').first().click()
+  await page.locator('#rslabAuto').click()
+  assert.equal((await garage()).top,-2.5)
+  await run("M.openings[1].sill=-2;changed()")
+  assert.equal((await garage()).mixed,true)
+  assert.equal((await garage()).top,-2.5)
+  await run("M.openings[0].sill=-2;changed()")
+  assert.equal((await garage()).top,-2)
+  await run("sel=null;LOOK='color';INK=false;setMode('3d');build3dMain()")
+  await pause()
+  const bounds=await run(`(()=>{
+   const r=M.rooms[1];R3.group.updateMatrixWorld(true)
+   return MESHES(R3.group).filter(m=>m.userData.tag?.id===r.id&&m.userData.base===floorMat('concrete',true)).map(m=>{
+    m.geometry.computeBoundingBox()
+    const b=m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)
+    return [b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].map(v=>+v.toFixed(4))
+   })
+  })()`)
+  assert.deepEqual(bounds,[[-10,-2.4583,-14,10,-2,14],[-4,-2.4583,14,4,-2,16]])
+  await run("sel={kind:'room',id:M.rooms[1].id};changedSel()")
+  await page.locator('#insp .prop-tabs').getByText('Materials').click()
+  await select('rflr','tile')
+  assert.equal((await garage()).finish,'tile')
+  assert.equal((await garage()).top,-2)
+  await page.locator('#tabs [data-tab="interior"]').click()
+  await page.locator('#ribbon [data-label="Flooring"]').click()
+  assert.equal(await page.locator('#rname').inputValue(),'Garage')
+  await select('rfloorType','framed')
+  assert.equal(await page.locator('#rslabOffset').count(),0)
+  assert.equal((await garage()).finish,'tile')
+  assert.equal(await run('fdnCalc().stems.some(q=>q.slab)'),false)
+  assert.deepEqual(errors,[])
+  console.log('Room floor type, slab offset, door tracking, finishes, geometry and persistence passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
