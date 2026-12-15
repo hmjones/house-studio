@@ -259,6 +259,7 @@ const {chromium}=require('playwright')
    }
    addWallSeg({x:-24,y:-16},{x:-24,y:-25.5},t,'wt-lap');
    addWallSeg({x:-34,y:-25.5},{x:-24,y:-25.5},t,'wt-lap');
+   M.fdn={face:'brick'};
    const p=Object.assign(addPorch(-23.5,-26,31.5,9.5),{roof:'hip',pitch:4});
    syncPorches();
    const r=M.roofs.find(q=>q.porchOf===p.id);
@@ -278,10 +279,26 @@ const {chromium}=require('playwright')
     !B.faces.some(f=>f.side==='x0')&&eaveRuns(b).some(q=>q.k==='y0')&&eaveRuns(p).some(q=>q.k==='y0')
   })()`)
   assert.equal(await continuous(),true)
-  await page.locator('#porchAlign').click()
+  const frontEave=()=>run("roofBase(M.roofs.find(r=>r.porchOf)).E.y0")
+  const beforeEave=await frontEave()
+  await page.locator('#alignTool').click()
+  await page.locator('#alignFit').click()
   const porchEdges=()=>run('porchBounds(M.rooms.find(r=>r.porch))')
   const aligned={x0:-23.703125,x1:8,y0:-25.796875,y1:-16.296875}
   assert.deepEqual(await porchEdges(),aligned)
+  const brickMeet=()=>run(`(()=>{
+   const fd=fdnCalc(),p=M.rooms.find(r=>r.porch);
+   const q=fd.skirts.find(q=>q.porchId===p.id&&q.o.y===-1);
+   const wall=fd.stems.find(q=>q.o.y<-.99&&Math.abs(q.w.a.y+25.5)<.001);
+   const end=wall.P(wall.vs1,wall.out+wall.vt),start=q.P(q.vs0,q.out+q.vt);
+   const step=fd.steps.find(s=>s.rid===p.id);
+   return Math.hypot(end.x-start.x,end.y-start.y)<.00001&&
+    Math.abs(start.y-step.edge)<.00001&&q.proj===wall.proj&&
+    Math.abs(q.shift-3.5/12)<.00001&&!fd.skirts.some(q=>q.porchId===p.id&&q.o.x===-1)
+  })()`)
+  assert.equal(await brickMeet(),true)
+  assert.equal(await continuous(),true)
+  assert.equal(await frontEave(),beforeEave)
   // Plan and 3D previews share these snaps, regardless of drag direction.
   for(const reverse of [true,false]){
    const edges=await run(`(()=>{
@@ -294,8 +311,23 @@ const {chromium}=require('playwright')
   assert.deepEqual(await porchEdges(),{x0:-23.5,x1:8,y0:-26,y1:-16.5})
   await run('redo();stashActive();M=JSON.parse(snapshot());changed();build3dMain()')
   assert.deepEqual(await porchEdges(),aligned)
+  assert.equal(await brickMeet(),true)
   assert.equal(await continuous(),true)
   assert.equal(await checkGable(),true)
+  // A deliberate zero reveal overrides the inferred projection, without
+  // resizing the porch or changing the roof. Reset restores the live fit.
+  await run(`sel={kind:'foundationPart',part:'wall',id:fdnCalc().skirts.find(q=>q.o.y===-1).id};changedSel()`)
+  const offset=page.locator('#fd-offset')
+  assert.equal(await offset.inputValue(),`0'-3 1/2"`)
+  await offset.fill('0"')
+  await offset.press('Enter')
+  assert.equal(await run('foundationPart(fdnCalc(),sel.id).shift'),0)
+  assert.deepEqual(await porchEdges(),aligned)
+  assert.equal(await frontEave(),beforeEave)
+  assert.equal(await continuous(),true)
+  await page.locator('#fdReset').click()
+  assert.equal(await brickMeet(),true)
+  await run("sel={kind:'room',id:M.rooms.find(r=>r.porch).id};changedSel()")
   // An independent change of pitch or depth must release the join.
   await run("M.roofs.find(r=>r.porchOf).pitch=5;changed();build3dMain()")
   assert.equal(await continuous(),false)
