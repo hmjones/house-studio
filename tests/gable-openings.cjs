@@ -78,7 +78,58 @@ const {chromium}=require('playwright')
   await run('M.openings[0].s=9;switchLevel(0);build3dMain()')
   assert.deepEqual(await blocked(),[])
   assert.deepEqual(await front(),visible,'the existing window returns when clear, even from Level 1')
+
+  // Split a painted brick wall and pull its middle out. The remaining walls
+  // stop at the plate, so the gable is now drawn as a separate mesh.
+  await run(`M=blankModel();curLv=0;M.wallH=9;ensureTypes();addRoom(-9,-14,18,28,'Living');
+   for(const w of M.walls)w.type='wt-brick';
+   ensureTypes();
+   {
+    const w=M.walls.find(w=>w.a.y===14&&w.b.y===14),edge=w.t/2;
+    exWall(w).set(exteriorOptions('brick').find(f=>f.pattern==='painted'));
+    Object.assign(addRoofRect(-9-edge,-14-edge,9+edge,14+edge,'gable'),{ridge:'y',pitch:14});
+    const before=snapshot(),middle=splitWall(w,5.5);
+    splitWall(middle,7);moveSeg(middle.id,dir(middle).x*3);
+    middle.type='wt-lap';commit(before)
+   }
+   Object.assign(M.roofs[1],{type:'hip',join:null,ridge:'x',ends:{y0:'wall'},pitch:6});
+   sel=null;INK=false;LOOK='color';changed();build3dMain()`)
+  const faces=async(side,q,kind='gable',match=true)=>{
+   const [lower,upper]=await run(`(()=>{
+    const ax='${side[0]}',sign=${side.endsWith('1')?1:-1},q=${q};
+    R3.group.updateMatrixWorld(true);
+    return [8.9,9.1].map(y=>{
+     const origin=ax==='x'?new THREE.Vector3(sign*30,y,q):new THREE.Vector3(q,y,30*sign);
+     const outward=ax==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign);
+     const ray=new THREE.Raycaster(origin,outward.clone().negate());
+     const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.visible);
+     const {object,face,uv}=hit,mat=Array.isArray(object.material)?object.material[face.materialIndex]:object.material;
+     return {kind:object.userData.tag.kind,id:mat.id,outward:face.normal.dot(outward),u:uv.x,v:uv.y}
+    })
+   })()`)
+   assert.equal(lower.kind,'wall')
+   assert.equal(upper.kind,kind)
+   assert.ok(lower.outward>.999&&upper.outward>.999,side+' must sample shadows on the exterior')
+   assert.equal(upper.id===lower.id,match,side+' finish')
+   assert.ok(Math.abs(lower.u-upper.u)<1e-4&&Math.abs(upper.v-lower.v-.2)<1e-4,side+' running bond')
+  }
+  await faces('y1',-7)
+  await faces('y1',7)
+  await faces('y0',5,'wall')
+  // Explicit type uses the type finish. An empty end override restores the
+  // wall-specific paint, even if the roof has its own default.
+  await run("M.roofs[0].gableType='wt-brick';build3dMain()")
+  await faces('y1',7,'gable',false)
+  await faces('y0',5)
+  await run("M.roofs[0].gableTypes={y1:''};build3dMain()")
+  await faces('y1',7)
+  await run("M.roofs[0].ridge='x';build3dMain()")
+  for(const k of ['x0','x1'])await faces(k,5)
+  await run("addOpening('window',9,0,3,{sill:8,h:4});build3dMain()")
+  await faces('x1',5)
+  await run("delete M.roofs[0].gableType;build3dMain()")
+  for(const k of ['x0','x1'])await faces(k,5,'wall')
   assert.deepEqual(errors,[])
-  console.log('3D gable window placement, wall cutout and roof clearance passed')
+  console.log('3D gable window placement, roof clearance, split wall finishes, masonry alignment and normals passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
