@@ -358,7 +358,7 @@ const {chromium}=require('playwright')
   assert.deepEqual(await run("[sel.kind,curLv,M.openings.length,levelArr(0,'openings').length,levelArr(0,'walls').length]"),['opening',1,1,0,wallCount])
   assert.match(await page.locator('#insp .eye').innerText(),/Level 2/)
   assert.deepEqual(await run('schedule().wins[0].lvs'),['Level 2'])
-  assert.equal(await run('gablePlanPieces().length'),1,'draw the gable wall at the upstairs plan cut')
+  assert.deepEqual(await run('gablePlanPieces().map(p=>p.w.gable.end).sort()'),['y0','y1'],'draw both garage ends at the upstairs cut, even the one without a window')
   const checkGable=async()=>{
    await run('build3dMain()')
    const [sill,h,v]=await run(`(()=>{
@@ -508,6 +508,58 @@ const {chromium}=require('playwright')
   await run('switchLevel(1)')
   await run('sel={kind:"roof",id:M.roofs[0].id};delSel()')
   assert.equal(await run('M.openings.length'),0,'deleting the roof removes its hosted windows')
+  // Two joined roofs over an upstairs partition. The interior wall stays
+  // selectable, but it cannot replace the siding exposed above the wing.
+  await run(`setMode('plan');M=blankModel();curLv=0;sel=null;M.wallH=10;ensureTypes();
+   {
+    const t=wtThick(WT('wt-lap')),h=t/2;
+    addRoom(-24,-16,33.5,25,'House',t);
+    addRoom(9.5,-9,22.5,18,'Wing',t);
+    // The downstairs rooms are open to one another at this junction.
+    M.walls.find(w=>w.a.x===9.5&&w.b.x===9.5).b.y=-9;
+    for(const w of M.walls)w.type='wt-lap';
+    stashActive();LVL().push({name:'Level 2',z:11,h:3,stk:3,walls:[],openings:[],rooms:[],cabs:[]});
+    const main=Object.assign(addRoofRect(-24-h,-16-h,9.5+h,9+h,'gable'),{onLv:1,pitch:12,ridge:'x'});
+    Object.assign(addRoofRect(9.5,-9-h,32+h,9+h,'gable'),{onLv:0,pitch:12,ridge:'x',join:main.id});
+    switchLevel(1);
+    addWallSeg({x:-24,y:-16},{x:-24,y:9},t,'wt-lap');
+    addWallSeg({x:9.5,y:-9},{x:9.5,y:9},.375,'wt-int4');
+    addWallSeg({x:9.5,y:-3},{x:32,y:-3},.375,'wt-int4');
+    setTool('select');changed();fit();draw();build3dMain()
+   }`)
+  const outside=()=>run(`(()=>{
+   R3.group.updateMatrixWorld(true);
+   const ray=new THREE.Raycaster(new THREE.Vector3(14,20,-6),new THREE.Vector3(-1,0,0));
+   const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag);
+   return [hit?.object.userData.tag.kind,hit?.point.x]
+  })()`)
+  assert.deepEqual(await outside(),['gable',9.796875])
+  assert.equal(await run("gableSupport(M.roofs[0],roofBase(M.roofs[0]),'x1').cover.length"),0)
+  assert.equal(await run('gableAttached(M.walls[1],1)'),false)
+  const cuts=await run("gablePlanPieces().map(p=>[p.w.a.x,p.w.a.y,p.w.b.y])")
+  assert.equal(cuts.length,2,'no duplicate over the real upper exterior wall')
+  assert.deepEqual(cuts.find(p=>p[0]===9.5).slice(2),[-9],'stop at the active partition')
+  const wingCut=cuts.find(p=>p[0]===32)
+  assert.ok(wingCut&&wingCut[1]>-9&&wingCut[1]<-3&&wingCut[2]>3&&wingCut[2]<9,'dark cut ends at both slopes')
+  const onPlan=(x,y)=>run(`(()=>{const p=toS({x:${x},y:${y}}),r=stage.getBoundingClientRect();return [p.x+r.left,p.y+r.top]})()`)
+  await page.mouse.click(...await onPlan(9.5,0))
+  assert.equal(await run('sel?.id===M.walls[1].id'),true)
+  const gablePoint=await onPlan(32,0)
+  await page.mouse.click(...gablePoint)
+  assert.deepEqual(await run('[sel?.kind,curLv]'),['gable',1])
+  await run("setTool('window')")
+  await page.mouse.move(...gablePoint)
+  await page.mouse.click(...gablePoint)
+  assert.equal(await run("M.openings[0]?.wallId==='gable:'+M.roofs[1].id+'|x1'"),true)
+  await run("undo();sel=null;M.walls[1].a.y=-16;changed();build3dMain()")
+  assert.deepEqual(await outside(),['gable',9.796875],'full-width interior wall cannot suppress the generated end')
+  await run(`levelArr(0,'walls').find(w=>w.a.x===9.5&&w.b.x===9.5).b.y=9;
+   changed();build3dMain()`)
+  assert.deepEqual(await outside(),['gable',9.796875],'a continuous wall below stops where the upper gable begins')
+  assert.equal(await run(`(()=>{
+   const ray=new THREE.Raycaster(new THREE.Vector3(14,20,-6),new THREE.Vector3(-1,0,0));
+   return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.kind==='wall'&&Math.abs(h.point.x-9.796875)<.001)
+  })()`),false,'one exterior skin at the junction')
   assert.deepEqual(errors,[])
   console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment and normals passed')
  }finally{await browser.close()}

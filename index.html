@@ -2947,7 +2947,7 @@ function gableEndWalls(){const ids=new Set();for(const r of M.roofs){if(!(r.type
 function gableEndPlanes(){const out=[];for(const r of M.roofs){if(!(r.type==='gable'||(r.type==='hip'&&r.ends))||r.porchOf)continue;const B=roofBase(r),{F,alongX}=B;
  for(const k of alongX?['x0','x1']:['y0','y1']){if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;out.push({r,k,ax:alongX?'x':'y',v:gablePlane(r,B,k),lo:alongX?F.y0:F.x0,hi:alongX?F.y1:F.x1})}}return out}
 /* an upper-floor wall standing in a gable end rises to the roof (Revit's Attach Top), unless its top is set to a fixed height */
-function wallOnGable(w,G){const P=G||gableEndPlanes();for(const e of P){const p=e.ax,q=p==='x'?'y':'x';if(Math.abs(w.a[p]-e.v)>w.t/2+.45||Math.abs(w.b[p]-e.v)>w.t/2+.45)continue;if(Math.min(e.hi,Math.max(w.a[q],w.b[q]))-Math.max(e.lo,Math.min(w.a[q],w.b[q]))>1)return e}return null}
+function wallOnGable(w,G){if(!isExtW(w))return null;const P=G||gableEndPlanes();for(const e of P){const p=e.ax,q=p==='x'?'y':'x';if(Math.abs(w.a[p]-e.v)>w.t/2+.45||Math.abs(w.b[p]-e.v)>w.t/2+.45)continue;if(Math.min(e.hi,Math.max(w.a[q],w.b[q]))-Math.max(e.lo,Math.min(w.a[q],w.b[q]))>1)return e}return null}
 /* a vaulted room: the inside walls around it rise to the roof (not knee walls or walls given their own height, and not under a floor above) */
 function vaultWalls(li){const out=new Set(),VR=M.rooms.filter(r=>!r.porch&&r.ceil==='vault');if(!VR.length)return out;const up=LVL()[li+1]?(LVL()[li+1].rooms||[]).filter(r=>!r.porch):[];
  for(const w of M.walls){if(w.ht>0||isExtW(w))continue;const L=len(w);if(L<.5)continue;const u=dir(w),n={x:-u.y,y:u.x},d=w.t/2+.6;let hit=false;
@@ -2966,13 +2966,16 @@ function gableSupport(r,B,k,walls=gableLevelWalls(r),v=gablePlane(r,B,k)){
  const cover=[];
  let total=0,wall=null,longest=0;
  for(const w of walls){
+  // A partition may follow the same line inside a joined roof. Only
+  // exterior construction can supply or replace the finished gable face.
+  if(!isExtW(w))continue;
   if(Math.abs(w.a[ax]-v)>w.t/2+.2||Math.abs(w.b[ax]-v)>w.t/2+.2)continue;
   const overlap=Math.min(hi,Math.max(w.a[q],w.b[q]))-Math.max(lo,Math.min(w.a[q],w.b[q]));
   if(overlap<=1)continue;
   cover.push(w);total+=overlap;
   // Ignore the bump-out and its returns. If finishes differ, prefer the
   // longest exterior segment still in the gable plane.
-  if(overlap>longest&&isExtW(w)){wall=w;longest=overlap}
+  if(overlap>longest){wall=w;longest=overlap}
  }
  const tset=r.gableTypes?.[k]??r.gableType,covered=total/((hi-lo)||1);
  const wallId='gable:'+r.id+'|'+k;
@@ -3041,7 +3044,7 @@ function trimGableToWalls(geo,walls){
  geo.deleteAttribute('normal');geo.computeVertexNormals();
  return geo
 }
-function gableWallRoles(walls=M.walls){
+function gableWallRoles(walls=M.walls,li){
  const separate=new Set(),continuous=new Map();
  for(const r of M.roofs){
   if(r.type!=='gable'&&r.type!=='hip')continue;
@@ -3049,10 +3052,15 @@ function gableWallRoles(walls=M.walls){
   for(const k of endSides(B)){
    if(joinedSide(B,k)||endStyle(r,k)!=='gable')continue;
    const support=gableSupport(r,B,k,walls);
+   // A generated upper gable can start at the ground floor plate. The
+   // lower wall must not extend through that same face, even if it spans
+   // the entire end. A roof with its own higher bearing needs the infill.
+   const upperFill=li===0&&r.onLv>0&&!r.porchOf&&support.cover.length&&!support.separate&&
+    !roofBearing(r)&&gableSupport(r,B,k).separate;
    for(const w of support.cover){
     // A split end or separate finish gets its own face. Otherwise the wall
     // must close this end even if the other walls have different heights.
-    if(support.separate)separate.add(w.id);
+    if(support.separate||upperFill)separate.add(w.id);
     else if(!r.porchOf&&!r.onLv&&!w.topFixed){
      if(!continuous.has(w.id))continuous.set(w.id,[]);
      continuous.get(w.id).push(r)
@@ -5372,6 +5380,14 @@ function gableWindowAt(w,station,z){
 function gablePlanPieces(){
  const pieces=[],cut=4;
  const ids=new Set(M.openings.filter(o=>o.wallId?.startsWith('gable:')).map(o=>o.wallId));
+ // A roof end can cut the floor above its bearing level, with or without
+ // a window. Keep the lower-level overlay entirely independent of this cut.
+ if(curLv>0)for(const e of gableEndPlanes()){
+  if((e.r.onLv||0)>curLv)continue;
+  const mid=(e.lo+e.hi)/2,pt=e.ax==='x'?[e.v,mid]:[mid,e.v];
+  if(roofClipDs(e.r,roofBase(e.r)).some(d=>d(pt)<-.01))continue;
+  ids.add('gable:'+e.r.id+'|'+e.k)
+ }
  for(const id of ids){
   const w=gableWindowWall(id);if(!w)continue;
   const {P,base,ridge,ty}=w.gable;
@@ -5386,10 +5402,30 @@ function gablePlanPieces(){
    return inside
   };
   const point=(s,d=0)=>({x:w.a.x+P.u.x*s+P.n.x*d,y:w.a.y+P.u.y*s+P.n.y*d});
-  const a=edge(0),b=edge(P.L),h=w.t/2;
-  pieces.push({w:{...w,a:point(a),b:point(b)},ty,xs:P.sd,poly:[point(a,-h),point(b,-h),point(b,h),point(a,h)]})
+  const h=w.t/2,ax=w.gable.end[0],q=ax==='x'?'y':'x';
+  let runs=[[edge(0),edge(P.L)]];
+  // Where this floor has its own wall, keep its linework, layers and
+  // picking. Even an interior partition must stay editable here.
+  for(const other of M.walls){
+   if(Math.abs(other.a[ax]-other.b[ax])>.001||Math.abs(other.a[ax]-w.a[ax])>=h+other.t/2-.001)continue;
+   const a=Math.min(other.a[q],other.b[q])-w.a[q],b=Math.max(other.a[q],other.b[q])-w.a[q];
+   runs=subtract(runs,a<=h+.001?0:a,b>=P.L-h-.001?P.L:b)
+  }
+  for(const [a,b] of runs)if(b-a>.01)
+   pieces.push({w:{...w,a:point(a),b:point(b)},ty,xs:P.sd,gableId:id.slice(6),poly:[point(a,-h),point(b,-h),point(b,h),point(a,h)]})
  }
  return pieces
+}
+// The drawing segment may start partway along the gable. Measure a new
+// window from the full host, just as in the elevation and 3D views.
+function planGableWindow(id,p){
+ const w=gableWindowWall('gable:'+id);
+ if(!w)return;
+ const {u}=w.gable.P,station=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
+ const placement=gableWindowAt(w,station,lvZ(curLv)+4);
+ if(!placement||placement.li!==curLv)return;
+ const o=placement.win,q=w.gable.end[0]==='x'?'y':'x',center=w.a[q]+o.s;
+ if(gablePlanPieces().some(pc=>pc.gableId===id&&center-o.w/2>=pc.w.a[q]&&center+o.w/2<=pc.w.b[q]))return o
 }
 function windowGableAt(tag){
  if(tool!=='window'||!tag)return;
@@ -6923,6 +6959,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   const HMA=HO.length?' mask="url(#dhole)"':'';
   let de='';
   if(PR)for(const w of M.walls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
+  if(PR)for(const pc of DP)if(pc.gableId)de+='M'+pc.poly.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
   g+=HM+planWallCut(d,{mask:HMA,jambs:HL,exterior:de});
   for(const st of STAIRS()){if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
    const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
@@ -6955,14 +6992,18 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
     for(const pc of DP){if(pc.win||pc.hole||pc.corner||!pc.poly||pc.poly.length<3)continue;for(const w of M.walls)if([w.a,w.b].some(e=>inP(e,pc.poly)))(cuts[w.id]=cuts[w.id]||[]).push(pc.poly)}}
    for(const w of M.walls){const ty=WT(w.type);if(!ty||ty.layers.length<2)continue;const cid='wc'+w.id,PT=q=>q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L');
     cl+=`<mask id="${cid}"><path d="M${PT(shp(w))}Z" fill="#fff"/>${(cuts[w.id]||[]).map(q=>`<path d="M${PT(q)}Z" fill="#000"/>`).join('')}</mask>`;ln+=wallLayersSVG(w,ty,cid,fine)}
-   for(const pc of DP){if(pc.win||!pc.ty||pc.ty.layers.length<2)continue;const PT=q=>q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L'),cid='dc'+pc.w.id.replace(/[^\w-]/g,'')+(pc.corner?'k'+DP.indexOf(pc):''),u=dir(pc.w),n={x:-u.y,y:u.x},xs=pc.xs||Math.sign(n.x*pc.out.x+n.y*pc.out.y)||1;cl+=`<mask id="${cid}"><path d="M${PT(pc.mask||pc.poly)}Z" fill="#fff"/></mask>`;ln+=wallLayersSVG(pc.w,pc.ty,cid,fine,xs)}
+   for(const pc of DP){if(pc.win||!pc.ty||pc.ty.layers.length<2)continue;const PT=q=>q.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L'),cid='dc'+pc.w.id.replace(/[^\w-]/g,'')+(pc.corner||pc.gableId?'k'+DP.indexOf(pc):''),u=dir(pc.w),n={x:-u.y,y:u.x},xs=pc.xs||Math.sign(n.x*pc.out.x+n.y*pc.out.y)||1;cl+=`<mask id="${cid}"><path d="M${PT(pc.mask||pc.poly)}Z" fill="#fff"/></mask>`;ln+=wallLayersSVG(pc.w,pc.ty,cid,fine,xs)}
    g+=`<defs>${WLDEFS}${cl}</defs><g class="wdet" pointer-events="none">${ln}</g>`}
+  if(!PR)for(const pc of DP)if(pc.gableId){
+   const on=sel?.kind==='gable'&&sel.id===pc.gableId,hv=hover?.kind==='gable'&&hover.id===pc.gableId;
+   g+='<polygon points="'+P(pc.poly)+'" fill="'+(on?'rgba(47,85,212,.42)':hv?'rgba(29,30,32,.16)':'transparent')+'" data-gable="'+esc(pc.gableId)+'" style="cursor:'+(tool==='select'?'pointer':'inherit')+'"/>'
+  }
   for(const w of M.walls){const on=wallSelected(w.id),hv=hover&&hover.kind==='wall'&&hover.id===w.id;const dtl=!PR&&DETAIL()!=='coarse';g+=`<polygon points="${P(shp(w))}" fill="${on?(dtl?'rgba(47,85,212,.42)':'#2f55d4'):hv?(dtl?'rgba(29,30,32,.16)':'#3b3d42'):'transparent'}" data-wall="${w.id}" style="cursor:${on&&groupSelected()?'move':tool==='select'?(Math.abs(dir(w).x)>Math.abs(dir(w).y)?'ns-resize':'ew-resize'):'inherit'}"/>`}}
  // openings
  const planOpenings=M.openings.filter(o=>!o.wallId?.startsWith('gable:')||(o.sill<=4&&o.sill+o.h>=4));
  for(const o of planOpenings)g+=openingSVG(o,itemSelected('opening',o.id)?'on':'');
  for(const o of planOpenings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
- if(ghost)g+=`<g opacity=".7">${openingSVG(ghost,'on')}</g>`;
+ if(ghost)g+=`<g opacity=".7" pointer-events="none">${openingSVG(ghost,'on')}</g>`;
  // roofs (overhead, dashed)
  for(const r of M.roofs){const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
   const onE=(p,q)=>[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
@@ -7145,6 +7186,11 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(tool==='bath'){const g=fixPlace(fixKind,p);if(!g){toast('Click inside a room, near the wall it backs onto');return}const b=snapshot();const f=addFix(g);sel={kind:'fix',id:f.id};commit(b);fixGhost=null;return}
  if(tool==='dormer'){toast('Dormers go on the roof: click a roof face in the 3D view');setMode('3d');return}
  if(tool==='cab'){if(islandDraft)return placeIsland(p);const F=cuFit(CUTOOL.t,CUTOOL.w,p);if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
+ if(tool==='window'&&e.target.dataset?.gable){
+  const o=planGableWindow(e.target.dataset.gable,p);
+  if(o)placeFixedOpening(o);else toast('Choose a clear part of the gable with room for this window');
+  return
+ }
  if(fixedOpeningTool()){const hit=wallAt(p,1.2);placeFixedOpening(hit&&fixedOpeningAt(hit.w,hit.s));return}
  if(tool==='door'||tool==='window'||tool==='opening'){if(ghost){const b=snapshot();const{id,...g}=ghost;M.openings.push({...g,id:uid('o')});sel={kind:'opening',id:M.openings[M.openings.length-1].id};const wasPaste=!!PASTE;commit(b);setTool('select');if(wasPaste)toast(`Pasted · ${MOD}V again for another`)}return}
  // select
@@ -7188,6 +7234,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(t.dataset.dorm){sel={kind:'dgroup',id:t.dataset.dorm};changedSel();return}
  if(t.dataset.roof){sel={kind:'roof',id:t.dataset.roof};changedSel();return}
  if(t.dataset.open){const was=sel&&sel.kind==='opening'&&sel.id===t.dataset.open;sel={kind:'opening',id:t.dataset.open};if(was)drag={type:'open',id:t.dataset.open,before:snapshot()};changedSel();return}
+ if(t.dataset.gable){sel={kind:'gable',id:t.dataset.gable};changedSel();return}
  if(t.dataset.wall){if(!(e.shiftKey&&sel?.kind==='wall'&&sel.id===t.dataset.wall)&&toggleWallSelection(e,t.dataset.wall))return;const was=sel&&sel.kind==='wall'&&sel.id===t.dataset.wall;sel={kind:'wall',id:t.dataset.wall};if(!was){changedSel();return}drag={type:'wmove',id:t.dataset.wall,start:p,before:snapshot(),d:0,moved:false,whole:e.shiftKey};{const w=W(t.dataset.wall),u=dir(w),n={x:-u.y,y:u.x};drag.lines=[];// line up centerlines, or either face flush with a parallel wall's face (a 2x6 flush with a 2x4)
  for(const x of M.walls){if(x===w||Math.abs(dir(x).x*u.x+dir(x).y*u.y)<.999)continue;const o=(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y,dt=(x.t-w.t)/2;drag.lines.push({d:o,f:0});if(Math.abs(dt)>.005){drag.lines.push({d:o+dt,f:w.t/2},{d:o-dt,f:-w.t/2})}}drag.lines=drag.lines.filter(q=>Math.abs(q.d)>EPS)};changedSel();return}
  if(t.dataset.room){
@@ -7243,6 +7290,10 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(tool==='roof'&&TOPT.roof.mode==='walls'){const h=wallAt(p,Math.max(.6,10/view.s)),id=h?h.w.id:null;if(id!==RPH){RPH=id;draw()}return}
  if(tool==='roof'){cursor=snapRoof(p);if(drag&&drag.type==='roofdraw')drag.end=cursor;return draw()}
  if(tool==='wall'){cursor=snap(p,drag&&drag.pts?drag.pts[drag.pts.length-1]:null,e.shiftKey);if(drag&&drag.type==='wallrect')drag.end=cursor;return drawPreview()}
+ if(tool==='window'&&e.target.dataset?.gable){
+  const o=planGableWindow(e.target.dataset.gable,p);
+  ghost=o?{...o,id:'ghost'}:null;return draw()
+ }
  if(fixedOpeningTool()){const hit=wallAt(p,1.2),o=hit&&fixedOpeningAt(hit.w,hit.s);ghost=o?{...o,id:'ghost'}:null;return draw()}
  if(tool==='door'||tool==='window'||tool==='opening'){const hit=wallAt(p,1.2);ghost=null;if(hit&&PASTE&&PASTE.type===tool){const o={...PASTE,id:'ghost',wallId:hit.w.id,s:Math.round(hit.s*2)/2};clampO(o);if(len(hit.w)>o.w+.4)ghost=o}else if(hit){const dt=tool==='door'?pickDT(hit.w):null;const o={id:'ghost',wallId:hit.w.id,type:tool,s:hit.s,w:dt?dt.w:DEF[tool].w,h:dt?dt.h:DEF[tool].h,sill:DEF[tool].sill||0,side:1,hinge:0,...(dt?{dt:dt.id}:{}),...(tool==='window'?winExtra():{})};o.s=Math.round(o.s*2)/2;clampO(o);if(len(hit.w)>o.w+.4)ghost=o}return draw()}
  if(drag&&drag.type==='end'){const q=snap(p,drag.fixed,e.shiftKey,drag.w);drag.al=q.al?{p:{x:q.x,y:q.y},al:q.al}:null;// square to the other end: snaps to 90° and 45°, Shift locks to 90°
@@ -7272,7 +7323,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='cabmove'){const c=CB(drag.id);if(c){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;c.ox=Math.round((drag.o0.x+dx)*2)/2;c.oy=Math.round((drag.o0.y+dy)*2)/2;draw();schedule3d()}return}
  if(drag&&drag.type==='open'){const o=M.openings.find(x=>x.id===drag.id),w=o&&W(o.wallId);if(w){const u=dir(w),at=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
   o.s=guideOpening(drag,o,w,at,e)?.at??Math.round(at*2)/2;clampO(o);draw();schedule3d()}return}
- const t=e.target;const h=t.dataset&&t.dataset.wall?{kind:'wall',id:t.dataset.wall}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});
+ const t=e.target;const h=t.dataset?.wall?{kind:'wall',id:t.dataset.wall}:t.dataset?.gable?{kind:'gable',id:t.dataset.gable}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});
 svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='fdNew'||drag.type==='fdEdit')return fdDrawEnd();
  if(drag.type==='wallrect'){const a=drag.start,q=drag.end;drag=null;if(!q||Math.abs(q.x-a.x)<1||Math.abs(q.y-a.y)<1){toast('Drag a box: walls go around it, at least 1 ft each way');return draw()}const b=snapshot(),n0=M.walls.length,x0=Math.min(a.x,q.x),y0=Math.min(a.y,q.y),x1=Math.max(a.x,q.x),y1=Math.max(a.y,q.y);
@@ -9778,7 +9829,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#stsp-')){$('#stsp-').onclick=()=>ed(()=>{st.split=Math.max(2,Ly.n1-1)});$('#stsp+').onclick=()=>ed(()=>{st.split=Math.min(c.n-2,Ly.n1+1)})}
   $('#stfin').onchange=e=>ed(()=>{st.fin=e.target.value});$('#stbal').onchange=e=>ed(()=>{st.bal=e.target.value});bindSeg('stnw',v=>{st.newel=v});
   $('#strl').onchange=e=>ed(()=>{st.railL=e.target.value});$('#strr').onchange=e=>ed(()=>{st.railR=e.target.value});$('#del').onclick=delSel;return}
- if(sel.kind==='gable'){const[rid,k]=sel.id.split('|'),r=M.roofs.find(x=>x.id===rid);if(!r){sel=null;return renderInsp()}const B=roofBase(r),F=B.F,wid=k[0]==='y'?F.x1-F.x0:F.y1-F.y0,ht=gableTop(r,B,r.ridgeAt??(k[0]==='y'?(F.x0+F.x1)/2:(F.y0+F.y1)/2))-r.th-M.wallH;
+ if(sel.kind==='gable'){const[rid,k]=sel.id.split('|'),r=M.roofs.find(x=>x.id===rid);if(!r){sel=null;return renderInsp()}const B=roofBase(r),F=B.F,wid=k[0]==='y'?F.x1-F.x0:F.y1-F.y0,ht=gableTop(r,B,r.ridgeAt??(k[0]==='y'?(F.x0+F.x1)/2:(F.y0+F.y1)/2))-r.th-RPL(r);
   const support=gableSupport(r,B,k),cur=support.tset||'',ty=gableConstruction(support),side={y0:'back',y1:'front',x0:'left',x1:'right'}[k];
   const opt=t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`;
   insp.innerHTML=`<h4>Gable wall</h4><div class="sub">The ${side} gable of ${esc(r.name||'the roof')} · ${fmt(wid)} wide, ${fmt(ht)} tall above the plate</div>
@@ -10813,7 +10864,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   /* across a wall dormer the outside wall stops at the join, while its inside face still runs up to the sloped ceiling: the dormer's face carries on from there */wdCap=(x,y,i=wdAt(x,y))=>{if(i<0)return undefined;const[qf,tF]=WDQ[i];if(qf(x,y)>tF/2){const r=ruF(x,y);return r!=null?r-.02:H}return Math.min(H,Math.max(0,WDZ[i]))},
   EAV=new Set(M.walls.filter(w=>{if(!isExtW(w)||w.topFixed)return false;const Hw=wallPlate(w,LI),mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;if(WDB.some(f=>f(mx,my)))return true;if(!autoTop(w))return false;const ru=ruF(mx,my);return ru!=null&&ru>Hw-.1&&ru<Hw+3}).map(w=>w.id)),eNow=()=>TAG&&TAG.kind==='wall'&&EAV.has(TAG.id),
   vNow=()=>TAG&&TAG.kind==='wall'&&(VLT.has(TAG.id)||EAV.has(TAG.id)),attNow=()=>(CLIP&&TAG&&TAG.kind==='wall'&&ATT.has(TAG.id))||vNow();ATTF=attNow;// {w,u,n,xs,mat}: while set, prism faces on the wall's exterior face use the finish
- /* a wall with the next floor's wall standing on it stops at its plate there: rising on to the roof would put it in the same plane as the wall above, and the two would flicker through each other */const UPW=LI+1<LVL().length?(levelArr(LI+1,'walls')||[]):[],upOn=poly=>{if(!UPW.length)return false;let cx=0,cy=0;for(const p of poly){cx+=p.x;cy+=p.y}cx/=poly.length;cy/=poly.length;return UPW.some(w2=>{const L2=len(w2);if(L2<.1)return false;const u2=dir(w2),dx=cx-w2.a.x,dy=cy-w2.a.y,t2=dx*u2.x+dy*u2.y;return t2>-.05&&t2<L2+.05&&Math.abs(dx*-u2.y+dy*u2.x)<w2.t/2+.25})};
+ /* a wall with the next floor's wall standing on it stops at its plate there: rising on to the roof would put it in the same plane as the wall above, and the two would flicker through each other */const UPW=LI+1<LVL().length?(levelArr(LI+1,'walls')||[]):[],upOn=poly=>{if(!UPW.length)return false;let cx=0,cy=0;for(const p of poly){cx+=p.x;cy+=p.y}cx/=poly.length;cy/=poly.length;return UPW.some(w2=>{if(WF&&!isExtW(w2))return false;const L2=len(w2);if(L2<.1)return false;const u2=dir(w2),dx=cx-w2.a.x,dy=cy-w2.a.y,t2=dx*u2.x+dy*u2.y;return t2>-.05&&t2<L2+.05&&Math.abs(dx*-u2.y+dy*u2.x)<w2.t/2+.25})};
   // Only the wall moves when trimming its top. Host openings and the roof
   // still use the original level datum and bearing geometry.
   let topOffset=0,fixedTop=false;
@@ -10992,7 +11043,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // interior trim
   {const TR=TRIM(),cw=TR.cw/12;casingSet(box,F,a,b,z0,z1,-E-.03,TR.casing,cw,.06);if(TR.casing!=='none'){box(a-cw-.08,b+cw+.08,z0-.07,z0,F,.28,-E-.1,ed);box(a-cw,b+cw,z0-.3,z0-.07,F,.05,-E-.025,ed)}}};
  const renderJoins=()=>LI?stackedGableJoins(joins(),M.walls,bearingWalls(LI-1),GEP):joins();
- const gableWalls=gableWallRoles(),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=renderJoins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
+ const gableWalls=gableWallRoles(M.walls,LI),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=renderJoins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
@@ -11181,7 +11232,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      if(LVL()[LI+1])for(const o2 of (LVL()[LI+1].openings||[])){const w2=((LVL()[LI+1].walls)||[]).find(x=>x.id===o2.wallId);if(!w2||!borrowedWall(w2,LI+1))continue;if(!opFits(o2,w2,wallRoofProfile(LI+1)))continue;const u2=dir(w2),cx=w2.a.x+u2.x*o2.s,cy=w2.a.y+u2.y*o2.s,sc=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;
       if(Math.abs((cx-w.a.x)*n.x+(cy-w.a.y)*n.y)>w.t/2+.1||sc<a-o2.w/2||sc>b+o2.w/2)continue;const zb=lvZ(LI+1)-lvZ(LI)+openingBottom(o2);hiO.push([sc-o2.w/2,sc+o2.w/2,zb+o2.h,zb,rnd(o2,sc,zb+o2.h/2)])}for(let i=0;i<=N2;i++)cutsS.push(a+(b-a)*i/N2);for(const[o0,o1]of hiO)for(const c of[o0,o1])if(c>a&&c<b)cutsS.push(c);for(const[px,py]of WDE){const c=(px-w.a.x)*u.x+(py-w.a.y)*u.y;if(Math.abs((px-w.a.x)*n.x+(py-w.a.y)*n.y)<2&&c>a&&c<b)cutsS.push(c,c)}cutsS.sort((x,y)=>x-y);
      // where a wall on the floor above stands on this one, the fill stops at that floor: the upper wall carries on from there
-     const UPA=(LVL()[LI+1]&&LVL()[LI+1].walls)||[],UPW=UPA.filter(o=>!borrowedWall(o,LI+1)),upZ=LVL()[LI+1]?lvZ(LI+1)-lvZ(LI):null,/* the wall above hangs down over the floor framing to this floor's plate (see WB0): the fill stops at the plate there, or the two would lie in one plane and flicker */upG=upZ!=null?upZ-(LVL()[LI].h||M.wallH):0,upTop=upG>.01&&upG<4?upZ-upG:upZ,upOn=(x,y)=>UPW.some(o=>{const ou=dir(o),L2=len(o);if(Math.abs(ou.x*u.x+ou.y*u.y)<.98)return false;// only a wall standing along this one, not one that ends against it
+     const UPA=(LVL()[LI+1]&&LVL()[LI+1].walls)||[],UPW=UPA.filter(o=>isExtW(o)&&!borrowedWall(o,LI+1)),upZ=LVL()[LI+1]?lvZ(LI+1)-lvZ(LI):null,/* the wall above hangs down over the floor framing to this floor's plate (see WB0): the fill stops at the plate there, or the two would lie in one plane and flicker */upG=upZ!=null?upZ-(LVL()[LI].h||M.wallH):0,upTop=upG>.01&&upG<4?upZ-upG:upZ,upOn=(x,y)=>UPW.some(o=>{const ou=dir(o),L2=len(o);if(Math.abs(ou.x*u.x+ou.y*u.y)<.98)return false;// only a wall standing along this one, not one that ends against it
       t2=(x-o.a.x)*ou.x+(y-o.a.y)*ou.y;return t2>-o.t/2-.05&&t2<L2+o.t/2+.05&&Math.abs((x-o.a.x)*-ou.y+(y-o.a.y)*ou.x)<o.t/2+.45});
      /* a value listed twice is a clean step: the first takes the height just before it, the second just after */for(let ci2=0;ci2<cutsS.length;ci2++){const s2=cutsS[ci2],sE=s2+(cutsS[ci2+1]===s2?-1e-4:cutsS[ci2-1]===s2?1e-4:0),px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,ru=above(px,py);let tv=ru!=null&&ru>H+.08?Math.min(ru,H+30):H;if(upZ!=null&&upOn(px,py))tv=Math.min(tv,Math.max(H,upTop));/* across a wall dormer the wall stops at the join: the dormer's face carries on from there */const inWD=WDB.findIndex(f=>f(w.a.x+u.x*sE,w.a.y+u.y*sE));if(inWD>=0)tv=Math.max(H,Math.min(tv,WDZ[inWD]));ss.push(s2);tt.push(tv);
       /* the inside face runs up to the roof's underside where it is, over the inside face, so the top of the wall never shows as a ledge from the room */let tvI=tv;if(tv>H+.08){const ri=above(px+n.x*io,py+n.y*io);if(ri!=null&&ri>tv&&ri<tv+2)tvI=ri;if(upZ!=null&&upOn(px,py))tvI=Math.min(tvI,Math.max(H,upTop))}ttI.push(tvI)}
@@ -11725,7 +11776,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     // windows in the walls below that rise into this gable get a real opening through it
     for(const w2 of cover)for(const o of levelArr(0,'openings')){if(o.wallId!==w2.id||o.type!=='window'||o.sill+o.h<=H+.05)continue;const u2=dir(w2),qc=w2.a[q2]+u2[q2]*o.s;ghole.push([qc-o.w/2,qc+o.w/2,Math.max(H,o.sill),o.sill+o.h])}
     // an upper-floor wall in this gable plane is the gable there (it is trimmed to the roof), so the gable steps around it
-    for(let li=1;li<LVL().length;li++)for(const w2 of levelArr(li,'walls')){const p=e.ax,q=p==='x'?'y':'x';if(Math.abs(w2.a[p]-e.v)>w2.t/2+.45||Math.abs(w2.b[p]-e.v)>w2.t/2+.45)continue;
+    for(let li=1;li<LVL().length;li++)for(const w2 of levelArr(li,'walls')){if(!isExtW(w2))continue;const p=e.ax,q=p==='x'?'y':'x';if(Math.abs(w2.a[p]-e.v)>w2.t/2+.45||Math.abs(w2.b[p]-e.v)>w2.t/2+.45)continue;
      if(borrowedWall(w2,li)){const u2=dir(w2);for(const o of levelArr(li,'openings')){if(o.wallId!==w2.id||!opFits(o,w2,wallRoofProfile(li)))continue;const qc=w2.a[q]+u2[q]*o.s,zb=lvZ(li)+openingBottom(o);ghole.push([qc-o.w/2,qc+o.w/2,zb,zb+o.h])}continue}
      const a=Math.max(lo,Math.min(w2.a[q],w2.b[q])+.05),b=Math.min(hi,Math.max(w2.a[q],w2.b[q])-.05),z0=lvZ(li),z1=w2.topFixed?lvZ(li)+lvH(li):1e4;if(b-a>.5)ghole.push([a,b,z0,z1,true,true])}
     /* a ground-floor wall in this plane fills up to the floor above it or to the roof: the gable does not lie over it */
