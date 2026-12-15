@@ -1976,6 +1976,16 @@ function gvRoofHost(v,li){
  const stations=gableQs(r,B,false).map(x=>x-lo);
  return {w,gableType,separate,P:{u,n,sd,L:hi-lo,stations,at:s=>gableTop(r,B,lo+s)-(r.th||0)-lvZ(li)}}
 }
+const gvRect=(a,b,lo,hi)=>[[a,lo],[b,lo],[b,hi],[a,hi]];
+// Use the same lintel and sill outlines for placement, elevation hatching and the model.
+function gvMasonryParts(v,bw,yb,yt){
+ const half=bw/2+.005,edge=half+2/12;
+ const header=v.shape==='rect'?(v.header||'slim'):'none';
+ const over=header==='slim'?edge:header==='soldier'?Math.round((2*half+.5)*4.5)/9:half+.25;
+ const rise=header==='slim'?2.25/12:header==='cast'?11/12:8/12;
+ return {header,head:header==='none'?null:gvRect(-over,over,yt+.005,yt+.005+rise),
+  sill:v.shape==='round'||v.shape==='oct'?null:gvRect(-edge,edge,yb-.20,yb+.005)}
+}
 /* the vent's outline in wall coordinates (x along the wall from its center, y up from the level's floor), counterclockwise */
 function gvGeo(v,LI,aim){
  const host=v.roofId?gvRoofHost(v,LI):null;
@@ -1996,7 +2006,8 @@ function gvGeo(v,LI,aim){
  // above its plate. A continuous wall is available down to floor level.
  const floor=host?.separate?zmin:0;
  const fits=()=>{
-  const skin=polyOff(pts,mas?.28:tw),left=c+Math.min(...skin.map(p=>p[0])),right=c+Math.max(...skin.map(p=>p[0]));
+  const parts=mas?gvMasonryParts(v,bw,yb,yt):null;
+  const skin=parts?[...pts,...(parts.head||[]),...(parts.sill||[])]:polyOff(pts,tw),left=c+Math.min(...skin.map(p=>p[0])),right=c+Math.max(...skin.map(p=>p[0]));
   if(left<0||right>P.L)return false;
   let hi=Infinity;
   for(const [x,y] of skin)hi=Math.min(hi,rz(x)-.26-(y-yb));
@@ -2023,7 +2034,7 @@ function gvGeo(v,LI,aim){
  let ok=false;for(let f=1;f>-.01&&!ok;f-=v.off ? .1 : 2){c=sp+(v.off||0)*Math.max(0,f);make(1);ok=fits()}
  for(let it=1,sc=.92;it<40&&!ok;it++,sc*=.92){make(sc);ok=fits()}
  if(!ok)return null;
- return{w,P,c,sp,k,zp,zmin,pts,bw,bh,yb,yt,mas,tw,ok:true,separate:host?.separate,gableType:host?.gableType}}
+ return{w,P,c,sp,k,zp,zmin,pts,bw,bh,yb,yt,mas,tw,parts:mas?gvMasonryParts(v,bw,yb,yt):null,ok:true,separate:host?.separate,gableType:host?.gableType}}
 /* offset a convex counterclockwise polygon outward by d */
 function polyOff(pts,d){const n=pts.length,L=[];for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,nx=dy/l,ny=-dx/l;L.push([a[0]+nx*d,a[1]+ny*d,dx,dy])}
  const out=[];for(let i=0;i<n;i++){const p=L[(i+n-1)%n],q=L[i],den=p[2]*q[3]-p[3]*q[2];if(Math.abs(den)<1e-9){out.push([q[0],q[1]]);continue}const t=((q[0]-p[0])*q[3]-(q[1]-p[1])*q[2])/den;out.push([p[0]+p[2]*t,p[1]+p[3]*t])}return out}
@@ -2047,11 +2058,14 @@ function gvOps(w,vents){
  }
  return out
 }
-/* hatch holes: the vent's own outline (its trim on siding) */
+/* Clip courses at the actual opening and each stone, without a blank border. */
 function gvHatch(g,center,sign,base){
- const poly=polyOff(g.pts,g.mas?.29:g.tw).map(([x,y])=>[center+sign*x,base+y]);
- const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
- const h=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];h.poly=poly;return h
+ const shapes=g.mas?[g.pts,g.parts.head,g.parts.sill].filter(Boolean):[polyOff(g.pts,g.tw)];
+ return shapes.map(points=>{
+  const poly=points.map(([x,y])=>[center+sign*x,base+y]);
+  const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
+  const h=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];h.poly=poly;return h
+ })
 }
 function gvHatchHoles(w,LI){
  const out=[],u=dir(w);
@@ -2060,7 +2074,7 @@ function gvHatchHoles(w,LI){
   const g=gvGeo(v,LI);if(!g)continue;
   const sign=g.P.u.x*u.x+g.P.u.y*u.y;
   const start=(g.w.a.x-w.a.x)*u.x+(g.w.a.y-w.a.y)*u.y;
-  out.push(gvHatch(g,start+g.c*sign,sign,0))
+  out.push(...gvHatch(g,start+g.c*sign,sign,0))
  }
  return out
 }
@@ -8015,10 +8029,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="gvd">Sill height</label><input type="text" id="gvd" value="${esc(g?fmt(g.yb):'')}"></div>
   <div class="f"><label for="gvo">Off center</label><input type="text" id="gvo" value="${esc(fi(g?g.c-g.sp:(v.off||0)))}"></div>
   ${g&&!g.mas?`<div class="f"><label>Trim</label>${segHTML('gvtw',[[2.5,'2 1/2"'],[3.5,'3 1/2"'],[4.5,'4 1/2"'],[5.5,'5 1/2"']],v.tw!=null?v.tw:3.5)}</div>`:''}
+  ${g?.mas&&v.shape==='rect'?`<div class="f"><label>Header</label>${segHTML('gvhdr',[['slim','Slim cut stone'],...HEADERS],g.parts.header)}</div>`:''}
   <p class="note">Drag the vent vertically in 3D or enter a height above this floor. Set Off center to zero to align with the peak.</p>
   <div class="acts"><button class="btn" id="del">Delete vent</button></div>`;
   const ed=fn=>{const b=snapshot();fn();commit(b)},num=(id,lo,hi,fn,msg)=>{const el=$('#'+id);if(!el)return;el.onchange=e=>{const t=e.target.value.trim(),x=/"\s*$/.test(t)&&!/'/.test(t)?parseIn(t)/12:parseLen(t);if(!(x>=lo&&x<=hi)){toast(msg);return renderInsp()}ed(()=>fn(x))}};
   bindSeg('gvsh',k=>{delete v.w;delete v.h;delete v.drop;Object.assign(v,ventDefaults(k))});num('gvh',.5,12,x=>{v.h=x},'Height runs 6" to 12\'');num('gvw',.5,8,x=>{v.w=x},'Width runs 6" to 8\'');num('gvd',0,100,x=>{v.sill=x;delete v.drop},'Enter a height above this floor');num('gvo',-30,30,x=>{v.off=x},'Off center up to 30\'');
+  if($('#gvhdr'))bindSeg('gvhdr',x=>{v.header=x});
   if($('#gvtw'))bindSeg('gvtw',x=>{v.tw=+x});$('#del').onclick=delSel;return}
  if(sel.kind==='lot'){const S=SITE(),L=S.lot;if(!L){sel=null;return renderInsp()}const st=S.setb||{front:25,side:7.5,rear:20};
   insp.innerHTML=`<h4>Lot</h4><div class="sub">${fmt(L.x1-L.x0)} × ${fmt(L.y1-L.y0)} · ${((L.x1-L.x0)*(L.y1-L.y0)/43560).toFixed(2)} acres</div>
@@ -8798,6 +8814,19 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
    if(p!==q){const uv=geo.attributes.uv;for(let i=8;i<12;i++)uv.setXY(i,uv.getX(i)+p.x-q.x,uv.getY(i)+q.y+q.h-p.y-p.h)}
    add(geo,(!elev&&r.floor&&floorMat(r.floor,r.h>r.w))||m.floor,p.x+p.w/2,.06,p.y+p.h/2,0,false)
   }}TAG=null;
+ const MM={};const mmat=(k,col)=>{if(LOOK!=='color'&&!elev)col='#f1f2f3';// without color, masonry trim reads as the wall does
+  return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
+ const shadeHex=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k))).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)};
+ const X3=.25;// solid headers and stone sills run 3" past each side
+ const masonryFrameCenter=(face,veneer)=>face-veneer-.1;
+ const masonryHead=(a,b,z1,box,E,MS)=>{const h=MS.hdr,V=MS.V,dep=V,off=E-V/2;
+  if(h==='soldier'){const md=8/36,n=Math.max(1,Math.round((b-a+2*X3)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
+  else if(h==='stone')box(a-X3,b+X3,z1,z1+8/12,mmat('stone','#d8d2c5'),dep+.02,off+.01,true);
+  else if(h==='cast'){box(a-X3,b+X3,z1,z1+10/12,mmat('cast','#e4dfd3'),dep+.02,off+.01,true);const c=(a+b)/2;box(c-.25,c+.25,z1-.04,z1+11/12,mmat('cast','#e4dfd3'),dep+.07,off+.035,true)}
+  else if(h==='cedar')box(a-X3,b+X3,z1,z1+8/12,mmat('cedar','#9a6a44'),dep+.06,off+.03,true)};
+ const masonrySill=(a,b,z0,box,E,MS,fo)=>{const k=MS.sill,V=MS.V,back=fo-.15,front=E+.13,dep=front-back,off=(front+back)/2;if(k==='none')return;
+  if(k==='rowlock'){const md=8/36,n=Math.max(1,Math.round((b-a+.2)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
+  else box(a-X3,b+X3,z0-.3,z0+.015,mmat(k==='cast'?'cast':'stone',k==='cast'?'#e4dfd3':'#d8d2c5'),dep,off,true)};
  /* gable vents */
  const vents=[];
  for(const v of GV()){const g=gvGeo(v,LI);if(!g)continue;TAG={kind:'gvent',id:v.id};
@@ -8809,13 +8838,19 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   }
   if(elev&&v.roofId){
    const key=v.roofId+'|'+v.end,holes=ventHatches.get(key)||[];
-   holes.push(gvHatch(g,g.w.a[v.end[0]==='x'?'y':'x']+g.c,1,lvZ(LI)));
+   holes.push(...gvHatch(g,g.w.a[v.end[0]==='x'?'y':'x']+g.c,1,lvZ(LI)));
    ventHatches.set(key,holes)
   }
   const{w,P,c}=g,sd=P.sd,u=P.u,n=P.n,F=m.extTrim,dark=mmatC(elev,'#3a3c3f'),wty=WT(w.type),ry=-Math.atan2(u.y,u.x);
   /* a flat shape in the wall's plane: x along the wall from the vent's center, y up; q0 to q1 across, measured outward from the wall's centerline */
   const slab=(outer,holes,q0,q1,mat,edges,fall=0)=>{const sh=new THREE.Shape(outer.map(p=>new THREE.Vector2(p[0],p[1])));for(const h of holes||[])sh.holes.push(new THREE.Path(h.slice().reverse().map(p=>new THREE.Vector2(p[0],p[1]))));const g2=new THREE.ExtrudeGeometry(sh,{depth:Math.abs(q1-q0),bevelEnabled:false,curveSegments:1}).toNonIndexed(),A=g2.attributes.position,UV=g2.attributes.uv;
-   for(let i=0;i<A.count;i++){const x=A.getX(i),y=A.getY(i)-fall*A.getZ(i)/(q1-q0),zq=Math.min(q0,q1)+A.getZ(i),s=c+x;A.setXYZ(i,w.a.x+u.x*s+n.x*zq*sd,y,w.a.y+u.y*s+n.y*zq*sd);if(UV)UV.setXY(i,g.mas?(Math.abs(u.x)>Math.abs(u.y)?A.getX(i):A.getZ(i)):s,y+lvZ(LI))}
+   for(let i=0;i<A.count;i++){const x=A.getX(i),y=A.getY(i)-fall*A.getZ(i)/(q1-q0),zq=Math.min(q0,q1)+A.getZ(i),s=c+x;A.setXYZ(i,w.a.x+u.x*s+n.x*zq*sd,y,w.a.y+u.y*s+n.y*zq*sd);if(UV){
+     // Continue the brick texture around each jamb instead of stretching its last column.
+     const alongX=Math.abs(u.x)>Math.abs(u.y),axis=alongX?u.x:u.y;
+     const turn=g.mas&&v.shape==='rect'?Math.sign(x*axis)*(zq-Q):0;
+     UV.setXY(i,g.mas?(alongX?A.getX(i):A.getZ(i))+turn:s,y+lvZ(LI))
+    }
+   }
    /* when the wall's outward side mirrors the shape, turn each triangle back round so its faces still point the way they should */
    if(sd*(u.x*n.y-u.y*n.x)<0)for(let i=0;i<A.count;i+=3){for(const B of[A,UV]){if(!B)continue;const t0=B.getX(i+1),t1=B.getY(i+1),t2=B.itemSize>2?B.getZ(i+1):0;B.setXY(i+1,B.getX(i+2),B.getY(i+2));if(B.itemSize>2)B.setZ(i+1,B.getZ(i+2));B.setXY(i+2,t0,t1);if(B.itemSize>2)B.setZ(i+2,t2)}}
    g2.deleteAttribute('normal');g2.computeVertexNormals();add(g2,mat,0,0,0,0,false,edges?'trim':false)};
@@ -8823,8 +8858,11 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   const slats=(poly,qa,qb)=>{
    const ys=poly.map(p=>p[1]),bottom=Math.min(...ys),height=Math.max(...ys)-bottom;
    const count=Math.max(1,Math.round(height*4.5)),pitch=height/count;
+   // A slim, steep blade conceals the dark back of a recessed rectangular vent.
+   const recessed=g.mas&&v.shape==='rect',tip=recessed?.98:.92;
+   const fall=(recessed?.84:.64)*pitch,th=(recessed?.13:.21)*pitch;
    for(let i=0;i<count;i++){
-    const y=bottom+(i+.92)*pitch,fall=.64*pitch,th=.21*pitch;
+    const y=bottom+(i+tip)*pitch;
     const a=polyChordY(poly,y),b=polyChordY(poly,y-fall-th);
     if(!a||!b)continue;
     const l=Math.max(a[0],b[0]),r=Math.min(a[1],b[1]);if(r-l<.08)continue;
@@ -8834,25 +8872,22 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   if(!g.mas){const outer=polyOff(g.pts,g.tw);/* trim ring, the louver body set just behind it, then the slats */
    slab(outer,[g.pts],Q+.005,Q+.095,F,true);slab(g.pts,null,Q+.005,Q+.012,dark,false);slats(g.pts,Q+.012,Q+.075)}
   else{
-   // Cut through the host, return the veneer into the reveal, then project
-   // a matching surround and a sill beyond the face of the wall.
+   // Return the brick into the opening. The frame aligns with window frames
+   // behind the veneer, leaving uninterrupted masonry at both jambs.
    const ty=g.gableType||exWallType(wty,w),fm=elev?m.wall:finishTex(ty.finish,false);
-   const depth=Math.min(veneerIn(ty)/12,.25),back=Q-depth,front=Q+.095;
-   const [a,b,lo,hi]=gvCut(g,0),cut=[[a,lo],[b,lo],[b,hi],[a,hi]];
-   const ring=polyOff(g.pts,.28),inside=polyOff(g.pts,-.045);
-   if(v.shape==='rect')for(const p of ring)p[1]=Math.max(lo-.12,p[1]);
-   // The rough opening is rectangular even for round and arched louvers.
-   slab(cut,[g.pts],back,Q,fm,false);
-   slab(ring,[g.pts],Q,front,fm,true);
+   const V=veneerIn(ty)/12,back=masonryFrameCenter(Q,V);
+   const [a,b,lo,hi]=gvCut(g,0),inside=polyOff(g.pts,-.045);
+   slab(gvRect(a,b,lo,hi),[g.pts],back,Q,fm,false);
    slab(g.pts,null,back-.055,back,dark,false);
-   slab(g.pts,[inside],back,back+.145,F,true);
-   slats(inside,back,back+.14);
-   // Keep the sill clear of the louver opening.
-   if(v.shape!=='round'&&v.shape!=='oct'){
-    const sill=mmatC(elev,'#d8d3c7');
-    slab([[a-.35,lo-.21],[b+.35,lo-.21],[b+.35,lo+.01],[a-.35,lo+.01]],null,back,front+.075,sill,true,.035)
-
+   slab(g.pts,[inside],back,back+.15,F,true);
+   slats(inside,back,back+.145);
+   const {header,head,sill}=g.parts,stone=mmat('stone','#d8d2c5');
+   if(header==='slim')slab(head,null,back,Q+.06,stone,true);
+   else if(head){
+    const box=(l,r,y0,y1,mat,th,off,edges)=>slab(gvRect(l,r,y0,y1),null,off-th/2,off+th/2,mat,edges);
+    masonryHead(a,b,hi,box,Q,{V,hdr:header,ty})
    }
+   if(sill)slab(sill,null,back,Q+.12,stone,true,.02)
   }
  }
  TAG=null;
@@ -9144,7 +9179,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     // an S-shaped shutter dog on the wall at the free edge holds it open
     const fx=sd<0?x0-.14:x1+.05;box(fx,fx+.09,q0+H*.25,q0+H*.25+.18,HW,.04,E+.04,false)}}
   const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,mmatC(elev,'#'+new THREE.Color(o.shc||'#2e3236').multiplyScalar(.55).getHexString()))};
- winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?E-MS.V-.1:E-.2,ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
+ winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?masonryFrameCenter(E,MS.V):E-.2,ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
   if(st==='round'&&SH){if(FWD){const b0=box,s0=SH,P=T*.5+.3;box=(p,q,r,t,mt,th,off=0,e)=>b0(p,q,r,t,mt,th,off+P,e);SH=(S,c,mt,th,off=0,e)=>s0(S,c,mt,th,off+P,e)}const cx=(a+b)/2,cz=(z0+z1)/2,R=Math.min(b-a,z1-z0)/2,ring=(r0,r1)=>{const S=new THREE.Shape();S.absarc(0,cz,r1,0,Math.PI*2,false);if(r0>0){const h=new THREE.Path();h.absarc(0,cz,r0,0,Math.PI*2,true);S.holes.push(h)}return S};
    if(!FWD&&SH.face){const C=[[a,z0],[b,z0],[b,z1],[a,z1]],Hh=[];for(let i=0;i<64;i++){const t=-i/64*Math.PI*2;Hh.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}SH.face(C,Hh,1);SH.face(C,Hh,-1)}
@@ -9178,18 +9213,6 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
   box(a-CW-.1,b+CW+.1,z0-.16,z0,F,T*.5+.3,E+.15-T*.25,ed);box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)}
   // interior trim
   {const TR=TRIM(),cw=TR.cw/12;casingSet(box,F,a,b,z0,z1,-E-.03,TR.casing,cw,.06);if(TR.casing!=='none'){box(a-cw-.08,b+cw+.08,z0-.07,z0,F,.28,-E-.1,ed);box(a-cw,b+cw,z0-.3,z0-.07,F,.05,-E-.025,ed)}}};
- const MM={};const mmat=(k,col)=>{if(LOOK!=='color'&&!elev)col='#f1f2f3';// without color, masonry trim reads as the wall does
-  return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
- const shadeHex=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k))).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)};
- const X3=.25;// solid headers and stone sills run 3" past each side
- const masonryHead=(a,b,z1,box,E,MS)=>{const h=MS.hdr,V=MS.V,dep=V,off=E-V/2;
-  if(h==='soldier'){const md=8/36,n=Math.max(1,Math.round((b-a+2*X3)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
-  else if(h==='stone')box(a-X3,b+X3,z1,z1+8/12,mmat('stone','#d8d2c5'),dep+.02,off+.01,true);
-  else if(h==='cast'){box(a-X3,b+X3,z1,z1+10/12,mmat('cast','#e4dfd3'),dep+.02,off+.01,true);const c=(a+b)/2;box(c-.25,c+.25,z1-.04,z1+11/12,mmat('cast','#e4dfd3'),dep+.07,off+.035,true)}
-  else if(h==='cedar')box(a-X3,b+X3,z1,z1+8/12,mmat('cedar','#9a6a44'),dep+.06,off+.03,true)};
- const masonrySill=(a,b,z0,box,E,MS,fo)=>{const k=MS.sill,V=MS.V,back=fo-.15,front=E+.13,dep=front-back,off=(front+back)/2;if(k==='none')return;
-  if(k==='rowlock'){const md=8/36,n=Math.max(1,Math.round((b-a+.2)/md)),w=n*md,s0=(a+b)/2-w/2,bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
-  else box(a-X3,b+X3,z0-.3,z0+.015,mmat(k==='cast'?'cast':'stone',k==='cast'?'#e4dfd3':'#d8d2c5'),dep,off,true)};
  const GEW=gableFaceWalls(),J=joins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=joins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
  for(const w of M.walls){H=wallHeight(w,LI);/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id&&!(h.sill!=null&&h.sill>=H-.05)).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,dm:h.dm,sill:h.sill,h:H-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=wallShape(w);
@@ -9337,7 +9360,7 @@ function build3d0(){if(!R3)return;ensureTypes();syncPorches();const elev=view3.m
     const FR=(()=>{const st=.25,ins=s2=>WF.runs.some(([r0,r1])=>s2>=r0&&s2<=r1),o2=w.t/2+.6,out=[];let cur=null;for(let s2=lo;s2<=hi+1e-6;s2+=st){let on=ins(s2);if(!on){const px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,rw=above(px,py),ro=above(px+n.x*xs*o2,py+n.y*xs*o2);on=rw!=null&&rw>H+.3&&(ro==null||ro<rw-.5)}if(on){if(cur)cur[1]=s2;else cur=[s2,s2]}else if(cur){out.push(cur);cur=null}}if(cur)out.push(cur);
      /* keep the original run ends exactly */for(const[r0,r1]of WF.runs)for(const c of out){if(Math.abs(c[0]-Math.max(lo,r0))<.3)c[0]=Math.min(c[0],r0);if(Math.abs(c[1]-Math.min(hi,r1))<.3)c[1]=Math.max(c[1],r1)}return out.length?out:WF.runs})();
     for(const[r0,r1]of FR){const a=Math.max(lo,r0),b=Math.min(hi,r1);if(b-a<.1)continue;const N2=Math.max(1,Math.ceil((b-a)/.25)),ss=[],tt=[],ttI=[];
-     const rnd=(o,sc,cz)=>o.type==='window'&&o.style==='round'?{poly:[...Array(48).keys()].map(i=>{const t=i/48*Math.PI*2,R=Math.min(o.w,o.h)/2+.36;return[sc+Math.cos(t)*R,cz+Math.sin(t)*R]})}:null,hiO=[...ops.filter(o=>(o.type==='window'||o.gvh)&&o.sill+o.h>H&&!(elev&&o.style==='round'&&rndFacing(w))).map(o=>[o.s-o.w/2,o.s+o.w/2,o.sill+o.h,Math.max(H,o.sill)/* a window up in the gable: the gable is whole under its sill */,rnd(o,o.s,o.sill+o.h/2)]),/* a wall dormer's face replaces this wall from its floor up */...DHO.filter(h=>h.wallId===w.id&&h.sill!=null).map(h=>[h.s0,h.s1,1e3,Math.max(H,h.sill)])],cutsS=[];
+     const rnd=(o,sc,cz)=>o.type==='window'&&o.style==='round'?{poly:[...Array(48).keys()].map(i=>{const t=i/48*Math.PI*2,R=Math.min(o.w,o.h)/2+.36;return[sc+Math.cos(t)*R,cz+Math.sin(t)*R]})}:null,hiO=[...ops.filter(o=>(o.type==='window'||o.gvh)&&o.sill+o.h>H&&!(elev&&o.style==='round'&&rndFacing(w))).map(o=>[o.s-o.w/2,o.s+o.w/2,o.sill+o.h,Math.max(H,o.sill)/* a window up in the gable: the gable is whole under its sill */,o.gvh?[o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h]:rnd(o,o.s,o.sill+o.h/2)]),/* a wall dormer's face replaces this wall from its floor up */...DHO.filter(h=>h.wallId===w.id&&h.sill!=null).map(h=>[h.s0,h.s1,1e3,Math.max(H,h.sill)])],cutsS=[];
      if(LVL()[LI+1])for(const o2 of (LVL()[LI+1].openings||[])){const w2=((LVL()[LI+1].walls)||[]).find(x=>x.id===o2.wallId);if(!w2||!borrowedWall(w2,LI+1))continue;if(!opFits(o2,w2,wallRoofProfile(LI+1)))continue;const u2=dir(w2),cx=w2.a.x+u2.x*o2.s,cy=w2.a.y+u2.y*o2.s,sc=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;
       if(Math.abs((cx-w.a.x)*n.x+(cy-w.a.y)*n.y)>w.t/2+.1||sc<a-o2.w/2||sc>b+o2.w/2)continue;const zb=lvZ(LI+1)-lvZ(LI)+openingBottom(o2);hiO.push([sc-o2.w/2,sc+o2.w/2,zb+o2.h,zb,rnd(o2,sc,zb+o2.h/2)])}for(let i=0;i<=N2;i++)cutsS.push(a+(b-a)*i/N2);for(const[o0,o1]of hiO)for(const c of[o0,o1])if(c>a&&c<b)cutsS.push(c);for(const[px,py]of WDE){const c=(px-w.a.x)*u.x+(py-w.a.y)*u.y;if(Math.abs((px-w.a.x)*n.x+(py-w.a.y)*n.y)<2&&c>a&&c<b)cutsS.push(c,c)}cutsS.sort((x,y)=>x-y);
      // where a wall on the floor above stands on this one, the fill stops at that floor: the upper wall carries on from there
@@ -11883,9 +11906,11 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(fixturePreview.userData.key!==key){
    clearFixtureMeshes();
    const path=pts=>pts.map(([x,y])=>new THREE.Vector2(x,y));
-   const rim=new THREE.Shape(path(polyOff(g.pts,g.mas?.28:g.tw)));
-   rim.holes.push(new THREE.Path(path(g.pts.slice().reverse())));
+   const rim=new THREE.Shape(path(g.mas?g.pts:polyOff(g.pts,g.tw)));
+   const inner=g.mas?polyOff(g.pts,-.045):g.pts;
+   rim.holes.push(new THREE.Path(path(inner.slice().reverse())));
    const shapes=[rim];
+   if(g.mas)for(const part of [g.parts.head,g.parts.sill])if(part)shapes.push(new THREE.Shape(path(part)));
    for(let y=g.yb+.1;y<g.yt-.04;y+=.17){
     const a=polyChordY(g.pts,y-.035),b=polyChordY(g.pts,y+.035);
     if(a&&b)shapes.push(new THREE.Shape(path([[a[0],y-.035],[a[1],y-.035],[b[1],y+.035],[b[0],y+.035]])))
