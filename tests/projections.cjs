@@ -186,6 +186,68 @@ const {chromium}=require('playwright')
   assert.deepEqual(elevation,{
    seam:false,ridgeStep:true,plateJoint:true,cutJoint:true,siding:true,strayStroke:false,flashing:true,shade:true
   })
+  // A downstairs split must not shorten the original upper gable or
+  // stretch the eave wall next to it when a new wing is pulled out.
+  await run(`M=blankModel();curLv=0;sel=null;M.wallH=10;setMode('plan');setTool('select');ensureTypes();
+   const t=wtThick(WT('wt-lap'));
+   addRoom(-24,-16,33.5,25,'House',t);
+   for(const w of M.walls)w.type='wt-lap';
+   ensureTypes();stashActive();
+   LVL().push({name:'Level 2',z:11,h:3,walls:[],openings:[],rooms:[],cabs:[]});stackLevel(1);
+   const main=addRoofRect(-24-t/2,-16-t/2,9.5+t/2,9+t/2,'gable');
+   Object.assign(main,{onLv:1,pitch:12});
+   const left=LVL()[1].walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   LVL()[1].openings.push({id:'upperWin',wallId:left.id,type:'window',s:12.5,sill:2,w:3,h:6,style:'casement',side:1,shut:'board'});
+   changed();
+   const wall=M.walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   const prev=snapshot();splitWall(wall,Math.abs(wall.a.y+2));commit(prev);`)
+  const upperEnd=()=>run(`(()=>{
+   const walls=levelArr(1,'walls'),w=walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   return [w.a.y,w.b.y,walls.find(o=>o.a.y===-16&&o.b.y===-16).a.x,levelArr(1,'openings')[0].s]
+  })()`)
+  assert.deepEqual(await upperEnd(),[-16,9,-24,12.5])
+  await run(`const b=snapshot(),part=M.walls.find(w=>w.a.x===-24&&w.b.x===-24&&Math.min(w.a.y,w.b.y)===-16);
+   if(!moveSeg(part.id,10*dir(part).y))throw Error('Bump-out failed');
+   commit(b);`)
+  assert.deepEqual(await upperEnd(),[-16,9,-24,12.5])
+  // Reproduce an older save with a hip touching the gable, the first
+  // fourteen feet missing and the window offset now up against the rake.
+  await run(`const roof=M.roofs[1];
+   Object.assign(roof,{type:'hip',join:null,pitch:4,x1:-24+M.walls[0].t/2,ends:{x1:'wall'},wck:1});
+   const l=LVL()[1],w=l.walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   const base=M.walls.find(w=>w.a.x===-24&&w.b.x===-24);
+   w.a={...base.a};w.on={id:base.id,a:{...base.a},b:{...base.b}};l.stk=1;l.openings[0].s=8.9;
+   w.topFixed=true;changed()`)
+  assert.deepEqual(await upperEnd(),[-2,9,-24,8.9])
+  await run(`const l=LVL()[1];delete l.walls.find(w=>w.topFixed).topFixed;l.stk=1;
+   changed();setMode('3d');build3dMain()`)
+  assert.deepEqual(await upperEnd(),[-16,9,-24,8.9])
+  const checkGable=()=>run(`(()=>{
+   const w=levelArr(1,'walls').find(w=>w.a.x===-24&&w.b.x===-24);
+   const o=levelArr(1,'openings')[0],main=M.roofs[0];
+   R3.group.updateMatrixWorld(true);
+   const ms=MESHES(R3.group),hits=(y,z)=>new THREE.Raycaster(new THREE.Vector3(-38,z,y),new THREE.Vector3(1,0,0))
+    .intersectObjects(ms,false).filter(h=>h.object.userData.tag&&h.point.x>-25&&h.point.x<-24);
+   const single=[[-13,15],[3,10.5],[3,13],[8.98,12],[-1.98,15]].every(([y,z])=>{
+    const h=hits(y,z);return h.length===1&&h[0].object.userData.tag.id===w.id
+   });
+   return single&&!gableSupport(main,roofBase(main),'x0').separate&&opFits(o,w,wallRoofProfile(1))&&
+    hits(w.a.y+o.s,16)[0]?.object.userData.tag.id===o.id
+  })()`)
+  assert.equal(await checkGable(),true)
+  // A saved opening retains its offset after a second load and its
+  // elevation header does not get pulled down onto the lower roof.
+  await run("M=JSON.parse(snapshot());changed();build3dMain()")
+  assert.deepEqual(await upperEnd(),[-16,9,-24,8.9])
+  assert.equal(await checkGable(),true)
+  assert.equal(await run(`(()=>{
+   const {R,off,cy}=captureElev('left',.25),a=R.lines[1];
+   for(let i=0;i<a.length;i+=4){
+    const x=a[i]+off,y=a[i+1]+cy,X=a[i+2]+off,Y=a[i+3]+cy;
+    if(Math.min(x,X)>-9&&Math.max(x,X)<-5&&Math.max(y,Y)>18&&Math.min(y,Y)<14&&Math.abs(x-X)>1)return false
+   }
+   return true
+  })()`),true)
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
