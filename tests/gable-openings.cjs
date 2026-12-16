@@ -569,6 +569,20 @@ const {chromium}=require('playwright')
    const end=corner([foot,turn],gableEndPlanes());
    return [end.k,Math.max(end.L.x,end.R.x),corner([turn],gableEndPlanes()).k,corner([foot,turn],[]).k,w.b.x]
   })()`),['miter',32.296875,'free','free',32])
+  // A setback can land partway along the gable wall below. Use only
+  // the rising portion for the miter. An ordinary tee stays untouched.
+  assert.deepEqual(await run(`(()=>{
+   const t=wtThick(WT('wt-lap')),h=t/2;
+   const lower={id:'lower',type:'wt-lap',t,a:{x:32,y:-10},b:{x:32,y:10}};
+   const g={ax:'x',v:32+h,lo:-9-h,hi:9+h};
+   const corner=(y,turn=lower)=>{
+    const w={...lower,id:'upper',a:{x:10,y},b:{x:32,y}};
+    const e=stackedGableJoins(wallJoins([w]),[w],[turn],[g])[w.id][1];
+    return e.k==='free'?null:e.L.x>e.R.x?e.L:e.R
+   };
+   return [corner(-9),corner(9,{...lower,a:lower.b,b:lower.a}),corner(0),
+    corner(-9,{...lower,topFixed:true}),lower.a.y]
+  })()`),[{x:32.296875,y:-9.296875},{x:32.296875,y:9.296875},null,null,-10])
   // A joined gable meets the upper wall. Its ground-floor side wall
   // must not grow up to the overhang and cover the upper gable's corner.
   await run(`setMode('plan');M=blankModel();curLv=0;sel=null;M.wallH=10;ensureTypes();

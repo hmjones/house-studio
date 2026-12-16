@@ -6964,8 +6964,18 @@ function stackedGableJoins(layout,upper,lower,gables){
     const v=i?w.a:w.b,dx=q.x-p.x,dy=q.y-p.y;
     return dx*(v.x-p.x)+dy*(v.y-p.y)>0&&Math.abs(dx*(v.y-p.y)-dy*(v.x-p.x))<.001*len(w)*len(o)
    });
-   if(!support)return end;
-   const turn=lower.find(o=>o!==support&&(same(o.a)||same(o.b))&&isExtW(o)&&!o.topFixed&&wallOnGable(o,gables));
+   let turn=support&&lower.find(o=>o!==support&&(same(o.a)||same(o.b))&&isExtW(o)&&!o.topFixed&&wallOnGable(o,gables));
+   // A setback can put the upper corner partway along a lower wall.
+   // Only its portion inside the gable rises to meet the upper eave.
+   if(!turn)for(const g of gables){
+    const ax=g.ax,q=ax==='x'?'y':'x',v=i?w.a:w.b;
+    if(Math.abs(v[q]-p[q])>.01)continue;
+    const inward=Math.abs(p[q]-w.t/2-g.lo)<.01?1:Math.abs(p[q]+w.t/2-g.hi)<.01?-1:0;
+    if(!inward)continue;
+    const o=lower.find(o=>!o.topFixed&&Math.abs(o.a[ax]-p[ax])<.01&&Math.abs(o.b[ax]-p[ax])<.01&&
+     (o.a[q]-p[q])*(o.b[q]-p[q])<0&&Math.abs(Math.abs(g.v-p[ax])-o.t/2)<.01&&wallOnGable(o,[g]));
+    if(o){turn={...o,a:p,b:(o.a[q]-p[q])*inward>0?o.a:o.b};break}
+   }
    if(!turn)return end;
    const miter=wallJoins([w,turn])[w.id]?.[i];
    return miter?.k==='miter'?miter:end
