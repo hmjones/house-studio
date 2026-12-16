@@ -1328,7 +1328,53 @@ function shedPlanes(q){const B=roofBase(q),F=B.F,hi=q.high||'y0',p=q.pitch/12,ba
   out.push({...L((x,y)=>base+p*s3*((a2?y:x)-F[k])),leg:q.id,main:false})
  }
  return out}
-function roofFacesRaw(r){const B=roofBase(r),{E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
+// Store the cut as fractions of the roof envelope. Moving the roof, editing
+// its overhang or resizing it in plan then carries the outline with it.
+function roofOutline(r,E){
+ return (r.outline||[[0,0],[1,0],[1,1],[0,1]]).map(([u,v])=>[E.x0+u*(E.x1-E.x0),E.y0+v*(E.y1-E.y0)])
+}
+function onRoofCut(E,p,q){
+ return E.outline?.some(([x,y],i,A)=>{
+  const [X,Y]=A[(i+1)%A.length],dx=X-x,dy=Y-y,L=Math.hypot(dx,dy);
+  return L>1e-6&&[p,q].every(([a,b])=>{
+   const t=((a-x)*dx+(b-y)*dy)/L;
+   return t>=-.0001&&t<=L+.0001&&Math.abs((a-x)*dy-(b-y)*dx)<.0001*L
+  })
+ })
+}
+function cutRoofFaces(faces,ring,op=polygonClipping.intersection){
+ const out=[];
+ for(const f of faces){
+  const pl=f.length>=3&&plane3(f[0],f[1],f[2]);
+  if(!pl)continue;
+  const clockwise=(f[1][0]-f[0][0])*(f[2][1]-f[0][1])<(f[1][1]-f[0][1])*(f[2][0]-f[0][0]);
+  for(const [loop,...holes] of op([f.map(([x,y])=>[x,y])],[ring])){
+   // Slab fans, join clips and dormer cuts all expect convex faces.
+   const vectors=l=>l.slice(0,-1).map(([x,y])=>new THREE.Vector2(x,y));
+   const outer=vectors(loop),inner=holes.map(vectors),pts=outer.concat(...inner);
+   for(const ids of THREE.ShapeUtils.triangulateShape(outer,inner)){
+    const tri=ids.map(i=>{const {x,y}=pts[i];return [x,y,pl.a*x+pl.b*y+pl.c]});
+    if(parea(tri)<1e-7)continue;
+    if(clockwise)tri.reverse();
+    if(f.side)tri.side=f.side;
+    if(f.inner)tri.inner=true;
+    out.push(tri)
+   }
+  }
+ }
+ return out
+}
+function roofFacesRaw(r){
+ const raw=roofEnvelope(r);
+ if(!r.outline||r.wrapL)return raw;
+ const E=raw.B.E,ring=roofOutline(r,E);
+ Object.defineProperty(E,'outline',{value:ring});
+ raw.faces=cutRoofFaces(raw.faces,ring);
+ if(raw.plan)raw.plan=cutRoofFaces(raw.plan,ring);
+ return raw
+}
+
+function roofEnvelope(r){const B=roofBase(r),{E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
  /* a wraparound porch roof: one roof over an L. Every slope of both legs (each run's slope and any hipped ends) is a plane, and everywhere the roof is the lowest of them, so the legs always meet in clean hips whatever the depth, length or style. Each leg draws the pieces that belong to its own slopes. */
  if(r.type==='shed'&&r.wrapL){const Pt=M.roofs.find(q=>q.id===r.wrapL.partner);if(Pt){const mine=shedPlanes(r),all=[...mine,...shedPlanes(Pt)],out=[],sweep=sweptHip(r);let peak=-Infinity;
   /* a run's slope counts everywhere; a hipped end only over its own leg */for(const R of r.wrapL.fp){const act=all.filter(C=>C.main||C.leg===R.leg);for(const A of sweep?act:mine){if(!act.includes(A))continue;let poly=[[R[0],R[1],0],[R[2],R[1],0],[R[2],R[3],0],[R[0],R[3],0]];for(const C of act){if(C===A)continue;poly=clipPoly(poly,A.a-C.a,A.b-C.b,A.c-C.c);if(poly.length<3)break}
@@ -1443,7 +1489,9 @@ function trimTo(faces0,WE,T,wside,WF,wallEdge){
   const ent=wside==='x1'?[1,0,-TE.x0,0]:wside==='x0'?[-1,0,TE.x1,0]:wside==='y1'?[0,1,-TE.y0,1]:wside==='y0'?[0,-1,TE.y1,1]:null;
   let rest=f;for(const[a,b,c]of[[-1,0,TE.x0],[1,0,-TE.x1],[0,-1,TE.y0],[0,1,-TE.y1]]){let op=clipPoly(rest,-a,-b,-c);if(ent&&WF&&(a!==0)===(ent[3]===1)&&op.length>=3&&(a<0?WF.x0>=TE.x0-.05:a>0?WF.x1<=TE.x1+.05:b<0?WF.y0>=TE.y0-.05:WF.y1<=TE.y1+.05))op=clipPoly(op,ent[0],ent[1],ent[2]);if(parea(op)>1e-4)out.push(op);rest=clipPoly(rest,a,b,c);if(rest.length<3)break}
   if(rest.length<3)continue;
-  if(T.type==='flat'){const op=clipPoly(rest,-wp.a,-wp.b,-(wp.c-(RPL(T)+T.th)));if(parea(op)>1e-4)out.push(op);continue}
+  // A notch in the host leaves the approaching slope visible there.
+  if(tr.B.E.outline)out.push(...cutRoofFaces([rest],tr.B.E.outline,polygonClipping.difference));
+  if(T.type==='flat'&&!tr.B.E.outline){const op=clipPoly(rest,-wp.a,-wp.b,-(wp.c-(RPL(T)+T.th)));if(parea(op)>1e-4)out.push(op);continue}
   for(const{tf,q,sg}of TF){let pc=rest;for(let i=0;i<tf.length&&pc.length>=3;i++){const p=tf[i],o=tf[(i+1)%tf.length],A=sg*(o[1]-p[1]),B=-sg*(o[0]-p[0]),C=-(A*p[0]+B*p[1]);pc=clipPoly(pc,A,B,C)}
    if(pc.length<3)continue;const op=clipPoly(pc,-(wp.a-q.a),-(wp.b-q.b),-(wp.c-q.c));if(parea(op)>1e-4)out.push(op)}}
  const same=(p,q)=>Math.abs(p.a-q.a)<1e-6&&Math.abs(p.b-q.b)<1e-6&&Math.abs(p.c-q.c)<1e-6,fin=[];
@@ -1460,7 +1508,7 @@ function trimTo(faces0,WE,T,wside,WF,wallEdge){
  const bb=fin.map(f=>{const b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];for(const p of f)for(let k=0;k<3;k++){b[k]=Math.min(b[k],p[k]-.03);b[k+3]=Math.max(b[k+3],p[k]+.03)}return b}),ovl=(a,b)=>a[0]<=b[3]&&b[0]<=a[3]&&a[1]<=b[4]&&b[1]<=a[4]&&a[2]<=b[5]&&b[2]<=a[5];
  const todo=fin.map((f,i)=>i).filter(i=>keep[i]);while(todo.length){const i=todo.pop();for(let j=0;j<fin.length;j++)if(!keep[j]&&ovl(bb[i],bb[j])&&touch(fin[i],fin[j])){keep[j]=true;todo.push(j)}}
  return fin.filter((f,i)=>keep[i])}
-function slab(faces,th,E){const V=[],L=[],TE=[],P3=(p,d=0)=>[p[0],p[2]-d,p[1]];const onE=(p,q)=>[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
+function slab(faces,th,E){const V=[],L=[],TE=[],P3=(p,d=0)=>[p[0],p[2]-d,p[1]];const onE=(p,q)=>onRoofCut(E,p,q)||[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
  for(const f of faces){for(let i=1;i<f.length-1;i++){V.push(...P3(f[0]),...P3(f[i]),...P3(f[i+1]),...P3(f[0],th),...P3(f[i+1],th),...P3(f[i],th))}
   for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(onE(p,q))V.push(...P3(p),...P3(q),...P3(q,th),...P3(p),...P3(q,th),...P3(p,th));TE.push([p,q]);if(onE(p,q))L.push(...P3(p,th),...P3(q,th),...P3(p),...P3(p,th),...P3(q),...P3(q,th))}}
  /* faces cut around a dormer come back in pieces: the seams between pieces of the same plane are not edges of the roof */
@@ -2036,7 +2084,7 @@ function addPorch(x,y,w,h,name){const r={id:uid('r'),name:name||'Porch',x,y,w,h,
 // hip lines and a single nominal pitch per slope, retaining any clipped footprints.
 function planRoofFaces(r){
  const data=roofFaces(r);
- if(!sweptHip(r)||data.B.Ts.length)return data;
+ if(!sweptHip(r)||data.B.Ts.length||r.outline)return data;
  return {B:data.B,faces:data.plan||envelopeFaces(r,data.B)}
 }
 // the union of plan rectangles [x0,x1,y0,y1] as one extruded solid, h tall, from y=0 up
@@ -6519,6 +6567,186 @@ function notesSVG(){let g='';for(const n of NOTES()){const on=itemSelected('note
 
 // panel section for a roof's slopes and ends
 /* each edge of a roof: an eave or a rake/end as drawn, or against a wall (no slope, no overhang, no trim) */
+function roofRingError(A){
+ const n=A.length,next=i=>A[(i+1)%n],side=([x,y],[X,Y],[u,v])=>Math.sign(Math.round(((X-x)*(v-y)-(Y-y)*(u-x))*1e7));
+ for(let i=0;i<n;i++){
+  const a=A[i],b=next(i),c=next(i+1);
+  if(Math.hypot(a[0]-b[0],a[1]-b[1])<1/12)return 'Keep corners at least an inch apart.';
+  if(!side(a,b,c)&&(a[0]-b[0])*(c[0]-b[0])+(a[1]-b[1])*(c[1]-b[1])>0)return 'Edges cannot fold back on themselves.';
+  for(let j=i+2;j<n;j++){
+   if(!i&&j===n-1)continue;
+   const p=A[j],q=next(j);
+   if([0,1].some(k=>Math.max(a[k],b[k])<Math.min(p[k],q[k])-1e-7||Math.max(p[k],q[k])<Math.min(a[k],b[k])-1e-7))continue;
+   if(side(a,b,p)*side(a,b,q)<=0&&side(p,q,a)*side(p,q,b)<=0)return 'Move the crossing edges apart.'
+  }
+ }
+ if(A.reduce((s,p,i)=>s+p[0]*next(i)[1]-p[1]*next(i)[0],0)<2)return 'Keep at least one square foot of roof.'
+}
+function editRoofFootprint(r){
+ const {B,faces}=roofFaces(r),E=B.E,rect=roofOutline({},E),d=document.createElement('dialog');
+ const joined=B.Ts.length||M.roofs.some(w=>w.join===r.id||w.joins2?.some(j=>j.id===r.id));
+ const guides=joined?faces:roofEnvelope({...r}).faces;
+ const hosts=DORS().filter(dm=>dm.roof===r.id);
+ d.id='footprintEditor';
+ d.innerHTML=`<style>
+ #footprintEditor{width:min(820px,94vw);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 18px 70px #0002}
+ #footprintEditor::backdrop{background:#19171455}
+ #footprintEditor header,#footprintEditor footer,#footprintEditor .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 20px}
+ #footprintEditor .tools{padding-top:0}
+ #footprintEditor .btn:disabled{opacity:.4;cursor:default}
+ #footprintEditor small{font-size:12px;color:var(--mut)}
+ #footprintEditor svg{display:block;width:100%;height:min(56vh,490px);background:var(--ground);touch-action:none;user-select:none}
+ #footprintEditor [data-edge]{cursor:move}
+ #footprintEditor [data-node]{cursor:grab}
+ #footprintEditor [data-node]:hover{fill:var(--acc)}
+ #footprintEditor output{font:12px var(--mono);margin-left:auto}
+ #footprintEditor input{width:86px;background:var(--ground);border:1px solid var(--line);border-radius:7px;padding:7px;color:inherit}
+ </style>
+ <header><strong>Edit footprint</strong><small>${esc(r.name)}</small><output></output></header>
+ <div class="tools"><button class="btn" id="fpPoint">Add corner</button><button class="btn" id="fpNotch">Add notch</button><button class="btn" id="fpRemove">Remove corner</button>
+ <button class="btn" id="fpUndo" style="margin-left:auto">Undo</button><button class="btn" id="fpReset">Reset outline</button></div>
+ <svg aria-label="Roof outline in plan"></svg>
+ <div style="padding:12px 20px 0"><small>Drag edges or corners. Select an edge to add a notch. Gray lines show walls and roof planes.${joined?' Shading follows the join.':''}</small>
+ <div role="status" style="font-size:13px;margin-top:6px;color:var(--mut)"></div></div>
+ <footer><label for="fpOffset">Move edge</label><input id="fpOffset" placeholder="+ / −" aria-label="Edge offset, positive moves out"><button class="btn" id="fpMove">Move</button>
+ <button class="btn" style="margin-left:auto" id="fpCancel">Cancel</button><button class="btn dark" id="fpApply">Apply</button></footer>`;
+ document.body.append(d);d.showModal();
+ const get=s=>d.querySelector(s),svg=get('svg'),status=get('[role=status]'),input=get('input');
+ let A=roofOutline(r,E),edge=0,node=null,drag=null,err='',scale,ox,oy;
+ const history=[],walls=bearingWalls(r.onLv||0),bounds=P=>{
+  const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);
+  return {x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)}
+ };
+ const screen=([x,y])=>[ox+x*scale,oy+y*scale],next=i=>(i+1)%A.length;
+ function fit(){
+  const b=bounds([...rect,...A]),w=svg.clientWidth,h=svg.clientHeight;
+  scale=Math.min(w*.75/(b.x1-b.x0),h*.72/(b.y1-b.y0));
+  ox=w/2-scale*(b.x0+b.x1)/2;oy=h/2-scale*(b.y0+b.y1)/2
+ }
+ function segment(P,i){
+  const a=P[i],b=P[next(i)],x=b[0]-a[0],y=b[1]-a[1],len=Math.hypot(x,y);
+  return {len,n:[y/(len||1),-x/(len||1)],at:(t,v=0)=>[a[0]+x*t+y*v/(len||1),a[1]+y*t-x*v/(len||1)]}
+ }
+ // Join evaluation uses object identity in both directions. Substitute
+ // only during synchronous evaluation, leaving model history untouched.
+ function previewFaces(q){
+  const i=M.roofs.indexOf(r);
+  if(i<0)return [];
+  M.roofs[i]=q;
+  try{return roofFaces0(q).faces}finally{M.roofs[i]=r}
+ }
+ function candidate(){
+  const b=bounds(A),q={...r};
+  for(const k of ['x0','x1','y0','y1']){
+   if(joinedSide(B,k)||r.porchOf){
+    if((b[k]-E[k])*(k[1]==='1'?1:-1)>.001)return {error:'Keep this edge inside the joined or porch roof.'};
+    b[k]=E[k]
+   }
+   q[k]+=b[k]-E[k]
+  }
+  if(q.x1-q.x0<2||q.y1-q.y0<2)return {error:'Keep at least 2 feet between opposite bearing lines.'};
+  const outline=A.map(([x,y])=>[(x-b.x0)/(b.x1-b.x0),(y-b.y0)/(b.y1-b.y0)]);
+  if(outline.length===4&&Math.abs(parea(outline)-1)<1e-9)delete q.outline;else q.outline=outline;
+  return {q}
+ }
+ function render(){
+  err=roofRingError(A)||candidate().error||'';
+  const col=err?'#c54a32':'var(--acc)',s=segment(A,edge),b=bounds(A);
+  get('output').textContent=fmt(b.x1-b.x0)+' × '+fmt(b.y1-b.y0);
+  status.style.color=err?col:'var(--mut)';
+  status.textContent=err||(node==null?'Selected edge  ·  '+fmt(s.len)+'     /     Positive moves out, negative moves in.':'Corner '+(node+1)+' selected');
+  get('#fpApply').disabled=!!err;get('#fpUndo').disabled=!history.length;
+  get('#fpRemove').disabled=node==null||A.length<=3;
+  for(const el of [input,get('#fpMove'),get('#fpPoint'),get('#fpNotch')])el.disabled=node!=null;
+  const points=f=>f.map(screen).join(' ');
+  let g='<defs><pattern id="fpGrid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--line)"/></pattern></defs><rect width="100%" height="100%" fill="url(#fpGrid)"/>';
+  for(const w of walls)g+='<polyline points="'+points([[w.a.x,w.a.y],[w.b.x,w.b.y]])+'" stroke="var(--faint)" opacity=".38" stroke-width="'+Math.max(1,w.t*scale)+'"/>';
+  for(const f of guides)g+='<polygon points="'+points(f)+'" fill="none" stroke="var(--mut)" opacity=".32" stroke-dasharray="5 4"/>';
+  const preview=joined&&!err?previewFaces(candidate().q):[A];
+  g+='<g fill="'+col+'" opacity=".13">'+preview.map(f=>'<polygon points="'+points(f)+'"/>').join('')+'</g>';
+  for(const dm of hosts){
+   const [x,y]=screen([dm.x,dm.y]);
+   g+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="var(--mut)"><title>Dormer</title></circle>'
+  }
+  g+='<polygon points="'+points(A)+'" stroke="'+col+'" stroke-width="2" fill="none"/>';
+  A.forEach((p,i)=>{
+   const z=segment(A,i),[x,y]=screen(z.at(.5)),on=node==null&&i===edge;
+   g+='<polyline data-edge="'+i+'" points="'+points([p,A[next(i)]])+'" stroke="transparent" stroke-width="18"/>';
+   if(on)g+='<polyline pointer-events="none" points="'+points([p,A[next(i)]])+'" stroke="'+col+'" stroke-width="4"/>';
+   if(z.len*scale>84||on)g+='<text x="'+(x+z.n[0]*25)+'" y="'+(y+z.n[1]*19+4)+'" pointer-events="none" text-anchor="middle" font-size="12" fill="'+(on?col:'var(--mut)')+'" stroke="var(--ground)" stroke-width="4" paint-order="stroke">'+fmt(z.len)+'</text>'
+  });
+  A.forEach((p,i)=>{const [x,y]=screen(p);g+='<circle data-node="'+i+'" cx="'+x+'" cy="'+y+'" r="6" stroke="'+col+'" stroke-width="2" fill="'+(node===i?col:'var(--panel)')+'"/>'});
+  svg.innerHTML=g
+ }
+ const move=(P,v)=>{const s=segment(P,edge);A=P.slice();A[edge]=s.at(0,v);A[next(edge)]=s.at(1,v)};
+ function remember(){history.push({A,edge,node})}
+ function undoStep(){if(!history.length)return;({A,edge,node}=history.pop());fit();render()}
+ svg.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  const t=e.target.dataset;
+  if(t.node==null&&t.edge==null)return;
+  node=t.node==null?null:+t.node;edge=node??+t.edge;
+  drag={x:e.clientX,y:e.clientY,P:A,id:e.pointerId};
+  svg.setPointerCapture(e.pointerId);render()
+ };
+ svg.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const {P}=drag,dx=(e.clientX-drag.x)/scale,dy=(e.clientY-drag.y)/scale;
+  if(!drag.moved&&Math.hypot(dx,dy)*scale<3)return;
+  if(!drag.moved){remember();drag.moved=true}
+  const snap=(i,v)=>{
+   const refs=[...rect,...P].map(p=>p[i]),k=i?'y':'x';
+   for(const w of walls)if(Math.abs(w.a[k]-w.b[k])<.001)refs.push(w.a[k],w.a[k]-w.t/2,w.a[k]+w.t/2);
+   const best=refs.reduce((a,b)=>Math.abs(v-b)<Math.abs(v-a)?b:a);
+   return Math.abs(best-v)*scale<6?best:Math.round(v*12)/12
+  };
+  if(node!=null){
+   A=P.slice();A[node]=[snap(0,P[node][0]+dx),snap(1,P[node][1]+dy)]
+  }else{
+   const {n}=segment(P,edge),i=Math.abs(n[0])>.999999?0:Math.abs(n[1])>.999999?1:null;
+   move(P,i==null?Math.round((dx*n[0]+dy*n[1])*12)/12:(snap(i,P[edge][i]+(i?dy:dx))-P[edge][i])*n[i])
+  }
+  render()
+ };
+ svg.onlostpointercapture=()=>{drag=null;fit();render()};
+ get('#fpPoint').onclick=()=>{remember();A=A.slice();A.splice(edge+1,0,segment(A,edge).at(.5));node=edge+1;render()};
+ get('#fpNotch').onclick=()=>{
+  const s=segment(A,edge),depth=-Math.min(2,s.len/4,(E.x1-E.x0)/4,(E.y1-E.y0)/4);
+  remember();A=A.slice();A.splice(edge+1,0,s.at(1/3),s.at(1/3,depth),s.at(2/3,depth),s.at(2/3));edge+=2;render()
+ };
+ get('#fpRemove').onclick=()=>{remember();A=A.filter((_,i)=>i!==node);edge=(node+A.length-1)%A.length;node=null;render()};
+ get('#fpUndo').onclick=undoStep;
+ get('#fpReset').onclick=()=>{remember();A=rect;node=null;edge=0;fit();render()};
+ get('#fpMove').onclick=()=>{
+  const t=input.value.trim(),v=parseLen(t.replace(/^[+−-]/,''))*(/^[−-]/.test(t)?-1:1);
+  if(!Number.isFinite(v)){status.textContent='Enter a distance in feet or inches.';return}
+  remember();move(A,v);input.value='';fit();render()
+ };
+ d.onkeydown=e=>{
+  e.stopPropagation();
+  if(e.target===input){if(e.key==='Enter')get('#fpMove').click();return}
+  if(e.key==='Delete'||e.key==='Backspace')get('#fpRemove').click();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undoStep()}
+ };
+ get('#fpCancel').onclick=()=>d.close();
+ get('#fpApply').onclick=()=>{
+  if(err)return;
+  if(JSON.stringify(A)===JSON.stringify(roofOutline(r,E))){d.close();return}
+  const {q}=candidate(),before=snapshot();
+  const result=previewFaces(q);
+  if(hosts.some(dm=>roofFaceAt(dm.x,dm.y,r.id)&&!result.some(f=>inPoly(f,dm.x,dm.y)))){
+   status.textContent='This edit would remove a dormer support. Move the dormer first.';return
+  }
+  if(!result.length){status.textContent='Keep some roof outside the join.';return}
+  for(const k of ['x0','x1','y0','y1'])r[k]=q[k];
+  if(q.outline)r.outline=q.outline;else delete r.outline;
+  d.close();commit(before)
+ };
+ const observer=new ResizeObserver(()=>{fit();render()});
+ observer.observe(svg);d.onclose=()=>{observer.disconnect();d.remove()};
+ fit();render()
+}
+
 function roofEdgesHTML(r,B){B=B||roofBase(r);const nm={y0:'Back',y1:'Front',x0:'Left',x1:'Right'},sw=!!sweepOf(r),es=r.type==='gable'||r.type==='hip'?endSides(B):[];let h=`<div class="sec">Edges</div>`;
  for(const k of['y1','y0','x0','x1']){const isW=r.ends&&r.ends[k]==='wall';if(!isW&&B.wsides.includes(k)){h+=`<div class="f"><label>${nm[k]}</label><span class="jtag">Against wall</span></div>`;continue}if(!isW&&joinedSide(B,k)){const tt=(B.Ts||[]).find(q=>q.side===k);h+=`<div class="f"><label>${nm[k]}</label><span class="jtag" title="${esc(((tt&&tt.T)||{}).name||'')}">Joined</span></div>`;continue}
   const isEnd=es.includes(k),opts=r.type==='shed'?[['open',k===(r.high||'y0')?'High side':'Open'],['wall','Against wall']]:isEnd?(sw?[['gable','Gable'],['wall','Against wall']]:[['hip','Hip'],['gable','Gable'],['wall','Against wall']]):[['eave','Eave'],['wall','Against wall']],
@@ -7082,7 +7310,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  if(ghost)g+=`<g opacity=".7" pointer-events="none">${openingSVG(ghost,'on')}</g>`;
  // roofs (overhead, dashed)
  for(const r of M.roofs){const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
-  const onE=(p,q)=>[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
+  const onE=(p,q)=>onRoofCut(E,p,q)||[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
   /* each edge once; an edge between two pieces of the same plane (how curved or trimmed slopes are built) is not a roof line, so only eaves, rakes, ridges, hips and valleys show */
   const EG=new Map(),kp=p=>p[0].toFixed(2)+','+p[1].toFixed(2);for(const f of faces){const pl=f.length>2?plane3(f[0],f[1],f[2]):null;for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.hypot(q[0]-p[0],q[1]-p[1])<1e-3)continue;const k=[kp(p),kp(q)].sort().join('|');const e=EG.get(k);if(e)e.pls.push(pl);else EG.set(k,{p,q,pls:[pl]})}}
   const samePl=(a,b)=>a&&b&&(a.a*b.a+a.b*b.b+1)/Math.hypot(a.a,a.b,1)/Math.hypot(b.a,b.b,1)>.985;/* within about 10 degrees: one plane, or one curved slope */
@@ -9728,6 +9956,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#del').onclick=delSel;return}
  if(sel.kind==='roof'){const r=RF(sel.id);if(!r){sel=null;return renderInsp()}const PR0=r.porchOf&&M.rooms.find(x=>x.id===r.porchOf),PRW=PR0&&porchGroup(PR0).length>1?porchMain(PR0):null;/* a wraparound's roof: its style is the porch's */const others=M.roofs.filter(q=>q.id!==r.id),T=r.join&&RF(r.join);
   insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub">${fmt(r.x1-r.x0)} × ${fmt(r.y1-r.y0)} over the walls</div>
+  ${!PRW&&!r.wrapL?`<div class="acts"><button class="btn" id="editFootprint">Edit footprint</button></div>`:''}
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
   ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Sits on</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
   <div class="f"><label>Type</label>${segHTML('rt',PRW?[['hip','Hip'],['shed','Shed'],['flat','Flat']]:[['gable','Gable'],['hip','Hip'],['shed','Shed'],['flat','Flat']],PRW?PRW.roof:r.type)}</div>${r.type==='shed'&&!PRW?`<div class="f"><label>High side</label>${segHTML('rhs',[['y0','Back'],['y1','Front'],['x0','Left'],['x1','Right']],r.high||'y0')}</div>`:''}${r.porchOf?`<p class="note">${r.edited?'Your edits to this porch roof are kept.':'This roof follows its porch until you change it.'} Delete it to leave the porch open.</p>${r.edited?'<div class="acts"><button class="btn" id="refit">Fit to the porch again</button></div>':''}`:''}
@@ -9749,6 +9978,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="jchips">${T?`<span class="jchip">${esc(T.name)}<button class="jx" id="unjoin" aria-label="Unjoin ${esc(T.name)}">×</button></span>`:''}${(r.joins2||[]).map((j,i)=>{const t=RF(j.id);return t?`<span class="jchip">${esc(t.name)}<button class="jx" data-j2="${i}" aria-label="Unjoin ${esc(t.name)}">×</button></span>`:''}).join('')}</div>
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
   <p class="note">Joining works like Revit's Join Roof: the side runs into the other roof, the hidden part is trimmed, and valleys form where the planes meet. A roof can run into several roofs, one per side.</p>`;
+  if($('#editFootprint'))$('#editFootprint').onclick=()=>editRoofFootprint(r);
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
   if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;delete r.plateLevels;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
    r.type=v;delete r.ends;
