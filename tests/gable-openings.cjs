@@ -561,6 +561,14 @@ const {chromium}=require('playwright')
    return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.kind==='wall'&&Math.abs(h.point.x-9.796875)<.001)
   })()`),false,'one exterior skin at the junction')
   assert.deepEqual(errors,[])
+  // A manually drawn eave wall meets a generated gable above a short return.
+  assert.deepEqual(await run(`(()=>{
+   const t=wtThick(WT('wt-lap')),w={type:'wt-lap',t,id:'upper',a:{x:12,y:9},b:{x:32,y:9}};
+   const foot={...w,id:'foot',a:{x:29,y:9}},turn={...w,id:'turn',a:{x:32,y:-16}};
+   const layout=wallJoins([w]),corner=(walls,gables)=>stackedGableJoins(layout,[w],walls,gables)[w.id][1];
+   const end=corner([foot,turn],gableEndPlanes());
+   return [end.k,Math.max(end.L.x,end.R.x),corner([turn],gableEndPlanes()).k,corner([foot,turn],[]).k,w.b.x]
+  })()`),['miter',32.296875,'free','free',32])
   // A lower rear plate should leave the opposite plane and ridge in place.
   await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();addRoom(-12,-8,24,16,'Wing');addLevel();
    const wing=addRoofRect(-12,-8,12,8,'gable');

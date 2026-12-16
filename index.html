@@ -6669,13 +6669,20 @@ function wallShape(w){return joinedShape(w,joins())}
 function stackedGableJoins(layout,upper,lower,gables){
  const result={...layout};
  for(const w of upper){
-  if(!w.on||!isExtW(w)||!layout[w.id]?.some(e=>e.k==='free'))continue;
-  const support=lower.find(o=>o.id===w.on.id);
-  if(!support)continue;
+  if(!isExtW(w)||!layout[w.id]?.some(e=>e.k==='free'))continue;
+  const linked=w.on&&lower.find(o=>o.id===w.on.id);
   result[w.id]=layout[w.id].map((end,i)=>{
    if(end.k!=='free')return end;
    const p=i?w.b:w.a,same=q=>Math.hypot(q.x-p.x,q.y-p.y)<.01;
-   if(!same(support.a)&&!same(support.b))return end;
+   // A drawn knee wall can cross several supports or an open passage.
+   // Resolve its support at each corner without linking the walls for edits.
+   const support=linked&&(same(linked.a)||same(linked.b))?linked:lower.find(o=>{
+    const q=same(o.a)?o.b:same(o.b)?o.a:null;
+    if(!q||!isExtW(o))return false;
+    const v=i?w.a:w.b,dx=q.x-p.x,dy=q.y-p.y;
+    return dx*(v.x-p.x)+dy*(v.y-p.y)>0&&Math.abs(dx*(v.y-p.y)-dy*(v.x-p.x))<.001*len(w)*len(o)
+   });
+   if(!support)return end;
    const turn=lower.find(o=>o!==support&&(same(o.a)||same(o.b))&&isExtW(o)&&!o.topFixed&&wallOnGable(o,gables));
    if(!turn)return end;
    const miter=wallJoins([w,turn])[w.id]?.[i];
