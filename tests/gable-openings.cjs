@@ -611,6 +611,22 @@ const {chromium}=require('playwright')
    const r=M.roofs[1],covered=(x,dy)=>roofUnder(x,r.y1+dy,0,[r],false,0)!=null;
    return [covered(17,-.01),covered(31,-.01),covered(31,.1),covered(24,.1)]
   })()`),[true,true,false,true])
+  // A shuttered window creates a solid gable extrusion. Its end cap
+  // must not cover the siding on the mitered upper eave wall.
+  assert.deepEqual(await run(`(()=>{
+   const r=M.roofs[0],id=r.id+'|x1',wall=levelArr(1,'walls')[0];
+   const ops=levelArr(1,'openings');
+   ops.push({id:'gable-test',type:'window',style:'casement',wallId:'gable:'+id,
+    s:9,w:2,h:4.5,sill:2,side:1,hinge:0,gx:2,gy:3,shut:'board'});
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const faces=(x,y,dx,dy)=>new THREE.Raycaster(new THREE.Vector3(x,13,y),
+    new THREE.Vector3(dx,0,dy)).intersectObject(R3.group,true)
+    .filter(h=>h.object.isMesh&&Math.abs(h.distance-(1-wall.t/2))<.001)
+    .map(h=>h.object.userData.tag?.id).filter(k=>k===id||k===wall.id)
+    .map(k=>k===id?'gable':'wall');
+   const result=[faces(32.1,-11,0,1),faces(33,-10.1,-1,0)];
+   ops.pop();build3dMain();return result
+  })()`),[['wall'],['gable']])
   // Detaching restores the exposed end only when the upper wall no
   // longer covers it. The end at the far side remains a normal gable.
   assert.deepEqual(await run(`(()=>{

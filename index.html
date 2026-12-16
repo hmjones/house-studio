@@ -10894,7 +10894,7 @@ function build3d(){if(!(DG&&tool==='dormer'&&R3&&view3.mode==='3d'))return build
  render3()}
 function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
 function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
- const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[];
+ const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[],upperCorners=[];
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
   m.extTrim.color.set(exProject('trim').value.color);
@@ -11481,6 +11481,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
    runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;
   if(LI===0&&WF&&H>H0+.001)raisedWalls.push({poly:S,z:H});
+  if(LI>0&&WF&&!GHOSTW&&J[w.id].some(end=>end.k==='miter'))
+   upperCorners.push({li:LI,poly:S,z:lvZ(LI)+H,u})
   const {box,shp}=openingBuilders(w,u,n,xs);
   /* a flat face on one side of the wall, in (along, height), skinned like the wall there: the corners of a round window's square hole */shp.face=(C,Hh,sd)=>{const tri=THREE.ShapeUtils.triangulateShape(C.map(q=>new THREE.Vector2(q[0],q[1])),[Hh.map(q=>new THREE.Vector2(q[0],q[1]))]),P=[...C,...Hh],d=sd*xs*(w.t/2+(elev?.011:.0015)),V=[],U=[];
    for(const t of tri)for(const ord of[[0,1,2],[0,2,1]])for(const j of ord){const q=P[t[j]];V.push(w.a.x+u.x*q[0]+n.x*d,q[1],w.a.y+u.y*q[0]+n.y*d);U.push(finishU(q[0]),finishV(q[1]))}
@@ -12162,6 +12164,14 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const touching=r.onLv||r.porchOf?[]:raisedWalls.filter(({poly,z})=>z>H+.001&&
      poly.some(p=>p[q2]>Lq+.001)&&poly.some(p=>p[q2]<Hq-.001)&&
      poly.some(p=>sgn*(ev-p[e.ax])<gth-.001)&&poly.some(p=>sgn*(ev-p[e.ax])>.001));
+    // A window gives the generated gable a solid end cap. Cut it to
+    // the actual miter so the eave wall alone owns the siding there.
+    const cuts=touching.slice();
+    if(r.onLv&&!r.porchOf)for(const corner of upperCorners){
+     if(corner.li!==r.onLv||Math.abs(corner.u[q2])>.001||corner.z<=H)continue;
+     if(corner.poly.some(p=>Math.abs(p[e.ax]-ev)<.001&&
+       (Math.abs(p[q2]-Lq)<.001||Math.abs(p[q2]-Hq)<.001)))cuts.push(corner)
+    }
     const wallHatches=[];
     for(const [i,{poly,z}] of touching.entries()){
      const edge=poly.filter(p=>Math.abs(p[e.ax]-ev)<.001).map(p=>p[q2]);
@@ -12233,7 +12243,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       const uv=g3.attributes.uv;
       for(let i=0;i<uv.count;i++)uv.setX(i,-uv.getX(i))
      }
-     add(trimGableToWalls(g3,touching),[gableMat,m.wall],0,0,0)}
+     add(trimGableToWalls(g3,cuts),[gableMat,m.wall],0,0,0)}
     else{
      // Wind each gable outward. Double-sided materials still use the
      // original normal for shadow map sampling.
@@ -12254,7 +12264,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      g3.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(bpos.length/3*2).fill(0),...fuv],2));
      g3.computeVertexNormals();
      g3.addGroup(0,bpos.length/3,0);g3.addGroup(bpos.length/3,fpos.length/3,1);
-     add(trimGableToWalls(g3,touching),[m.wall,gableMat],0,0,0)
+     add(trimGableToWalls(g3,cuts),[m.wall,gableMat],0,0,0)
     }
     if(elev&&gt2&&gt2.fn==='ext'&&gt2.finish.kind!=='paint'&&gt2.finish.kind!=='stucco'){const peak=under(mid),hs=ghole.skip?[]:hatch2d(gt2.finish,Math.min(...qs),Math.max(...qs),H,peak,ghole.map(g=>g.run?g.run.cells.map(c=>[c[0],c[1],c[2],c[3]]):[g]).flat().concat(ventHatches.get(TAG.id)||[],windowHatches,wallHatches),q=>Math.max(H,under(q))),HP=joints;
      for(let i=0;i<hs.length;i+=2){const z=hs[i+1],o2=ev+sgn*.012;HP.push(...(e.ax==='x'?[o2,z,hs[i]]:[hs[i],z,o2]))}const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}TAG={kind:'roof',id:roofOwner(r),rid:r.id}}}
