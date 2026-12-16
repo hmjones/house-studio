@@ -5278,7 +5278,7 @@ let view={s:14,tx:0,ty:0},tool='select',sel=null,hover=null,drag=null,cursor=nul
 const svg=$('#plan'),stage=$('#stage');
 const toS=p=>({x:p.x*view.s+view.tx,y:p.y*view.s+view.ty});
 const toW=(x,y)=>({x:(x-view.tx)/view.s,y:(y-view.ty)/view.s});
-function fit(){if(window.SV&&SV.kind==='elev')return elevFit();const b0=bbox([...M.walls,...gablePlanPieces().map(p=>p.w),...dormerPieces().filter(p=>p.w).map(p=>p.w)]),r=stage.getBoundingClientRect();const b=b0&&{...b0};if(b){for(const rm of M.rooms){b.x0=Math.min(b.x0,rm.x);b.y0=Math.min(b.y0,rm.y);b.x1=Math.max(b.x1,rm.x+rm.w);b.y1=Math.max(b.y1,rm.y+rm.h)}for(const c of CHIMS()){b.x0=Math.min(b.x0,c.x-c.w/2);b.x1=Math.max(b.x1,c.x+c.w/2);b.y0=Math.min(b.y0,c.y-c.d/2);b.y1=Math.max(b.y1,c.y+c.d/2)}}if(!b||!r.width){view={s:14,tx:r.width/2,ty:r.height/2};return draw()}
+function fit(){if(window.SV&&SV.kind==='elev')return elevFit();const b0=withPlanRoofs(()=>bbox([...M.walls,...gablePlanPieces().map(p=>p.w),...dormerPieces().filter(p=>p.w).map(p=>p.w)])),r=stage.getBoundingClientRect();const b=b0&&{...b0};if(b){for(const rm of M.rooms){b.x0=Math.min(b.x0,rm.x);b.y0=Math.min(b.y0,rm.y);b.x1=Math.max(b.x1,rm.x+rm.w);b.y1=Math.max(b.y1,rm.y+rm.h)}for(const c of CHIMS()){b.x0=Math.min(b.x0,c.x-c.w/2);b.x1=Math.max(b.x1,c.x+c.w/2);b.y0=Math.min(b.y0,c.y-c.d/2);b.y1=Math.max(b.y1,c.y+c.d/2)}}if(!b||!r.width){view={s:14,tx:r.width/2,ty:r.height/2};return draw()}
  const pad=90,pv=90,s=Math.min((r.width-pad*2)/(b.x1-b.x0),(r.height-pv*2)/(b.y1-b.y0),40);view.s=Math.max(4,s);view.tx=r.width/2-(b.x0+b.x1)/2*view.s;view.ty=r.height/2-(b.y0+b.y1)/2*view.s;draw()}
 function zoomAt(f,cx,cy){const p=toW(cx,cy);view.s=Math.max(3,Math.min(90,view.s*f));view.tx=cx-p.x*view.s;view.ty=cy-p.y*view.s;viewFast()}
 
@@ -6493,7 +6493,8 @@ function dormerBackQs(dm,G,WS){const W2=G.W/2,tw=dormerT(dm).tS,by=new Map();for
 function dormerReach(dm,G,WS,LV){WS=WS||M.walls;LV=LV??curLv;const tw=dormerT(dm).tS,W2=G.W/2,cutZ=lvZ(LV)+4,qCut=Math.max(.5,Math.min(G.D,(cutZ-G.hP)/G.m)),ends=new Map();let qWall=1e9;
  {const B=dormerBackQs(dm,G,WS);if(B.length)qWall=B[0].q}return qWall<1e9?qWall:qCut}
 // floor area each room gains from the dormers that open into it (this level)
-function dormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
+function dormerAreas(){return withPlanRoofs(collectDormerAreas)}
+function collectDormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
   if(rm)out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw)}return out}
 const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
 
@@ -6544,7 +6545,8 @@ function dormerPartMove(id,op,sd,k){const dm=DM(id),G=dm&&dormerGeo(dm);if(!G)re
   msg=k>=0?`Front wall out ${fmt(k)}`:`Front wall in ${fmt(-k)}`}
  else if(op==='w'){const lim=Math.max(0,G.W/2-inset-hw);dm.wo=Math.max(-lim,Math.min(lim,wo+k));msg=Math.abs(dm.wo)<1e-6?'Window centered':`Window ${fmt(Math.abs(dm.wo))} off center`}
  return dormerOK(dm)?msg:null}
-function dormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
+function dormerPieces(){return withPlanRoofs(collectDormerPieces)}
+function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
   const wl=Math.min(dm.w,G.W-2*tS-.2)/2,wo=G.wo,P=(t,q)=>{const p=G.toW(t,q,0);return{x:p[0],y:p[1]}},rect=(t0,t1,q0,q1)=>[P(t0,q0),P(t1,q0),P(t1,q1),P(t0,q1)];
   const fw=(t0,t1)=>({poly:rect(t0,t1,0,tF),w:{id:dm.id+'f'+t0.toFixed(2),a:P(t0,tF/2),b:P(t1,tF/2),t:tF,type:T0.fty.id},ty:T0.fty,out:G.d,dm});
   /* the front wall's ends are mitred against the side walls, so the layers turn the corner */
@@ -7309,7 +7311,18 @@ function pill(x,y,t,acc){const w=t.length*6.7+18;return`<g pointer-events="none"
 // the plan is drawn once, in a fixed frame (S_REF pixels per foot, origin at 0,0); the view is a single transform on top of it.
 // panning and zooming only change that transform, so neither ever redraws the plan. Line weights stay the same on screen at any zoom;
 // text and grips are held near their usual size; walls, symbols and dimensions scale with the drawing, as on a sheet.
-const S_REF=18;let DRAWN=null;const DRC={sig:null,map:null};
+const S_REF=18;let DRAWN=null;const DRC={sig:null,map:null,model:null};
+// Fit, inspector areas and pointer snapping all read the same roof geometry
+// as the plan. Validate against edits and restored model objects before use.
+function withPlanRoofs(read){
+ if(ROOFC)return read();
+ const sig=snapshot()+'|'+curLv+'|'+LVZ+'|'+(fdnView?1:0);
+ if(M!==DRC.model||sig!==DRC.sig){
+  DRC.model=M;DRC.sig=sig;DRC.map=new Map()
+ }
+ ROOFC=DRC.map;
+ try{return read()}finally{ROOFC=null}
+}
 function viewFast(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform&&!(drag&&drag.type==='pan'))svg.style.transform='';const w=svg.querySelector(':scope>#panwrap');if(!w||!DRAWN)return draw();const k=view.s/S_REF,M2=`matrix(${k} 0 0 ${k} ${view.tx} ${view.ty})`;
  w.setAttribute('transform',M2);const eff=view.s<9?Math.max(.6,view.s/9):view.s>22?Math.min(1.25,view.s/22):1;const ik=(eff/k).toFixed(4);if(w.__ik!==ik){w.__ik=ik;w.style.setProperty('--ik',ik)}
  for(const pt of svg.querySelectorAll('pattern#gf,pattern#gm'))pt.setAttribute('patternTransform',M2);
@@ -7321,9 +7334,7 @@ const panFast=viewFast;
 var WP=null;function wheelPan(dx,dy){view.tx+=dx;view.ty+=dy;if(!WP)WP={x:0,y:0};WP.x+=dx;WP.y+=dy;svg.style.willChange='transform';svg.style.transform=`translate(${WP.x}px,${WP.y}px)`;clearTimeout(WP.t);WP.t=setTimeout(settlePan,140)}
 function settlePan(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform){svg.style.transform='';viewFast()}}
 function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;
- /* roof geometry is the slow part of a plan; it only changes with the model, so it is kept between redraws (a wall being drawn, hover, a cursor moving) */
- const sig=snapshot()+'|'+curLv+'|'+(fdnView?1:0);if(sig!==DRC.sig){DRC.sig=sig;DRC.map=new Map()}const hadRC=ROOFC;ROOFC=hadRC||DRC.map;
- try{drawRaw()}finally{Object.assign(view,live);ROOFC=hadRC}DRAWN={s:S_REF};
+ try{withPlanRoofs(drawRaw)}finally{Object.assign(view,live)}DRAWN={s:S_REF};
  // wrap the drawing (all but the grid) in the view transform, and give each label and grip a counter-scale about its own anchor
  const NS='http://www.w3.org/2000/svg',w=document.createElementNS(NS,'g');w.id='panwrap';
  const keep=[...svg.childNodes].filter(n=>!(n.nodeName==='defs'||(n.nodeName==='rect'&&/url\(#g[fm]\)/.test(n.getAttribute('fill')||''))));svg.appendChild(w);for(const n of keep)w.appendChild(n);
@@ -7343,7 +7354,7 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
   if(h.tagName==='rect'){const W=+h.getAttribute('width'),H=+h.getAttribute('height');if(grip?!(W<=16&&H<=16):!(H<=26&&W<=140))continue}else if(!(+h.getAttribute('r')<=9))continue;hold(h)}
  viewFast();if(window.MKREADY)mkRender()}
 /* the stage size, kept up to date without asking the layout engine on every redraw */
-let STR=null;try{new ResizeObserver(()=>{STR=null}).observe(stage)}catch(e){}
+let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
 function previewSVG(){let o='';
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
@@ -7554,7 +7565,7 @@ function setHint(){
  }
  $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
-function setTool(t){
+function setTool(t,refresh=true){
  if(whole3D()&&t!==tool){
   porchPlane=null;
   if(interiorTool(t)){
@@ -7571,7 +7582,7 @@ function setTool(t){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
@@ -7625,7 +7636,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   if(!drag){before=snapshot();drag={type:'wall',pts:[q]};return}
   const first=drag.pts[0];if(drag.pts.length>2&&Math.hypot(q.x-first.x,q.y-first.y)<EPS){drag.pts.push(first);finishWall();return}
   if(now-lastClick<300||Math.hypot(q.x-drag.pts[drag.pts.length-1].x,q.y-drag.pts[drag.pts.length-1].y)<EPS){finishWall();return}
-  lastClick=now;drag.pts.push(q);draw();return}
+  lastClick=now;drag.pts.push(q);drawPreview();return}
  if(tool==='split'){const g=splitAt(p);if(!g){toast('Click on a wall to split it');return}if(g.bad){toast(g.bad);return}const b=snapshot(),w2=splitWall(g.w,g.s);sel={kind:'wall',id:w2.id};splitHover=null;commit(b);toast(`Split into ${fmt(g.s)} and ${fmt(len(w2))}`);return}
  if(tool==='light'){const g=lightPlace(p,LTOOL.type,LTOOL.size);if(!g){toast('Click an outside wall to hang a light');return}const b=snapshot();const l=addLight(g);sel={kind:'light',id:l.id};commit(b);lightGhost=null;return}
  if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};commit(b);furnGhost=null;return}
@@ -7795,7 +7806,7 @@ svg.addEventListener('dblclick',e=>{if(tool==='wall'&&drag)return finishWall();c
 svg.addEventListener('pointerleave',()=>{fdHover=null;cursor=null;ghost=null;cabGhost=null;dormGhost=null;hover=null;if(!drag)draw()});
 svg.addEventListener('wheel',e=>{e.preventDefault();if(WP&&(e.ctrlKey||e.metaKey||!(Math.abs(e.deltaX)>0||e.shiftKey)))settlePan();const L=local(e);if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*.012),L.x,L.y);else if(Math.abs(e.deltaX)>0||e.shiftKey){wheelPan(-e.deltaX,-e.deltaY)}else zoomAt(Math.exp(-e.deltaY*.0018),L.x,L.y)},{passive:false});
 function finishWall(){if(!drag||drag.type!=='wall')return;const pts=drag.pts,b=before;drag=null;cursor=null;
- ENCL=null;const TYS=pts.slice(1).map((c,i)=>wallTypeFor(pts[i],c));for(let i=0;i<pts.length-1;i++){const a=pts[i],c=pts[i+1],ty=TYS[i];if(Math.hypot(c.x-a.x,c.y-a.y)>.25)addWallSeg(a,c,(WT(ty)?wtThick(WT(ty)):.5),ty)}commit(b||snapshot());draw()}
+ ENCL=null;const TYS=pts.slice(1).map((c,i)=>wallTypeFor(pts[i],c));for(let i=0;i<pts.length-1;i++){const a=pts[i],c=pts[i+1],ty=TYS[i];if(Math.hypot(c.x-a.x,c.y-a.y)>.25)addWallSeg(a,c,(WT(ty)?wtThick(WT(ty)):.5),ty)}commit(b||snapshot());drawPreview()}
 
 /* ------------------------------------------------------------------ keys */
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
@@ -10507,7 +10518,17 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  canvas.addEventListener('pointermove',e=>{if(e.buttons)return;const r=canvas.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
   });
  R3={renderer,scene,persp,ortho,controls,group,sun,hemi,ground,userMoved:false};
- new ResizeObserver(()=>{const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);persp.aspect=r.width/Math.max(1,r.height);persp.updateProjectionMatrix();build3d()}).observe(canvas)}
+ // Hiding the canvas also fires ResizeObserver. Keep its last usable size
+ // and avoid rebuilding a hidden scene or rebuilding twice on re-entry.
+ let width=0,height=0;
+ R3.resize=()=>{
+  const r=canvas.getBoundingClientRect();
+  if(!r.width||!r.height||(width===r.width&&height===r.height))return false;
+  width=r.width;height=r.height;
+  renderer.setSize(width,height,false);persp.aspect=width/height;persp.updateProjectionMatrix();
+  return true
+ };
+ new ResizeObserver(()=>{if(!hidden3d()&&R3.resize())build3d()}).observe(canvas)}
 // Color view. All distances are in model feet. Bake the fine grain once, so it
 // filters down to a quiet surface at a distance and stays put while orbiting.
 // Color textures are shared by all roofs with this finish. Material identity
@@ -10892,7 +10913,7 @@ function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return
  return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
 const hidden3d=()=>$('#app').classList.contains('m-plan');
-const schedule3d=()=>{clearTimeout(t3);t3=setTimeout(()=>{if(hidden3d()&&R3){R3STALE=true;elevSync();return}build3d()},60)};
+const schedule3d=()=>{clearTimeout(t3);t3=setTimeout(()=>{t3=null;if(hidden3d()&&R3){R3STALE=true;elevSync();return}build3d()},60)};
 // roof faces are worked out once per build, not on every height lookup
 
 /* ------------------------------------------------------------------ one draw call per material
@@ -12483,7 +12504,7 @@ function frameOrtho(){if(!R3)return;const b=buildingBounds(),o=R3.ortho;if(!b)re
 // selection highlight swaps materials on the built meshes, so clicking something never rebuilds the model
 // the roofs a selected roof is tied to, either way: shown in a paler blue instead of spelled out in the panel
 function roofLinks(id){const r=RF(id),out=new Set();if(!r)return out;const ids=q=>[q.join,...(q.joins2||[]).map(j=>j.id)].filter(Boolean);for(const x of ids(r))out.add(x);for(const q of M.roofs)if(q!==r&&ids(q).includes(id))out.add(q.id);out.delete(id);return out}
-let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){render3();return}hlBuiltFor=key;const LINKS=!exDialog&&propPage!=='Materials'&&sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
+let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){if(EVcap||!hidden3d())render3();return}hlBuiltFor=key;const LINKS=!exDialog&&propPage!=='Materials'&&sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
  const {sections,inPorch}=porchHighlight(sel);
  const porch=sections.size>0;
  // Keep the original part visible in blue without its merged surface competing for depth.
@@ -12504,7 +12525,7 @@ let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,ke
   }
   if(!o.userData.base)return;const t=o.userData.tag,mat=o.userData.base,on=selected(t);
   if(!on&&t&&t.kind==='roof'&&LINKS.has(t.id)&&(mat===m.roof||mat.userData?.covering)){o.material=m.linkRoof;if(o.userData.hid)o.visible=true;return}
-  o.material=on?(Array.isArray(mat)?m.sel:(mat===m.roof||mat.userData?.covering)?m.selRoof:mat===m.glass?m.selGlass:m.sel):mat;if(o.userData.hid)o.visible=!!on});render3()}
+  o.material=on?(Array.isArray(mat)?m.sel:(mat===m.roof||mat.userData?.covering)?m.selRoof:mat===m.glass?m.selGlass:m.sel):mat;if(o.userData.hid)o.visible=!!on});if(EVcap||!hidden3d())render3()}
 /* ------------------------------------------------------------------ cut plane: everything above the cut height is cleared away, and walls sliced by it show solid */
 /* in a cutaway, whatever is above the cut is not drawn, so a click passes through it to what you can see */
 function footingsOnly(){return view3.cut&&view3.mode==='3d'&&R3?.cutMin<0&&view3.cutH<=R3.cutMin+.05}
@@ -12913,7 +12934,8 @@ $('#lvtag').onclick=e=>{
  if(b.dataset.lv==='add'){fdnView=false;return addLevel()}
  const i=+b.dataset.lv;if(!LVL()[i])return;
  fdnView=false;sel=null;typeEdit=null;EV.sel=null;EV.draft=null;
- setTool('select');
+ // The selected level draws its own plan and inspector immediately below.
+ setTool('select',false);
  if(i===curLv){changedSel();renderLevels()}else switchLevel(i);
  insp.scrollTop=0
 };
@@ -12927,7 +12949,11 @@ $('#pbtn').onclick=e=>{e.stopPropagation();$('#pmenu')?pmClose():pmOpen()};
 $('#startroom').onclick=()=>{WALLMODE='rect';setTool('wall')};
 $('#sample').onclick=()=>{const b=snapshot();sample();sel=null;if(R3)R3.userMoved=false;commit(b);fit()};
 $('#renderbtn').onclick=()=>{$('#modal').hidden=false};$('#mclose').onclick=()=>{$('#modal').hidden=true};
-new ResizeObserver(()=>draw()).observe(stage);
+new ResizeObserver(()=>{
+ const r=stage.getBoundingClientRect();
+ if(!r.width||!r.height||STR&&r.width===STR.width&&r.height===STR.height)return;
+ STR=null;draw()
+}).observe(stage);
 /* ------------------------------------------------------------------ ribbon, layout modes, find */
 const _jcss=1;const curTab=()=>{const b=document.querySelector('#tabs [aria-selected=true]');return b?b.dataset.tab:''};
 function showTab(name){document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));document.querySelectorAll('#ribbon .pane').forEach(p=>p.hidden=p.dataset.pane!==name);if(typeof draw==='function')draw()}
@@ -14710,7 +14736,12 @@ function setMode(m){T3.cancelPorch?.();
   const i=planIndex();planReturn=null;
   if(i!==curLv||groupSelected()){sel=null;typeEdit=null;bindLevel(i);draw();applyHL()}
  }
- const app=$('#app');app.classList.remove('m-plan','m-3d');if(m!=='split')app.classList.add('m-'+m);vmTop();renderLevels();renderInsp();if(m!=='plan'&&R3STALE)build3d();$('#vmode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));requestAnimationFrame(()=>{if(m!=='3d')fit();schedule3d()})}
+ STR=null;
+ const app=$('#app');app.classList.remove('m-plan','m-3d');if(m!=='split')app.classList.add('m-'+m);vmTop();renderLevels();renderInsp();if(m!=='plan'&&R3){
+  const resized=R3.resize();
+  if(resized||R3STALE||t3||!R3.m){clearTimeout(t3);t3=null;build3d()}
+  else render3()
+ }$('#vmode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));if(m!=='3d')requestAnimationFrame(fit)}
 $('#vmode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('#sharebtn').onclick=()=>toast('Sharing arrives with ArchRender accounts');
 $('#helpbtn').onclick=()=>{const K=[['V','Select'],['H','Pan'],['W','Wall'],['R','Room'],['D','Door'],['N','Window'],['O','Opening'],['T','Roof'],['K','Cabinets'],['F','Fit the plan'],['⌘K','Find'],['Del','Delete selection'],['⌘Z','Undo'],['⌘C','Copy a door, window, furniture or fixture'],['⌘V','Paste it where you click'],['Esc','Cancel or deselect'],['Space','Hold and drag to pan'],['Shift','Drag a wall to move the whole line']];

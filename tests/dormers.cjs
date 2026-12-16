@@ -345,6 +345,34 @@ const {chromium}=require('playwright')
    await run('undo()')
    assert.deepEqual(await positions(),original)
   }
+  // Cursor motion, fitting and room areas should share roof intersections
+  // until the model changes, including edits made in place during a drag.
+  await run("pbGo('3d')")
+  await page.waitForTimeout(250)
+  const builds=await run('BUILDN')
+  await run("pbGo('lv:0')")
+  await page.waitForTimeout(250)
+  assert.equal(await run('BUILDN'),builds,'hidden canvas rebuilt the scene')
+  const counts=await run(`(()=>{
+   const original=roofFaces00,r=M.roofs[0],pitch=r.pitch;
+   let calls=0;
+   roofFaces00=function(...args){calls++;return original(...args)};
+   try{
+    dormerPieces();dormerAreas();calls=0;
+    for(let x=1;x<=5;x++)snap({x,y:2});
+    dormerAreas();const warm=calls;
+    r.pitch=pitch+1;dormerPieces();
+    return [warm,calls]
+   }finally{roofFaces00=original;r.pitch=pitch}
+  })()`)
+  assert.equal(counts[0],0)
+  assert.ok(counts[1]>0,'pitch edit must invalidate roof intersections')
+  await run("setTool('wall');before=snapshot();drag={type:'wall',pts:[{x:2,y:2},{x:8,y:2}]};finishWall()")
+  const added=await run('M.walls.at(-1).id')
+  await run("setTool('select');pbGo('3d')")
+  await page.waitForTimeout(250)
+  assert.equal(await run('BUILDN'),builds+1,'one rebuild after a plan edit')
+  assert.ok(await run(`MESHES(R3.group).some(m=>m.userData.tag?.id===${JSON.stringify(added)})`))
   assert.deepEqual(errors,[])
   console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}
