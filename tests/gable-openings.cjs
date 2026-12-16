@@ -569,7 +569,7 @@ const {chromium}=require('playwright')
    const end=corner([foot,turn],gableEndPlanes());
    return [end.k,Math.max(end.L.x,end.R.x),corner([turn],gableEndPlanes()).k,corner([foot,turn],[]).k,w.b.x]
   })()`),['miter',32.296875,'free','free',32])
-  // A joined gable stops at the upper eave. Its ground-floor side wall
+  // A joined gable meets the upper wall. Its ground-floor side wall
   // must not grow up to the overhang and cover the upper gable's corner.
   await run(`setMode('plan');M=blankModel();curLv=0;sel=null;M.wallH=10;ensureTypes();
    {
@@ -591,6 +591,12 @@ const {chromium}=require('playwright')
     return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.id===id)
    })
   })()`),[true,false])
+  // Both slopes reach the siding under the host overhang. Only the
+  // high part at the ridge continues past the wall into the valley.
+  assert.deepEqual(await run(`(()=>{
+   const r=M.roofs[1],covered=(x,dy)=>roofUnder(x,r.y1+dy,0,[r],false,0)!=null;
+   return [covered(17,-.01),covered(31,-.01),covered(31,.1),covered(24,.1)]
+  })()`),[true,true,false,true])
   // Detaching restores the exposed end only when the upper wall no
   // longer covers it. The end at the far side remains a normal gable.
   assert.deepEqual(await run(`(()=>{

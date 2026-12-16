@@ -1388,6 +1388,14 @@ function passageEdge(r,{T,side,atEnd,leg,fit}){
  if((r[side]-T[edge])*(low?1:-1)<.05||Math.min(r[q+'1'],T[q+'1'])<=Math.max(r[q+'0'],T[q+'0']))return null;
  return edge
 }
+// Below a valley the lower slopes still run under the overhang to
+// the siding. An abutting wall needs no open-passage cut in the host.
+function valleyTrimEdge(r,t){
+ const k=passageEdge(r,t);
+ if(k||!t.side||r.type!=='gable'||r.porchOf||t.T.porchOf||t.leg||t.fit)return k;
+ const edge=t.side[0]+(t.side[1]==='0'?'1':'0');
+ return Math.abs(r[t.side]-t.T[edge])<.01&&upperWallAcrossEnd(r,t.side)?edge:null
+}
 function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd);/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
@@ -1403,7 +1411,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
   }}finally{TUB.delete(r.id)}
- if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,passageEdge(r,t));for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
+ if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
 const TUB=new Set();
 function trimUnder(faces0,W){
  // the wing's surface as triangles; under each, the roof keeps only what stands above the wing
@@ -1424,8 +1432,8 @@ function trimUnder(faces0,W){
    pcs=nx;if(!pcs.length)break}
   for(const X of pcs)out.push(X)}
  return out}
-function trimTo(faces0,WE,T,wside,WF,passage){
- const tr=roofFacesRaw(T),TE=passage?{...tr.B.E,[passage]:tr.B.F[passage]}:tr.B.E,
+function trimTo(faces0,WE,T,wside,WF,wallEdge){
+ const tr=roofFacesRaw(T),TE=wallEdge?{...tr.B.E,[wallEdge]:tr.B.F[wallEdge]}:tr.B.E,
  tp=tr.faces.filter(f=>{const xs=f.map(p=>p[0]),ys=f.map(p=>p[1]);return Math.min(...xs)<WE.x1-.05&&Math.max(...xs)>WE.x0+.05&&Math.min(...ys)<WE.y1-.05&&Math.max(...ys)>WE.y0+.05}).map(f=>plane3(f[0],f[1],f[2])).filter(Boolean),out=[];
  // inside the target's eave line, keep only the parts above the target, face by face (so a curved or swept target trims cleanly)
  const TF=tr.faces.map(tf=>{let ar=0;for(let i=0;i<tf.length;i++){const p=tf[i],o=tf[(i+1)%tf.length];ar+=p[0]*o[1]-o[0]*p[1]}return{tf,q:plane3(tf[0],tf[1],tf[2]),sg:ar>0?1:-1}}).filter(t=>t.q);
