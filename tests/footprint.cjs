@@ -78,6 +78,33 @@ const {chromium}=require('playwright')
   await page.click('#fpApply')
   assert.ok(Math.abs(await tip()-before)<1e-6)
   assert.equal(await run("roofFaceAt(13,-12,M.roofs[1].id)"),null)
+  // A shed already joins the side gable. Its edited high edge stops
+  // short of the upper slope and has a wall stop until explicitly joined.
+  await run(`setMode('plan');M=blankModel();curLv=0;sel=null;M.wallH=10;ensureTypes();
+   {
+    stashActive();LVL().push({name:'Level 2',z:11,h:3,stk:3,walls:[],openings:[],rooms:[],cabs:[]});
+    const upper=Object.assign(addRoofRect(9.5,-9.296875,32,9.296875,'gable'),{onLv:1,ridge:'x',pitch:12});
+    const side=Object.assign(addRoofRect(15.7,-30,32,-9.296875,'gable'),{onLv:0,ridge:'y',join:upper.id});
+    Object.assign(addRoofRect(10.75,-17.3,16.25,-9.1,'shed'),{onLv:0,pitch:8,high:'y1',ends:{y1:'wall'},
+     join:side.id,outline:[[0,0],[1,0],[1,.786],[0,.786]]});
+    switchLevel(1);addWallSeg({x:9.5,y:-9},{x:32,y:-9},wtThick(WT('wt-lap')),'wt-lap');
+    switchLevel(0);changed()
+   }`)
+  const highEdge=()=>run(`(()=>{
+   const [upper,side,r]=M.roofs,{B,faces}=roofFaces(r)
+   return Math.max(...roofWallClip(r,faces,B).flat().map(p=>p[1]))
+  })()`)
+  const stop=await highEdge()
+  assert.ok(stop < -11)
+  await run("addJoin(M.roofs[2],M.roofs[0]);changed()")
+  assert.deepEqual(await run("M.roofs[2].joins2.map(j=>j.side)"),['y1'])
+  assert.ok(await run("M.roofs[2].join===M.roofs[1].id"))
+  const edge=await highEdge()
+  // At the seam the rising 8/12 shed and 12/12 upper roof coincide.
+  assert.ok(edge > -9.296875)
+  assert.ok(Math.abs((10.75+(edge+17.3)*8/12)-(14.75+edge+9.296875))<1e-6)
+  await run("delete M.roofs[2].joins2;changed()")
+  assert.equal(await highEdge(),stop)
   assert.deepEqual(errors,[])
   console.log('Roof footprint editing, undo, invalid outlines and roof meshes passed')
  }finally{await browser.close()}

@@ -1092,9 +1092,17 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
  // further joins: this roof also runs into other roofs on its other sides
  const Ts=T&&r.type!=='flat'?[{T,side,atEnd:!!r.__atEnd}]:[];
  if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=T2.type==='gable'?roofBase(T2):null,ae=!!(T2B&&((j.side[0]==='y')!==T2B.alongX)),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
-  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:false,fit:!!j.fit,leg:!!j.leg})}
+  // A shed can join a valley along one side and still need its high
+  // edge to run up to a second slope. Extend only for a direct join.
+  const uphill=uphillJoin(r,j);
+  if(uphill&&!ae&&!shedReachesPlate(r,T2))continue;
+  if(uphill){
+   const k=j.side,lo=k[1]==='0',ax=k[0],v=ae?T2B.F[ax+(lo?'1':'0')]:ax==='x'?tx:ty;
+   E[k]=lo?Math.min(E[k],v):Math.max(E[k],v)
+  }
+  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg,uphill})}
  /* an edge against a wall: no slope, no overhang, no trim; the roof runs straight into the wall's face there */
- const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side);
+ const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side&&!Ts.some(t=>t.uphill&&t.side===k));
  if(r.type==='gable'&&!r.porchOf&&!T&&!Ts.length){
   for(const k of alongX?['x0','x1']:['y0','y1']){
    if(upperWallAcrossEnd(r,k))WSD.push(k)
@@ -1428,6 +1436,14 @@ function roofFaces0(r){const v=roofFaces00(r),rc=r.__rakeCut;if(!rc||r.type!=='g
 // A gable deliberately joined across an open passage must reach the
 // receiving wall below the eave and cut a valley above it. Keep the two
 // bearing footprints separate so room, plate and opening heights stay put.
+const oppositeRoofSide=k=>k[0]+(k[1]==='0'?'1':'0');
+function shedReachesPlate(r,target){
+ const ax=(r.high||'y0')[0],rise=r.pitch/12*(r[ax+'1']-r[ax+'0']);
+ return RPL(r)+(r.th||0)+rise>=RPL(target)-.5
+}
+function uphillJoin(r,t){
+ return r.type==='shed'&&!r.__low&&!t.fit&&!t.leg&&!t.atEnd&&t.side===(r.high||'y0')
+}
 function passageEdge(r,{T,side,atEnd,leg,fit}){
  if(!side||atEnd||leg||fit||r.porchOf||T.porchOf||r.type!=='gable'||T.type!=='gable')return null;
  const ax=side[0],low=side[1]==='0',edge=ax+(low?'1':'0'),q=ax==='x'?'y':'x';
@@ -1449,7 +1465,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
  TUB.add(r.id);try{for(const x of wings){/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
    // Include the connecting span in the cut, up to the valley itself.
    let passage=false;
-   for(const t of x.raw.B.Ts)if(t.T===r&&passageEdge(x.w,t)){
+   for(const t of x.raw.B.Ts)if(t.T===r&&(passageEdge(x.w,t)||uphillJoin(x.w,t))){
     F[t.side]=x.raw.B.E[t.side];passage=true;
     (raw.B.passageCuts??=[]).push(x.w.id)
    }
@@ -1866,7 +1882,7 @@ function lineTex(f){const kind=f.kind,exp=(f.exp||5)/12,PX=180;let tw=2,th=2;if(
 
 /* ── stacked walls: a floor's outside walls set on top of the ones below. Each keeps a note of the wall it stands on, and moves with it until it is moved on its own ── */
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
-const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,F0=B.F||E,cx=(F0.x0+F0.x1)/2,cy=(F0.y0+F0.y1)/2/* which side of a wall the roof is on: by its own footprint, not by how far a join carries it */,out=[];
+let RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===BUILDN)return c.ds}B=B||roofFaces(r).B;const lv=Math.min(r.onLv||0,LVL().length-1),E=B.E,F0=B.F||E,cx=(F0.x0+F0.x1)/2,cy=(F0.y0+F0.y1)/2/* which side of a wall the roof is on: by its own footprint, not by how far a join carries it */,out=[];
  for(let i=lv;i<LVL().length;i++)for(const w of bearingWalls(i)){if(!isExtW(w)||!(i>lv||w.thru))continue;const u=dir(w),n={x:-u.y,y:u.x},sc=(cx-w.a.x)*n.x+(cy-w.a.y)*n.y;if(Math.abs(sc)<w.t/2+.05)continue;const sg=Math.sign(sc),off=sg*w.t/2,d=p=>((p[0]-w.a.x)*n.x+(p[1]-w.a.y)*n.y-off)*sg;
   const cs=[[E.x0,E.y0],[E.x1,E.y0],[E.x1,E.y1],[E.x0,E.y1]],ds=cs.map(d);if(Math.min(...ds)>=.03||Math.max(...ds)<=0)continue;/* a roof that ends right at the wall's face (dying into it) leans on it too */
   // Check a lower wing's bearing footprint, independent of how far
@@ -1894,7 +1910,9 @@ const RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n==
   // The wall still owns its height below the connection, but it must
   // not remove the part of the gable running above it into the valley.
   const receives=B.Ts?.some(t=>{
-   const k=passageEdge(r,t);if(!k)return false;
+   // A shed crossing the plate into the receiving slope also
+   // needs its last strip above this wall, up to the intersection.
+   const k=uphillJoin(r,t)?oppositeRoofSide(t.side):passageEdge(r,t);if(!k)return false;
    const ax=k[0],sign=k[1]==='1'?1:-1;
    return Math.abs(n[ax]*sg-sign)<1e-5&&Math.abs(w.a[ax]+sign*w.t/2-t.T[k])<.05
   });
@@ -6882,10 +6900,10 @@ function sideToward(r,t){const cx=(r.x0+r.x1)/2,cy=(r.y0+r.y1)/2,tx=(t.x0+t.x1)/
  const ax=Math.abs(dx)/((r.x1-r.x0+t.x1-t.x0)/2),ay=Math.abs(dy)/((r.y1-r.y0+t.y1-t.y0)/2);return(ax>=ay?(dx>0?'x1':'x0'):(dy>0?'y1':'y0'))}
 function addJoin(from,to){if(to.join===from.id)to.join=null;to.joins2=(to.joins2||[]).filter(j=>j.id!==from.id);if(!to.joins2.length)delete to.joins2;
  if(!from.join||!RF(from.join)){from.join=to.id;delete from.joinSide;return}if(from.join===to.id||(from.joins2||[]).some(j=>j.id===to.id))return;
- const B=roofBase(from),c=[['x0',to.x0<from.x0-.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['x1',to.x1>from.x1+.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['y0',to.y0<from.y0-.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)],['y1',to.y1>from.y1+.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)]]
-  .filter(([k,beyond,ov])=>beyond&&ov>.5&&!joinedSide(B,k)).sort((p,q)=>q[2]-p[2]);
+ const B=roofBase(from),high=from.type==='shed'&&(from.high||'y0'),c=[['x0',to.x0<from.x0-.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['x1',to.x1>from.x1+.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['y0',to.y0<from.y0-.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)],['y1',to.y1>from.y1+.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)]]
+  .filter(([k,beyond,ov])=>beyond&&ov>.5&&(!joinedSide(B,k)||k===high&&!B.Ts.some(t=>t.side===k)&&shedReachesPlate(from,to))).sort((p,q)=>q[2]-p[2]);
  if(!c.length){toast(`Every side of ${from.name} toward ${to.name} already runs into a roof`);return false}const side=c[0][0];
- from.joins2=[...(from.joins2||[]),{id:to.id,side,leg:!endSides(B).includes(side)}]}
+ from.joins2=[...(from.joins2||[]),{id:to.id,side,leg:side!==high&&!endSides(B).includes(side)}]}
 // steepen the slope that faces the other roof until the ridge lands on that roof: the ridge moves over, every other slope keeps its pitch
 function fitRidgeTo(r,side,T){const B=roofBase(r),pl=roofPlanes(r,B),A=pl.find(q=>q.s===side);if(!A)return;const opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[side],O=pl.find(q=>q.s===opp);if(!O)return;
  const ax=side[0],lo=B.F[ax+'0'],hi=B.F[ax+'1'],W=hi-lo,base=RPL(r)+(r.th||0),front=pl.find(q=>q.s!==side&&q.s!==opp),tf=roofFacesRaw(T).faces;
@@ -12731,7 +12749,7 @@ let lastSelCab=false;function changedSel(){
  if(whole3D()||SV.kind==='elev')focusObject(sel);
  else{const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked)}
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(SHV.id)sheetClose();
