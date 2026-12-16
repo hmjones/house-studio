@@ -5198,9 +5198,11 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
   wallJoin={top:ht>0?Math.min(plate,lvZ(lv)+ht):plate,half:W/2-dormerT(dm).tS+.01}
  }
  return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:null,shedDepth:curvedHost?meet(pd):null,ov,ovs,ovf,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef:wall?hP+curb+dm.h-1:hP}}
-/* a wall dormer: slid down until its front lines up with the outside face of the wall below. The house wall carries on up as its front, and the main roof's overhang is split there */
-function dormerWallSnap(dm,G0){const G=G0||dormerGeo(dm);if(!G)return;const d=G.d,r=G.hit.r,wl=dormerWallLine(dm,r,d),f=dm.x*d.x+dm.y*d.y,dist=wl-f;
- if(dist<.75){dm.x=+(dm.x+d.x*dist).toFixed(4);dm.y=+(dm.y+d.y*dist).toFixed(4);dm.wall=true}else delete dm.wall}
+// Moving a roof dormer never opts it into the wall cut. Only the
+// Flush with wall control can change it into a wall dormer.
+function pastDormerWall(dm,G,travel=0){
+ return dm.x*G.d.x+dm.y*G.d.y+travel>dormerWallLine(dm,G.hit.r,G.d)+EPS
+}
 function dormerOK(dm){const G=dormerGeo(dm);if(!G)return null;for(const o of DORS()){if(o===dm||(dm.id&&o.id===dm.id)||o.roof!==dm.roof)continue;const G2=dormerGeo(o);if(!G2||(G.bands?roofFaceSide(G2.hit.f)!==roofFaceSide(G.hit.f):G2.hit.pl.c!==G.hit.pl.c||G2.hit.pl.a!==G.hit.pl.a||G2.hit.pl.b!==G.hit.pl.b))continue;const du=Math.abs((o.x-dm.x)*G.u.x+(o.y-dm.y)*G.u.y),dq=Math.abs((o.x-dm.x)*G.d.x+(o.y-dm.y)*G.d.y);if(du<(G.W+G2.W)/2+G.ovs+G2.ovs+.5&&dq<Math.max(G.D,G2.D)+1.5)return null}return G}
 /* a new dormer's window lines up with the floor it opens onto: its head sits at that floor's default window head height. The dormer first slides straight up or down the roof from where it was clicked to the spot where that works with its standard curb; if that spot is off the roof face, it stays put and the curb under the window takes up the difference. The window stays 4' tall either way. If nothing fits, it keeps its plain sizes */
 function dormerToHead(dm){const G=dormerGeo(dm);if(!G)return;const lv=dormerLevel(G),head=lvZ(lv)+(DEF.window.sill||0)+DEF.window.h,x0=dm.x,y0=dm.y,h0=dm.h,c0=dm.curb;
@@ -6530,9 +6532,9 @@ function moveDormerFront(dm,G,k,flush){
 function dormerPartMove(id,op,sd,k){const dm=DM(id),G=dm&&dormerGeo(dm);if(!G)return null;const inset=dormerT(dm).tS+5/12,wo=G.wo,hw=dm.w/2;let msg='';
  if(op==='s'){const L0=-G.W/2,R0=G.W/2;let L=L0,Rr=R0;if(sd>0)Rr=Math.max(wo+hw+inset,R0+k);else L=Math.min(wo-hw-inset,L0-k);const c=(L+Rr)/2;dm.dw=Rr-L;dm.x+=G.u.x*c;dm.y+=G.u.y*c;dm.wo=wo-c;if(Math.abs(dm.wo)<1e-6)delete dm.wo;msg=`Dormer ${fmt(dm.dw)} wide`}
  else if(op==='f'){
-  const d=G.d,dist=dormerWallLine(dm,G.hit.r,d)-(dm.x*d.x+dm.y*d.y),flush=Math.abs(dist-k)<.75;
-  moveDormerFront(dm,G,flush?dist:k,flush);
-  msg=flush?'Wall dormer: flush with the wall below':k>=0?`Front wall out ${fmt(k)}`:`Front wall in ${fmt(-k)}`}
+  if(pastDormerWall(dm,G,k))return null;
+  if(k)moveDormerFront(dm,G,k,false);
+  msg=k>=0?`Front wall out ${fmt(k)}`:`Front wall in ${fmt(-k)}`}
  else if(op==='w'){const lim=Math.max(0,G.W/2-inset-hw);dm.wo=Math.max(-lim,Math.min(lim,wo+k));msg=Math.abs(dm.wo)<1e-6?'Window centered':`Window ${fmt(Math.abs(dm.wo))} off center`}
  return dormerOK(dm)?msg:null}
 function dormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
@@ -6634,7 +6636,7 @@ function dormerHead(dm){const G=dormerGeo(dm);if(!G)return null;return G.hP+G.cu
 // Keep the head on its reference level, but measure the one-foot sill
 // clearance from the base of the wall that actually contains the window.
 const wallDormerMinHead=(dm,G)=>Math.max(1,dm.h+1+lvZ(dormerHostLevel(G))-lvZ(dormerLevel(G)));
-function setDormerHead(dm,head,wallSnap=.75){const G=dormerGeo(dm);if(!G)return false;const lz=lvZ(dormerLevel(G)),ox=dm.x,oy=dm.y,oc=dm.curb,ow=dm.wall;
+function setDormerHead(dm,head){const G=dormerGeo(dm);if(!G)return false;const lz=lvZ(dormerLevel(G)),ox=dm.x,oy=dm.y,oc=dm.curb,ow=dm.wall;
 
  const onWall=()=>{
   const g=dormerGeo(dm);
@@ -6646,8 +6648,7 @@ function setDormerHead(dm,head,wallSnap=.75){const G=dormerGeo(dm);if(!G)return 
  const back=()=>{dm.x=ox;dm.y=oy;if(oc==null)delete dm.curb;else dm.curb=oc;if(ow)dm.wall=true;else delete dm.wall;return false};
  if(G.wall)return onWall()||back();
  const hp=lz+head-G.curb-dm.h,t=(G.hP-hp)/G.m;
- /* sliding down the roof as far as the house wall: it becomes a wall dormer there, and the window carries on down in its face */
- const L=dormerWallLine(dm,G.hit.r,G.d),f=dm.x*G.d.x+dm.y*G.d.y;if(f+t>=L-wallSnap){const dist=L-f;dm.x=+(dm.x+G.d.x*dist).toFixed(4);dm.y=+(dm.y+G.d.y*dist).toFixed(4);dm.wall=true;return onWall()||back()}
+ if(pastDormerWall(dm,G,t))return false;
  dm.x=Math.round((dm.x+G.d.x*t)*96)/96;dm.y=Math.round((dm.y+G.d.y*t)*96)/96;if(dormerOK(dm))return true;return back()}
 const headField=dm=>{
  const G=dormerGeo(dm);if(!G)return '';
@@ -7748,7 +7749,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='lightmove'){const l=LT(drag.id),F=l&&lightFrame(l);if(F){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;const hw=ltDims(l).W/2,L=len(F.w);l.s=Math.max(hw+.1,Math.min(L-hw-.1,Math.round((drag.s0+(p.x-drag.start.x)*F.u.x+(p.y-drag.start.y)*F.u.y)*12)/12));$('#hint').innerHTML=`${fmt(l.s)} from the wall end · release to place`;draw();schedule3d()}return}
  if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot);nx=g.x;ny=g.y}f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12;draw()}return}
  if(drag&&drag.type==='dpart'){const dm=DM(drag.id),G=dm&&dormerGeo(dm);if(!G)return;const ax=drag.op==='s'?{x:G.u.x*drag.sd,y:G.u.y*drag.sd}:{x:G.d.x,y:G.d.y},raw=(p.x-drag.start.x)*ax.x+(p.y-drag.start.y)*ax.y;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const k=Math.round(raw*12)/12;
-  if(k!==drag.k){M=JSON.parse(drag.before);const msg=dormerPartMove(drag.id,drag.op,drag.sd,k);if(msg==null)M=JSON.parse(drag.before);else{drag.k=k;toast(msg)}/* the move is measured from where the drag began, so the axis is read from the dormer as it was */drag.start=drag.start;sel={kind:'dwall',id:drag.sid,dm:drag.id};schedule3d()}draw();return}
+  if(k!==drag.k){const last=M;M=JSON.parse(drag.before);const msg=dormerPartMove(drag.id,drag.op,drag.sd,k);if(msg==null)M=last;else{drag.k=k;toast(msg)}/* the move is measured from where the drag began, so the axis is read from the dormer as it was */drag.start=drag.start;sel={kind:'dwall',id:drag.sid,dm:drag.id};schedule3d()}draw();return}
  if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot});if(g){Object.assign(f,g);draw();schedule3d()}}return}
  if(drag&&drag.type==='objmove'){const o=drag.get();if(o){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;const pair=sel?.kind==='post'&&dragAlignment(drag,sel,{x:dx,y:dy},e);
    o.x=Math.round((drag.o0.x+dx)*4)/4;o.y=Math.round((drag.o0.y+dy)*4)/4;if(pair)o[pair.s.ax]=drag.o0[pair.s.ax]+pair.delta;draw();schedule3d()}return}
@@ -13725,13 +13726,13 @@ function dormerElevationMove(source,rv,dh,dz){
   dm.x+=g.u.x*dh/lateral;dm.y+=g.u.y*dh/lateral
  }else if(!g.wall&&dh){
   dm.x+=rv.x*dh;dm.y+=rv.z*dh;
-  if(dm.x*g.d.x+dm.y*g.d.y>=dormerWallLine(dm,g.hit.r,g.d))dormerWallSnap(dm,g)
+  if(pastDormerWall(dm,g))return null
  }else if(dh&&!dz)return null;
  const next=dormerGeo(dm);
  if(!next||next.d.x!==g.d.x||next.d.y!==g.d.y)return null;
  if(dz&&(front||!dh)){
   const head=dormerHead(dm)+dz;
-  if((!next.wall&&head<dm.h+.5)||!setDormerHead(dm,head,0))return null
+  if((!next.wall&&head<dm.h+.5)||!setDormerHead(dm,head))return null
  }
  const end=dormerOK(dm);
  if(!end||end.d.x!==g.d.x||end.d.y!==g.d.y)return null;
@@ -15353,7 +15354,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  if(D.type==='cusize'){const v=onPlane(D.nrm,D.pt),c=CB(D.id);if(!v||!c)return;cuSize(c,D.base,(v.x-D.v0.x)*c.ux+(v.z-D.v0.z)*c.uy);live();return}
  if(D.type==='cuslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const c=CB(D.id);if(!c)return;const k=(v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y;D.k=k;cuMoveTo(c,{x:D.b0.x+D.ax.x*k,y:D.b0.y+D.ax.y*k},.35);sel={kind:'cab',id:c.id};live();return}
  if(D.type==='cgslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12,dx=D.ax.x*k,dy=D.ax.y*k;if(!cuGrpMove(D.gid,D.base,dx,dy))cuGrpMove(D.gid,D.base,D.d[0],D.d[1]);else D.d=[dx,dy];sel={kind:'cabgrp',id:D.gid};live();return}
- if(D.type==='dpart'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12;if(k===D.k)return;M=JSON.parse(D.before);const msg=dormerPartMove(D.id,D.op,D.sd,k);if(msg==null){M=JSON.parse(D.before);return}D.k=k;sel=D.skind==='dwall'?{kind:'dwall',id:D.sid,dm:D.id}:{kind:D.skind,id:D.sid};D.msg=msg;live();return}
+ if(D.type==='dpart'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12;if(k===D.k)return;const last=M;M=JSON.parse(D.before);const msg=dormerPartMove(D.id,D.op,D.sd,k);if(msg==null){M=last;return}D.k=k;sel=D.skind==='dwall'?{kind:'dwall',id:D.sid,dm:D.id}:{kind:D.skind,id:D.sid};D.msg=msg;live();return}
  if(D.type==='hipCurve'){
   const r=RF(D.id)||DM(D.id);if(!r)return;
   const strength=Math.max(1,Math.min(100,Math.round(D.start+(e.clientY-D.y)/1.5)));
@@ -15362,7 +15363,11 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  if(D.type==='pwrap3'){const v=onPlane(D.nrm,D.pt);if(!v)return;const A=M.rooms.find(x=>x.id===D.id),W=A&&wrapFrame(A);if(!W)return;const axis=W.n==='x'?'x':'z',L=(D.length0||0)-(v[axis]-D.v0[axis])*W.nS;if(wrapDragTo(A,D.end,L,D)){D.moved=true;live();const B=porchWings(A).find(b=>b.wrapAt===D.end);D.msg=(B?`Wrap ${fmt(B[porchAxes(B).wk])}`:'Wrap removed')}return}
  if(D.type==='pstep3'){const v=onPlane(D.nrm,D.pt);if(!v)return;const r=M.rooms.find(x=>x.id===D.id);if(!r)return;if(D.i!=null){D.msg=(stepDrag(r,D.sp,D.i,D.turn,v.x-D.v0.x,v.z-D.v0.z));live();return}const t=(v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y;if(porchStepTo(r,D.m0+t)){live();const o=r.st.off;if(D.hnd)D.msg=fmt(Math.abs(o));else toast(Math.abs(o)<.01?'Steps centered':`Steps ${fmt(Math.abs(o))} off center`)}return}
  if(D.type==='pedge3'){const v=onPlane(D.nrm,D.pt);if(!v)return;const r=M.rooms.find(x=>x.id===D.id);if(!r)return;const t=(v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y,at=D.e0+t*(D.ax.x+D.ax.y),nv=guidePorch(D,r,at,e)??Math.round(at*4)/4;if(porchEdge(r,D.k,nv))live();return}
- if(D.type==='dmv3'){const v=onPlane(D.nrm,D.pt);if(!v)return;const dm=DM(D.id);if(!dm)return;const ox=dm.x,oy=dm.y;{let dx=v.x-D.v0.x,dy=v.z-D.v0.z;if(D.ax){const k=dx*D.ax.x+dy*D.ax.y;dx=D.ax.x*k;dy=D.ax.y*k}dm.x=Math.round((D.x0+dx)*2)/2;dm.y=Math.round((D.y0+dy)*2)/2}{const G0=(()=>{const t={...dm,x:ox,y:oy};return dormerGeo(t)})();if(G0)dormerWallSnap(dm,G0)}if(dm.x===ox&&dm.y===oy)return;if(!dormerOK(dm)){dm.x=ox;dm.y=oy;return}live();if(dm.wall)toast('Wall dormer: its front carries on up from the wall');return}
+ if(D.type==='dmv3'){const v=onPlane(D.nrm,D.pt);if(!v)return;const dm=DM(D.id);if(!dm)return;const ox=dm.x,oy=dm.y;{let dx=v.x-D.v0.x,dy=v.z-D.v0.z;if(D.ax){const k=dx*D.ax.x+dy*D.ax.y;dx=D.ax.x*k;dy=D.ax.y*k}
+  // A lateral drag must preserve the exact setback, including fractional inches.
+  dm.x=D.ax&&!D.ax.x?D.x0:Math.round((D.x0+dx)*2)/2;
+  dm.y=D.ax&&!D.ax.y?D.y0:Math.round((D.y0+dy)*2)/2}
+  if(dm.x===ox&&dm.y===oy)return;if(!dormerOK(dm)){dm.x=ox;dm.y=oy;return}live();return}
   if(D.type==='dov'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;M=JSON.parse(D.before);const dm=DM(D.id),G=dm&&dormerGeo(dm);if(!G)return;const t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y,q=-((v.x-dm.x)*G.d.x+(v.z-dm.y)*G.d.y),k=D.edge==='f'?'ovf':'ovs';
    dm[k]=Math.max(0,Math.min(3,Math.round((D.edge==='f'?-q:Math.abs(t)-G.W/2)*12)/12));if(!dormerOK(DM(D.id)))M=JSON.parse(D.before);sel={kind:'dormer',id:D.id};live();const d2=DM(D.id);toast(`${D.edge==='f'?'Front':'Side'} overhang ${fmt(d2[k]??.75)}`);return}
  if(D.type==='dedge'){const v=onPlane(D.nrm,D.pt);if(!v)return;M=JSON.parse(D.before);const dm=DM(D.id),G=dm&&dormerGeo(dm);if(!G)return;
