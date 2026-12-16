@@ -307,6 +307,38 @@ const {chromium}=require('playwright')
   assert.equal(await run('dormerT(DORS()[0]).tF*12'),9.125)
   const detached=await windowDepth()
   assert.ok(Math.abs(detached[0][1]-glass[1])<.002&&detached[1][0]==='dwall')
+  // The raised upstairs bearing wall was drawn by hand over Level 1.
+  // Moving the back eave must not change its plate or shift the other side.
+  await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();sel=null;
+   {
+    const t=wtThick(WT('wt-lap')),h=t/2;
+    addRoom(-16,-12,32,24,'Main',t);
+    for(const w of M.walls)w.type='wt-lap';
+    stashActive();LVL().push({name:'Level 2',z:11,h:3,stk:3,walls:[],openings:[],rooms:[],cabs:[]});
+    const r=Object.assign(addRoofRect(-16-h,-12-h,16+h,12+h,'gable'),{onLv:1,ridge:'x',pitch:12});
+    switchLevel(1);
+    addWallSeg({x:-16,y:-12},{x:16,y:-12},t,'wt-lap');M.walls[0].ht=4;
+    addWallSeg({x:-16,y:-12},{x:-16,y:12},t,'wt-lap');
+    addOpening('window',-16,0,3,{sill:2,h:4});
+    switchLevel(0);
+    for(const x of [-9,0,9])addDormer({roof:r.id,x,y:r.y0,wall:true,curb:-2});
+    addDormer({roof:r.id,x:0,y:r.y1,wall:true});
+    changed()
+   }`)
+  const positions=()=>run(`(()=>{
+   const r=M.roofs[0],[back,end]=levelArr(1,'walls');
+   return [plateOff(r,'y0'),back.a.y,end.a.y,end.a.y+levelArr(1,'openings')[0].s,
+    ...DORS().map(d=>d.y)]
+  })()`)
+  const original=await positions()
+  assert.deepEqual(original.slice(0,4),[1,-12,-12,0])
+  for(const [fn,dy] of [['moveSeg',-1],['moveWall',1]]){
+   await run(`{const b=snapshot(),w=M.walls.find(w=>w.a.y===-12&&w.b.y===-12);
+    ${fn}(w.id,${dy}*dir(w).x);commit(b);build3dMain()}`)
+   assert.deepEqual(await positions(),original.map((v,i)=>[1,2,4,5,6].includes(i)?v+dy:v))
+   await run('undo()')
+   assert.deepEqual(await positions(),original)
+  }
   assert.deepEqual(errors,[])
   console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}

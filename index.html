@@ -3302,6 +3302,43 @@ const SAMPLE_V=3;function sample(){M={sampleV:SAMPLE_V,name:'Cambridge',walls:[]
  STAIRS().push({id:uid('s'),lv:0,x:17,y:40.5,w:3.5,dir:'n'});M.fdn={type:'crawl',ffh:2.5,face:'brick'}}
 
 /* drag a wall: it slides perpendicular, the collinear run moves with it, and everything attached follows */
+// An eave resize carries flush dormers only on that side. An upper
+// bearing wall can be drawn manually, without a stacking link.
+function followEave(r,k,old,delta,line,lo,hi){
+ if(!delta||r.porchOf)return;
+ const axis=k[0],along=axis==='x'?'y':'x',li=r.onLv||0;
+ for(const dm of M.dormers||[]){
+  if(dm.wall&&dm.roof===r.id&&Math.abs(dm[axis]-old)<.1)dm[axis]+=delta
+ }
+ if(li!==curLv+1||line==null)return;
+ const walls=levelArr(li,'walls'),aligned=p=>Math.abs(p[axis]-line)<.01&&p[along]>=lo-.01&&p[along]<=hi+.01;
+ const hosts=walls.filter(w=>isExtW(w)&&aligned(w.a)&&aligned(w.b)&&
+  Math.min(Math.max(w.a[along],w.b[along]),r[along+'1'])-Math.max(Math.min(w.a[along],w.b[along]),r[along+'0'])>.1);
+ if(!hosts.length)return;
+ const touches=p=>aligned(p)&&hosts.some(w=>p[along]>=Math.min(w.a[along],w.b[along])-.01&&p[along]<=Math.max(w.a[along],w.b[along])+.01);
+ // Resolve all endpoints before moving either end of a shared corner.
+ const changes=walls.map(w=>({w,a:touches(w.a),b:touches(w.b)}));
+ for(const {w,a,b} of changes){
+  if(!a&&!b||a&&b&&!hosts.includes(w))continue;
+  if(a!==b&&Math.abs(w.a[axis]-w.b[axis])<.01)continue;
+  const u=dir(w);
+  if(a)w.a={...w.a,[axis]:w.a[axis]+delta};
+  if(b)w.b={...w.b,[axis]:w.b[axis]+delta};
+  if(w.on){
+   const below=levelArr(li-1,'walls').find(o=>o.id===w.on.id);
+   if(below&&['a','b'].every(e=>Math.hypot(w[e].x-below[e].x,w[e].y-below[e].y)<.01)){
+    w.on.a={...below.a};w.on.b={...below.b}
+   }
+  }
+  if(a===b)continue;
+  const v=dir(w);
+  for(const o of [...levelArr(li,'openings'),...levelArr(li,'lights')]){
+   if(o.wallId!==w.id||!Number.isFinite(o.s))continue;
+   const s=o.s*(u.x*v.x+u.y*v.y)-(a?delta*v[axis]:0),h=(o.w||0)/2;
+   o.s=Math.max(h,Math.min(len(w)-h,s))
+  }
+ }
+}
 function moveWall(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
  const chain=new Set([w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(chain.has(x)||!par(x)||!onLine(x.a)||!onLine(x.b))continue;if([...chain].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<EPS)))){chain.add(x);grew=true}}}
  const C=[...chain],sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y;let lo=1e9,hi=-1e9;for(const c of C)for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}
@@ -3315,7 +3352,7 @@ function moveWall(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:
   for(const r of M.rooms.flatMap(RRECTS)){const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
-   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t)r[k]+=dd;if(r[k1]-r[k0]<Math.min(3,span))return false}}
+   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){followEave(r,k,r[k],dd,c,r0,r1);r[k]+=dd}if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
@@ -3337,7 +3374,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-
  let roofMoved=false;
  for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
   // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
-  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){r[k]+=dd;roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
+  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){followEave(r,k,r[k],dd,c,lo,hi);r[k]+=dd;roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
  const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
  if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
@@ -11202,7 +11239,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // under the lower slope even when the wall has no height override.
   if(r.type==='gable'&&r.join&&!r.porchOf&&(RF(r.join)?.onLv||0)>LI){
    const B=roofBase(r),k=B.side;
-   if(endSides(B).includes(k)){
+   // A rake-to-rake continuation can inherit a higher eave from
+   // the adjoining gable. Only cap returns at a slope intersection.
+   if(!r.__atEnd&&endSides(B).includes(k)){
     const ax=k[0],sign=k[1]==='1'?1:-1;
     for(const s of crossSides(B))for(const {w} of eaveWalls(r,s).ws){
      const d=[w.a,w.b].map(p=>sign*(p[ax]-r[k]));
