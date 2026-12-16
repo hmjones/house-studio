@@ -144,6 +144,23 @@ const {chromium}=require('playwright')
   assert.equal(await at(-5,-1.5,0,0,-1),'foundationPart')
   assert.equal(await at(5,-1.5,0,0,-1),'wall')
   assert.equal(await at(5,-1.5,0,-1,0),'wall')
+  // A wall ending just outside a garage corner is closer to the flood
+  // grid than the thick door wall, but it does not bound the room.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(0,0,20,28,'Annex',.927);
+   addWallSeg({x:17/12,y:-7},{x:17/12,y:0},.594,'wt-lap');
+   addWallSeg({x:17/12,y:.276},{x:20,y:.276},.375,'wt-int4');
+   addOpening('door',0,8,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   addOpening('door',0,20,9,{dt:'garage-paneled',h:8,sill:-2.5});
+   Object.assign(M.rooms[0],{floorType:'slab',seed:{x:10,y:14},fit:'old',x:17/12,w:20-17/12});
+   sel=null;changed()`)
+  const threshold=()=>run("(()=>{const r=M.rooms[0],f=roomFloor(r);return [r.x,f.doors,f.top]})()")
+  assert.deepEqual(await threshold(),[0,2,-2.5])
+  await run("M.rooms[0].slabOffset=-2;refitRooms()")
+  assert.deepEqual(await threshold(),[0,2,-2])
+  await run("delete M.rooms[0].slabOffset;changed()")
+  const reopened=await run('window.HouseStudio.getProject().model')
+  await page.evaluate(m=>window.HouseStudio.loadProject(m,'corner-slab'),reopened)
+  assert.deepEqual(await threshold(),[0,2,-2.5])
   assert.deepEqual(errors,[])
   console.log('Room floors, wall offsets, shared transitions, garage thresholds, finishes and persistence passed')
  }finally{await browser.close()}
