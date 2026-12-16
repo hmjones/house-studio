@@ -344,6 +344,31 @@ const {chromium}=require('playwright')
   assert.deepEqual(await porchEdges(),{...aligned,x1:aligned.x0+25})
   await run("setPorchSize(M.rooms.find(r=>r.porch),'d',9.25);changed()")
   assert.deepEqual(await porchEdges(),{...aligned,x1:aligned.x0+25,y0:aligned.y1-9.25})
+  // A two-foot window bay interrupts the garage front. Neither shoulder
+  // should resize the little hip or leave the opposite shoulder behind.
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();
+   const room=addRoom(0,0,20,28,'Garage',wtThick(WT('wt-brick')));
+   room.ext=[{x:6,y:28,w:8,h:2}];room.floorType='slab';
+   const front=M.walls.find(w=>w.a.y===28&&w.b.y===28);
+   M.walls=M.walls.filter(w=>w!==front);
+   const pts=[[0,28],[6,28],[6,30],[14,30],[14,28],[20,28]];
+   for(let i=0;i<5;i++){
+    const point=([x,y])=>({x,y});
+    M.walls.push({...front,id:'face'+i,a:point(pts[i]),b:point(pts[i+1])})
+   }
+   for(const w of M.walls)w.type='wt-brick';
+   addRoofRect(0,0,20,28,'gable');
+   const cap=addRoofRect(6,27.6,14,30,'hip');cap.ends={y0:'wall'};
+   changed()`)
+  for(const [fn,id,d,y] of [['moveSeg',0,1,29],['moveWall',4,-2,27]]){
+   assert.deepEqual(await run(`(()=>{const b=snapshot();
+    if(!${fn}('face${id}',${d}))return false;
+    commit(b);
+    return [W('face0').a.y,W('face4').b.y,W('face2').a.y,M.rooms[0].ext[0].y,
+     M.rooms[0].h,M.roofs[0].y1,M.roofs[1].y0,M.roofs[1].y1,M.roofs.length]
+   })()`),[y,y,y+2,y,y,y,y-.4,y+2,2])
+  }
+  assert.equal(await run("!!wallBay(W('face2'))"),false)
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}

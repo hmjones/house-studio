@@ -3339,10 +3339,40 @@ function followEave(r,k,old,delta,line,lo,hi){
   }
  }
 }
-function moveWall(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
- const chain=new Set([w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(chain.has(x)||!par(x)||!onLine(x.a)||!onLine(x.b))continue;if([...chain].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<EPS)))){chain.add(x);grew=true}}}
+// An attached bay interrupts a room edge. Its two shoulders still form one
+// facade. Only group a complete rectangular return with its own abutting roof.
+function wallBay(w){
+ if(!w||!isExtW(w))return;
+ const axis=Math.abs(w.a.y-w.b.y)<EPS?'y':Math.abs(w.a.x-w.b.x)<EPS?'x':null;
+ if(!axis)return;
+ const along=axis==='y'?'x':'y',size=axis==='y'?'h':'w',width=axis==='y'?'w':'h',line=w.a[axis];
+ const near=(a,b)=>Math.abs(a-b)<.01;
+ for(const room of M.rooms)for(const bay of room.ext||[]){
+  const low=bay[along],high=low+bay[width];
+  if(room.porch||low<=room[along]+EPS||high>=room[along]+room[width]-EPS)continue;
+  const positive=near(line,room[axis]+room[size])&&near(line,bay[axis]);
+  if(!positive&&!(near(line,room[axis])&&near(line,bay[axis]+bay[size])))continue;
+  const far=line+(positive?1:-1)*bay[size];
+  const edge=(a,b,c,d)=>M.walls.find(x=>isExtW(x)&&[x.a,x.b].some((p,i)=>{
+   const q=i?x.a:x.b;
+   return near(p[along],a)&&near(p[axis],b)&&near(q[along],c)&&near(q[axis],d)
+  }));
+  const left=edge(room[along],line,low,line),right=edge(high,line,room[along]+room[width],line);
+  if(!left||!right||(w!==left&&w!==right))continue;
+  const parts=[edge(low,line,low,far),edge(low,far,high,far),edge(high,far,high,line)];
+  if(!parts.every(Boolean))continue;
+  const base=axis+(positive?'0':'1'),tip=axis+(positive?'1':'0');
+  const roof=M.roofs.find(r=>!r.porchOf&&(r.onLv||0)===curLv&&r.ends?.[base]==='wall'&&
+   Math.abs(r[base]-line)<=w.t/2+.1&&Math.abs(r[tip]-far)<=parts[1].t/2+.1&&
+   Math.abs(r[along+'0']-low)<=parts[0].t/2+.1&&Math.abs(r[along+'1']-high)<=parts[2].t/2+.1);
+  if(roof)return {left,right,parts,bay,roof}
+ }
+}
+function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
+ const chain=new Set(projection?[projection.left,projection.right]:[w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(chain.has(x)||!par(x)||!onLine(x.a)||!onLine(x.b))continue;if([...chain].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<EPS)))){chain.add(x);grew=true}}}
  const C=[...chain],sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y;let lo=1e9,hi=-1e9;for(const c of C)for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}
  const hits=p=>onLine(p)&&sOf(p)>=lo-EPS&&sOf(p)<=hi+EPS,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d});
+ if(projection)for(const part of projection.parts)chain.add(part);
  const keep=M.openings.filter(o=>!chain.has(W(o.wallId))).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean);
  for(const x of M.walls){if(chain.has(x)){x.a=sh(x.a);x.b=sh(x.b);continue}for(const k of['a','b'])if(hits(x[k]))x[k]=sh(x[k])}
  {const gone=new Set(M.walls.filter(x=>!chain.has(x)&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
@@ -3350,13 +3380,17 @@ function moveWall(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:
  const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;
  if(ax){const c=ax==='h'?A0.y:A0.x,ext=C.flatMap(q=>ax==='h'?[q.a.x,q.b.x]:[q.a.y,q.b.y]),r0=Math.min(...ext),r1=Math.max(...ext),dd=ax==='h'?n.y*d:n.x*d,t=Math.max(...C.map(q=>q.t))/2+.1;
   for(const r of M.rooms.flatMap(RRECTS)){const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
+   if(r===projection?.bay){r[p]+=dd;continue}
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
+   if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
    const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){followEave(r,k,r[k],dd,c,r0,r1);r[k]+=dd}if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
-function moveSeg(id,d){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},B0={...w.b},L0=len(w),t=w.t,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d}),at=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<EPS;
+function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
+ const projection=wallBay(w);if(projection)return moveWall(id,d,projection);
+ const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},B0={...w.b},L0=len(w),t=w.t,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d}),at=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<EPS;
  const onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
  const mid={x:(A0.x+B0.x)/2,y:(A0.y+B0.y)/2},pr={x:mid.x+n.x*Math.sign(d)*.6,y:mid.y+n.y*Math.sign(d)*.6},outward=!M.rooms.some(r=>pr.x>r.x&&pr.x<r.x+r.w&&pr.y>r.y&&pr.y<r.y+r.h);
  const keep=M.openings.filter(o=>o.wallId!==w.id).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean),touched=[],add=[];
