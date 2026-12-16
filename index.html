@@ -1977,7 +1977,7 @@ let RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===B
   }
   // The wall still owns its height below the connection, but it must
   // not remove the part of the gable running above it into the valley.
-  const receives=B.Ts?.some(t=>{
+  const receives=B.Ts?.find(t=>{
    // A shed crossing the plate into the receiving slope also
    // needs its last strip above this wall, up to the intersection.
    // A flush gable already stops at the wall below the valley in trimTo.
@@ -1987,7 +1987,12 @@ let RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===B
    const ax=k[0],sign=k[1]==='1'?1:-1;
    return Math.abs(n[ax]*sg-sign)<1e-5&&Math.abs(w.a[ax]+sign*w.t/2-t.T[k])<.05
   });
-  if(receives)d.passageWall=w.id;
+  if(receives){
+   d.valleyWall=w.id;
+   // Only an open passage needs the wall extended beneath the connection.
+   // A flush join must not lift the far ends of the receiving wall.
+   if(passageEdge(r,receives))d.passageWall=w.id
+  }
   out.push(d)}
  RCD.set(r,{n:BUILDN,ds:out});return out}
 /* a roof against a taller wall (a bay, a one-storey wing, a porch) stops at the wall's outside face, so none of it pokes through into the rooms behind */
@@ -2005,7 +2010,7 @@ function roofWallClip(r,faces,B){const ds=roofClipDs(r,B);let out=faces;
   for(const k in f)if(isNaN(+k))o[k]=f[k];
   return o
  };
- for(const d of ds)if(!d.passageWall)out=out.flatMap(f=>{
+ for(const d of ds)if(!d.valleyWall)out=out.flatMap(f=>{
   if(f.every(p=>d(p)>=-1e-8))return [f];
   if(!d.corner)return [cut(f,d)];
   if(f.every(p=>d.corner(p)<=0))return [f];

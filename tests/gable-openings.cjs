@@ -659,6 +659,12 @@ const {chromium}=require('playwright')
   assert.deepEqual(await joinedWing(),[true,false,false,false])
   await run("addJoin(M.roofs[1],M.roofs[0]);changed()")
   assert.deepEqual(await joinedWing(),[true,true,true,false])
+  // A valley against the wall keeps its ridge without extending the
+  // entire upper wall to an unrelated higher roof at the other end.
+  assert.equal(await run(`(()=>{
+   const wall=levelArr(1,'walls')[0];
+   return roofClipDs(M.roofs[1]).some(d=>d.valleyWall===wall.id&&!d.passageWall)
+  })()`),true)
   await run("levelArr(1,'walls')[0].b.x=32;LVL()[1].stk=3;changed()")
   assert.deepEqual(await returnEnds(),[32,34])
   await run("levelArr(1,'walls')[1].b.x=32;LVL()[1].stk=3;changed();build3dMain()")
