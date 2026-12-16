@@ -10856,7 +10856,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // restart the running bond. Wall geometry still uses its local coordinates.
  const finishU=s=>WF?.masonry?WF.axisSign*(s+WF.axisStart):s;
  const finishV=z=>WF?.masonry?z+LVZ:z;
- const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map();
+ const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map(),eaveReturns=new Map();
  // Close the upper wall beneath the connecting gable. Sample the roof at
  // the wall only, so neither the room nor the wall extends across the gap.
  if(LI>0)for(const r of M.roofs){
@@ -10868,6 +10868,20 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  }
  for(const r of M.roofs){
   if((r.onLv||0)!==LI)continue;
+  // A lower gable's side wall can end on the centerline of a taller
+  // wall, just beyond its own roof footprint. Keep that short return
+  // under the lower slope even when the wall has no height override.
+  if(r.type==='gable'&&r.join&&!r.porchOf&&(RF(r.join)?.onLv||0)>LI){
+   const B=roofBase(r),k=B.side;
+   if(endSides(B).includes(k)){
+    const ax=k[0],sign=k[1]==='1'?1:-1;
+    for(const s of crossSides(B))for(const {w} of eaveWalls(r,s).ws){
+     const d=[w.a,w.b].map(p=>sign*(p[ax]-r[k]));
+     if(Math.min(...d)<0&&Math.abs(Math.max(...d))<=w.t+.01)
+      eaveReturns.set(w.id,{r,B})
+    }
+   }
+  }
   const b=roofBearing(r);
   if(!b)continue;
   const raw=b.back?roofFacesRaw(r):null;
@@ -10890,7 +10904,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const z=Math.min(...planes.map(p=>p.a*px+p.b*py+p.c))-(wing.th||0)-lvZ(LI);
    if(Number.isFinite(z))return z
   }
-  return profile(x,y,min,inF)
+  const z=profile(x,y,min,inF),end=eaveReturns.get(WF?.w.id);
+  if(end){
+   const {r,B}=end,q=B.alongX?y:x;
+   const cap=gableTop(r,B,q)-(r.th||0)-lvZ(LI);
+   return Math.min(z??Infinity,cap)
+  }
+  return z
  };
  const GEP=gableEndPlanes(),autoTop=w=>!w.topFixed&&(!(w.ht>0)||Math.abs(w.ht-H0)<.001||carried.has(w.id)),
   ATT=new Set(LI>0?M.walls.filter(w=>autoTop(w)&&gableAttached(w,LI,GEP)||passageWalls.has(w.id)&&!w.topFixed).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G?.wall||dormerHostLevel(G)!==LI)return null;
@@ -11263,7 +11283,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     /* above the plate the face is outdoors wherever nothing roofs over the far side as high: a room added against a gable end leaves the gable above it outside, so the fill still rises there */
     // A custom height remains the plate. Only extend it within the footprint
     // of the gable it supports, never up to an unrelated roof above it.
-    const profileAt=!autoTop(w)?(x,y)=>roofUnder(x,y,H-.05-topOffset,endRoofs,true):carried.has(w.id)?ruF:fillUnder;
+    const profileAt=!autoTop(w)?(x,y)=>roofUnder(x,y,H-.05-topOffset,endRoofs,true):carried.has(w.id)||eaveReturns.has(w.id)?ruF:fillUnder;
     const above=(x,y)=>{const z=profileAt(x,y);return z==null?z:z+topOffset};
     const FR=(()=>{const st=.25,ins=s2=>WF.runs.some(([r0,r1])=>s2>=r0&&s2<=r1),o2=w.t/2+.6,out=[];let cur=null;for(let s2=lo;s2<=hi+1e-6;s2+=st){let on=ins(s2);if(!on){const px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,rw=above(px,py),ro=above(px+n.x*xs*o2,py+n.y*xs*o2);on=rw!=null&&rw>H+.3&&(ro==null||ro<rw-.5)}if(on){if(cur)cur[1]=s2;else cur=[s2,s2]}else if(cur){out.push(cur);cur=null}}if(cur)out.push(cur);
      /* keep the original run ends exactly */for(const[r0,r1]of WF.runs)for(const c of out){if(Math.abs(c[0]-Math.max(lo,r0))<.3)c[0]=Math.min(c[0],r0);if(Math.abs(c[1]-Math.min(hi,r1))<.3)c[1]=Math.max(c[1],r1)}return out.length?out:WF.runs})();

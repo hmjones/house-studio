@@ -569,6 +569,28 @@ const {chromium}=require('playwright')
    const end=corner([foot,turn],gableEndPlanes());
    return [end.k,Math.max(end.L.x,end.R.x),corner([turn],gableEndPlanes()).k,corner([foot,turn],[]).k,w.b.x]
   })()`),['miter',32.296875,'free','free',32])
+  // A joined gable stops at the upper eave. Its ground-floor side wall
+  // must not grow up to the overhang and cover the upper gable's corner.
+  await run(`setMode('plan');M=blankModel();curLv=0;sel=null;M.wallH=10;ensureTypes();
+   {
+    const t=wtThick(WT('wt-lap')),h=t/2;
+    addRoom(10,-10,22,19,'Wing',t);
+    for(const w of M.walls)w.type='wt-lap';
+    addWallSeg({x:32,y:-29.5},{x:32,y:-10},t,'wt-lap');
+    stashActive();LVL().push({name:'Level 2',z:11,h:4,stk:3,walls:[],openings:[],rooms:[],cabs:[]});
+    const host=Object.assign(addRoofRect(10-h,-10-h,32+h,9+h,'gable'),{onLv:1,pitch:12,ridge:'x',ov:1});
+    Object.assign(addRoofRect(16-h,-29.5-h,32+h,-10-h,'gable'),{onLv:0,pitch:10,ridge:'y',join:host.id});
+    switchLevel(1);addWallSeg({x:10,y:-10},{x:32,y:-10},t,'wt-lap');
+    switchLevel(0);changed();setMode('3d');build3dMain()
+   }`)
+  assert.deepEqual(await run(`(()=>{
+   R3.group.updateMatrixWorld(true);
+   const id=M.walls.find(w=>w.a.y===-29.5).id;
+   return [8,14].map(z=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(34,z,-10.5),new THREE.Vector3(-1,0,0))
+    return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.id===id)
+   })
+  })()`),[true,false])
   // A lower rear plate should leave the opposite plane and ridge in place.
   await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();addRoom(-12,-8,24,16,'Wing');addLevel();
    const wing=addRoofRect(-12,-8,12,8,'gable');
