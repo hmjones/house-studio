@@ -2357,6 +2357,13 @@ function wallBaseRuns(w,li,rooms){
   const a=ends[i-1],b=ends[i];if(b-a<.00001)continue;
   const mid=(a+b)/2;
   const adjacent=sides.map(p=>rooms.find(q=>inRm(q.r,p.x+mid*u.x,p.y+mid*u.y))).filter(Boolean);
+  // A room traced to the inside of a return can stop within the corner
+  // miter. Extend the adjacent slab through that unoccupied end only.
+  if(!adjacent.length&&(a===0||b===L)&&b-a<=w.t/2+EPS){
+   const station=a===0?b+.0001:a-.0001;
+   const neighbor=sides.map(p=>rooms.find(q=>inRm(q.r,p.x+station*u.x,p.y+station*u.y))).filter(Boolean);
+   if(neighbor.length===1&&neighbor[0].slab)adjacent.push(neighbor[0])
+  }
   const slab=adjacent.some(q=>q.slab),floor=slab?Math.max(...adjacent.map(q=>q.z)):0;
   const lower=slab&&adjacent.length===2?Math.min(...adjacent.map(q=>q.z)):null;
   const base=w.baseMode==='custom'?(w.baseElevation??0)+lvZ(0)-lvZ(li):
@@ -15043,6 +15050,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  };
  T3.clearPreview=clearPreview;
  function gripTitle(a,it){
+  if(a.kind==='light')return it.k==='height'?'Adjust height':'Move along wall';
   if(it.k==='hipCurve')return 'Adjust curve';
   if(a.kind==='porch'){
    if(it.k==='stepEnd')return it.turn?'Adjust return':'Resize steps';
@@ -15239,6 +15247,16 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    const grip=hipGrip(RF(sel.id));
    return grip?{kind:'porch',list:[grip]}:null
   }
+  if(sel.kind==='light'){
+   const l=LT(sel.id),f=l&&lightFrame(l);if(!f?.w)return null;
+   const {u,c,o}=f,{W:width,H,P}=ltDims(l);
+   const center=new THREE.Vector3(c.x+o.x*P/2,lz+l.z,c.y+o.y*P/2);
+   const along=new THREE.Vector3(u.x,0,u.y),up=new THREE.Vector3(0,1,0);
+   return {kind:'light',l,f,list:[
+    {k:'slide',p:center.clone().addScaledVector(up,H/2+.45),ax:along},
+    {k:'height',p:center.clone().addScaledVector(along,width/2+.5),ax:up}
+   ]}
+  }
   if(sel.kind==='wall'){const w=W(sel.id);if(!w)return null;const{n}=wallFrame(w),sg=camSide(w),L=len(w),f=w.t/2+.75;
    /* lying across the top of the wall, so it reads from above and is never pointed straight at the camera */return{kind:'wall',w,list:[{p:new THREE.Vector3((w.a.x+w.b.x)/2,lz+wallHeight(w)+.45,(w.a.y+w.b.y)/2),ax:new THREE.Vector3(n.x,0,n.y)}]}}
   if(sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),w=o&&W(o.wallId);if(!w)return null;const{u,n}=wallFrame(w),sg=camSide(w),z1=(openingBottom(o))+o.h;
@@ -15286,7 +15304,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
 
 
  function hndDrag(e,g){const a=hndAt(),it=a?.list[g.i];if(!it)return false;const P=it.p.clone();
-  if(a.kind==='wall'){const w=a.w,{u}=wallFrame(w),n={x:-u.y,y:u.x};D={type:'wpush',id:w.id,whole:e.shiftKey,pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,n,d:0,lines:M.walls.filter(x=>x!==w&&Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999).map(x=>(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y).filter(o=>Math.abs(o)>EPS)}}
+  if(a.kind==='light'){
+   const {o}=a.f,nrm=new THREE.Vector3(o.x,0,o.y);
+   setRay(e);const start=onPlane(nrm,P);if(!start)return false;
+   D={type:'lightSlide',id:a.l.id,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,
+    nrm,pt:start,ax:it.ax,height:it.k==='height',s:a.l.s,z:a.l.z}
+  }
+  else if(a.kind==='wall'){const w=a.w,{u}=wallFrame(w),n={x:-u.y,y:u.x};D={type:'wpush',id:w.id,whole:e.shiftKey,pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,n,d:0,lines:M.walls.filter(x=>x!==w&&Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999).map(x=>(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y).filter(o=>Math.abs(o)>EPS)}}
   else if(a.kind==='opening'){const{u,n}=wallFrame(a.w);D={type:'oslide',id:a.o.id,nrm:new THREE.Vector3(n.x,0,n.y),pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,s0:(P.x-a.w.a.x)*u.x+(P.z-a.w.a.y)*u.y,os:a.o.s}}
   else if(it.k==='hipCurve')D={type:'hipCurve',id:it.rf.id,start:it.rf.hipCurve,before:snapshot(),x:e.clientX,y:e.clientY,moved:false};
   else if(a.kind==='porch'&&it.k==='wrap'){const nrm=new THREE.Vector3(0,1,0);setRay(e);const v0=onPlane(nrm,P);if(!v0)return false;D={type:'pwrap3',id:a.r.id,end:it.end,nrm,pt:P,v0,before:snapshot(),x:e.clientX,y:e.clientY,moved:false}}
@@ -15342,6 +15366,16 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  },{capture:true});
  canvas.addEventListener('pointermove',e=>{
   if(D){if(!D.moved&&Math.hypot(e.clientX-D.x,e.clientY-D.y)<4)return;D.moved=true;setRay(e);
+   if(D.type==='lightSlide'){
+    const p=onPlane(D.nrm,D.pt),l=LT(D.id),w=l&&W(l.wallId);if(!p||!w)return;
+    const delta=Math.round(p.sub(D.pt).dot(D.ax)*12)/12,{W:width,H}=ltDims(l);
+    const s=D.height?D.s:Math.max(width/2,Math.min(len(w)-width/2,D.s+delta));
+    const z=D.height?Math.max(H/2,Math.min(wallHeight(w)-H/2,D.z+delta)):D.z;
+    if(s===l.s&&z===l.z)return;
+    if(M.openings.some(o=>o.wallId===w.id&&Math.abs(s-o.s)<(o.w+width)/2&&
+     z+H/2>openingBottom(o)&&z-H/2<openingBottom(o)+o.h))return;
+    l.s=s;l.z=z;D.msg=D.height?'Height '+fmt(z):fmt(Math.abs(s-D.s));live();return
+   }
    if(D.type==='vent'){
     const p=onPlane(D.nrm,D.pt),v=GVN(D.id);if(!p||!v)return;
     const sill=Math.round((D.sill+p.y-D.pt.y)*12)/12,g=gvGeo({...v,sill},curLv);

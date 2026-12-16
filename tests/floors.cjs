@@ -161,6 +161,15 @@ const {chromium}=require('playwright')
   const reopened=await run('window.HouseStudio.getProject().model')
   await page.evaluate(m=>window.HouseStudio.loadProject(m,'corner-slab'),reopened)
   assert.deepEqual(await threshold(),[0,2,-2.5])
+  // The slab starts inside the return's miter. Both directions must carry
+  // the lowered base to the corner without swallowing a real floor change.
+  for(const reverse of [false,true]){
+   assert.deepEqual(await run(`(()=>{
+    const w=M.walls.find(w=>w.a.x===0&&w.b.x===0),r={x:0,y:.276,w:20,h:27.724};
+    return wallBaseRuns(${reverse?'{...w,a:w.b,b:w.a}':'w'},0,[{r,slab:true,z:-2.5}])
+     .map(q=>[q.a,q.b,q.base])
+   })()`),[[0,28,-2.5]])
+  }
   assert.deepEqual(errors,[])
   console.log('Room floors, wall offsets, shared transitions, garage thresholds, finishes and persistence passed')
  }finally{await browser.close()}
