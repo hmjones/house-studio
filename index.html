@@ -1027,6 +1027,28 @@ function plane3(p,q,r){const ux=q[0]-p[0],uy=q[1]-p[1],uh=q[2]-p[2],vx=r[0]-p[0]
 function clipPoly(P,a,b,c){const o=[];for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],fp=a*p[0]+b*p[1]+c,fq=a*q[0]+b*q[1]+c;if(fp<=1e-9)o.push(p);if((fp<-1e-9&&fq>1e-9)||(fp>1e-9&&fq<-1e-9)){const t=fp/(fp-fq);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return o}
 const parea=P=>{if(!P||P.length<3)return 0;let s=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];s+=p[0]*q[1]-q[0]*p[1]}return Math.abs(s/2)};
 const RAWG=new Set();
+// A detached gable still ends at the face of an upstairs wall. Check
+// the bearing span (including split walls), not the projecting rake.
+function upperWallAcrossEnd(r,k){
+ const li=(r.onLv||0)+1;
+ if(li>=LVL().length||r.ends?.[k]||r.gableTypes?.[k])return false;
+ const ax=k[0],q=ax==='x'?'y':'x',sg=k[1]==='1'?1:-1;
+ const spans=[];
+ for(const w of bearingWalls(li)){
+  if(!isExtW(w)||Math.abs(w.a[ax]-w.b[ax])>.001||Math.abs(w.a[ax]-sg*w.t/2-r[k])>.01)continue;
+  if(lvZ(li)+(w.ht||lvH(li))+(w.topOffset||0)<=RPL(r)+.05)continue;
+  spans.push([Math.min(w.a[q],w.b[q])-w.t/2,Math.max(w.a[q],w.b[q])+w.t/2])
+ }
+ let edge=r[q+'0'];
+ for(const [a,b] of spans.sort((a,b)=>a[0]-b[0])){
+  if(a>edge+.01)break;
+  edge=Math.max(edge,b)
+ }
+ if(edge<r[q+'1']-.01)return false;
+ // Never hide an end that the user has populated with openings.
+ return !LVL().some((_,i)=>gableItems(i,'openings').some(o=>o.wallId==='gable:'+r.id+'|'+k)||
+  (gableItems(i,'gvents')||[]).some(v=>v.roofId===r.id&&v.end===k))
+}
 function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a roof that is no longer joined keeps nothing from when it was */r.__atEnd=false;r.__low=false;r.__rakeCut=null;r.__tuck=false;const F={x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},E={x0:F.x0-r.ov,y0:F.y0-r.ov,x1:F.x1+r.ov,y1:F.y1+r.ov};
  const seam=porchHipSeams.get(r);
  if(seam?.parent){
@@ -1072,7 +1094,13 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
  if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=T2.type==='gable'?roofBase(T2):null,ae=!!(T2B&&((j.side[0]==='y')!==T2B.alongX)),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
   if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:false,fit:!!j.fit,leg:!!j.leg})}
  /* an edge against a wall: no slope, no overhang, no trim; the roof runs straight into the wall's face there */
- const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side);for(const k of WSD)E[k]=F[k];
+ const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side);
+ if(r.type==='gable'&&!r.porchOf&&!T&&!Ts.length){
+  for(const k of alongX?['x0','x1']:['y0','y1']){
+   if(upperWallAcrossEnd(r,k))WSD.push(k)
+  }
+ }
+ for(const k of WSD)E[k]=F[k];
  if(seam){
   if(!WSD.includes(seam.k))WSD.push(seam.k);
   E[seam.k]=seam.joint

@@ -591,6 +591,14 @@ const {chromium}=require('playwright')
     return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.id===id)
    })
   })()`),[true,false])
+  // Detaching restores the exposed end only when the upper wall no
+  // longer covers it. The end at the far side remains a normal gable.
+  assert.deepEqual(await run(`(()=>{
+   const r=M.roofs[1];sel={kind:'roof',id:r.id};renderInsp();$('#unjoin').click();
+   const B=roofBase(r),ends=gableEndPlanes().filter(e=>e.r===r).map(e=>e.k);
+   const away=roofBase({...r,y1:r.y1-2});
+   return [r.join,B.wsides,B.E.y1===r.y1,ends,away.wsides]
+  })()`),[null,['y1'],true,['y0'],[]])
   // A lower rear plate should leave the opposite plane and ridge in place.
   await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();addRoom(-12,-8,24,16,'Wing');addLevel();
    const wing=addRoofRect(-12,-8,12,8,'gable');
