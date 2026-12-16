@@ -646,10 +646,24 @@ const {chromium}=require('playwright')
    const before=snapshot();if(!moveSeg(end.id,-2))throw Error('Cannot step out gable');commit(before)`)
   const returnEnds=()=>run("levelArr(1,'walls').map(w=>w.b.x)")
   assert.deepEqual(await returnEnds(),[34,34])
+  // Once the upper wall spans the full overhang it becomes a clip plane.
+  // Keep the valley above that wall, including in the rendered mesh.
+  const joinedWing=()=>run(`(()=>{
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const r=M.roofs[1],y=r.y1;
+   const hit=(x,dy)=>new THREE.Raycaster(new THREE.Vector3(x,35,y+dy),
+    new THREE.Vector3(0,-1,0)).intersectObject(R3.group,true)
+    .find(h=>h.object.isMesh&&h.object.userData.tag?.kind==='roof')?.object.userData.tag.id===r.id;
+   return [hit(24.1,-.1),hit(24.1,.1),hit(24.1,1),hit(31,.1)]
+  })()`)
+  assert.deepEqual(await joinedWing(),[true,false,false,false])
+  await run("addJoin(M.roofs[1],M.roofs[0]);changed()")
+  assert.deepEqual(await joinedWing(),[true,true,true,false])
   await run("levelArr(1,'walls')[0].b.x=32;LVL()[1].stk=3;changed()")
   assert.deepEqual(await returnEnds(),[32,34])
   await run("levelArr(1,'walls')[1].b.x=32;LVL()[1].stk=3;changed();build3dMain()")
   assert.deepEqual(await returnEnds(),[34,34])
+  assert.deepEqual(await joinedWing(),[true,true,true,false])
   assert.deepEqual(await run(`(()=>{
    R3.group.updateMatrixWorld(true);
    const side=levelArr(1,'walls')[0],end=M.roofs[0].id+'|x1';

@@ -1980,7 +1980,10 @@ let RCD=new WeakMap();function roofClipDs(r,B){{const c=RCD.get(r);if(c&&c.n===B
   const receives=B.Ts?.some(t=>{
    // A shed crossing the plate into the receiving slope also
    // needs its last strip above this wall, up to the intersection.
-   const k=uphillJoin(r,t)?oppositeRoofSide(t.side):passageEdge(r,t);if(!k)return false;
+   // A flush gable already stops at the wall below the valley in trimTo.
+   // Clipping it again here would also discard the ridge above the wall.
+   if(t.atEnd)return false;
+   const k=uphillJoin(r,t)?oppositeRoofSide(t.side):valleyTrimEdge(r,t);if(!k)return false;
    const ax=k[0],sign=k[1]==='1'?1:-1;
    return Math.abs(n[ax]*sg-sign)<1e-5&&Math.abs(w.a[ax]+sign*w.t/2-t.T[k])<.05
   });
