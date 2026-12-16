@@ -652,6 +652,28 @@ const {chromium}=require('playwright')
   assert.deepEqual(lowered.slice(1),initialPlates.slice(1))
   await page.locator('#rplate-y0').selectOption('')
   assert.deepEqual(await heights(),initialPlates)
+  // Pull one bearing wall back to the start of a bay. Its plate continues
+  // across the opening even when only three feet of wall remain.
+  await run(`M=blankModel();curLv=0;ensureTypes();M.wallH=10;
+   addRoom(-12,-8,24,16,'Garage',.6);
+   for(const w of M.walls)w.type='wt-lap';
+   for(const w of M.walls.slice(0,2))w.ht=12;
+   const garageRoof=Object.assign(addRoofRect(-12,-8,12,8,'gable'),{ridge:'x',pitch:10,onLv:0,on:M.walls.slice(0,2).map(w=>w.id)});
+   sel={kind:'roof',id:garageRoof.id};changed();renderInsp()`)
+  const garagePlates=await heights()
+  assert.equal(garagePlates[2],12)
+  await run('M.walls[1].b.x=-9;changed();renderInsp()')
+  assert.deepEqual(await heights(),garagePlates)
+  if(!await page.locator('#rheight-y1').isVisible())await page.getByText('Details',{exact:true}).last().click()
+  await page.locator('#rheight-y1').fill("11'")
+  await page.locator('#rheight-y1').press('Enter')
+  assert.equal((await heights())[2],11)
+  await run('M.walls[1].ht=13;changed();renderInsp()')
+  assert.equal((await heights())[2],11)
+  await page.locator('#rfollow-y1').check()
+  assert.equal((await heights())[2],13)
+  await run("sel={kind:'wall',id:M.walls[1].id};delSel();sel={kind:'roof',id:M.roofs[0].id}")
+  assert.equal((await heights())[2],13)
   assert.deepEqual(errors,[])
   console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment, normals and independent plates passed')
  }finally{await browser.close()}
