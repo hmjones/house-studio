@@ -2019,12 +2019,40 @@ function stackLevel(i,under){if(i<1||!LVL()[i])return 0;const lw=levelArr(i-1,'w
 function stackMigrate(){
  for(let i=1;i<LVL().length;i++){
   const level=LVL()[i];
-  if(level.stk>=3)continue;
+  if(level.stk>=4)continue;
   if(!level.stk){
    const bears=M.roofs.filter(r=>!r.porchOf&&r.onLv===i);
    if(!levelArr(i,'walls').length&&bears.length)stackLevel(i,bears)
-  }else restoreStackedGables(i);
-  level.stk=3
+  }else if(level.stk<3)restoreStackedGables(i);
+  restoreGableReturns(i);
+  level.stk=4
+ }
+}
+// Earlier moves could leave both upper returns ending at the old gable.
+// Only bridge a shared gap above a full lower end wall, with two free tips.
+function restoreGableReturns(li){
+ const walls=levelArr(li,'walls'),below=levelArr(li-1,'walls');
+ if(!walls.length)return;
+ for(const {r,k,ax,v,lo,hi} of gableEndPlanes()){
+  if(r.onLv!==li||Math.abs(v-r[k])>.01)continue;
+  const sign=k[1]==='1'?1:-1,q=ax==='x'?'y':'x';
+  const base=below.find(w=>isExtW(w)&&!w.topFixed&&Math.abs(w.a[ax]-w.b[ax])<.01&&
+   Math.abs(w.a[ax]+sign*w.t/2-v)<.01&&Math.min(w.a[q],w.b[q])<=lo+w.t&&Math.max(w.a[q],w.b[q])>=hi-w.t);
+  if(!base)continue;
+  const line=base.a[ax],layout=wallJoins(walls),tips=[];
+  for(const w of walls){
+   if(w.on||w.topFixed||Math.abs(w.a[q]-w.b[q])>.01)continue;
+   const a=sign*(w.a[ax]-w.b[ax])>0,p=a?w.a:w.b,d=sign*(line-p[ax]);
+   if(d<=.01||d>len(w)||p[q]<lo||p[q]>hi||layout[w.id]?.[a?0:1]?.k!=='free')continue;
+   tips.push({w,a,b:!a,p})
+  }
+  const left=tips.find(({w,p})=>isExtW(w)&&Math.abs(p[q]-w.t/2-lo)<.01);
+  const right=tips.find(({w,p})=>isExtW(w)&&Math.abs(p[q]+w.t/2-hi)<.01);
+  if(!left||!right||Math.abs(left.p[ax]-right.p[ax])>.01)continue;
+  const start=left.p[ax];
+  if(walls.some(w=>Math.max(w.a[q],w.b[q])>=lo&&Math.min(w.a[q],w.b[q])<=hi&&
+   Math.max(sign*(w.a[ax]-start),sign*(w.b[ax]-start))>.01&&Math.min(sign*(w.a[ax]-line),sign*(w.b[ax]-line))<.01))continue;
+  shiftUpperEnds(li,ax,line-start,tips.filter(t=>Math.abs(t.p[ax]-start)<.01))
  }
 }
 // A split downstairs used to shrink the linked upper wall to one piece.
@@ -3354,12 +3382,19 @@ function followEave(r,k,old,delta,line,lo,hi){
  const walls=levelArr(li,'walls'),aligned=p=>Math.abs(p[axis]-line)<.01&&p[along]>=lo-.01&&p[along]<=hi+.01;
  const hosts=walls.filter(w=>isExtW(w)&&aligned(w.a)&&aligned(w.b)&&
   Math.min(Math.max(w.a[along],w.b[along]),r[along+'1'])-Math.max(Math.min(w.a[along],w.b[along]),r[along+'0'])>.1);
- if(!hosts.length)return;
- const touches=p=>aligned(p)&&hosts.some(w=>p[along]>=Math.min(w.a[along],w.b[along])-.01&&p[along]<=Math.max(w.a[along],w.b[along])+.01);
+ // A generated gable has no upper end wall in the plan. Its old span
+ // still carries the ends of the eave walls and abutting partitions.
+ const B=(r.type==='gable'||r.type==='hip')&&endStyle(r,k)==='gable'?roofBase(r):null;
+ const gable=B&&endSides(B).includes(k)&&!joinedSide(B,k);
+ if(!hosts.length&&!gable)return;
+ const touches=p=>aligned(p)&&((gable&&p[along]>=B.F[along+'0']-.01&&p[along]<=B.F[along+'1']+.01)||
+  hosts.some(w=>p[along]>=Math.min(w.a[along],w.b[along])-.01&&p[along]<=Math.max(w.a[along],w.b[along])+.01));
  // Resolve all endpoints before moving either end of a shared corner.
  const changes=walls.map(w=>({w,a:touches(w.a),b:touches(w.b)}));
+ shiftUpperEnds(li,axis,delta,changes.filter(({w,a,b})=>a!==b||a&&hosts.includes(w)))
+}
+function shiftUpperEnds(li,axis,delta,changes){
  for(const {w,a,b} of changes){
-  if(!a&&!b||a&&b&&!hosts.includes(w))continue;
   if(a!==b&&Math.abs(w.a[axis]-w.b[axis])<.01)continue;
   const u=dir(w);
   if(a)w.a={...w.a,[axis]:w.a[axis]+delta};

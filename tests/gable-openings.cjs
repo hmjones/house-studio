@@ -635,6 +635,30 @@ const {chromium}=require('playwright')
    const away=roofBase({...r,y1:r.y1-2});
    return [r.join,B.wsides,B.E.y1===r.y1,ends,away.wsides]
   })()`),[null,['y1'],true,['y0'],[]])
+  // Step the lower gable out past an adjoining wing. The upper returns
+  // meet the generated window wall even without an explicit upper host.
+  await run(`const t=M.walls[0].t;
+   switchLevel(1);addWallSeg({x:10,y:9},{x:32,y:9},t,'wt-lap');
+   M.openings.push({id:'end-test',type:'window',style:'casement',wallId:'gable:'+M.roofs[0].id+'|x1',
+    s:9,w:2,h:4.5,sill:2,side:1,hinge:0,gx:2,gy:3,shut:'board'});
+   switchLevel(0);changed();
+   const end=M.walls.find(w=>w.a.x===32&&w.b.x===32&&w.b.y===9);
+   const before=snapshot();if(!moveSeg(end.id,-2))throw Error('Cannot step out gable');commit(before)`)
+  const returnEnds=()=>run("levelArr(1,'walls').map(w=>w.b.x)")
+  assert.deepEqual(await returnEnds(),[34,34])
+  await run("levelArr(1,'walls')[0].b.x=32;LVL()[1].stk=3;changed()")
+  assert.deepEqual(await returnEnds(),[32,34])
+  await run("levelArr(1,'walls')[1].b.x=32;LVL()[1].stk=3;changed();build3dMain()")
+  assert.deepEqual(await returnEnds(),[34,34])
+  assert.deepEqual(await run(`(()=>{
+   R3.group.updateMatrixWorld(true);
+   const side=levelArr(1,'walls')[0],end=M.roofs[0].id+'|x1';
+   const face=(x,y,dx,dy)=>new THREE.Raycaster(new THREE.Vector3(x,13,y),
+    new THREE.Vector3(dx,0,dy)).intersectObject(R3.group,true)
+    .filter(h=>h.object.isMesh&&Math.abs(h.distance-(1-side.t/2))<.001)
+    .map(h=>h.object.userData.tag?.id===side.id?'side':h.object.userData.tag?.id===end?'end':'other');
+   return [face(34.1,-11,0,1),face(35,-10.1,-1,0),face(32,-11,0,1)]
+  })()`),[['side'],['end'],['side']])
   // A lower rear plate should leave the opposite plane and ridge in place.
   await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();addRoom(-12,-8,24,16,'Wing');addLevel();
    const wing=addRoofRect(-12,-8,12,8,'gable');
