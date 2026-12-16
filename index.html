@@ -11295,8 +11295,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const b=roofBearing(r);
   if(!b)continue;
   const raw=b.back?roofFacesRaw(r):null;
-  const planes=raw?.faces.map(f=>plane3(f[0],f[1],f[2])).filter(Boolean);
-  for(const id of b.walls)carried.set(id,{r,planes})
+  // Each curved hip slope is convex. Its highest band plane at a point
+  // gives the surface there. Only then take the lowest of the slopes.
+  const groups=new Map();
+  for(const face of raw?.faces||[]){
+   const plane=plane3(face[0],face[1],face[2]);if(!plane)continue;
+   const key=sweptHip(r)&&face.side||face;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(plane)
+  }
+  const slopes=[...groups.values()];
+  for(const id of b.walls)carried.set(id,{r,slopes})
  }
  // A miter on a return extends a few inches inside the house. Sample
  // its own roof there, so the corner cannot jump up to the main roof.
@@ -11307,11 +11316,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(z!=null)return z
   }
   const support=carried.get(WF?.w.id);
-  if(support?.planes?.length){
-   const {r:wing,planes}=support;
+  if(support?.slopes.length){
+   const {r:wing,slopes}=support;
    const px=Math.min(wing.x1-.001,Math.max(wing.x0+.001,x));
    const py=Math.min(wing.y1-.001,Math.max(wing.y0+.001,y));
-   const z=Math.min(...planes.map(p=>p.a*px+p.b*py+p.c))-(wing.th||0)-lvZ(LI);
+   let top=Infinity;
+   for(const slope of slopes){
+    let height=-Infinity;
+    for(const p of slope)height=Math.max(height,p.a*px+p.b*py+p.c);
+    top=Math.min(top,height)
+   }
+   const z=top-(wing.th||0)-lvZ(LI);
    if(Number.isFinite(z))return z
   }
   const z=profile(x,y,min,inF),end=eaveReturns.get(WF?.w.id);

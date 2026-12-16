@@ -369,6 +369,23 @@ const {chromium}=require('playwright')
    })()`),[y,y,y+2,y,y,y,y-.4,y+2,2])
   }
   assert.equal(await run("!!wallBay(W('face2'))"),false)
+  // Curving a bay roof keeps the eaves seated on all three walls.
+  await run(`const t=W('face2').t/2;
+   for(const id of ['face1','face2','face3'])W(id).ht=9;
+   Object.assign(M.roofs[1],{x0:6-t,x1:14+t,y1:29+t,pitch:10,ov:1,th:.75,onLv:0});
+   changed()`)
+  for(const curve of [0,65,100]){
+   const hits=await run(`(()=>{
+    const roof=M.roofs[1];roof.hipCurve=${curve};changed();build3dMain();
+    R3.group.updateMatrixWorld(true);
+    const walls=MESHES(R3.group).filter(m=>m.userData.tag?.kind==='wall');
+    return [[4,28,1,0],[10,31,0,-1],[16,28,-1,0]].map(([x,y,dx,dy])=>{
+     const ray=new THREE.Raycaster(new THREE.Vector3(x,8.95,y),new THREE.Vector3(dx,0,dy));
+     return ray.intersectObjects(walls,false)[0]?.object.userData.tag.id
+    })
+   })()`)
+   assert.deepEqual(hits,['face1','face2','face3'],'walls under hip curve '+curve)
+  }
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
