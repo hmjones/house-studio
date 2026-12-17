@@ -707,7 +707,7 @@ html.dark #insp{background:var(--panel)}
     <button data-m="split" aria-pressed="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.8" y="2.5" width="12.4" height="11" rx="1"/><path d="M8 2.5v11"/></svg>Plan + 3D</button>
   </div>
     <div class="sheettag lvtag" id="lvtag"></div>
-    <div class="empty" id="empty" hidden><div><h2>Start with walls</h2><p>Drag a box and walls go around it. Then click inside with the Room tool to name the space.</p><div class="row"><button class="btn dark" id="startroom">Draw walls</button><button class="btn" id="sample">Open a sample</button></div></div></div>
+    <div class="empty" id="empty" hidden><div><h2>Start with walls</h2><p>Click opposite corners or drag a box to draw walls. Then click inside with the Room tool to name the space.</p><div class="row"><button class="btn dark" id="startroom">Draw walls</button><button class="btn" id="sample">Open a sample</button></div></div></div>
     <div class="hint" id="hint"></div>
     <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><span id="zval">100%</span><button id="zin" aria-label="Zoom in">+</button><button id="zfit" aria-label="Fit plan" title="Fit (F)" style="font-size:12px;width:40px">Fit</button></div>
   </section>
@@ -7528,6 +7528,7 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
 function previewSVG(){let o='';
+ const marker=drag?.type==='wall'&&cursor?wallTip(cursor)||cursor:cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
   o+=`<g pointer-events="none"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${c}" stroke-width="2.2"/><circle cx="${N((A.x+B2.x)/2)}" cy="${N((A.y+B2.y)/2)}" r="3.5" fill="${c}"/></g>`;
   const L=len(w),q1=toS({x:w.a.x+u.x*sv/2,y:w.a.y+u.y*sv/2}),q2=toS({x:w.a.x+u.x*(sv+L)/2,y:w.a.y+u.y*(sv+L)/2});if(!bad){o+=pill(q1.x,q1.y,fmt(sv),true)+pill(q2.x,q2.y,fmt(L-sv),true)}}
@@ -7537,12 +7538,12 @@ function previewSVG(){let o='';
   const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
  if(tool==='wall'&&drag&&drag.type==='wallrect'&&drag.end){const a=drag.start,e=drag.end,x=Math.min(a.x,e.x),y=Math.min(a.y,e.y),w=Math.abs(e.x-a.x),h=Math.abs(e.y-a.y);
   o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.05)" stroke="#1d1e20" stroke-width="${Math.max(2,.5*view.s)}" stroke-linejoin="miter" opacity=".85" pointer-events="none"/>`;const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
- if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[...drag.pts];if(cursor)pts.push(cursor);for(let i=0;i<pts.length-1;i++){const tid=wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
+ if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[...drag.pts];if(marker)pts.push(marker);for(let i=0;i<pts.length-1;i++){const tid=wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
    if(ty&&ty.layers.length>1&&DETAIL()!=='coarse')o+=`<g pointer-events="none"><defs>${i?'':WLDEFS}<mask id="${mid}"><path d="M${PT}Z" fill="#fff"/></mask></defs><path d="M${PT}Z" fill="#fff" stroke="#1d1e20" stroke-width="1.6" stroke-linejoin="miter"/>${wallLayersSVG(w,ty,mid,DETAIL()==='fine')}</g>`;
    else o+=`<path d="M${PT}Z" fill="#1d1e20" pointer-events="none"/>`}
-  if(cursor&&pts.length>1){const a=pts[pts.length-2],c=toS({x:(a.x+cursor.x)/2,y:(a.y+cursor.y)/2});o+=pill(c.x,c.y-22,fmt(Math.hypot(cursor.x-a.x,cursor.y-a.y)),true)}}
- {const G=(drag&&drag.type==='end'&&drag.al)?drag.al:(cursor&&cursor.al&&tool==='wall'?{p:cursor,al:cursor.al}:null);if(G){const Q=toS(G.p);for(const e of G.al){const E=toS(e);o+=`<g pointer-events="none"><line x1="${N(E.x)}" y1="${N(E.y)}" x2="${N(Q.x)}" y2="${N(Q.y)}" stroke="#2f55d4" stroke-width="1.2" stroke-dasharray="5 4"/><path d="M${N(E.x-5)} ${N(E.y-5)}L${N(E.x+5)} ${N(E.y+5)}M${N(E.x-5)} ${N(E.y+5)}L${N(E.x+5)} ${N(E.y-5)}" stroke="#2f55d4" stroke-width="1.6"/></g>`}}}
- if(cursor&&(tool==='wall'||tool==='room'||tool==='porch'||tool==='roof')){const S=toS(cursor);o+=`<g pointer-events="none"><circle cx="${N(S.x)}" cy="${N(S.y)}" r="${cursor.end?7:4}" fill="${cursor.end?'none':'#2f55d4'}" stroke="#2f55d4" stroke-width="1.5"/></g>`}
+  if(cursor&&pts.length>1){const [a,b]=pts,c=toS({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),d=Math.hypot(b.x-a.x,b.y-a.y);if(d>EPS||drag.text)o+=pill(c.x,c.y-22,drag.text?esc(drag.text):fmt(d),true)}}
+ {const G=(drag&&drag.type==='end'&&drag.al)?drag.al:(marker?.al&&tool==='wall'?{p:marker,al:marker.al}:null);if(G){const Q=toS(G.p);for(const e of G.al){const E=toS(e);o+=`<g pointer-events="none"><line x1="${N(E.x)}" y1="${N(E.y)}" x2="${N(Q.x)}" y2="${N(Q.y)}" stroke="#2f55d4" stroke-width="1.2" stroke-dasharray="5 4"/><path d="M${N(E.x-5)} ${N(E.y-5)}L${N(E.x+5)} ${N(E.y+5)}M${N(E.x-5)} ${N(E.y+5)}L${N(E.x+5)} ${N(E.y-5)}" stroke="#2f55d4" stroke-width="1.6"/></g>`}}}
+ if(cursor&&(tool==='wall'||tool==='room'||tool==='porch'||tool==='roof')){const S=toS(marker);o+=`<g pointer-events="none"><circle cx="${N(S.x)}" cy="${N(S.y)}" r="${marker.end?7:4}" fill="${marker.end?'none':'#2f55d4'}" stroke="#2f55d4" stroke-width="1.5"/></g>`}
  return o}
 
 function drawPreview(){const w=svg.querySelector(':scope>#panwrap'),ov=w&&w.querySelector('#ovl');if(!ov||!DRAWN)return draw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;let h='';try{h=previewSVG()}finally{Object.assign(view,live)}
@@ -7698,7 +7699,7 @@ const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pi
  roof:'Click a room for a roof fit to it, or drag over the walls for one of any size · it snaps to the outside corners',
  pan:'Drag to move around the plan · scroll to zoom · <kbd>F</kbd> fits the house', dormer:'Click a sloped roof face in the 3D view to add a dormer · it faces downhill and is sized by its window',
  cab:'Pick a cabinet in the panel, then move along a wall and click to place it · it stops at corners, doors and the cabinets beside it',
- wall:'Click to start, click to add corners · <kbd>Shift</kbd> locks to 90° · <kbd>Enter</kbd> or double-click to finish',
+ wall:'Click each point · Type length + <kbd>Enter</kbd> · <kbd>Shift</kbd> locks to 90° · <kbd>Esc</kbd> to finish',
  garage:'Click a clear stretch of wall to place a garage door · Esc to cancel',
  door:'Hover a wall, on the plan or in 3D, and click to place a door · it slides clear of other openings · flip its swing in the panel',bath:'Pick a fixture in the panel, then click inside a room near the wall it backs onto · drag a selected fixture to move it',window:'Hover a wall, on the plan or in 3D, and click to place a window · it slides clear of other openings',gvent:'Move up or down a gable wall · click to place under the peak',opening:'Hover a wall, on the plan or in 3D, and click to place a cased opening'};
 const default3dHint=$('#vcap').textContent;
@@ -7734,7 +7735,7 @@ function setHint(){
  if(tool==='select'&&!joinFrom&&$('#app').classList.contains('m-3d')){
   $('#hint').innerHTML='<kbd>Shift</kbd>-drag a box to select · drag a selection to move · drag empty space to orbit';return
  }
- $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Drag a box and walls go around it · sides on an existing wall reuse it':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
+ $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Click opposite corners or drag a box · Existing walls are reused':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t,refresh=true){
  if(whole3D()&&t!==tool){
@@ -7758,7 +7759,33 @@ document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.
 
 /* ------------------------------------------------------------------ pointer */
 const local=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
-let before=null,lastClick=0;
+// A short press anchors a point. A drag can place the first segment
+// in one gesture. Subsequent clicks continue from the last placed wall.
+function startWall(q,press){
+ cursor=q;drag={type:'wall',pts:[{x:q.x,y:q.y}],press,text:''};drawPreview()
+}
+function wallTip(q){
+ const a=drag.pts[0],s=drag.text;
+ if(!s)return q;
+ const v=/^\d+[- ]\d+(?:\.\d+)?$/.test(s.trim())?parseLen(s):tdParse(s)?.v;
+ const d=Math.hypot(q.x-a.x,q.y-a.y);
+ if(!Number.isFinite(v)||v<=.25||/\/\s*0+\s*"?$/.test(s)||d<EPS)return null;
+ return {x:a.x+(q.x-a.x)*v/d,y:a.y+(q.y-a.y)*v/d}
+}
+function placeWall(q,chain){
+ const a=drag.pts[0],tip=wallTip(q);
+ if(!tip){toast('Point along the wall and enter a length over 3 inches');return}
+ if(Math.hypot(tip.x-a.x,tip.y-a.y)<=.25)return finishWall();
+ const first=drag.first||a,closed=drag.first&&Math.hypot(first.x-tip.x,first.y-tip.y)<EPS;
+ const b=closed?first:{x:tip.x,y:tip.y},prior=snapshot();
+ ENCL=null;
+ const type=wallTypeFor(a,b);
+ addWallSeg(a,b,WT(type)?wtThick(WT(type)):.5,type);
+ drag=null;cursor=null;
+ commit(prior);
+ if(chain&&!closed){startWall(b);drag.first=first}
+ else drawPreview()
+}
 /* right-drag pans: the menu only opens for a right click that did not move. Windows sends the menu event on release, after any drag; macOS sends it on press, so there it waits for the release */
 {let RD=null,replay=false;const onView=t=>t&&t.closest&&t.closest('svg,canvas')&&!t.closest('.pbi,#insp');
  window.addEventListener('pointerdown',e=>{if(e.button===2)RD={x:e.clientX,y:e.clientY,moved:false,down:true,pend:null}},true);
@@ -7767,7 +7794,7 @@ let before=null,lastClick=0;
  window.addEventListener('contextmenu',e=>{if(replay||!RD||!onView(e.target))return;if(RD.moved){e.preventDefault();e.stopImmediatePropagation();if(!RD.down)RD=null;return}if(RD.down){e.preventDefault();e.stopImmediatePropagation();RD.pend={t:e.target,x:e.clientX,y:e.clientY}}},true)}
 svg.addEventListener('contextmenu',e=>{e.preventDefault();const t=e.target,d=t.dataset||{};const tag=d.roof?{kind:'roof',id:d.roof}:d.wall?{kind:'wall',id:d.wall}:d.open?{kind:'opening',id:d.open}:d.room?{kind:'room',id:d.room}:d.post?{kind:'post',id:d.post}:d.chim?{kind:'chim',id:d.chim}:d.cab?{kind:'cab',id:d.cab}:null;ctxMenu(e.clientX,e.clientY,ctxFor(tag))});
 svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p=toW(L.x,L.y);svg.setPointerCapture(e.pointerId);
- if(e.button===1||spaceDown||(e.button===0&&tool==='pan')||(e.button===0&&e.altKey&&tool==='select')){drag={type:'pan',x:L.x,y:L.y,tx:view.tx,ty:view.ty};return}
+ if(e.button===1||spaceDown||(e.button===0&&tool==='pan')||(e.button===0&&e.altKey&&tool==='select')){drag={type:'pan',x:L.x,y:L.y,tx:view.tx,ty:view.ty,resume:tool==='wall'?drag:null};return}
  if(e.button!==0)return;
  if(tool==='select'){
   const dmg=e.target.closest('[data-dim]');if(dmg){const id=dmg.dataset.dim,was=sel&&sel.kind==='dim'&&sel.id===id;sel={kind:'dim',id};if(was&&DMN(id))drag={type:'dimmove',id,before:snapshot(),moved:false};changedSel();return}
@@ -7802,12 +7829,17 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
    if(!along){c.w=dep;c.d=wid}const s0=Math.max(wid/2,Math.min(len(w)-wid/2,Math.round(hit.s*2)/2)),k=xs*(w.t/2+dep/2);c.x=w.a.x+u.x*s0+n.x*k;c.y=w.a.y+u.y*s0+n.y*k}}CHIMS().push(c);sel={kind:'chim',id:c.id};commit(b);setTool('select');return}
  if(tool==='roof'&&TOPT.roof.mode==='walls'){const h=wallAt(p,Math.max(.6,10/view.s));if(h){if(RPICK.has(h.w.id))RPICK.delete(h.w.id);else RPICK.add(h.w.id)}renderInsp();draw();return}
  if(tool==='roof'){drag={type:'roofdraw',start:snapRoof(p),end:null};return}
- if(tool==='wall'&&WALLMODE==='rect'){drag={type:'wallrect',start:snap(p),end:null};return}
- if(tool==='wall'){const q=snap(p,drag&&drag.pts?drag.pts[drag.pts.length-1]:null,e.shiftKey);const now=Date.now();
-  if(!drag){before=snapshot();drag={type:'wall',pts:[q]};return}
-  const first=drag.pts[0];if(drag.pts.length>2&&Math.hypot(q.x-first.x,q.y-first.y)<EPS){drag.pts.push(first);finishWall();return}
-  if(now-lastClick<300||Math.hypot(q.x-drag.pts[drag.pts.length-1].x,q.y-drag.pts[drag.pts.length-1].y)<EPS){finishWall();return}
-  lastClick=now;drag.pts.push(q);drawPreview();return}
+ if(tool==='wall'){
+  if(WALLMODE==='rect'){
+   if(drag?.type==='wallrect'){drag.end=cursor=snap(p);drag.confirm=true}
+   else drag={type:'wallrect',start:snap(p),press:L,end:null};
+   return drawPreview()
+  }
+  const q=snap(p,drag?.pts?.[0],e.shiftKey);
+  if(drag?.type==='wall')placeWall(q,true);
+  else startWall(q,L);
+  return
+ }
  if(tool==='split'){const g=splitAt(p);if(!g){toast('Click on a wall to split it');return}if(g.bad){toast(g.bad);return}const b=snapshot(),w2=splitWall(g.w,g.s);sel={kind:'wall',id:w2.id};splitHover=null;commit(b);toast(`Split into ${fmt(g.s)} and ${fmt(len(w2))}`);return}
  if(tool==='light'){const g=lightPlace(p,LTOOL.type,LTOOL.size);if(!g){toast('Click an outside wall to hang a light');return}const b=snapshot();const l=addLight(g);sel={kind:'light',id:l.id};commit(b);lightGhost=null;return}
  if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};commit(b);furnGhost=null;return}
@@ -7954,7 +7986,16 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  const t=e.target;const h=t.dataset?.wall?{kind:'wall',id:t.dataset.wall}:t.dataset?.gable?{kind:'gable',id:t.dataset.gable}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});
 svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='fdNew'||drag.type==='fdEdit')return fdDrawEnd();
- if(drag.type==='wallrect'){const a=drag.start,q=drag.end;drag=null;if(!q||Math.abs(q.x-a.x)<1||Math.abs(q.y-a.y)<1){toast('Drag a box: walls go around it, at least 1 ft each way');return draw()}const b=snapshot(),n0=M.walls.length,x0=Math.min(a.x,q.x),y0=Math.min(a.y,q.y),x1=Math.max(a.x,q.x),y1=Math.max(a.y,q.y);
+ if(drag.type==='wall'||drag.type==='wallrect'){
+  if(e.button!==0||(!drag.press&&!drag.confirm))return;
+  const L=local(e),start=drag.press;
+  drag.press=null;
+  if(start&&Math.hypot(L.x-start.x,L.y-start.y)<5)return;
+  const q=snap(toW(L.x,L.y),drag.pts?.[0],e.shiftKey);
+  if(drag.type==='wall')return placeWall(q,false);
+  drag.end=q
+ }
+ if(drag.type==='wallrect'){const a=drag.start,q=drag.end;drag=null;if(!q||Math.abs(q.x-a.x)<1||Math.abs(q.y-a.y)<1){toast('Choose corners at least 1 ft apart in each direction');return draw()}const b=snapshot(),n0=M.walls.length,x0=Math.min(a.x,q.x),y0=Math.min(a.y,q.y),x1=Math.max(a.x,q.x),y1=Math.max(a.y,q.y);
   /* sides that land on a wall already there are skipped, so a box drawn against the house reuses its wall */
   ENCL=null;const SD=[[{x:x0,y:y0},{x:x1,y:y0}],[{x:x1,y:y0},{x:x1,y:y1}],[{x:x1,y:y1},{x:x0,y:y1}],[{x:x0,y:y1},{x:x0,y:y0}]].map(([A,B])=>[A,B,wallTypeFor(A,B)]);for(const[A,B,ty]of SD)addWallSeg(A,B,WT(ty)?wtThick(WT(ty)):.5,ty)
   const nw=M.walls.length-n0;commit(b);toast(nw?`${nw} wall${nw>1?'s':''} added · click inside with the Room tool to make it a room`:'Every side already has a wall');return}
@@ -7972,17 +8013,30 @@ svg.addEventListener('pointerup',e=>{if(!drag)return;
   const b=snapshot(),sc={id:uid('sc'),name:secNextName(),a:{x:a.x,y:a.y},b:{x:q.x,y:q.y},flip:false},rm=fdnView?null:secRoomAt(sc.a,sc.b);if(rm){sc.room=rm.id;sc.li=curLv;const d0=secLive(sc).depth,d1=secLive({...sc,flip:true}).depth;if(d1>d0)sc.flip=true}SECS().push(sc);/* inside a room it looks across the room */commit(b);setTool('select');sel={kind:'section',id:sc.id};changedSel();toast(sc.name+(rm?` placed inside ${rm.name||'the room'}, cropped to it`:' placed')+' · double-click it, or pick it in the browser, to open the view');return}
  if(drag.type==='secend'||drag.type==='secmove'){const b=drag.before,mv=drag.moved;drag=null;if(mv)commit(b);else draw();return}
  if(drag.type==='fdMove'||drag.type==='cusize'||drag.type==='end'||drag.type==='open'||drag.type==='cabend'||drag.type==='cabmove'||drag.type==='cgmove'||drag.type==='cabrot'||drag.type==='cgrot'||drag.type==='oend'||drag.type==='dmove'||drag.type==='objmove'||drag.type==='dimmove'||drag.type==='gird'||drag.type==='notemove'||drag.type==='sepmove'||drag.type==='redge'||drag.type==='pedge'||drag.type==='pstep'||drag.type==='pwrap'||drag.type==='fixmove'||drag.type==='dpart'||drag.type==='furnmove'||drag.type==='lightmove'){const b=drag.before,mv=drag.moved!==false;drag=null;if(mv)commit(b);else draw();return}
- if(drag.type==='pan'){const d=drag;drag=null;const mv=Math.hypot(view.tx-d.tx,view.ty-d.ty);if(svg.style.transform){svg.style.transform='';viewFast()}if(d.soft&&mv<4){sel=null;changedSel()}return}});
+ if(drag.type==='pan'){const d=drag;drag=d.resume||null;const mv=Math.hypot(view.tx-d.tx,view.ty-d.ty);if(svg.style.transform){svg.style.transform='';viewFast()}if(d.soft&&mv<4){sel=null;changedSel()}return}});
 svg.addEventListener('dblclick',e=>{if(tool==='wall'&&drag)return finishWall();const sg=e.target.closest&&e.target.closest('[data-sec]');if(sg&&SECN(sg.dataset.sec))elevOpen('sec:'+sg.dataset.sec);const ig=e.target.closest&&e.target.closest('[data-iel]');if(ig){const v=IELS().find(x=>x.g===ig.dataset.iel);if(v)elevOpen('sec:'+v.id)}});
 svg.addEventListener('pointerleave',()=>{fdHover=null;cursor=null;ghost=null;cabGhost=null;dormGhost=null;hover=null;if(!drag)draw()});
 svg.addEventListener('wheel',e=>{e.preventDefault();if(WP&&(e.ctrlKey||e.metaKey||!(Math.abs(e.deltaX)>0||e.shiftKey)))settlePan();const L=local(e);if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*.012),L.x,L.y);else if(Math.abs(e.deltaX)>0||e.shiftKey){wheelPan(-e.deltaX,-e.deltaY)}else zoomAt(Math.exp(-e.deltaY*.0018),L.x,L.y)},{passive:false});
-function finishWall(){if(!drag||drag.type!=='wall')return;const pts=drag.pts,b=before;drag=null;cursor=null;
- ENCL=null;const TYS=pts.slice(1).map((c,i)=>wallTypeFor(pts[i],c));for(let i=0;i<pts.length-1;i++){const a=pts[i],c=pts[i+1],ty=TYS[i];if(Math.hypot(c.x-a.x,c.y-a.y)>.25)addWallSeg(a,c,(WT(ty)?wtThick(WT(ty)):.5),ty)}commit(b||snapshot());drawPreview()}
+function finishWall(){
+ if(drag?.type!=='wall')return;
+ drag=null;cursor=null;drawPreview()
+}
 
 /* ------------------------------------------------------------------ keys */
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+ if(drag?.type==='wall'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  const key=e.key;
+  if(key==='Enter'&&drag.text){
+   e.preventDefault();if(cursor)placeWall(cursor,true);return
+  }
+  if(/^[0-9.]$/.test(key)||drag.text&&/^[ '"\/-]$/.test(key)||key==='Backspace'){
+   e.preventDefault();
+   drag.text=key==='Backspace'?drag.text.slice(0,-1):(drag.text+key).slice(0,24);
+   return drawPreview()
+  }
+ }
  if(e.code==='Space'){spaceDown=true;svg.style.cursor='grab';e.preventDefault();return}
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(tool==='wall'){drag=null;cursor=null;drawPreview()}e.shiftKey?redo():undo();return}
  if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&sel){
   const key=e.key.toLowerCase(),dm=selectedDormer(sel);
   if(dm&&key==='d'){e.preventDefault();if(!e.repeat)duplicateDormer(dm);return}
@@ -8005,7 +8059,7 @@ document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document
  if(k==='escape'&&fdnView&&(drag?.type==='fdEdit'||drag?.type==='fdMove'||drag?.type==='gird')){
   M=JSON.parse(drag.before);drag=null;changed();return
  }
- if(k==='escape'){if(dimD){dimD=null;draw();return}if(joinFrom){joinFrom=null;setHint();draw();return}if(drag&&drag.type==='wall')finishWall();else{sel=null;setTool('select');changedSel()}return}
+ if(k==='escape'){if(dimD){dimD=null;draw();return}if(joinFrom){joinFrom=null;setHint();draw();return}if(drag?.type==='wallrect'){drag=null;cursor=null;drawPreview()}else if(drag&&drag.type==='wall')finishWall();else{sel=null;setTool('select');changedSel()}return}
  if(k==='enter'&&drag&&drag.type==='wall'){finishWall();return}
  if(k==='enter'&&tool==='roof'&&RPICK.size){e.preventDefault();roofFromPicks();return}
  if(k==='enter'&&dimD&&dimD.pts&&dimD.pts.length>1&&dimD.p){e.preventDefault();dimPlace(dimD.p);return}
@@ -10007,7 +10061,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#del').onclick=delSel;return}
  if(!sel&&tool==='cab')return cuToolInsp();
  if(!sel&&tool!=='select'&&tool!=='pan'&&toolInsp())return;
- if(!sel&&tool==='wall'){insp.innerHTML=`<h4>Walls</h4><div class="sub">${WALLMODE==='rect'?'Drag a box and walls go around it':'Click to start, click each corner, double-click to finish'}</div>
+ if(!sel&&tool==='wall'){insp.innerHTML=`<h4>Walls</h4><div class="sub">${WALLMODE==='rect'?'Click opposite corners or drag a box':'Click each corner or drag a single wall. Double-click or press Esc to finish.'}</div>
   <div class="f"><label>Draw</label>${segHTML('wmode',[['line','Line by line'],['rect','Rectangle']],WALLMODE)}</div>
   <div class="f"><label>Type</label>${segHTML('wauto',[['auto','Automatic'],...WTS().map(t=>[t.id,esc(t.name)])],WALLAUTO?'auto':curWallType)}</div>
   ${WALLAUTO?`<p class="note" style="color:var(--mut)">Walls with the house on both sides become inside partitions. The rest are outside walls. Pick a type to use it for every wall instead.</p>`:''}
