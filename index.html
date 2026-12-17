@@ -14071,30 +14071,43 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   for(const axis of ['x','y']){
    const cross=axis==='x'?'y':'x',size=axis==='x'?'w':'h';
    const edge=v=>{
-    let reach=pos[cross],d=0;
+    let reach=pos[cross];
     for(const s of spans)if(s.axis===axis&&Math.abs(v-s.c)<=s.t/2+.1&&s.lo<=reach+s.t+.1&&s.hi>reach){
-     reach=s.hi;d=s.d;if(reach>=end[cross]-s.t-.1)return d
+     reach=s.hi;
+     if(reach<end[cross]-s.t-.1)continue;
+     if(roof&&rect.onLv===curLv+1&&!levelArr(curLv+1,'walls').some(w=>isExtW(w)&&
+       [w.a,w.b].every(p=>Math.abs(p[axis]-s.c)<.01&&p[cross]>=pos[cross]-s.t&&p[cross]<=end[cross]+s.t)))return null;
+     return s
     }
-    return 0
+    return null
    };
-   const a=edge(pos[axis]),b=edge(end[axis]);
+   const first=edge(pos[axis]),last=edge(end[axis]),a=first?.d||0,b=last?.d||0;
    if(!a&&!b)continue;
    if(b<a&&end[axis]-pos[axis]+b-a<(roof?3:2))return false;
-   if(roof){rect[axis+'0']+=a;rect[axis+'1']+=b}
+   if(roof){
+    // Moving a run of walls uses the same eave attachments as a single
+    // wall drag. Only follow an upper roof when its bearing wall matches.
+    const upper=(rect.onLv||0)>curLv;
+    for(const [key,run] of [[axis+'0',first],[axis+'1',last]]){
+     if(!run)continue;
+     if(upper||a!==b)followEave(rect,key,rect[key],run.d,run.c,pos[cross]-run.t,end[cross]+run.t);
+     rect[key]+=run.d
+    }
+   }
    else{rect[axis]+=a;rect[size]+=b-a;if(rect.seed&&a===b)rect.seed[axis]+=a}
   }
   return true
  }
  spans.sort((a,b)=>a.lo-b.lo);
  for(const r of M.rooms.flatMap(RRECTS))if(!follow(r,false))return 'That would make a room too small';
- for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===curLv&&!roofs.has(r.id)){
+ for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){
   const {x0,y0,x1,y1}=r;
   if(!follow(r,true))return 'That would make a roof too small';
   // Only a translation carries the ridge and dormers. A single moving
   // eave resizes the roof and leaves the other edges anchored.
   const tx=Math.abs((r.x0-x0)-(r.x1-x1))<EPS?r.x0-x0:0;
   const ty=Math.abs((r.y0-y0)-(r.y1-y1))<EPS?r.y0-y0:0;
-  if(tx||ty){shiftRoofDetails(r,tx,ty);roofs.add(r.id)}
+  if((tx||ty)&&(r.onLv||0)===curLv){shiftRoofDetails(r,tx,ty);roofs.add(r.id)}
  }
  JK=null;ENCL=null;
  return ''
@@ -14121,9 +14134,11 @@ function moveItems(items,dx,dy){
  // track their lower wall on commit, so their roofs must follow too.
  for(const r of M.roofs)if(followsWalls(r,wallIds))roofs.add(r.id);
  for(const id of roofs)translateRoof(RF(id),dx,dy);
+ const originalDormers=new Map(dormers.filter(Boolean).map(d=>[d,{x:d.x,y:d.y}]));
  let moved=!!roofs.size;
  try{
-  for(const [i,list] of levels){
+  // Resolve explicitly selected upper walls before inferring movement from below.
+  for(const [i,list] of [...levels].sort(([a],[b])=>b-a)){
    bindLevel(i);
    const result=moveLevelItems(list,dx,dy,roofs);
    if(result)return result;
@@ -14140,7 +14155,7 @@ function moveItems(items,dx,dy){
   }
  }
  const free=dormers.filter(d=>d&&!roofs.has(d.roof));
- for(const d of free){d.x+=dx;d.y+=dy;moved=true}
+ for(const d of free){const p=originalDormers.get(d);d.x=p.x+dx;d.y=p.y+dy;moved=true}
  if(free.some(d=>!dormerOK(d)))return 'Keep the dormers on their roof and clear of each other';
  return moved?'':'These items move along their wall'
 }

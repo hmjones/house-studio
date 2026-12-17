@@ -204,6 +204,24 @@ const {chromium}=require('playwright')
   assert.deepEqual(await garageState(),start)
   await page.keyboard.press('Control+z')
   assert.equal(await run("levelArr(1,'walls')[0].a.x"),-40)
+  // Two lower segments carry one unlinked upper wall with a raised plate.
+  await run(`setMode('plan');M=blankModel();curLv=0;sel=null;ensureTypes();
+   addRoom(-16,-10,32,20,'House',.6);
+   for(const w of M.walls)w.type='wt-lap';
+   splitWall(M.walls[0],16);stashActive();
+   LVL().push({name:'Level 2',z:11,h:3,walls:[],openings:[],rooms:[],cabs:[],stk:4});
+   switchLevel(1);addWallSeg({x:-16,y:-10},{x:16,y:-10},.6,'wt-lap');M.walls[0].ht=4;
+   switchLevel(0);
+   const roof=Object.assign(addRoofRect(-16.3,-10.3,16.3,10.3,'gable'),{onLv:1,ridge:'x'});
+   M.dormers=[-10,0,10].map(x=>({id:uid('m'),roof:roof.id,x,y:-10.3,wall:true,type:'shed',pitch:6,w:3,h:5}));
+   changed();pickItems(M.walls.filter(w=>w.a.y===-10&&w.b.y===-10).map(w=>({kind:'wall',id:w.id})))`)
+  const rear=()=>run(`(()=>{const r=M.roofs[0];return [levelArr(1,'walls')[0].a.y,r.y0,r.y1,
+   gableTop(r,roofBase(r),r.y0)-r.th,...M.dormers.map(d=>d.y)].map(n=>+n.toFixed(4))})()`)
+  const initialRear=await rear()
+  for(let i=0;i<2;i++)await page.keyboard.press('Shift+ArrowUp')
+  assert.deepEqual(await rear(),[-11,-11.3,10.3,15,-11.3,-11.3,-11.3])
+  for(let i=0;i<2;i++)await page.keyboard.press('Control+z')
+  assert.deepEqual(await rear(),initialRear)
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}
