@@ -707,7 +707,7 @@ html.dark #insp{background:var(--panel)}
     <button data-m="split" aria-pressed="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.8" y="2.5" width="12.4" height="11" rx="1"/><path d="M8 2.5v11"/></svg>Plan + 3D</button>
   </div>
     <div class="sheettag lvtag" id="lvtag"></div>
-    <div class="empty" id="empty" hidden><div><h2>Start with walls</h2><p>Click opposite corners or drag a box to draw walls. Then click inside with the Room tool to name the space.</p><div class="row"><button class="btn dark" id="startroom">Draw walls</button><button class="btn" id="sample">Open a sample</button></div></div></div>
+    <div class="empty" id="empty" hidden><div><h2>Start with walls</h2><p>Click each corner to draw walls. Press Esc to finish. Then click inside with the Room tool to name the space.</p><div class="row"><button class="btn dark" id="startroom">Draw walls</button><button class="btn" id="sample">Open a sample</button></div></div></div>
     <div class="hint" id="hint"></div>
     <div class="zoom"><button id="zout" aria-label="Zoom out">−</button><span id="zval">100%</span><button id="zin" aria-label="Zoom in">+</button><button id="zfit" aria-label="Fit plan" title="Fit (F)" style="font-size:12px;width:40px">Fit</button></div>
   </section>
@@ -1646,7 +1646,7 @@ function WTS(){
 }
 const WT=id=>WTS().find(t=>t.id===id);
 const wtThick=t=>t.layers.reduce((s,l)=>s+(+l.t||0),0)/12;
-let curWallType='wt-lap',WALLMODE='line',WALLAUTO=true;
+let curWallType='wt-lap',WALLAUTO=true;
 /* Automatic wall type: a wall with the house on both sides is an inside partition, anything else is an outside wall */
 function wallTypeFor(a,b){if(!WALLAUTO)return curWallType;const L=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=-(b.y-a.y)/L,ny=(b.x-a.x)/L,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
  const inside=[1,-1].every(sg=>{try{return enclosed(mx+nx*1.5*sg,my+ny*1.5*sg)}catch(e){return false}}),ct=WT(curWallType);
@@ -5431,23 +5431,23 @@ function fit(){if(window.SV&&SV.kind==='elev')return elevFit();const b0=withPlan
 function zoomAt(f,cx,cy){const p=toW(cx,cy);view.s=Math.max(3,Math.min(90,view.s*f));view.tx=cx-p.x*view.s;view.ty=cy-p.y*view.s;viewFast()}
 
 /* ------------------------------------------------------------------ snapping */
-function snap(p,from,free,skip){const q=snap0(p,from,free,skip);if(q.end)return q;
+function snap(p,from,free,skip,scale=view.s){const q=snap0(p,from,free,skip,scale);if(q.end)return q;
  /* dormer walls are not ordinary walls, so a wall run up to one stops on its centerline and the corner closes cleanly */
  let DW=[];try{DW=typeof dormerPieces==='function'&&DORS().length?dormerPieces().filter(pc=>pc.w&&!pc.win&&!pc.corner&&!pc.hole).map(pc=>pc.w):[]}catch(e){}
- let best=null,bd=10/view.s;for(const w of DW){const L=len(w);if(L<.1)continue;const u=dir(w),cx=(x,y)=>(x-w.a.x)*u.x+(y-w.a.y)*u.y,ny=(x,y)=>(x-w.a.x)*-u.y+(y-w.a.y)*u.x;
+ let best=null,bd=10/scale;for(const w of DW){const L=len(w);if(L<.1)continue;const u=dir(w),cx=(x,y)=>(x-w.a.x)*u.x+(y-w.a.y)*u.y,ny=(x,y)=>(x-w.a.x)*-u.y+(y-w.a.y)*u.x;
   for(const e of[w.a,w.b]){const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<bd){bd=d;best={x:e.x,y:e.y,end:true}}}
-  const dn=Math.abs(ny(p.x,p.y));if(dn>w.t/2+10/view.s)continue;let P;
+  const dn=Math.abs(ny(p.x,p.y));if(dn>w.t/2+10/scale)continue;let P;
   if(from){const vx=q.x-from.x,vy=q.y-from.y,den=vx*-u.y+vy*u.x;if(Math.abs(den)<1e-6)continue;const t=-ny(from.x,from.y)/den;P={x:from.x+vx*t,y:from.y+vy*t}}else P={x:p.x-(-u.y)*ny(p.x,p.y),y:p.y-u.x*ny(p.x,p.y)};
   const sp=cx(P.x,P.y);if(sp<-.05||sp>L+.05)continue;const d=Math.max(0,dn-w.t/2);if(d<bd){bd=d;best={x:+P.x.toFixed(4),y:+P.y.toFixed(4),end:true}}}
  return best||q}
-function snap0(p,from,free,skip){let best=null,bd=10/view.s;
+function snap0(p,from,free,skip,scale=view.s){let best=null,bd=10/scale;
  for(const w of [...M.walls,...overlayWalls(planKey())])for(const q of[w.a,w.b]){if(w===skip)continue;const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}
  if(best)return best;
  if(from){let dx=p.x-from.x,dy=p.y-from.y,L=Math.hypot(dx,dy);if(L<EPS)return{...from};let a=Math.atan2(dy,dx);
   const step=free?Math.PI/2:Math.PI/4,sa=Math.round(a/step)*step;if(free||Math.abs(sa-a)<.14)a=sa;const q0={x:from.x+Math.cos(a)*L,y:from.y+Math.sin(a)*L};L=Math.round(L*2)/2;const q={x:from.x+Math.cos(a)*L,y:from.y+Math.sin(a)*L};
   /* running straight along an axis: line the end up with the end of a wall alongside, and say so */
-  const ca=Math.abs(Math.cos(a)),sn=Math.abs(Math.sin(a));if(ca<1e-6||sn<1e-6){const k=ca<1e-6?'y':'x',e=alignPt(q0,k,from,skip,12/view.s);if(e){q[k]=e[k];q.al=[{x:e.x,y:e.y}]}}return q}
- const q={x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2},al=[];for(const k of['x','y']){const e=alignPt(p,k,null,skip,10/view.s);if(e){q[k]=e[k];al.push({x:e.x,y:e.y})}}if(al.length)q.al=al;return q}
+  const ca=Math.abs(Math.cos(a)),sn=Math.abs(Math.sin(a));if(ca<1e-6||sn<1e-6){const k=ca<1e-6?'y':'x',e=alignPt(q0,k,from,skip,12/scale);if(e){q[k]=e[k];q.al=[{x:e.x,y:e.y}]}}return q}
+ const q={x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2},al=[];for(const k of['x','y']){const e=alignPt(p,k,null,skip,10/scale);if(e){q[k]=e[k];al.push({x:e.x,y:e.y})}}if(al.length)q.al=al;return q}
 /* the wall end nearest in one coordinate, within reach: what a wall being drawn or stretched lines up with */
 function alignPt(p,k,from,skip,tol){let best=null,bd=tol;const pts=[];for(const w of [...M.walls,...overlayWalls(planKey())]){if(w===skip)continue;pts.push(w.a,w.b)}if(typeof drag!=='undefined'&&drag&&drag.pts)pts.push(...drag.pts);
  for(const e of pts){if(from&&Math.hypot(e.x-from.x,e.y-from.y)<1e-6)continue;const d=Math.abs(e[k]-p[k]);if(d<bd-1e-9||(best&&Math.abs(d-bd)<1e-9&&Math.hypot(e.x-p.x,e.y-p.y)<Math.hypot(best.x-p.x,best.y-p.y))){bd=d;best=e}}return best}
@@ -7536,8 +7536,6 @@ function previewSVG(){let o='';
  else if(drag&&drag.type==='room'&&drag.end){const {x,y,w,h}=porchRectangle(drag.start,drag.end);
   o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.07)" stroke="#2f55d4" stroke-width="${Math.max(2,.5*view.s)}" data-ws="1" stroke-linejoin="miter" opacity=".9"/>`;
   const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
- if(tool==='wall'&&drag&&drag.type==='wallrect'&&drag.end){const a=drag.start,e=drag.end,x=Math.min(a.x,e.x),y=Math.min(a.y,e.y),w=Math.abs(e.x-a.x),h=Math.abs(e.y-a.y);
-  o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.05)" stroke="#1d1e20" stroke-width="${Math.max(2,.5*view.s)}" stroke-linejoin="miter" opacity=".85" pointer-events="none"/>`;const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
  if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[...drag.pts];if(marker)pts.push(marker);for(let i=0;i<pts.length-1;i++){const tid=wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
    if(ty&&ty.layers.length>1&&DETAIL()!=='coarse')o+=`<g pointer-events="none"><defs>${i?'':WLDEFS}<mask id="${mid}"><path d="M${PT}Z" fill="#fff"/></mask></defs><path d="M${PT}Z" fill="#fff" stroke="#1d1e20" stroke-width="1.6" stroke-linejoin="miter"/>${wallLayersSVG(w,ty,mid,DETAIL()==='fine')}</g>`;
    else o+=`<path d="M${PT}Z" fill="#1d1e20" pointer-events="none"/>`}
@@ -7546,7 +7544,7 @@ function previewSVG(){let o='';
  if(cursor&&(tool==='wall'||tool==='room'||tool==='porch'||tool==='roof')){const S=toS(marker);o+=`<g pointer-events="none"><circle cx="${N(S.x)}" cy="${N(S.y)}" r="${marker.end?7:4}" fill="${marker.end?'none':'#2f55d4'}" stroke="#2f55d4" stroke-width="1.5"/></g>`}
  return o}
 
-function drawPreview(){const w=svg.querySelector(':scope>#panwrap'),ov=w&&w.querySelector('#ovl');if(!ov||!DRAWN)return draw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;let h='';try{h=previewSVG()}finally{Object.assign(view,live)}
+function drawPreview(){if(tool==='wall'&&whole3D())return T3.wallPreview?.();const w=svg.querySelector(':scope>#panwrap'),ov=w&&w.querySelector('#ovl');if(!ov||!DRAWN)return draw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;let h='';try{h=previewSVG()}finally{Object.assign(view,live)}
  ov.innerHTML=h;for(const t of ov.querySelectorAll('text')){const x=+t.getAttribute('x')||0,y=(+t.getAttribute('y')||0)-4,g2=document.createElementNS('http://www.w3.org/2000/svg','g');g2.setAttribute('class','ks');g2.style.transformOrigin=`${x}px ${y}px`;const pg=t.closest('g')&&t.closest('g')!==ov?t.closest('g'):t;pg.parentNode.insertBefore(g2,pg);g2.appendChild(pg)}}
 function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;dimSync(FD);const r=STR||(STR=(()=>{const q=stage.getBoundingClientRect();return{left:q.left,top:q.top,width:q.width,height:q.height,x:q.x,y:q.y,right:q.right,bottom:q.bottom}})());let g='';const PR=PRINT;
  // grid
@@ -7718,6 +7716,7 @@ function update3dHint(){
  $('#vcap').hidden=!$('#zoom3').hidden;
  $('#vcap').textContent=mode!=='3d'?`${mode[0].toUpperCase()+mode.slice(1)} elevation, generated from the model`:
   copyingWindow()?windowCopyHint:
+  tool==='wall'?'Click each point · Type a length and press Enter · Shift for square walls · Esc to finish':
   tool==='garage'?HINT.garage:
   tool==='porch'?'Drag from a wall or the floor to the opposite corner · 3 ft minimum · Esc to cancel':
   tool==='dormer'&&PASTE?.type==='dormer'?'Click a clear roof slope to place the dormer copy · Esc to cancel':
@@ -7735,9 +7734,10 @@ function setHint(){
  if(tool==='select'&&!joinFrom&&$('#app').classList.contains('m-3d')){
   $('#hint').innerHTML='<kbd>Shift</kbd>-drag a box to select · drag a selection to move · drag empty space to orbit';return
  }
- $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='wall'&&WALLMODE==='rect'?'Click opposite corners or drag a box · Existing walls are reused':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
+ $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t,refresh=true){
+ if(tool==='wall'||t==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
  if(whole3D()&&t!==tool){
   porchPlane=null;
   if(interiorTool(t)){
@@ -7754,16 +7754,24 @@ function setTool(t,refresh=true){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','wall','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Drawing rooms, walls and roofs happens on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Draw rooms and roofs on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
 const local=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 // A short press anchors a point. A drag can place the first segment
 // in one gesture. Subsequent clicks continue from the last placed wall.
+function releaseWall(e,p,point){
+ if(e.button!==0||!drag.press)return;
+ const start=drag.press;drag.press=null;
+ if(Math.hypot(p.x-start.x,p.y-start.y)<5)return;
+ const q=point();if(q)placeWall(q,false);else finishWall()
+}
 function startWall(q,press){
  cursor=q;drag={type:'wall',pts:[{x:q.x,y:q.y}],press,text:''};drawPreview()
 }
+// The 3D tools also have a local quarter-foot snap for objects.
+const snapWallPoint=snap;
 function wallTip(q){
  const a=drag.pts[0],s=drag.text;
  if(!s)return q;
@@ -7830,11 +7838,6 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(tool==='roof'&&TOPT.roof.mode==='walls'){const h=wallAt(p,Math.max(.6,10/view.s));if(h){if(RPICK.has(h.w.id))RPICK.delete(h.w.id);else RPICK.add(h.w.id)}renderInsp();draw();return}
  if(tool==='roof'){drag={type:'roofdraw',start:snapRoof(p),end:null};return}
  if(tool==='wall'){
-  if(WALLMODE==='rect'){
-   if(drag?.type==='wallrect'){drag.end=cursor=snap(p);drag.confirm=true}
-   else drag={type:'wallrect',start:snap(p),press:L,end:null};
-   return drawPreview()
-  }
   const q=snap(p,drag?.pts?.[0],e.shiftKey);
   if(drag?.type==='wall')placeWall(q,true);
   else startWall(q,L);
@@ -7949,7 +7952,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(tool==='light'){const g=lightPlace(p,LTOOL.type,LTOOL.size);if(JSON.stringify(g)!==JSON.stringify(lightGhost)){lightGhost=g;draw();$('#hint').innerHTML=g?(g.snap?'Snapped beside the door · click to hang it':'Click to hang the light · near a door it snaps beside the casing'):'Point at an outside wall'}return}
  if(tool==='roof'&&TOPT.roof.mode==='walls'){const h=wallAt(p,Math.max(.6,10/view.s)),id=h?h.w.id:null;if(id!==RPH){RPH=id;draw()}return}
  if(tool==='roof'){cursor=snapRoof(p);if(drag&&drag.type==='roofdraw')drag.end=cursor;return draw()}
- if(tool==='wall'){cursor=snap(p,drag&&drag.pts?drag.pts[drag.pts.length-1]:null,e.shiftKey);if(drag&&drag.type==='wallrect')drag.end=cursor;return drawPreview()}
+ if(tool==='wall'){cursor=snap(p,drag&&drag.pts?drag.pts[drag.pts.length-1]:null,e.shiftKey);return drawPreview()}
  if(tool==='window'&&e.target.dataset?.gable){
   const o=planGableWindow(e.target.dataset.gable,p);
   ghost=o?{...o,id:'ghost'}:null;return draw()
@@ -7986,19 +7989,10 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  const t=e.target;const h=t.dataset?.wall?{kind:'wall',id:t.dataset.wall}:t.dataset?.gable?{kind:'gable',id:t.dataset.gable}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});
 svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='fdNew'||drag.type==='fdEdit')return fdDrawEnd();
- if(drag.type==='wall'||drag.type==='wallrect'){
-  if(e.button!==0||(!drag.press&&!drag.confirm))return;
-  const L=local(e),start=drag.press;
-  drag.press=null;
-  if(start&&Math.hypot(L.x-start.x,L.y-start.y)<5)return;
-  const q=snap(toW(L.x,L.y),drag.pts?.[0],e.shiftKey);
-  if(drag.type==='wall')return placeWall(q,false);
-  drag.end=q
+ if(drag.type==='wall'){
+  const L=local(e);
+  return releaseWall(e,L,()=>snap(toW(L.x,L.y),drag.pts[0],e.shiftKey))
  }
- if(drag.type==='wallrect'){const a=drag.start,q=drag.end;drag=null;if(!q||Math.abs(q.x-a.x)<1||Math.abs(q.y-a.y)<1){toast('Choose corners at least 1 ft apart in each direction');return draw()}const b=snapshot(),n0=M.walls.length,x0=Math.min(a.x,q.x),y0=Math.min(a.y,q.y),x1=Math.max(a.x,q.x),y1=Math.max(a.y,q.y);
-  /* sides that land on a wall already there are skipped, so a box drawn against the house reuses its wall */
-  ENCL=null;const SD=[[{x:x0,y:y0},{x:x1,y:y0}],[{x:x1,y:y0},{x:x1,y:y1}],[{x:x1,y:y1},{x:x0,y:y1}],[{x:x0,y:y1},{x:x0,y:y0}]].map(([A,B])=>[A,B,wallTypeFor(A,B)]);for(const[A,B,ty]of SD)addWallSeg(A,B,WT(ty)?wtThick(WT(ty)):.5,ty)
-  const nw=M.walls.length-n0;commit(b);toast(nw?`${nw} wall${nw>1?'s':''} added · click inside with the Room tool to make it a room`:'Every side already has a wall');return}
  if(drag.type==='room'&&!drag.porch&&(!drag.end||(Math.abs(drag.end.x-drag.start.x)<1&&Math.abs(drag.end.y-drag.start.y)<1))){/* a click, not a drag: fill the space the walls close off around it */const at=drag.raw;drag=null;roomClick(at);return}
  if(drag.type==='room'&&!drag.porch&&drag.end){const q=sepLine(drag.start,drag.end);drag=null;if(!q){toast('Drag a little further: a separation line runs at least 1 ft');return draw()}const b=snapshot();SEPS().push(q);sel={kind:'sep',id:q.id};commit(b);toast('Separation line added · click inside each side to make it a room');return}
  if(drag.type==='room'&&drag.end){const drag0p=drag.porch,{x,y,w,h}=porchRectangle(drag.start,drag.end);drag=null;
@@ -8059,7 +8053,7 @@ document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document
  if(k==='escape'&&fdnView&&(drag?.type==='fdEdit'||drag?.type==='fdMove'||drag?.type==='gird')){
   M=JSON.parse(drag.before);drag=null;changed();return
  }
- if(k==='escape'){if(dimD){dimD=null;draw();return}if(joinFrom){joinFrom=null;setHint();draw();return}if(drag?.type==='wallrect'){drag=null;cursor=null;drawPreview()}else if(drag&&drag.type==='wall')finishWall();else{sel=null;setTool('select');changedSel()}return}
+ if(k==='escape'){if(dimD){dimD=null;draw();return}if(joinFrom){joinFrom=null;setHint();draw();return}if(drag?.type==='wall')finishWall();else{sel=null;setTool('select');changedSel()}return}
  if(k==='enter'&&drag&&drag.type==='wall'){finishWall();return}
  if(k==='enter'&&tool==='roof'&&RPICK.size){e.preventDefault();roofFromPicks();return}
  if(k==='enter'&&dimD&&dimD.pts&&dimD.pts.length>1&&dimD.p){e.preventDefault();dimPlace(dimD.p);return}
@@ -10061,12 +10055,15 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#del').onclick=delSel;return}
  if(!sel&&tool==='cab')return cuToolInsp();
  if(!sel&&tool!=='select'&&tool!=='pan'&&toolInsp())return;
- if(!sel&&tool==='wall'){insp.innerHTML=`<h4>Walls</h4><div class="sub">${WALLMODE==='rect'?'Click opposite corners or drag a box':'Click each corner or drag a single wall. Double-click or press Esc to finish.'}</div>
-  <div class="f"><label>Draw</label>${segHTML('wmode',[['line','Line by line'],['rect','Rectangle']],WALLMODE)}</div>
+ if(!sel&&tool==='wall'){insp.innerHTML=`<h4>Walls</h4><div class="sub">Click each corner or drag a single wall. Point and type a length, then press Enter. Double-click or press Esc to finish.</div>
   <div class="f"><label>Type</label>${segHTML('wauto',[['auto','Automatic'],...WTS().map(t=>[t.id,esc(t.name)])],WALLAUTO?'auto':curWallType)}</div>
   ${WALLAUTO?`<p class="note" style="color:var(--mut)">Walls with the house on both sides become inside partitions. The rest are outside walls. Pick a type to use it for every wall instead.</p>`:''}
-  ${WALLMODE==='rect'?`<p class="note" style="color:var(--mut)">Sides that land on a wall already there reuse it. Draw a box against the house for an addition, or inside it for a closet or bath.</p>`:''}`;
-  for(const[id,fn]of[['wmode',v=>{WALLMODE=v}],['wauto',v=>{if(v==='auto')WALLAUTO=true;else{WALLAUTO=false;curWallType=v}}]]){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;fn(v);drag=null;setHint();renderInsp();draw()}}return}
+  `;
+  $('#wauto').onclick=e=>{
+   const v=e.target.dataset.v;if(v===undefined)return;
+   WALLAUTO=v==='auto';if(!WALLAUTO)curWallType=v;
+   setHint();renderInsp();draw();drawPreview()
+  };return}
  if(!sel&&tool==='light'){
   insp.innerHTML=lightPanel(LTOOL,false);bindLightPanel(LTOOL,false);return
  }
@@ -12950,7 +12947,7 @@ function stashActive(){const L=LVL()[curLv];L.h=M.wallH;for(const k of LKEYS)L[k
 const whole3D=()=>$('#app').classList.contains('m-3d');
 let planReturn=null,porchPlane=null;
 const cutFloor=()=>view3.cut?Math.min(planLevels().length-1,levelAtHeight(view3.cutH??4)):0;
-const interiorTool=t=>t==='cab'||t==='ilight';
+const interiorTool=t=>t==='cab'||t==='ilight'||t==='wall';
 function bindLevel(i){
  if(i===curLv||!LVL()[i])return;
  stashActive();const L=LVL()[i];
@@ -12959,6 +12956,7 @@ function bindLevel(i){
 }
 function planIndex(){return planReturn?.pid===PID&&planLevels()[planReturn.i]?planReturn.i:Math.min(curLv,planLevels().length-1)}
 function editLevel(i){
+ if(tool==='wall'&&i!==curLv){drag=null;cursor=null;T3.wallPreview?.()}
  if(i===curLv||!LVL()[i])return;
  if(!whole3D()){switchLevel(i);return}
  planReturn={pid:PID,i:planIndex()};bindLevel(i)
@@ -13251,7 +13249,7 @@ function pmRename(){const inp=$('#pname'),bt=$('#pbtn');inp.value=M.name||'Untit
 $('#undo').onclick=undo;$('#redo').onclick=redo;
 $('#zin').onclick=()=>{const r=stage.getBoundingClientRect();if(SV.kind==='elev')return elevZoom(.8,r.left+r.width/2,r.top+r.height/2);zoomAt(1.25,r.width/2,r.height/2)};$('#zout').onclick=()=>{const r=stage.getBoundingClientRect();if(SV.kind==='elev')return elevZoom(1.25,r.left+r.width/2,r.top+r.height/2);zoomAt(.8,r.width/2,r.height/2)};$('#zfit').onclick=()=>SV.kind==='elev'?elevFit():fit();
 $('#pbtn').onclick=e=>{e.stopPropagation();$('#pmenu')?pmClose():pmOpen()};
-$('#startroom').onclick=()=>{WALLMODE='rect';setTool('wall')};
+$('#startroom').onclick=()=>setTool('wall');
 $('#sample').onclick=()=>{const b=snapshot();sample();sel=null;if(R3)R3.userMoved=false;commit(b);fit()};
 $('#renderbtn').onclick=()=>{$('#modal').hidden=false};$('#mclose').onclick=()=>{$('#modal').hidden=true};
 new ResizeObserver(()=>{
@@ -15063,7 +15061,7 @@ function runAct(a,source){
  if(a==='render'){$('#renderbtn').click();return}}
 $('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;if(b.dataset.soon)return toast(`${b.dataset.soon} is on the roadmap`);if(b.dataset.act)return runAct(b.dataset.act,b)});
 function vmTop(){const md=document.querySelector('.model');if(md)document.documentElement.style.setProperty('--vmtop',md.getBoundingClientRect().top+12+'px')}addEventListener('resize',vmTop);
-function setMode(m){T3.cancelPorch?.();
+function setMode(m){T3.cancelPorch?.();if(tool==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
  if(m==='3d'&&!whole3D()){
   porchPlane=null;
   if(fdnView&&sel?.kind==='fdn'){sel=null;applyHL()}
@@ -15228,6 +15226,62 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   const i=t&&['room','wall','opening','cab','ctop','cabgrp'].includes(t.kind)?objectLevel(t):-1;
   return i>=0?i:curLv
  }
+ // Intersect the selected floor, even when the cursor crosses a roof.
+ // The first click can also start on the centreline of a visible wall.
+ const wallMode=()=>tool==='wall'&&view3.mode==='3d'&&whole3D();
+ function wallPoint(e){
+  const a=drag?.pts?.[0],z=lvZ(curLv);
+  setRay(e);
+  const v=onPlane(new THREE.Vector3(0,1,0),new THREE.Vector3(0,z,0));
+  if(!v||ray.ray.direction.y>=-.001||v.distanceTo(cam().position)>Math.max(250,cam().position.distanceTo(R3.controls.target)*3))return null;
+  const p={x:v.x,y:v.z};
+  const tol=Math.max(.08,Math.min(.75,v.distanceTo(cam().position)*.009));
+  if(!a){
+   const tagHit=pick(e),tag=tagHit?.object.userData.tag;
+   const hit=tag&&['wall','opening'].includes(tag.kind)&&findWall3(tag);
+   if(hit&&hit.li===curLv){
+    const w=hit.w,u=dir(w),s=Math.max(0,Math.min(len(w),(tagHit.point.x-w.a.x)*u.x+(tagHit.point.z-w.a.y)*u.y));
+    return s<tol?w.a:len(w)-s<tol?w.b:{x:w.a.x+u.x*s,y:w.a.y+u.y*s}
+   }
+  }
+  const q=snapWallPoint(p,a,e.shiftKey,null,10/tol);
+  if(q.end)return q;
+  // Terminate a run on the wall centreline while preserving its direction.
+  let best=q,dist=tol;
+  for(const w of M.walls){
+   const u=dir(w),nx=-u.y,ny=u.x,d=(q.x-w.a.x)*nx+(q.y-w.a.y)*ny;
+   if(Math.abs(d)>w.t/2+tol)continue;
+   const dx=a?q.x-a.x:nx,dy=a?q.y-a.y:ny,den=dx*nx+dy*ny;
+   if(Math.abs(den)<EPS)continue;
+   const x=q.x-d*dx/den,y=q.y-d*dy/den,s=(x-w.a.x)*u.x+(y-w.a.y)*u.y;
+   const gap=Math.hypot(x-q.x,y-q.y)-w.t/2;
+   if(s>=0&&s<=len(w)&&gap<dist){best={x,y,end:true};dist=gap}
+  }
+  return best
+ }
+ const screenPoint=e=>({x:e.clientX,y:e.clientY});
+ canvas.addEventListener('pointerdown',e=>{
+  if(!wallMode()||e.button!==0)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const q=wallPoint(e);
+  if(!q)return toast('Orbit above the floor to draw a wall');
+  R3.userMoved=true;
+  if(drag?.type==='wall')placeWall(q,true);
+  else{canvas.setPointerCapture(e.pointerId);startWall(q,screenPoint(e))}
+ },true);
+ canvas.addEventListener('pointermove',e=>{
+  if(!wallMode()||e.buttons&6)return;
+  e.stopImmediatePropagation();cursor=wallPoint(e);drawPreview()
+ },true);
+ canvas.addEventListener('pointerup',e=>{
+  if(!wallMode()||e.button!==0)return;
+  e.stopImmediatePropagation();
+  if(drag?.type==='wall')releaseWall(e,screenPoint(e),()=>wallPoint(e))
+ },true);
+ canvas.addEventListener('dblclick',()=>{if(wallMode())finishWall()});
+ canvas.addEventListener('pointercancel',()=>{if(wallMode())finishWall()});
+ canvas.addEventListener('pointerleave',()=>{if(wallMode()){cursor=null;drawPreview()}});
+ T3.wallPreview=()=>{canvas.style.cursor=wallMode()&&cursor?'crosshair':'';drawGrips(null)};
  const porchMode=()=>tool==='porch'&&view3.mode==='3d';
  const clearFootprint=()=>{
   footprint.style.display='none';
@@ -15491,8 +15545,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    return offsetDimension('garage','height',(z,s)=>point(s,face,z),bottom,bottom+o.h,end?hi:lo,end?1:-1)
   }
   // The wall or deck supplies a local plane. Keep the line, ticks and label in screen pixels.
-  function offsetDimension(kind,axis,at,lo,hi,edge,side,front=edge){
-   const size=fmt(hi-lo),l=at(lo,front),t=at(hi,front),m=at((lo+hi)/2,front+side);
+  function offsetDimension(kind,axis,at,lo,hi,edge,side,front=edge,size=fmt(hi-lo)){
+   const l=at(lo,front),t=at(hi,front),m=at((lo+hi)/2,front+side);
    const dx=t.x-l.x,dy=t.y-l.y,len=Math.hypot(dx,dy);
    // A vertical dimension keeps its text horizontal and needs a wider gap.
    const scale=Math.abs((m.x-l.x)*dy-(m.y-l.y)*dx)/(len||1);
@@ -15507,6 +15561,31 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     <path stroke-dasharray="4 4" opacity=".65" d="M${L.x} ${L.y}L${A.x} ${A.y}M${R.x} ${R.y}L${B.x} ${B.y}"/>
     <path d="M${A.x} ${A.y}L${B.x} ${B.y}M${A.x-tx} ${A.y-ty}l${2*tx} ${2*ty}M${B.x-tx} ${B.y-ty}l${2*tx} ${2*ty}"/>
    </g>${label(x,y,size,blue,Math.abs(deg)>70||y<35||y>h-35?0:deg)}</g>`
+  }
+  if(wallMode()&&cursor&&w&&h){
+   c.updateMatrixWorld();
+   const start=drag?.pts?.[0],end=start?wallTip(cursor)||cursor:cursor,z=lvZ(curLv);
+   const dot=p=>`<circle cx="${p.x}" cy="${p.y}" r="5" fill="${blue}" stroke="white" stroke-width="2"/>`;
+   const point=(p,height=0)=>project(new THREE.Vector3(p.x,z+height,p.y));
+   const length=start?Math.hypot(end.x-start.x,end.y-start.y):0;
+   if(length>EPS){
+    const type=WT(wallTypeFor(start,end)),half=type?wtThick(type)/2:.25;
+    const ux=(end.x-start.x)/length,uy=(end.y-start.y)/length;
+    const side=(c.position.z-start.y)*ux-(c.position.x-start.x)*uy>=0?1:-1;
+    const at=(s,d,height=0)=>point({x:start.x+s*ux-d*uy,y:start.y+s*uy+d*ux},height);
+    const height=view3.cut?Math.max(0,Math.min(lvH(curLv),(view3.cutH??4)-z)):lvH(curLv);
+    // Project the near face, end cap and top from the wall's real thickness.
+    const near=side*half,cap=(c.position.x-start.x)*ux+(c.position.z-start.y)*uy>length/2?length:0;
+    const panel=(points,opacity)=>points.every(p=>Math.abs(p.z)<=1)?
+     `<polygon points="${points.map(p=>p.x+','+p.y).join(' ')}" fill="${blue}" fill-opacity="${opacity}" stroke="${blue}" stroke-width="1.3" stroke-linejoin="round"/>`:'';
+    art+='<g data-wall-preview="">';
+    art+=panel([at(0,near),at(length,near),at(length,near,height),at(0,near,height)],.22);
+    art+=panel([at(cap,near),at(cap,-near),at(cap,-near,height),at(cap,near,height)],.38);
+    art+=panel([at(0,near,height),at(length,near,height),at(length,-near,height),at(0,-near,height)],.45);
+    art+=dot(point(start))+'</g>';
+    art+=offsetDimension('wall','length',at,0,length,near,side,near,drag.text||fmtF(length))
+   }else if(drag?.text){const p=point(end);art+=label(p.x,p.y-28,drag.text,blue)}
+   art+=dot(point(end))
   }
   if(a&&w&&h){
    c.updateMatrixWorld();
