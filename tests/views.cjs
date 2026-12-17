@@ -155,7 +155,40 @@ const {chromium}=require('playwright')
   assert.equal(await run("EV.svg.querySelectorAll('[data-underlay]').length"),1)
   await open('fdn')
   assert.equal(await page.locator('#plan [data-underlay]').count(),0)
-  console.log('Per-view settings, overlay isolation, manual dimensions, sheets and elevations passed')
+  // Removing a floor keeps the exterior datum separate from navigable plans.
+  await run(`pbGo('lv:0');M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   addRoom(-16,-12,32,24,'House',.6);for(const w of M.walls)w.type='wt-lap';
+   stashActive();addLevel();M.wallH=3;
+   addWallSeg({x:0,y:-12},{x:0,y:12},.375,'wt-int4');
+   addOpening('window',-16,0,3,{sill:2,h:4});
+   const roof=Object.assign(addRoofRect(-16.3,-12.3,16.3,12.3,'gable'),{onLv:1,ridge:'x',pitch:12});
+   addDormer({roof:roof.id,x:0,y:roof.y0,wall:true,curb:-2});changed();renderPB()`)
+  const remove=async mode=>{
+   await page.locator('#pb [data-k="lv:1"]').click({button:'right'})
+   await page.locator('#ctx .dz').click()
+   assert.ok(await page.locator('#deleteLevel [value=keep]').isChecked())
+   if(mode==='lower')await page.locator('#deleteLevel [value=lower]').check()
+   await page.locator('#deleteLevel button[value='+(mode==='cancel'?'cancel':'delete')+']').click()
+   await pause()
+  }
+  const levels=()=>run('[planLevels().length,curLv,RPL(M.roofs[0]),DORS().length]')
+  await remove('cancel')
+  assert.deepEqual(await levels(),[2,1,14,1])
+  await remove('keep')
+  assert.deepEqual(await levels(),[1,0,14,1])
+  assert.equal(await page.locator('#pb [data-k="lv:1"]').count(),0)
+  assert.deepEqual(await run('[M.attic.walls.length,M.attic.openings.length,vpOK("lv:1")]'),[4,1,false])
+  await run('undo()')
+  assert.deepEqual(await run('[M.levels.length,M.levels[1].walls.length]'),[2,5])
+  await run('redo();stashActive();M=JSON.parse(snapshot());changed();build3dMain()')
+  assert.deepEqual(await levels(),[1,0,14,1])
+  await run('addLevel()')
+  assert.deepEqual(await levels(),[2,1,14,1])
+  assert.equal(await run('M.walls.length'),4)
+  await remove('lower')
+  assert.deepEqual(await levels(),[1,0,10,1])
+  assert.equal(await run('!!M.attic'),false)
+  console.log('View settings, sheets, elevations, level deletion, attic preservation and undo passed')
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
