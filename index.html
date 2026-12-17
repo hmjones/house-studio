@@ -2965,6 +2965,15 @@ function syncPorchHipWall(r,rm,k){
  porchHipWalls.delete(r);
  if(r.type!=='hip'||!k||r.ends?.[k]==='hip')return;
  const line=k==='x0'?rm.x:k==='x1'?rm.x+rm.w:k==='y0'?rm.y:rm.y+rm.h;
+ // Older grouped moves resized the deck but skipped edited roofs. Repair
+ // a former high edge buried inside the house only when the other three
+ // edges still match the deck and the deck ends exactly at the wall.
+ const sg=k[1]==='1'?1:-1;
+ if(r.edited&&r.high===k&&!r.ends?.[k]&&!r.outline&&(r[k]-line)*sg>.001&&
+    Object.entries(porchBounds(rm)).every(([side,v])=>side===k||Math.abs(r[side]-v)<.001)){
+  const wall=roofWallAt({...r,[k]:line},k,true);
+  if(wall&&Math.abs(wall.face-line)<.001){r[k]=line;r.__sig=porchSig(r)}
+ }
  if(Math.abs(r[k]-line)>.75)return;
  const hit=roofWallAt(r,k,true);
  if(hit&&Math.abs(hit.w.a[k[0]]-line)<=hit.w.t/2+.35)porchHipWalls.set(r,{k,face:hit.face})
@@ -14094,7 +14103,17 @@ function moveWallSet(ids,dx,dy,carried,roofs){
      rect[key]+=run.d
     }
    }
-   else{rect[axis]+=a;rect[size]+=b-a;if(rect.seed&&a===b)rect.seed[axis]+=a}
+   else{
+    // Customized porch roofs bypass automatic footprint regeneration.
+    // Carry only edges that were aligned before this edit.
+    if(rect.porch)for(const r of M.roofs){
+     if(r.porchOf!==rect.id||roofs.has(r.id)||!r.edited)continue;
+     for(const [key,v,d] of [[axis+'0',pos[axis],a],[axis+'1',end[axis],b]]){
+      if(d&&Math.abs(r[key]-v)<.001){r[key]+=d;r.__sig=porchSig(r)}
+     }
+    }
+    rect[axis]+=a;rect[size]+=b-a;if(rect.seed&&a===b)rect.seed[axis]+=a
+   }
   }
   return true
  }

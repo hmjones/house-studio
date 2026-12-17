@@ -314,6 +314,25 @@ const {chromium}=require('playwright')
   assert.equal(await brickMeet(),true)
   assert.equal(await continuous(),true)
   assert.equal(await checkGable(),true)
+  // A grouped wall move changes the depth of an edited hip. The back
+  // remains against the wall and the side still shares its neighbour's plane.
+  const rearSnapshot=await run('snapshot()')
+  const backContact=()=>run(`(()=>{
+   const r=M.roofs.find(r=>r.porchOf),p=M.rooms.find(p=>p.id===r.porchOf);
+   return [r.y1,porchBounds(p).y1,roofBase(r).wsides.includes('y1'),
+    roofFaces(r).faces.some(f=>f.side==='y1')]
+  })()`)
+  await run(`const r=M.roofs.find(r=>r.porchOf);r.high='y1';r.edited=true;
+   const walls=M.walls.filter(w=>w.a.y===-16&&w.b.y===-16).map(w=>({kind:'wall',id:w.id}));
+   const why=moveItems(walls,0,-1);if(why)throw Error(why);
+   changed();build3dMain()`)
+  const expectedBack=[aligned.y1-1,aligned.y1-1,true,false]
+  assert.deepEqual(await backContact(),expectedBack)
+  assert.equal(await continuous(),true)
+  await run("M.roofs.find(r=>r.porchOf).y1+=1;stashActive();M=JSON.parse(snapshot());changed();build3dMain()")
+  assert.deepEqual(await backContact(),expectedBack)
+  assert.equal(await continuous(),true)
+  await run('M='+rearSnapshot+';changed();build3dMain()')
   // A deliberate zero reveal overrides the inferred projection, without
   // resizing the porch or changing the roof. Reset restores the live fit.
   await run(`sel={kind:'foundationPart',part:'wall',id:fdnCalc().skirts.find(q=>q.o.y===-1).id};changedSel()`)
