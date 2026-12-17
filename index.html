@@ -5295,7 +5295,30 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
 function pastDormerWall(dm,G,travel=0){
  return dm.x*G.d.x+dm.y*G.d.y+travel>dormerWallLine(dm,G.hit.r,G.d)+EPS
 }
-function dormerOK(dm){const G=dormerGeo(dm);if(!G)return null;for(const o of DORS()){if(o===dm||(dm.id&&o.id===dm.id)||o.roof!==dm.roof)continue;const G2=dormerGeo(o);if(!G2||(G.bands?roofFaceSide(G2.hit.f)!==roofFaceSide(G.hit.f):G2.hit.pl.c!==G.hit.pl.c||G2.hit.pl.a!==G.hit.pl.a||G2.hit.pl.b!==G.hit.pl.b))continue;const du=Math.abs((o.x-dm.x)*G.u.x+(o.y-dm.y)*G.u.y),dq=Math.abs((o.x-dm.x)*G.d.x+(o.y-dm.y)*G.d.y);if(du<(G.W+G2.W)/2+G.ovs+G2.ovs+.5&&dq<Math.max(G.D,G2.D)+1.5)return null}return G}
+function distributeDormers(items){
+ const row=items.map(t=>DM(t.id));
+ const first=row[0],g=first&&dormerGeo({...first});
+ const sameSlope=G=>G&&G.d.x===g.d.x&&G.d.y===g.d.y;
+ if(!g||row.some(d=>d?.roof!==first.roof||!sameSlope(dormerGeo({...d}))))
+  return toast('Select dormers on the same roof slope.');
+ const axis=g.u.x?'x':'y';
+ row.sort((a,b)=>a[axis]-b[axis]);
+ const start=row[0][axis],step=(row.at(-1)[axis]-start)/(row.length-1);
+ const targets=new Map(row.slice(1,-1).map((d,i)=>[d.id,start+(i+1)*step]));
+ if(row.slice(1,-1).every(d=>Math.abs(d[axis]-targets.get(d.id))<.0001))
+  return toast('Dormers are already evenly spaced.');
+ // Check final positions together so a vacated location is available to another dormer.
+ const peers=DORS().filter(d=>d.roof===first.roof).map(d=>({...d,[axis]:targets.get(d.id)??d[axis]}));
+ for(const d of peers)if(targets.has(d.id)){
+  const G=dormerOK(d,peers),original=DM(d.id);
+  if(!sameSlope(G)||!!d.wall!==!!original.wall||Math.abs(d[g.d.x?'x':'y']-original[g.d.x?'x':'y'])>.001)
+   return toast('These dormers cannot fit evenly. Check the roof edges and nearby dormers.')
+ }
+ const before=snapshot();
+ for(const [id,v] of targets)DM(id)[axis]=v;
+ commit(before)
+}
+function dormerOK(dm,peers=DORS()){const G=dormerGeo(dm);if(!G)return null;for(const o of peers){if(o===dm||(dm.id&&o.id===dm.id)||o.roof!==dm.roof)continue;const G2=dormerGeo(o);if(!G2||(G.bands?roofFaceSide(G2.hit.f)!==roofFaceSide(G.hit.f):G2.hit.pl.c!==G.hit.pl.c||G2.hit.pl.a!==G.hit.pl.a||G2.hit.pl.b!==G.hit.pl.b))continue;const du=Math.abs((o.x-dm.x)*G.u.x+(o.y-dm.y)*G.u.y),dq=Math.abs((o.x-dm.x)*G.d.x+(o.y-dm.y)*G.d.y);if(du<(G.W+G2.W)/2+G.ovs+G2.ovs+.5&&dq<Math.max(G.D,G2.D)+1.5)return null}return G}
 /* a new dormer's window lines up with the floor it opens onto: its head sits at that floor's default window head height. The dormer first slides straight up or down the roof from where it was clicked to the spot where that works with its standard curb; if that spot is off the roof face, it stays put and the curb under the window takes up the difference. The window stays 4' tall either way. If nothing fits, it keeps its plain sizes */
 function dormerToHead(dm){const G=dormerGeo(dm);if(!G)return;const lv=dormerLevel(G),head=lvZ(lv)+(DEF.window.sill||0)+DEF.window.h,x0=dm.x,y0=dm.y,h0=dm.h,c0=dm.curb;
  const back=()=>{dm.x=x0;dm.y=y0;dm.h=h0;if(c0==null)delete dm.curb;else dm.curb=c0},hd=()=>{const g=dormerGeo(dm);return g?g.hP+g.curb+dm.h:null};
@@ -10003,17 +10026,20 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(groupSelected()){
   const tags=sel.items.filter(t=>t.kind==='wall'),walls=tags.map(itemObject);
   const settings=wallSettings(walls,tags.map(t=>objectLevel(t))),heights=settings.map(q=>q.plate),mixed=heights.some(h=>Math.abs(h-heights[0])>.001);
-  const onlyWalls=sel.kind==='walls';
+  const onlyWalls=sel.kind==='walls',onlyDormers=sel.items.every(t=>t.kind==='dgroup');
   const count=(n,name)=>n?n+' '+name+(n===1?'':'s'):'';
   const summary=[count(walls.length,'wall'),count(M.roofs.filter(r=>sel.keys.has('roof:'+r.id)).length,'roof'),
    count(DORS().filter(d=>sel.keys.has('dgroup:'+d.id)).length,'dormer')].filter(Boolean);
-  insp.innerHTML=`<div class="eye">${onlyWalls?'Walls':'Selection'}</div><h4>${sel.building?'Building':sel.items.length+(onlyWalls?' walls':' items')} selected</h4>
+  insp.innerHTML=`<div class="eye">${onlyWalls?'Walls':'Selection'}</div><h4>${sel.building?'Building':sel.items.length+(onlyWalls?' walls':onlyDormers?' dormers':' items')} selected</h4>
    ${summary.length>1?`<div class="sub">${summary.join(' · ')}</div>`:''}
    ${walls.length?`<div class="f"><label for="wht">${onlyWalls?'Plate height':'Wall plate height'}</label><input id="wht" type="text" placeholder="Mixed" value="${mixed?'':esc(fmt(heights[0]))}"></div>
    ${wallLimitsHTML(settings)}
    <div class="acts"><button class="btn" id="wall-height-reset">Reset plate height</button></div>`:''}
+   ${onlyDormers&&sel.items.length>=3?`<div class="acts"><button class="btn" id="spaceDormers">Distribute evenly</button></div>
+   <div class="note">Spaces centers evenly along one roof slope. The two outer dormers stay in place.</div>`:''}
    <div class="note">Drag a selected item to move the group. Arrow keys move it 1″, or 6″ with Shift.</div>
    <div class="note">Shift-click to add or remove items.</div>`;
+  if($('#spaceDormers'))$('#spaceDormers').onclick=()=>distributeDormers(sel.items);
   if(walls.length)bindWallHeight(settings);return
  }
  if(sel.kind==='wall'){const w=W(sel.id);if(!w){sel=null;return renderInsp()}const n=M.openings.filter(o=>o.wallId===w.id).length;

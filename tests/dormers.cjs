@@ -336,6 +336,15 @@ const {chromium}=require('playwright')
    return [plateOff(r,'y0'),back.a.y,end.a.y,end.a.y+levelArr(1,'openings')[0].s,
     ...DORS().map(d=>d.y)]
   })()`)
+  await run(`DORS()[1].x=2;changed();pickItems([2,0,1].map(i=>({kind:'dgroup',id:DORS()[i].id})))`)
+  await page.locator('#spaceDormers').click()
+  assert.deepEqual(await run('DORS().map(d=>d.x)'),[-9,0,9,0])
+  await run('undo()')
+  assert.equal(await run('DORS()[1].x'),2)
+  await run("pickItems(DORS().map(d=>({kind:'dgroup',id:d.id})))")
+  await page.locator('#spaceDormers').click()
+  assert.deepEqual(await run('DORS().map(d=>d.x)'),[-9,2,9,0])
+  await run('sel=null;DORS()[1].x=0;changed()')
   const original=await positions()
   assert.deepEqual(original.slice(0,4),[1,-12,-12,0])
   for(const [fn,dy] of [['moveSeg',-1],['moveWall',1]]){
