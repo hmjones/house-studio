@@ -3396,6 +3396,19 @@ const SAMPLE_V=3;function sample(){M={sampleV:SAMPLE_V,name:'Cambridge',walls:[]
  STAIRS().push({id:uid('s'),lv:0,x:17,y:40.5,w:3.5,dir:'n'});M.fdn={type:'crawl',ffh:2.5,face:'brick'}}
 
 /* drag a wall: it slides perpendicular, the collinear run moves with it, and everything attached follows */
+// Auto chooses an initial ridge. Resizing through a square footprint
+// should not turn an existing gable and its dormers through 90 degrees.
+function keepWallMoveRidge(r,width,depth){
+ if(r.type!=='gable'||r.porchOf||r.join||r.ridge==='x'||r.ridge==='y')return;
+ const wasX=width>=depth;
+ if(wasX!==(r.x1-r.x0>=r.y1-r.y0))r.ridge=wasX?'x':'y'
+}
+function resizeWallRoofEdge(r,k,delta,line,lo,hi){
+ const width=r.x1-r.x0,depth=r.y1-r.y0;
+ followEave(r,k,r[k],delta,line,lo,hi);
+ r[k]+=delta;
+ keepWallMoveRidge(r,width,depth)
+}
 // An eave resize carries flush dormers only on that side. An upper
 // bearing wall can be drawn manually, without a stacking link.
 function followEave(r,k,old,delta,line,lo,hi){
@@ -3485,7 +3498,7 @@ function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
-   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){followEave(r,k,r[k],dd,c,r0,r1);r[k]+=dd}if(r[k1]-r[k0]<Math.min(3,span))return false}}
+   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
@@ -3509,7 +3522,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  let roofMoved=false;
  for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
   // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
-  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){followEave(r,k,r[k],dd,c,lo,hi);r[k]+=dd;roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
+  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
  const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
  if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
@@ -10254,6 +10267,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
   ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Sits on</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
   <div class="f"><label>Type</label>${segHTML('rt',PRW?[['hip','Hip'],['shed','Shed'],['flat','Flat']]:[['gable','Gable'],['hip','Hip'],['shed','Shed'],['flat','Flat']],PRW?PRW.roof:r.type)}</div>${r.type==='shed'&&!PRW?`<div class="f"><label>High side</label>${segHTML('rhs',[['y0','Back'],['y1','Front'],['x0','Left'],['x1','Right']],r.high||'y0')}</div>`:''}${r.porchOf?`<p class="note">${r.edited?'Your edits to this porch roof are kept.':'This roof follows its porch until you change it.'} Delete it to leave the porch open.</p>${r.edited?'<div class="acts"><button class="btn" id="refit">Fit to the porch again</button></div>':''}`:''}
+  ${r.type!=='flat'&&!T?`<div class="f"><label>Ridge</label>${segHTML('rr',[['auto','Auto'],['x','Side to side'],['y','Front to back']],r.ridge||'auto')}</div>`:''}
   ${r.type!=='flat'?(()=>{const B0=roofBase(r),mt=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false;return mt?`<div class="f"><label>Pitch</label><span class="val">${r.__pitch}/12, matching ${esc((RF(r.join)||{}).name||'the roof')}</span></div><div class="acts"><button class="btn" id="rpfree">Set its own pitch</button></div>`:`<div class="f"><label for="rpi">${(r.type==='gable'||r.type==='hip')&&!r.porchOf?'Main pitch':'Pitch'}</label><input type="text" id="rpi" value="${r.pitch}/12"></div>${r.__atEnd&&r.type==='gable'?`<div class="acts"><button class="btn" id="rpmatch">Match ${esc((RF(r.join)||{}).name||'the roof')}</button></div>`:''}`})():''}
   ${r.type==='gable'?(()=>{const B0=roofBase(r),ax=B0.alongX,SW=sweepsOf(r),both=SW.length>1,cur=both?'both':SW[0]?SW[0].side:'',nm={y0:'Back slope',y1:'Front slope',x0:'Left slope',x1:'Right slope'},o=ax?[['','None'],['y0','Back slope'],['y1','Front slope'],['both','Both slopes']]:[['','None'],['x0','Left slope'],['x1','Right slope'],['both','Both slopes']];
    /* with both slopes curved each gets its own labelled pair of numbers, matching the two sets of handles in the editor */
@@ -10267,7 +10281,6 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${r.type==='gable'?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same','Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Rafter tails</label>${segHTML('rtl',TAIL_STY,r.tails||'none')}</div>${r.tails&&r.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('rtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],r.tsz||'2x6')}</div><div class="f"><label>Spacing</label>${segHTML('rtp',[[16,'16" o.c.'],[24,'24" o.c.']],r.tsp||24)}</div>${r.ov<.75?'<p class="note" style="margin:-2px 0 6px">Exposed tails need an overhang to show. Try 1\' or more.</p>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Gutters</label>${segHTML('rgu',GUT_STY,r.gutter||'none')}</div>${r.gutter&&r.gutter!=='none'?`<div class="f"><label>Gutter color</label><div class="swrow">${GUT_COL.map(([x,n])=>`<button class="swc" data-guc="${x}" style="background:${x}" aria-pressed="${x===(r.guc||'#f3f1ec')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 6px">${r.gutter==='half'?'6" half round with 3" round downspouts':'5" K-style with 2x3 rectangular downspouts'} on ${(()=>{const n=eaveRuns(r).length;return n===1?'its eave':`its ${n} eave runs`})()}. Downspouts sit near the corners, one on short runs and one at each end past 30'; over a lower roof they empty onto it.</p><div class="acts"><button class="btn" id="rguall">Use on every roof</button></div>`:''}`:''}
-  ${r.type!=='flat'&&!T?`<div class="f"><label>Ridge</label>${segHTML('rr',[['auto','Auto'],['x','Side to side'],['y','Front to back']],r.ridge)}</div>`:''}
   <div class="sec">Joins</div>
   <div class="jchips">${T?`<span class="jchip">${esc(T.name)}<button class="jx" id="unjoin" aria-label="Unjoin ${esc(T.name)}">×</button></span>`:''}${(r.joins2||[]).map((j,i)=>{const t=RF(j.id);return t?`<span class="jchip">${esc(t.name)}<button class="jx" data-j2="${i}" aria-label="Unjoin ${esc(t.name)}">×</button></span>`:''}).join('')}</div>
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
@@ -14238,6 +14251,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
  for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){
   const {x0,y0,x1,y1}=r;
   if(!follow(r,true))return 'That would make a roof too small';
+  keepWallMoveRidge(r,x1-x0,y1-y0);
   // Only a translation carries the ridge and dormers. A single moving
   // eave resizes the roof and leaves the other edges anchored.
   const tx=Math.abs((r.x0-x0)-(r.x1-x1))<EPS?r.x0-x0:0;

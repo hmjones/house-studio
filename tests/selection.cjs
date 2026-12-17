@@ -222,6 +222,25 @@ const {chromium}=require('playwright')
   assert.deepEqual(await rear(),[-11,-11.3,10.3,15,-11.3,-11.3,-11.3])
   for(let i=0;i<2;i++)await page.keyboard.press('Control+z')
   assert.deepEqual(await rear(),initialRear)
+  // Crossing a square footprint must not rotate the roof over the dormers.
+  await run("M.roofs[0].ridge='auto';changed()")
+  for(const method of ['group','whole']){
+   await run(`{const before=snapshot(),walls=M.walls.filter(w=>w.a.y===-10&&w.b.y===-10);
+    if('${method}'==='group'){const why=moveItems(walls.map(w=>({kind:'wall',id:w.id})),0,-13);if(why)throw Error(why)}
+    else if(!moveWall(walls[0].id,-13))throw Error('Wall move failed');
+    commit(before)}`)
+   assert.deepEqual(await rear(),[-23,-23.3,10.3,15,-23.3,-23.3,-23.3])
+   assert.equal(await run('roofBase(M.roofs[0]).alongX'),true)
+   await run('undo()')
+   assert.equal(await run('M.roofs[0].ridge'),'auto')
+  }
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-10,-9,20,18,'Room 4',.6);
+   for(const w of M.walls)w.type='wt-lap';
+   Object.assign(addRoofRect(-10.3,-9.3,10.3,9.3,'gable'),{onLv:0,ridge:'auto'});changed();
+   moveSeg(M.walls[0].id,tdimFind(M.walls[0])[0].clear-20);changed();sel={kind:'roof',id:M.roofs[0].id};renderInsp()`)
+  assert.equal(await run("Math.round(tdimFind(M.walls[0])[0].clear*100)"),2000)
+  assert.equal(await run("roofBase(M.roofs[0]).alongX"),true)
+  assert.ok(await page.locator('#rr').isVisible())
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}
