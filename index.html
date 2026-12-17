@@ -1157,7 +1157,7 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   if(!WSD.includes(seam.k))WSD.push(seam.k);
   E[seam.k]=seam.joint
  }
- if(back&&(!side||side===back.k&&r.__atEnd)){
+ if(back&&(side!==back.k||r.__atEnd)){
   if(!WSD.includes(back.k))WSD.push(back.k);
   E[back.k]=back.face
  }
@@ -1376,7 +1376,10 @@ function sideP(r,s,B){if(r.__atEnd&&r.type==='gable'&&r.matchPitch!==false)retur
  if(r.kr&&r.kr[s]){const o=plateOff(r,s);if(o>.01){const half=(B.alongX?B.F.y1-B.F.y0:B.F.x1-B.F.x0)/2;return Math.max(.5/12,B.p-o/half)}}/* keep the ridge: the raised side flattens to meet it */return B.p}
 const DCO={x0:F=>[1,0,-F.x0],x1:F=>[-1,0,F.x1],y0:F=>[0,1,-F.y0],y1:F=>[0,-1,F.y1]};
 function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s))/* an eave against a wall has no slope */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
- for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});return pl}
+ for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
+ const seam=porchHipSeams.get(r);
+ if(seam?.turn)pl.push({s:seam.k,p:B.p,d:DCO[seam.k](seam.parent),o:0});
+ return pl}
 // an L roof: a joined roof beside one of this roof's slopes gets its own leg, a ridge running over into it at the same pitches.
 // the roof is the higher of the two legs at every point, so valleys form where they meet and no slope changes
 function legFaces(r,B,t){const k=t.side,ax=k[0],perp=ax==='x'?['y0','y1']:['x0','x1'],opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[k],T=t.T,E={...B.E};for(const s2 of perp)E[s2]=s2.endsWith('0')?B.F[s2]-r.ov:B.F[s2]+r.ov;// the leg spans this roof's own width
@@ -2960,10 +2963,12 @@ function syncPorchHipSeams(r,rm){
    // drawing. For unjoined roofs require an exact snap.
    if(Math.abs(r[far]-b[far])>(linked ? .4 : .001)||b.pitch!==r.pitch||b.ov!==r.ov||b.th!==r.th||Math.abs(RPL(b)-RPL(r))>.001)continue;
    const depth=(back.face-b[far])*(far[1]==='0'?1:-1);
-   // The shared slope must reach the house on BOTH sides before any
-   // other hip plane crosses it. Otherwise keep the normal valley.
-   if(depth<=0||Math.abs(b[hs]-b[far])<2*depth-.001||Math.min(Math.abs(r[end]-joint),Math.abs(b[k]-joint))<depth-.001)continue;
-   porchHipSeams.set(r,{k,joint,far,front:b[far],parent:b});
+   // A deeper porch can cross the adjoining hip just before the wall.
+   // Carry its outside plane across the joint to finish that corner.
+   const turn=Math.abs(b[k]-joint)<depth-.001;
+   if(depth<=0||Math.abs(b[hs]-b[far])<2*depth-.001||Math.abs(r[end]-joint)<depth-.001||
+      (turn&&(!linked||b.ends?.[k]||b.outline||r.outline)))continue;
+   porchHipSeams.set(r,{k,joint,far,front:b[far],parent:b,turn});
    porchHipSeams.set(b,{k:end,joint});
    return
   }
@@ -3065,6 +3070,10 @@ function syncPorches(){syncWraps();
 /* a porch roof never climbs past the ridge of the house roof it ties into: as the porch gets deeper its pitch comes down, and goes back up to what was chosen when it gets shallower */
 function fitPorchPitch(rm,rf){if(rf.type==='flat'||rf.sp||!(rf.pitch>0))return;
  const hs=porchHouseSide(rm);let host=rf.join&&M.roofs.find(r=>r.id===rf.join);
+ // A lateral hip joint shares an eave, not the ridge above the porch.
+ // Use the roof behind the attachment wall for the height limit.
+ const back=porchHipWalls.get(rf);
+ if(host&&back&&rf.joinSide&&rf.joinSide[0]!==back.k[0])host=null;
  if(!host&&hs){const ip={y0:[rm.x+rm.w/2,rm.y-1.5],y1:[rm.x+rm.w/2,rm.y+rm.h+1.5],x0:[rm.x-1.5,rm.y+rm.h/2],x1:[rm.x+rm.w+1.5,rm.y+rm.h/2]}[hs];host=M.roofs.find(r=>!r.porchOf&&r!==rf&&ip[0]>=r.x0-.5&&ip[0]<=r.x1+.5&&ip[1]>=r.y0-.5&&ip[1]<=r.y1+.5)}
  if(!host)return;const top=(r,box)=>{let z=-1e9;try{for(let f of (box?roofFaces0(r):roofFacesRaw(r)).faces){if(f.inner)continue;/* the roof as built: where it runs up onto the house roof it stops where it meets it, so that is how high it goes */for(const q of f)z=Math.max(z,q[2])}}catch(_){}return z},BX=[rm.x-.1,rm.y-.1,rm.x+rm.w+.1,rm.y+rm.h+.1],lim=top(host)-1;if(!(lim>-1e8))return;
  const want=rf.__fit!=null&&Math.abs(rf.pitch-rf.__fit)>1e-6?rf.pitch:(rf.pitchWant??rf.pitch);rf.pitch=want;
@@ -3320,6 +3329,15 @@ function postRoofUnder(x,y,min){
  return roofUnder(x,y,min,inside?undefined:M.roofs)
 }
 function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0){let best=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf)continue;let x=x0_,y=y0_;
+ // A wing that terminates at a gable cannot cap the host wall's
+ // outside skin. At the exact seam both roofs can contain this point.
+ if(!only&&r.join&&inF&&x>=r.x0-.05&&x<=r.x1+.05&&y>=r.y0-.05&&y<=r.y1+.05){
+  const {B}=roofFaces(r),host=B.T;
+  if(B.Ts[0]?.atEnd&&host&&B.side&&(host.onLv||0)===wallLevel){
+   const k=oppositeEdge(B.side),axis=k[0],cross=axis==='x'?'y':'x',q=axis==='x'?y:x;
+   if(Math.abs((axis==='x'?x:y)-host[k])<.001&&q>=host[cross+'0']&&q<=host[cross+'1'])continue
+  }
+ }
  // A lower wing ends at the outside face, either by clipping or by its drawn edge.
  // Only project a sample out to a wall edge for roofs that can sit on this wall.
  if((r.onLv||0)<wallLevel){
@@ -6095,7 +6113,10 @@ const GUT_STY=[['none','None'],['k','K-style'],['half','Half round']],GUT_COL=[[
 // the eave runs of a roof: low, level edges on the outside of the roof, each with its outward side and overhang
 function eaveRuns(r){
  if(r.type==='flat')return[];
- const {B,faces}=roofFaces(r),runs=eaveRunsFB(faces,B.E,B.F||B.E,B.passageCuts ? .05 : 1);
+ // A hip crossing a shared edge can leave a horizontal segment there.
+ // It is an internal seam, so it gets no frieze, tails or gutter.
+ const {B,faces}=roofFaces(r),seam=porchHipSeams.get(r);
+ const runs=eaveRunsFB(faces,B.E,B.F||B.E,B.passageCuts ? .05 : 1).filter(q=>q.k!==seam?.k);
  // Carry the connecting eaves to the receiving wall. At the valley, stop
  // the host's frieze and tails at the actual cut instead of spanning it.
  for(const q of runs){

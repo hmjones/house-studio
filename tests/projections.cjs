@@ -357,6 +357,18 @@ const {chromium}=require('playwright')
   await run("porchEdge(M.rooms.find(r=>r.porch),'y0',-26);delete M.roofs[1].join;changed()")
   assert.deepEqual(await porchEdges(),aligned)
   assert.equal(await continuous(),true)
+  // A side tie-in is not the ridge over the porch. Recover the saved
+  // pitch and carry the adjoining hip through a deeper porch corner.
+  const beforeDeep=await run('snapshot()')
+  await run(`const b=M.roofs[1],p=M.rooms.find(r=>r.porch),r=M.roofs.find(r=>r.porchOf);
+   porchEdge(p,'y0',-28);b.y0=p.y;
+   for(const w of M.walls)for(const pt of [w.a,w.b])if(pt.y===-25.5)pt.y=b.y0+w.t/2;
+   Object.assign(r,{join:b.id,joinSide:'x0',high:'y1',pitch:1.5,__fit:1.5,pitchWant:4,edited:true});
+   changed();build3dMain()`)
+  assert.deepEqual(await run(`(()=>{const r=M.roofs.find(r=>r.porchOf),B=roofBase(r);
+   return [r.pitch,B.wsides.includes('y1'),!!porchHipSeams.get(r)?.turn,
+    eaveRuns(r).some(q=>q.k==='x0')]})()`),[4,true,true,false])
+  await run('M='+beforeDeep+';changed()')
   await run("const p=M.rooms.find(r=>r.porch);porchEdge(p,'x0',-22);porchEdge(p,'x0',-24);changed()")
   assert.deepEqual(await porchEdges(),aligned)
   await run("setPorchSize(M.rooms.find(r=>r.porch),'w',25);changed()")
@@ -405,6 +417,13 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(hits,['face1','face2','face3'],'walls under hip curve '+curve)
   }
+  // The outer face of a gable sits exactly on the end of a lower wing.
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();
+   const host=Object.assign(addRoofRect(-16,-16,16,16,'gable'),{ridge:'x',pitch:12});
+   Object.assign(addRoofRect(15.7,-8,36,8,'gable'),{ridge:'x',pitch:12,join:host.id});
+   changed()`)
+  assert.equal(await run('roofUnder(16,-5,0,undefined,true)'),await run('roofUnder(16,-5,0,[M.roofs[0]],true)'))
+  assert.equal(await run('roofUnder(17.5,-5,0,undefined,true)'),await run('roofUnder(17.5,-5,0,[M.roofs[1]],true)'))
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
