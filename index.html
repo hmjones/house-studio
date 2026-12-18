@@ -1174,13 +1174,15 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   const TB=T.type==='gable'?roofBase(T):null,atEnd=TB&&((side[0]==='y')!==TB.alongX);
   if(atEnd){r.__atEnd=true;// start where the target's rake edge ends, so the two slabs meet instead of lying one inside the other
    if(side==='x1')E.x1=Math.max(F.x0+.5,TB.E.x0);else if(side==='x0')E.x0=Math.min(F.x1-.5,TB.E.x1);else if(side==='y1')E.y1=Math.max(F.y0+.5,TB.E.y0);else E.y0=Math.min(F.y1-.5,TB.E.y1);
-   // a shed whose high side meets the gable end tucks under the rake overhang and runs back to the wall
-   if(r.type==='shed'&&(r.high||'y0')===side){const op={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[side];E[side]=TB.F[op]}
+   // The rake edge is the seam for shared planes. Below it the wing
+   // must reach the finished gable, even with a recessed bearing wall.
+   const op=oppositeRoofSide(side),wallFace=gablePlane(T,TB,op);
+   if(r.type==='shed'&&(r.high||'y0')===side)E[side]=wallFace;
    /* a gable wing out of a gable end. It reads the big roof's real slopes (its own pitch, or eave heights set by hand). It takes the pitch of the slope it sits under, and when its outer eave lines up with the big roof's eave it sits in that very plane, so the two read as one roof */
    /* a hip wing out of a gable end: three hipped sides, and the back simply dies into the wall, ridge and all, under the rake */
    if(!back&&r.type==='hip'&&!(r.ends&&side in r.ends))r.ends={...(r.ends||{}),[side]:'gable'};/* roofs drawn before this learn it too */
-   if(r.type==='hip'&&r.ends&&r.ends[side]==='gable'){const op={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[side];E[side]=TB.F[op]}
-   if(r.type==='gable'){const op={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[side],acY=TB.alongX,xe=TB.F[op],at=u=>acY?[xe,u]:[u,xe];
+   if(r.type==='hip'&&r.ends&&r.ends[side]==='gable')E[side]=wallFace;
+   if(r.type==='gable'){const acY=TB.alongX,xe=wallFace,at=u=>acY?[xe,u]:[u,xe];
     let TR=null;if(!RAWG.has(T.id)){RAWG.add(T.id);try{TR=roofFacesRaw(T)}finally{RAWG.delete(T.id)}}
     const lo=acY?TB.F.y0:TB.F.x0,hi=acY?TB.F.y1:TB.F.x1,Rg=T.ridgeAt!=null?T.ridgeAt:(lo+hi)/2,c=acY?(F.y0+F.y1)/2:(F.x0+F.x1)/2;
     /* only the big roof's faces at this gable end, and only those across the wing's own width: a swept or broken slope is many faces, and a far one's plane says nothing about here */
@@ -1193,7 +1195,7 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
     const outer=c<Rg?(acY?'y0':'x0'):(acY?'y1':'x1'),TE=TR?TR.B.E:TB.E;if(!porchForRoof(r)?.roofHeight&&r.matchPitch!==false&&pS>.02&&Math.abs(E[outer]-TE[outer])<.5)yeOv=topAt(E[outer]);/* only when it shares the slope: at its own pitch it sits on its own walls */
     const half=alongX?(E.y1-E.y0)/2:(E.x1-E.x0)/2,topW=(yeOv!=null?yeOv:RPL(r)+(r.th||0)-r.ov*p)+half*p,topT=topAt(c);
     /* either way the wing runs back to the wall. Under the rake overhang it stays below the big roof's underside, so nothing of it shows through or above the rake; a slope that carries on the big roof's own slope starts at the rake edge, in line with it */
-    r.__tuck=topW<topT-.05;r.__rakeCut={k:side,rake:E[side],pls:pls.map(q=>({a:q.a,b:q.b,c:q.c})),th:T.th||.75};E[side]=TB.F[op]}}
+    r.__tuck=topW<topT-.05;r.__rakeCut={k:side,rake:E[side],pls:pls.map(q=>({a:q.a,b:q.b,c:q.c})),th:T.th||.75};E[side]=wallFace}}
   else{r.__atEnd=false;/* a shed well below the big roof's eave (a porch on a two-storey wall) has nothing to run into: it stops at the wall */const zHi=r.type==='shed'&&(r.high||'y0')===side?RPL(r)+(r.th||0)+r.pitch/12*(side[0]==='y'?F.y1-F.y0:F.x1-F.x0):null;r.__low=zHi!=null&&zHi<RPL(T)-.5;
    if(!r.__low){if(side==='x1')E.x1=Math.max(E.x1,tx);else if(side==='x0')E.x0=Math.min(E.x0,tx);else if(side==='y1')E.y1=Math.max(E.y1,ty);else E.y0=Math.min(E.y0,ty)}}}
  // a gable's rakes can overhang less than its eaves, down to none
@@ -1206,7 +1208,7 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   const uphill=uphillJoin(r,j);
   if(uphill&&!ae&&!shedReachesPlate(r,T2))continue;
   if(uphill){
-   const k=j.side,lo=k[1]==='0',ax=k[0],v=ae?T2B.F[ax+(lo?'1':'0')]:ax==='x'?tx:ty;
+   const k=j.side,lo=k[1]==='0',ax=k[0],v=ae?gablePlane(T2,T2B,oppositeRoofSide(k)):ax==='x'?tx:ty;
    E[k]=lo?Math.min(E[k],v):Math.max(E[k],v)
   }
   if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg,uphill})}
@@ -6494,7 +6496,7 @@ function eaveRuns(r){
  // A hip crossing a shared edge can leave a horizontal segment there.
  // It is an internal seam, so it gets no frieze, tails or gutter.
  const {B,faces}=roofFaces(r),seam=porchHipSeams.get(r);
- const runs=eaveRunsFB(faces,B.E,B.F||B.E,B.passageCuts ? .05 : 1).filter(q=>q.k!==seam?.k);
+ const runs=eaveRunsFB(faces,B.E,B.F||B.E,r.__rakeCut ? .001 : B.passageCuts ? .05 : 1).filter(q=>q.k!==seam?.k);
  // Carry the connecting eaves to the receiving wall. At the valley, stop
  // the host's frieze and tails at the actual cut instead of spanning it.
  for(const q of runs){

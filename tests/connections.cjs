@@ -79,6 +79,29 @@ const {chromium}=require('playwright')
   await select.selectOption('standard')
   await pause()
   assert.deepEqual(await run("M.roofs.map(r=>[r.id,r.join,r.pitch,roofBase(r).yr])"),before)
+  // The host footprint projects four inches past its finished gable.
+  // One wing slope shares the rake and the other runs under it to the wall.
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();
+   addRoom(-10,-10,20,20,'House',wtThick(WT('wt-lap')));
+   {
+    const host=Object.assign(addRoofRect(-10,-10,10,10+wtThick(WT('wt-lap'))/2+4/12,'gable'),{ridge:'y',pitch:12});
+    Object.assign(addRoofRect(-10,10,0,15,'gable'),{ridge:'y',join:host.id,joinSide:'y0'});
+    changed()
+   }`)
+  for(const overhang of [.125,1,2]){
+   const [wall,edge,shared,lower,trim]=await run(`(()=>{
+    const [host,wing]=M.roofs
+    host.rov=${overhang}
+    const H=roofBase(host),wall=gablePlane(host,H,'y1')
+    const {B,faces}=roofFaces(wing),skin=roofWallClip(wing,faces,B)
+    const start=x=>Math.min(...skin.flat().filter(p=>Math.abs(p[0]-x)<.001).map(p=>p[1]))
+    return [wall,H.E.y1,start(B.E.x0),start(B.E.x1),eaveRuns(wing).find(q=>q.k==='x1').a]
+   })()`)
+   assert.equal(wall,await run("M.roofs[0].y1-4/12"))
+   assert.ok(Math.abs(shared-edge)<1e-6)
+   assert.ok(Math.abs(lower-wall)<1e-6)
+   assert.ok(Math.abs(trim-wall)<1e-6)
+  }
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}
