@@ -25,10 +25,11 @@ const {chromium}=require('playwright')
   await pause()
   // Regenerate the library strip with "node tests/lanterns.cjs --thumbs".
   // One orthographic studio view of each actual model, no additional WebGL context in the editor.
-  if(process.argv.includes('--thumbs')){
+  const interior=process.argv.includes('--interior-thumbs')
+  if(interior||process.argv.includes('--thumbs')){
    const url=await run(`(()=>{
     const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
-    const list=[...SJ_LIGHTS,...LTYPES.filter(t=>!t.collection)],cols=6,rows=Math.ceil(list.length/cols),unit=216
+    const interior=${interior},list=interior?VC_LIGHTS:lightCards,cols=interior?5:6,rows=Math.ceil(list.length/cols),unit=216
     renderer.setSize(unit*cols,unit*rows)
     const sc=new THREE.Scene()
     sc.add(new THREE.HemisphereLight(0xfff7ee,0xc2cfdf,1.72))
@@ -41,20 +42,22 @@ const {chromium}=require('playwright')
      const x=(i%cols)*unit,y=(rows-1-Math.floor(i/cols))*unit
      renderer.setViewport(x,y,unit,unit);renderer.setScissor(x,y,unit,unit)
      const group=new THREE.Group();sc.add(group)
-     const l={...lightPlace({x:0,y:8},t.id,'m'),type:t.id,z:5,size:'m',fin:['ashley','trinity'].includes(t.collection)?'black':'copper',src:['ashley','gemini','somerset','trinity'].includes(t.collection)?'bulb':'gas'}
+     const l=interior?{...vcDefault(t),x:0,y:0,side:1,fin:['vc-clark','vc-darlana'].includes(t.id)?'bronze':'brass',...(!t.ceiling?lightPlace({x:0,y:8},t.id):{}),drop:t.drop?(t.minDrop+2)/12:undefined}:{...lightPlace({x:0,y:8},t.id,'m'),type:t.id,z:5,size:'m',fin:['ashley','trinity'].includes(t.collection)?'black':'copper',src:['ashley','gemini','somerset','trinity'].includes(t.collection)?'bulb':'gas'}
      light3d(l,{add:(geo,mat,x,y,z,angle)=>{const mesh=new THREE.Mesh(geo,mat);mesh.position.set(x,y,z);mesh.rotation.y=angle;group.add(mesh);return mesh}})
      const bounds=new THREE.Box3().setFromObject(group),center=bounds.getCenter(new THREE.Vector3())
      const s=bounds.getSize(new THREE.Vector3()),extent=Math.max(s.y+s.z*.081,s.x*.93+s.z*.39)*.555
      cam.left=cam.bottom=-extent;cam.right=cam.top=extent;cam.updateProjectionMatrix()
-     cam.position.copy(center).add(new THREE.Vector3(4,1.05,10));cam.lookAt(center)
+     cam.position.copy(center).add(new THREE.Vector3(4,interior?-1.4:1.05,10));cam.lookAt(center)
      renderer.render(sc,cam);sc.remove(group)
      group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
     })
     const out=renderer.domElement.toDataURL('image/webp',.946);renderer.dispose();return out
    })()`)
    assert.ok(url.startsWith('data:image/webp;base64,'))
-   fs.writeFileSync('vendor/lanterns.webp',Buffer.from(url.split(',')[1],'base64'))
+   fs.writeFileSync(interior?'vendor/visual-comfort.webp':'vendor/lanterns.webp',Buffer.from(url.split(',')[1],'base64'))
+   assert.deepEqual(errors,[])
    console.log('Rendered fixture library')
+   if(interior)return
   }
   // Verify every combination in both the live mesh and the simplified elevation.
   const coverage=await run(`(()=>{
@@ -186,5 +189,151 @@ const {chromium}=require('playwright')
   assert.equal(await run("Object.values(EV.data[SV.md].byKey).filter(k=>k.tg.kind==='light'&&k.d).length"),2)
   assert.deepEqual(errors,[])
   console.log('Wall lights: 25 collections, 124 sizes, gas / electric, legacy fixtures, placement, matching, save, Color, Lines and elevation passed')
+  // The interior library shares light picking, saving and level storage with
+  // exterior lights, but has distinct wall and ceiling mounts.
+  await run(`elevLeave();setMode('plan');M=blankModel();curLv=0;ensureTypes();
+   addRoom(-15,-8,30,16,'Living');addOpening('door',0,8,3,{dt:'ext-23div',h:8});
+   addWallSeg({x:10,y:-8},{x:10,y:8},.375,'wt-int4');
+   sel=null;changed();fit();setTool('select');changedSel()`)
+  await pause()
+  const catalog=await run(`VC_LIGHTS.map(t=>{
+   for(const elev of [false,true])for(const length of t.drop?[t.minDrop,t.drop]:[t.H]){
+    const l={...vcDefault(t),drop:length/12},bounds=new THREE.Box3(),parts=lightMeshes(l,elev)
+    if(!parts.metal)throw Error(t.id+' missing hardware')
+    for(const g of Object.values(parts)){
+     for(const a of Object.values(g.attributes))if(!a.array.every(Number.isFinite))throw Error(t.id+' invalid mesh')
+     g.computeBoundingBox();bounds.union(g.boundingBox);g.dispose()
+    }
+    const size=bounds.getSize(new THREE.Vector3()).multiplyScalar(12)
+    const err=[size.x-t.W,size.y-length]
+    if(t.ceiling)err.push(bounds.min.y*12,bounds.max.y*12-length)
+    else err.push(size.z-t.P,bounds.min.z*12,bounds.min.y*12+t.H/2)
+    if(err.some(v=>Math.abs(v)>.09))throw Error(t.id+' dimensions '+err)
+   }
+   return t.sku
+  })`)
+  assert.equal(new Set(catalog).size,10)
+  await electrical.click()
+  await page.getByRole('button',{name:'Interior Light',exact:true}).click()
+  await pause()
+  assert.equal(await cards(),7)
+  const point=(x,y)=>run(`(()=>{const r=svg.getBoundingClientRect(),p=toS({x:${x},y:${y}});return [r.left+p.x,r.top+p.y]})()`)
+  const place=async(x,y)=>{
+   const p=await point(x,y)
+   await page.mouse.move(...p);await page.mouse.click(...p);await pause()
+  }
+  const edit=async(id,v)=>{await page.fill('#insp #'+id,v);await page.locator('#insp #'+id).press('Tab');await pause()}
+  await click('[data-lt=vc-ring]')
+  await click('[data-lfin=nickel]')
+  await edit('ldrop','40"')
+  await place(.08,.08)
+  assert.deepEqual(await run('LIGHTS().map(l=>[l.type,l.fin,l.x,l.y,l.drop*12])'),[['vc-ring','nickel',0,0,40]])
+  await edit('langle','30')
+  assert.equal(await run('LIGHTS()[0].angle'),30)
+  await edit('ldrop','15"')
+  assert.equal(await run('LIGHTS()[0].drop*12'),40,'short drop cannot crush the fixture')
+  await place(-6,.08)
+  assert.deepEqual(await run('LIGHTS().map(l=>[l.x,l.y,l.angle])'),[[0,0,30],[-6,0,30]])
+  await click('[data-lt=vc-rosehill]')
+  assert.equal(await page.locator('#ldrop').count(),0)
+  assert.equal(await run('LIGHTS()[0].type'),'vc-ring')
+  await run("setTool('select')")
+  await page.keyboard.press('ArrowRight')
+  assert.ok(Math.abs(await run('LIGHTS()[1].x')+6-1/12)<1e-6)
+  await page.mouse.move(...await point(-6,0));await page.mouse.down()
+  await page.mouse.move(...await point(-4,3),{steps:4});await page.mouse.up()
+  assert.ok(await run('Math.abs(LIGHTS()[1].y-3)<.12'))
+  await run('undo();redo()')
+  assert.equal(await run("moveItems(LIGHTS().map(l=>({kind:'light',id:l.id})),1,1)"),'')
+  assert.equal(await run('LIGHTS()[0].x'),1)
+  await page.getByRole('button',{name:'Interior Light',exact:true}).click()
+  await click('[data-mount=Wall]')
+  await pause()
+  assert.equal(await cards(),3)
+  assert.equal(await run('interiorPlace({x:0,y:8})'),null,'no light inside a door')
+  await place(5,7.7)
+  assert.deepEqual(await run('LIGHTS().slice(2).map(l=>[l.type,lightFrame(l).o.y])'),[['vc-bryant',-1]])
+  await edit('lz','68"')
+  await place(9.65,2)
+  assert.equal(await run('lightFrame(LIGHTS()[3]).o.x'),-1)
+  await click('#lflip')
+  assert.deepEqual(await run('LIGHTS().slice(2).map(l=>[lightFrame(l).o.x||0,l.z*12])'),[[0,68],[1,68]])
+  await click('[data-lt=vc-melange]')
+  await click('#del')
+  assert.equal(await run('LIGHTS().length'),3)
+  await run("undo();setTool('select');PID=newPID();saveNow();openProject(PID)")
+  await pause()
+  assert.deepEqual(await run("LIGHTS().map(l=>l.type)"),['vc-ring','vc-rosehill','vc-bryant','vc-melange'])
+  assert.equal(await run("LIGHTS()[3].side"),-1)
+  assert.equal(await run("LTOOL.type"),'sj-chesapeake','exterior preferences are independent')
+  assert.ok(await run(`(()=>{
+   const l=LIGHTS()[0],base=lightFrame(l).z;
+   M.wallH+=1;const delta=lightFrame(l).z-base;M.wallH-=1;
+   return Math.abs(delta-1)<.00001
+  })()`))
+  await run(`sel=null;rememberInterior(vcDefault(LTY('vc-talia')));setTool('ilight');
+   INK=false;LOOK='color';setMode('3d');build3dMain();R3.userMoved=true;
+   R3.controls.target.set(2,0,-3);R3.persp.position.set(3,19,2);R3.controls.update();render3(true)`)
+  await pause()
+  const project=(x,y,z)=>run(`(()=>{
+   const v=new THREE.Vector3(${x},${y},${z}).project(R3.persp),r=R3.renderer.domElement.getBoundingClientRect()
+   return [r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2]
+  })()`)
+  const floor=await project(2,0,-3)
+  await page.mouse.move(...floor)
+  await pause()
+  assert.ok(await run('Math.abs(T3.place?.l.x-2)<.1'))
+  await page.mouse.click(...floor)
+  await pause()
+  assert.equal(await run('LIGHTS()[4]?.type'),'vc-talia')
+  await click('[data-mount=Wall]')
+  await pause()
+  await run(`R3.controls.target.set(4,5,-8);R3.persp.position.set(4,5,0);R3.controls.update();render3(true)`)
+  await pause()
+  const wall=await project(4,5,-7.75)
+  await page.mouse.move(...wall)
+  await pause()
+  assert.equal(await run('T3.place?.frame.o.y'),1)
+  await page.mouse.click(...wall)
+  await pause()
+  assert.equal(await run('LIGHTS()[5]?.type'),'vc-bryant')
+  await run(`setTool('select');sel=null;build3dMain();render3(true)`)
+  const built=()=>run("new Set(MESHES(R3.group).filter(o=>o.userData.tag?.kind==='light').map(o=>o.userData.tag.id)).size")
+  assert.equal(await built(),6)
+  // Ceiling grips move on two independent axes. Only the third adjusts the drop.
+  await run(`sel={kind:'light',id:LIGHTS()[0].id};changedSel();
+   R3.controls.target.set(1,6.8,1);R3.persp.position.set(7,15,12);R3.controls.update();render3(true)`)
+  await pause()
+  const coordinates=()=>run('[LIGHTS()[0].x,LIGHTS()[0].y,LIGHTS()[0].drop]')
+  const start=await coordinates()
+  assert.equal(await grips.count(),3)
+  for(const [i,dx,dy] of [[0,35,0],[1,-28,28],[2,0,35]]){
+   const b=await grips.nth(i).boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2
+   await page.mouse.move(x,y);await page.mouse.down()
+   await page.mouse.move(x+dx,y+dy,{steps:3});await page.mouse.up();await pause()
+   const moved=await coordinates()
+   assert.notEqual(moved[i],start[i])
+   assert.deepEqual(moved.filter((_,j)=>j!==i),start.filter((_,j)=>j!==i))
+   await run("undo();sel={kind:'light',id:LIGHTS()[0].id};changedSel();render3(true)")
+   await pause()
+   assert.deepEqual(await coordinates(),start)
+  }
+  await run(`sel={kind:'light',id:LIGHTS()[1].id};changedSel();
+   {const {x,y}=LIGHTS()[1];R3.controls.target.set(x,8.5,y);
+    R3.persp.position.set(x+5,15,y+8);R3.controls.update();render3(true)}`)
+  await pause()
+  assert.equal(await grips.count(),2,'semi-flush fixtures stay against the ceiling')
+  await run("sel=null;changedSel()")
+  await run("INK=true;LOOK='line';build3dMain();render3(true)")
+  assert.equal(await built(),6)
+  await run(`setMode('plan');addLevel();rememberInterior(vcDefault(LTY('vc-clark')));setTool('ilight');fit()`)
+  await pause()
+  await place(0,0)
+  assert.equal(await run('LIGHTS()[0]?.type'),'vc-clark')
+  assert.equal(await run('lightFrame(LIGHTS()[0]).z'),8-12.75/12)
+  await run('switchLevel(0)')
+  assert.equal(await run('LIGHTS().length'),6)
+  assert.deepEqual(errors,[])
+  console.log('Visual Comfort: 10 fixtures, dimensions, placement, wall sides, edits, movement, levels, saving and rendering passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
