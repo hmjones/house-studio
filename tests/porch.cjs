@@ -51,6 +51,21 @@ const {chromium}=require('playwright')
   })()`)
   const before=await inspect()
   assert.ok(before.posts&&before.beam&&before.column&&before.cover&&before.tags.includes('pbeam'))
+  // Exercise both directions of a porch resize with a recessed door,
+  // including widths where the regular layout puts a post at its center.
+  const rows=await run(`(()=>{
+   const p=M.rooms.find(r=>r.porch),o=M.openings[0],w=W(o.wallId);
+   const saved={x:p.x,w:p.w},rows=[];
+   for(const width of [10,16,22,12,20]){
+    p.x=-width/2;p.w=width;
+    const posts=porchPosts(p),front=posts.filter(q=>q.y>15).map(q=>q.x).sort((a,b)=>a-b);
+    rows.push({flush:posts.filter(q=>Math.abs(q.y-q.s/2-(9+w.t/2))<1e-6).length,
+     clear:posts.every(q=>Math.abs(q.x)-q.s/2>=recGeo(o,w).W/2),
+     spaced:front.length>=2&&front.every((x,i)=>!i||x-front[i-1]<=p.colMax+.001)})
+   }
+   Object.assign(p,saved);return rows
+  })()`)
+  for(const row of rows)assert.deepEqual(row,{flush:2,clear:true,spaced:true})
   await roof('none')
   const open=await inspect()
   assert.equal(open.roof,'none')

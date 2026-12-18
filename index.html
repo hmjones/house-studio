@@ -2882,19 +2882,64 @@ function shortWrapSpan(rm,run){
  if(!main||pHi(leg,ax)-pLo(leg,ax)>=pHi(main,ax)-pLo(main,ax))return null;
  return {leg,a:Math.min(pLo(main,ax),pLo(leg,ax))-origin,b:Math.max(pHi(main,ax),pHi(leg,ax))-origin}
 }
+// Runs use coarse samples to find open edges. Resolve their ends against
+// the actual finish at the post centerline, without moving the deck or roof.
+function porchPostEnd(run,t,sign){
+ const p=run.P(t);let offset=null;
+ for(const w of M.walls){
+  const u=dir(w);
+  if(Math.abs(u.x*run.ux+u.y*run.uy)>.001)continue;
+  const x=p.x-w.a.x,y=p.y-w.a.y,q=x*u.x+y*u.y;
+  if(q<-w.t/2||q>len(w)+w.t/2)continue;
+  const d=sign*w.t/2-(x*run.ux+y*run.uy);
+  if(Math.abs(d)<=.351&&(offset==null||Math.abs(d)<Math.abs(offset)))offset=d
+ }
+ return t+(offset??0)
+}
+function porchDoorBands(rm,s){
+ const bands=[],pad=rm.colStyle==='pier'?.44:rm.colStyle==='tapered'?Math.max(.15,.175*s):.1;
+ for(const o of M.openings){
+  if(o.type!=='door')continue;
+  const w=W(o.wallId);if(!w)continue;
+  const u=dir(w),ax=Math.abs(u.x)>.999?'x':Math.abs(u.y)>.999?'y':null;
+  if(!ax)continue;
+  const cross=ax==='x'?'y':'x',v=w.a[cross],tol=w.t/2+.35;
+  if(Math.min(Math.abs(v-pLo(rm,cross)),Math.abs(v-pHi(rm,cross)))>tol)continue;
+  const center=w.a[ax]+u[ax]*o.s,width=recGeo(o,w)?.W??o.w;
+  const half=(width+s)/2+pad;
+  if(center+half>pLo(rm,ax)&&center-half<pHi(rm,ax))bands.push({ax,center,half})
+ }
+ return bands
+}
 function porchPosts(rm,all){if(!porchHasColumns(rm))return [];const s=rm.colS||.67,mx=rm.colMax||8,pts=[],inO=p=>M.rooms.some(o=>o.porch&&o!==rm&&p.x>o.x+.01&&p.x<o.x+o.w-.01&&p.y>o.y+.01&&p.y<o.y+o.h-.01);
+ const bands=porchDoorBands(rm,s),removed=p=>(rm.noPost||[]).some(([x,y])=>Math.hypot(p.x-x,p.y-y)<.4);
  for(const r of porchRuns(rm)){
   const shared=shortWrapSpan(rm,r);
-  const a=shared?shared.a+s/2:r.a+(inO(r.P(r.a-.3))?0:s/2);
-  const b=shared?shared.b-s/2:r.b-(inO(r.P(r.b+.3))?0:s/2);
-  const n=Math.max(1,Math.ceil((b-a)/mx));
-  for(let i=0;i<=n;i++){
-   const t=a+(b-a)*i/n;
+  const a=shared?shared.a+s/2:inO(r.P(r.a-.3))?r.a:porchPostEnd(r,r.a,1)+s/2;
+  const b=shared?shared.b-s/2:inO(r.P(r.b+.3))?r.b:porchPostEnd(r,r.b,-1)-s/2;
+  const ax=r.ux?'x':'y',origin=r.P(0);
+  const blocked=p=>bands.find(d=>Math.abs(p[d.ax]-d.center)<d.half-1e-6);
+  // Preserve regular spacing wherever it works. Split a conflicting bay
+  // around the doorway, then space the remaining spans independently.
+  const stations=(lo,hi)=>{
+   if(hi<lo)return [];
+   const n=Math.max(1,Math.ceil((hi-lo)/mx)),row=[];
+   for(let i=0;i<=n;i++){
+    const t=lo+(hi-lo)*i/n,p=r.P(t),d=blocked(p);
+    if(!d){row.push(t);continue}
+    if(d.ax!==ax)return [];
+    if(removed(p))continue;
+    const c=d.center-origin[ax];
+    return [...stations(lo,c-d.half),...stations(c+d.half,hi)]
+   }
+   return row
+  };
+  for(const t of stations(a,b)){
    if(shared&&(rm.wrapOf?t<=.001||t>=r.L-.001:t<-.001||t>r.L+.001))continue;
    const p=r.P(t);if(!pts.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<s*1.2))pts.push({x:p.x,y:p.y,s,porch:rm.id})
   }
  }
- /* columns the user took out stay out */return all?pts:pts.filter(p=>!(rm.noPost||[]).some(([x,y])=>Math.hypot(p.x-x,p.y-y)<.4))}
+ /* columns the user took out stay out */return all?pts:pts.filter(p=>!removed(p))}
 const ppostId=(rm,q)=>rm.id+'|'+q.x.toFixed(2)+','+q.y.toFixed(2);
 // the side of a porch that meets the house: the edge with the most wall along it
 // Find a porch in an inside corner. Use the two walls that meet at the
