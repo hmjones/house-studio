@@ -73,6 +73,26 @@ const {chromium}=require('playwright')
   await page.locator('#sweepPitch').press('Enter')
   await pause()
   assert.equal(await run("roofFaces(M.roofs[1]).B.extension.end"),.25)
+  // A second gable overlaps the outer corner of the swept shed.
+  await run(`(()=>{
+   const [,wing]=M.roofs;
+   const other=Object.assign(addRoofRect(-.6,12,8,18,'gable'),{ridge:'y'});
+   wing.joins2=[{id:other.id,side:'y1',leg:false}];changed();changedSel()
+  })()`)
+  assert.equal(await select.inputValue(),'swept')
+  assert.ok(await slider.isVisible())
+  assert.deepEqual(await run(`(()=>{
+   const [host,wing,other]=M.roofs;
+   return [roofFaces(host).B.extensionCuts.length,!!roofFaces(other).B.extensionCuts,
+    !!roofFaces(wing).B.extension?.swept,!!roofFaceAt(-5,12.5,wing.id),
+    !!roofFaceAt(0,12.5,wing.id),!!roofFaceAt(0,12.5,other.id)]
+  })()`),[1,false,true,true,false,true])
+  await select.selectOption('standard')
+  await pause()
+  await select.selectOption('swept')
+  await pause()
+  assert.ok(await slider.isVisible())
+  await run("M.roofs.pop();delete M.roofs[1].joins2;changed();changedSel()")
   await select.selectOption('broken')
   await pause()
   assert.equal(await run("roofFaces(M.roofs[1]).B.extension.swept"),false)

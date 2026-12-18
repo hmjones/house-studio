@@ -1534,7 +1534,7 @@ function cutRoofFaces(faces,ring,op=polygonClipping.intersection){
 function extensionProfile(r,B=roofBase(r)){
  const T=B.T,high=B.side;
  if(r.type!=='shed'||!high||r.high!==high||r.porchOf||r.wrapL||r.outline||r.hipEnds?.length||
-    T?.type!=='gable'||T.outline||r.__atEnd||r.joins2?.length)return null;
+    T?.type!=='gable'||T.outline||r.__atEnd)return null;
  const low=oppositeRoofSide(high),ax=low[0],i=ax==='y'?1:0,cross=i?'x':'y',sg=low[1]==='1'?1:-1;
  const H=roofBase(T),a=cross+'0',b=cross+'1';
  if(!!H.alongX!==!!i||sweepGeo(T,H,low)||B.E[a]<H.E[a]-.001||B.E[b]>H.E[b]+.001)return null;
@@ -1766,7 +1766,9 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
- TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension){
+ // Only the primary host gives up its eave strip. Other joins still
+ // intersect the finished extension along their own valleys.
+ TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension&&x.raw.B.T===r){
    x.cut=extensionCut(raw.B,x.raw.B);
    (raw.B.extensionCuts??=[]).push(x.cut);
    continue
