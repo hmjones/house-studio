@@ -421,6 +421,33 @@ const {chromium}=require('playwright')
   assert.equal(await run('curLv'),0)
   expected[4]=61
   assert.deepEqual(await run(roofState),expected)
+  // Carry the assembly without stretching the deck or a hand-edited roof.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-16,-9,32,18,'Living');
+   const deck=addPorch(-10,9,20,7);
+   Object.assign(deck,{roof:'hip',noPost:[[0,15.66]],st:{side:'front',off:2,w:4}});
+   addPorch(-4,-14,8,5).roof='none';sel=null;changed();setMode('plan');fit();
+   const cap=M.roofs.find(r=>r.porchOf===deck.id);cap.y1+=.25;cap.edited=true;changed()`)
+  const positions=()=>run(`(()=>{
+   const p=M.rooms.find(r=>r.porch),cap=M.roofs.find(r=>r.porchOf===p.id);
+   return [p.y,p.h,porchStep(p).edge,p.noPost[0][1],cap.y0,cap.y1,M.rooms.at(-1).y]
+  })()`)
+  const initial=await positions()
+  const wall='M.walls.find(w=>w.a.y===w.b.y&&w.a.y>0)'
+  for(const fn of ['moveSeg','moveWall','moveItems']){
+   await run(`const w=${wall},b=snapshot();
+    if(${fn==='moveItems'?"moveItems([{kind:'wall',id:w.id},{kind:'roof',id:M.roofs.find(r=>r.porchOf).id}],0,2)":'!'+fn+'(w.id,2*dir(w).x)'})throw Error('Wall move failed');
+    commit(b)`)
+   assert.deepEqual(await positions(),initial.map((v,i)=>i===1||i===6?v:v+2),fn)
+   await run('undo()')
+   assert.deepEqual(await positions(),initial)
+  }
+  await run(`sel={kind:'wall',id:${wall}.id};changedSel()`)
+  await page.keyboard.press('ArrowDown')
+  await pause()
+  const nudged=await positions()
+  assert.ok(nudged[0]>initial[0])
+  assert.equal(nudged[1],initial[1])
+  assert.ok(Math.abs(nudged[5]-initial[5]-nudged[0]+initial[0])<1e-6)
   assert.deepEqual(errors,[])
   console.log('Porch reload, heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}

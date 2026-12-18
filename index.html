@@ -3582,21 +3582,54 @@ function wallBay(w){
   if(roof)return {left,right,parts,bay,roof}
  }
 }
+// Match against the original wall runs. A porch travels as a unit even
+// when the wall was split or more than one side of a wrap was selected.
+function carryPorches(runs,roofs=new Set()){
+ if(!runs.length)return;
+ for(const main of M.rooms){
+  if(!main.porch||main.wrapOf)continue;
+  const group=porchGroup(main);
+  let dx=0,dy=0;
+  for(const {w,x,y} of runs){
+   const axis=Math.abs(w.a.x-w.b.x)<EPS?'x':Math.abs(w.a.y-w.b.y)<EPS?'y':null;
+   if(!axis)continue;
+   const along=axis==='x'?'y':'x',lo=Math.min(w.a[along],w.b[along]),hi=Math.max(w.a[along],w.b[along]);
+   const meets=r=>{
+    const overlap=Math.min(hi,pHi(r,along))-Math.max(lo,pLo(r,along));
+    if(overlap<=Math.min(w.t/2,.5))return false; // corner contact only
+    return [pLo(r,axis),pHi(r,axis)].some(edge=>Math.abs(edge-w.a[axis])<w.t/2+.35)
+   };
+   if(group.some(meets)){dx=x||dx;dy=y||dy}
+  }
+  if(!dx&&!dy)continue;
+  for(const r of group){
+   r.x+=dx;r.y+=dy;
+   if(r.seed){r.seed.x+=dx;r.seed.y+=dy}
+   if(r.wrapWall!=null)r.wrapWall+=r.wrapAt[0]==='x'?dx:dy;
+   if(r.noPost)r.noPost=r.noPost.map(([x,y])=>[x+dx,y+dy]);
+   for(const roof of M.roofs)if(roof.porchOf===r.id){
+    if(!roofs.has(roof.id)){translateRoof(roof,dx,dy);roofs.add(roof.id)}
+    roof.__sig=porchSig(roof)
+   }
+  }
+ }
+}
 function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
  const chain=new Set(projection?[projection.left,projection.right]:[w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(chain.has(x)||!par(x)||!onLine(x.a)||!onLine(x.b))continue;if([...chain].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<EPS)))){chain.add(x);grew=true}}}
  const C=[...chain],sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y;let lo=1e9,hi=-1e9;for(const c of C)for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}
  const hits=p=>onLine(p)&&sOf(p)>=lo-EPS&&sOf(p)<=hi+EPS,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d});
  if(projection)for(const part of projection.parts)chain.add(part);
+ carryPorches([...chain].map(w=>({w,x:n.x*d,y:n.y*d})));
  const keep=M.openings.filter(o=>!chain.has(W(o.wallId))).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean);
  for(const x of M.walls){if(chain.has(x)){x.a=sh(x.a);x.b=sh(x.b);continue}for(const k of['a','b'])if(hits(x[k]))x[k]=sh(x[k])}
  {const gone=new Set(M.walls.filter(x=>!chain.has(x)&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
  for(const{o,c}of keep){const x=W(o.wallId);if(!x)continue;const v=dir(x);o.s=(c.x-x.a.x)*v.x+(c.y-x.a.y)*v.y;clampO(o)}
  const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;
  if(ax){const c=ax==='h'?A0.y:A0.x,ext=C.flatMap(q=>ax==='h'?[q.a.x,q.b.x]:[q.a.y,q.b.y]),r0=Math.min(...ext),r1=Math.max(...ext),dd=ax==='h'?n.y*d:n.x*d,t=Math.max(...C.map(q=>q.t))/2+.1;
-  for(const r of M.rooms.flatMap(RRECTS)){const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
+  for(const r of M.rooms.flatMap(RRECTS)){if(r.porch)continue;const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(r===projection?.bay){r[p]+=dd;continue}
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
-  for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
+  for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
    const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
@@ -3607,6 +3640,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},B0={...w.b},L0=len(w),t=w.t,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d}),at=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<EPS;
  const onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
  const mid={x:(A0.x+B0.x)/2,y:(A0.y+B0.y)/2},pr={x:mid.x+n.x*Math.sign(d)*.6,y:mid.y+n.y*Math.sign(d)*.6},outward=!M.rooms.some(r=>pr.x>r.x&&pr.x<r.x+r.w&&pr.y>r.y&&pr.y<r.y+r.h);
+ carryPorches([{w,x:n.x*d,y:n.y*d}]);
  const keep=M.openings.filter(o=>o.wallId!==w.id).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean),touched=[],add=[];
  for(const P of[A0,B0]){const att=[];for(const x of M.walls)if(x!==w)for(const k of['a','b'])if(at(x[k],P))att.push({x,k});
   if(att.some(({x})=>par(x)&&onLine(x.a)&&onLine(x.b)))add.push({id:uid('w'),a:{...P},b:sh(P),t});else for(const{x,k}of att){x[k]=sh(P);touched.push(x)}}
@@ -3616,11 +3650,11 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  for(const{o,c}of keep){const x=W(o.wallId);if(!x)continue;const v=dir(x);o.s=(c.x-x.a.x)*v.x+(c.y-x.a.y)*v.y;clampO(o)}
  const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;if(!ax)return true;
  const c=ax==='h'?A0.y:A0.x,lo=Math.min(ax==='h'?A0.x:A0.y,ax==='h'?B0.x:B0.y),hi=Math.max(ax==='h'?A0.x:A0.y,ax==='h'?B0.x:B0.y),dd=ax==='h'?n.y*d:n.x*d;
- for(const r of M.rooms.flatMap(RRECTS)){const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h],sp=t+.1;if(q0<lo-sp||q1>hi+sp)continue;
+ for(const r of M.rooms.flatMap(RRECTS)){if(r.porch)continue;const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h],sp=t+.1;if(q0<lo-sp||q1>hi+sp)continue;
   const tol=Math.max(EPS,t/2+.02);// a room edge anywhere in the wall's thickness belongs to it
   if(Math.abs(r[p]-c)<tol){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<tol)r[sz]+=dd;else continue;if(r[sz]<2)return false}
  let roofMoved=false;
- for(const r of M.roofs){const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
+ for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
   // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
@@ -14387,7 +14421,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
    shift.set(other,{...prev,[axis]:delta[axis]});queue.push(other)
   }
  }
- const spans=[],moves=new Map(),closed=new Set();
+ const spans=[],moves=new Map(),closed=new Set(),porchRunsMoved=[];
  for(const w of M.walls){
   const delta=p=>ids.has(w.id)?{x:dx,y:dy}:shift.get(key(p))||{x:0,y:0};
   const a=delta(w.a),b=delta(w.b);
@@ -14403,6 +14437,8 @@ function moveWallSet(ids,dx,dy,carried,roofs){
    const cross=axis==='x'?'y':'x',ends=[w.a[cross],w.b[cross]];
    spans.push({axis,c:w.a[axis],lo:Math.min(...ends),hi:Math.max(...ends),d:a[axis],t:w.t})
   }
+  const x=a.x===b.x?a.x:0,y=a.y===b.y?a.y:0;
+  if(x||y)porchRunsMoved.push({w:{a:w.a,b:w.b,t:w.t},x,y});
   moves.set(w.id,{a,b,u});
   w.a={x:w.a.x+a.x,y:w.a.y+a.y};w.b={x:w.b.x+b.x,y:w.b.y+b.y}
  }
@@ -14448,21 +14484,14 @@ function moveWallSet(ids,dx,dy,carried,roofs){
     }
    }
    else{
-    // Customized porch roofs bypass automatic footprint regeneration.
-    // Carry only edges that were aligned before this edit.
-    if(rect.porch)for(const r of M.roofs){
-     if(r.porchOf!==rect.id||roofs.has(r.id)||!r.edited)continue;
-     for(const [key,v,d] of [[axis+'0',pos[axis],a],[axis+'1',end[axis],b]]){
-      if(d&&Math.abs(r[key]-v)<.001){r[key]+=d;r.__sig=porchSig(r)}
-     }
-    }
     rect[axis]+=a;rect[size]+=b-a;if(rect.seed&&a===b)rect.seed[axis]+=a
    }
   }
   return true
  }
  spans.sort((a,b)=>a.lo-b.lo);
- for(const r of M.rooms.flatMap(RRECTS))if(!follow(r,false))return 'That would make a room too small';
+ carryPorches(porchRunsMoved,roofs);
+ for(const r of M.rooms.flatMap(RRECTS))if(!r.porch&&!follow(r,false))return 'That would make a room too small';
  for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){
   const {x0,y0,x1,y1}=r;
   if(!follow(r,true))return 'That would make a roof too small';
