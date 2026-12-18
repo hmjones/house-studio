@@ -1605,7 +1605,14 @@ function trimTo(faces0,WE,T,wside,WF,wallEdge){
  const todo=fin.map((f,i)=>i).filter(i=>keep[i]);while(todo.length){const i=todo.pop();for(let j=0;j<fin.length;j++)if(!keep[j]&&ovl(bb[i],bb[j])&&touch(fin[i],fin[j])){keep[j]=true;todo.push(j)}}
  return fin.filter((f,i)=>keep[i])}
 function slab(faces,th,E){const V=[],L=[],TE=[],P3=(p,d=0)=>[p[0],p[2]-d,p[1]];const onE=(p,q)=>onRoofCut(E,p,q)||[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
- for(const f of faces){for(let i=1;i<f.length-1;i++){V.push(...P3(f[0]),...P3(f[i]),...P3(f[i+1]),...P3(f[0],th),...P3(f[i+1],th),...P3(f[i],th))}
+ // Roof clipping can leave either winding. In world X/Z the top
+ // must face up so matching slopes sample the same lighting and shadows.
+ for(const f of faces){
+  const flip=f.reduce((s,p,i)=>{const q=f[(i+1)%f.length];return s+p[0]*q[1]-p[1]*q[0]},0)>0;
+  for(let i=1;i<f.length-1;i++){
+   const b=f[flip?i+1:i],c=f[flip?i:i+1];
+   V.push(...P3(f[0]),...P3(b),...P3(c),...P3(f[0],th),...P3(c,th),...P3(b,th))
+  }
   for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(onE(p,q))V.push(...P3(p),...P3(q),...P3(q,th),...P3(p),...P3(q,th),...P3(p,th));TE.push([p,q]);if(onE(p,q))L.push(...P3(p,th),...P3(q,th),...P3(p),...P3(p,th),...P3(q),...P3(q,th))}}
  /* faces cut around a dormer come back in pieces: the seams between pieces of the same plane are not edges of the roof */
  if(faces.length>1){const ES=faces.map(f=>f.map((p,i)=>[p,f[(i+1)%f.length]]));const onSeg=(m,[a,b])=>{const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],L2=dx*dx+dy*dy+dz*dz;if(L2<1e-10)return false;const t=((m[0]-a[0])*dx+(m[1]-a[1])*dy+(m[2]-a[2])*dz)/L2;if(t<-1e-6||t>1+1e-6)return false;return Math.hypot(a[0]+dx*t-m[0],a[1]+dy*t-m[1],a[2]+dz*t-m[2])<2e-4};
@@ -11526,16 +11533,18 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // A lower gable's side wall can end on the centerline of a taller
   // wall, just beyond its own roof footprint. Keep that short return
   // under the lower slope even when the wall has no height override.
-  if(r.type==='gable'&&r.join&&!r.porchOf&&(RF(r.join)?.onLv||0)>LI){
+  if(r.type==='gable'&&r.join&&!r.porchOf){
    const B=roofBase(r),k=B.side;
-   // A rake-to-rake continuation can inherit a higher eave from
-   // the adjoining gable. Only cap returns at a slope intersection.
-   if(!r.__atEnd&&endSides(B).includes(k)){
+   // At a gable end the host owns the seam, but the perpendicular
+   // return still stops at the underside of its own roof. Sample just
+   // inside the wing so a raised matching eave keeps its actual height.
+   const seam=r.__atEnd&&B.T&&(B.T.onLv||0)===LI;
+   if((seam||(!r.__atEnd&&(B.T?.onLv||0)>LI))&&endSides(B).includes(k)){
     const ax=k[0],sign=k[1]==='1'?1:-1;
     for(const s of crossSides(B))for(const {w} of eaveWalls(r,s).ws){
      const d=[w.a,w.b].map(p=>sign*(p[ax]-r[k]));
      if(Math.min(...d)<0&&Math.abs(Math.max(...d))<=w.t+.01)
-      eaveReturns.set(w.id,{r,B})
+      eaveReturns.set(w.id,{r,B,seam})
     }
    }
   }
@@ -11579,6 +11588,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const z=profile(x,y,min,inF),end=eaveReturns.get(WF?.w.id);
   if(end){
    const {r,B}=end,q=B.alongX?y:x;
+   if(end.seam){
+    const k=B.side,sg=k[1]==='0'?1:-1,v=B.E[k];
+    if(((B.alongX?x:y)-v)*sg>.001)return z;
+    const at=v+sg*.002;
+    const cap=roofUnder(B.alongX?at:x,B.alongX?y:at,0,[r]);
+    return cap==null?z:Math.min(z??Infinity,cap)
+   }
    const cap=gableTop(r,B,q)-(r.th||0)-lvZ(LI);
    return Math.min(z??Infinity,cap)
   }

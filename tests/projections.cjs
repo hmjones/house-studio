@@ -424,6 +424,40 @@ const {chromium}=require('playwright')
    changed()`)
   assert.equal(await run('roofUnder(16,-5,0,undefined,true)'),await run('roofUnder(16,-5,0,[M.roofs[0]],true)'))
   assert.equal(await run('roofUnder(17.5,-5,0,undefined,true)'),await run('roofUnder(17.5,-5,0,[M.roofs[1]],true)'))
+  // A short return under a second gable must stop under its own eave,
+  // even where the taller host owns the shared gable face.
+  const wing=await run(`(()=>{
+   M=blankModel();curLv=0;M.wallH=10;sel=null;ensureTypes();
+   const t=wtThick(WT('wt-lap')),e=t/2;
+   addRoom(-17,-11,50.5,26,'House',t);
+   for(const w of M.walls)w.type='wt-lap';
+   for(const [x,y,u,v] of [[3.5,15,3.5,26.5],[3.5,26.5,11.5,26.5],[11.5,20,11.5,26.5],[11.5,20,23.5,20],[23.5,15,23.5,20]])
+    addWallSeg({x,y},{x:u,y:v},t,'wt-lap');
+   stashActive();
+   const main=Object.assign(addRoofRect(-17-e,-11-e,33.5+e,15+e,'gable'),{onLv:0,pitch:10});
+   const host=Object.assign(addRoofRect(3.5-e,15+e,23.5+e,20+e,'gable'),{onLv:0,pitch:12,join:main.id,ridge:'y'});
+   Object.assign(addRoofRect(3.5-e,20,11.5+e,26.5+e,'gable'),{onLv:0,pitch:12,join:host.id});
+   changed();INK=false;LOOK='color';setMode('3d');NOMERGE=true;
+   try{build3dMain()}finally{NOMERGE=false}
+   R3.group.updateMatrixWorld(true);
+   const id=M.walls.find(w=>w.a.x===11.5&&w.b.x===11.5).id;
+   let top=-Infinity;
+   for(const m of MESHES(R3.group).filter(m=>m.userData.tag?.id===id)){
+    const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+     const v=new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);
+     if(v.z<21)top=Math.max(top,v.y)
+    }
+   }
+   const normals=[[10,23],[20,18]].map(([x,z])=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,30,z),new THREE.Vector3(0,-1,0));
+    const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh);
+    return hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray().map(n=>Math.round(n*1000))
+   });
+   return {top,normals}
+  })()`)
+  assert.ok(wing.top>=10&&wing.top<11,'return height '+wing.top)
+  for(const [x,y] of wing.normals)assert.deepEqual([x,y],[707,707])
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
