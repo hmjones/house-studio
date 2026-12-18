@@ -1751,7 +1751,11 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
- TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension)continue;/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
+ TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension){
+   const {E,extension:p}=x.raw.B;
+   (raw.B.extensionCuts??=[]).push({side:p.low,a:E[p.a],b:E[p.b]});
+   continue
+  }/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
    // Include the connecting span in the cut, up to the valley itself.
    let passage=false;
    for(const t of x.raw.B.Ts)if(t.T===r&&(passageEdge(x.w,t)||uphillJoin(x.w,t))){
@@ -6445,6 +6449,34 @@ function rakeUncovered(r,es){if(!M.roofs.some(o=>o!==r))return es;const out=[],N
   const at=t=>[e.p[0]+(e.q[0]-e.p[0])*t,e.p[1]+(e.q[1]-e.p[1])*t,e.p[2]+(e.q[2]-e.p[2])*t];let i=0;
   while(i<=N){if(cov[i]){i++;continue}let j=i;while(j<N&&!cov[j+1])j++;const t0=i===0?0:(i-.5)/N,t1=j===N?1:(j+.5)/N;if(t1-t0>.02)out.push({...e,p:at(t0),q:at(t1),part:true});i=j+1}}
  return out}
+// Build matching barge rafters as one profile through the tangent point.
+// Leave the original edge lists alone for deck splitting and roof selection.
+function joinedRakeTrim(roofs){
+ const trim=new Map(),edges=r=>{
+  if(!trim.has(r))trim.set(r,rakeEdges(r));
+  return trim.get(r)
+ };
+ const same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<.001;
+ for(const wing of roofs){
+  if(wing.connection!=='swept'||!wing.tails||wing.tails==='none')continue;
+  const {B}=roofFaces(wing),host=B.T,p=B.extension;
+  if(!p?.swept||!host.tails||host.tails==='none'||(host.tsz||'2x6')!==(wing.tsz||'2x6'))continue;
+  for(const k of [p.a,p.b]){
+   const tip=edges(wing).find(e=>e.k===k&&[e.p,e.q].some(v=>Math.abs(v[p.i]-p.start)<.001));
+   if(!tip)continue;
+   let end=tip.p[2]>tip.q[2]?tip.p:tip.q;
+   const upper=edges(host);
+   while(true){
+    const j=upper.findIndex(e=>e.k===k&&same(end,e.p[2]<e.q[2]?e.p:e.q));
+    if(j<0)break;
+    const [edge]=upper.splice(j,1);
+    edges(wing).push(edge);
+    end=edge.p[2]>edge.q[2]?edge.p:edge.q
+   }
+  }
+ }
+ return trim
+}
 function rakeEdgesFB(faces,E){const out=[];
  for(const f of faces)for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.abs(p[2]-q[2])<(E.extension?1e-7:.05))continue;for(const[k,j,v,o]of[['x0',0,E.x0,{x:-1,y:0}],['x1',0,E.x1,{x:1,y:0}],['y0',1,E.y0,{x:0,y:-1}],['y1',1,E.y1,{x:0,y:1}]])if(Math.abs(p[j]-v)<1e-3&&Math.abs(q[j]-v)<1e-3){out.push({p,q,k,o});break}}
  // a short sloped jog on its own (where unequal overhangs meet at a hip corner) is not a rake; short pieces of a curved rake connect to their neighbors and stay
@@ -6468,6 +6500,12 @@ function eaveRuns(r){
  for(const q of runs){
   for(const t of B.Ts)if(passageEdge(r,t)){
    if(t.side[1]==='0')q.ca=q.a;else q.cb=q.b
+  }
+  // Another wing may also cut this eave. Don't extend trim back
+  // through the swept section even if the visible run starts farther away.
+  for(const cut of B.extensionCuts||[])if(cut.side===q.k){
+   if(q.a>=cut.b-.001)q.ca=q.a;
+   if(q.b<=cut.a+.001)q.cb=q.b
   }
   if(B.passageCuts){
    const ax=q.ax?'y':'x';
@@ -12699,7 +12737,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const mk=(A,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.computeVertexNormals();add(g,mt,0,0,0,0,true,false)};
   mk(PT,m.extTrim);mk(PR,coveringMaterial(m,exRoof(r).value));TAG=null}
  // exposed rafter tails under the eaves
- const buildTails=(r,B,faces,runs,rakes,TH)=>{const F=B.F||B.E,P=[],I=1/12;
+ const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.F||B.E,P=[],I=1/12;
   const bw=1.5*I,D=(r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)*I,sp=(r.tsp||(DORS().includes(r)?16:24))*I,/* a dormer's short eaves get tails at 16" so they read as framed */mat=m===MAT.color?m.extTrim:MAT['tail'+(elev?1:0)]||(MAT['tail'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85}));
   const tailCut=(m,zt0,Dv,top)=>{const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
     :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
@@ -12710,7 +12748,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    for(const c of tri)for(const w of[w0,w1])P.push(...Wp(w,...prof[c[0]]),...Wp(w,...prof[c[1]]),...Wp(w,...prof[c[2]]))};
   // barge rafters up each rake, the same size as the tails, with the same cut where they meet the eave.
   // a swept or bell-cast rake comes in as many short pieces: they are joined into one chain so the barge is one continuous member, mitred through the curve
-  const chains=[];{const lo=e=>e.p[2]<e.q[2]?[e.p,e.q]:[e.q,e.p],near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.15&&Math.abs(a[2]-b[2])<.15,/* the curve's pieces can leave small gaps between them: bridge them */left=rakes.map(e=>({e,L:lo(e)[0],H:lo(e)[1]}));
+  const chains=[];{const lo=e=>e.p[2]<e.q[2]?[e.p,e.q]:[e.q,e.p],near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.15&&Math.abs(a[2]-b[2])<.15,/* the curve's pieces can leave small gaps between them: bridge them */left=trim.map(e=>({e,L:lo(e)[0],H:lo(e)[1]}));
    left.sort((a,b)=>a.L[2]-b.L[2]);const used=new Set();
    for(const a of left){if(used.has(a))continue;used.add(a);const ch={k:a.e.k,o:a.e.o,pts:[a.L,a.H]};let grow=true;
     while(grow){grow=false;for(const b of left){if(used.has(b)||b.e.k!==a.e.k)continue;const end=ch.pts[ch.pts.length-1],st=ch.pts[0];
@@ -12788,8 +12826,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(!elev)for(const f of tailSplit(r,B,faces,runs,rakes).out)for(let i=1;i+1<f.length;i++)for(const p2 of[f[0],f[i],f[i+1]])P.push(p2[0],p2[2]-TDECK-.004,p2[1]);
   return P};
  const tailMat=()=>m===MAT.color?m.extTrim:MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
+ const rakeTrim=joinedRakeTrim(cutaway&&!elev?[]:M.roofs);
  const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
- for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,F0,elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75));TAG=null}
+ for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,F0,elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75,rakeTrim.get(r)));TAG=null}
  // gutters and downspouts
  {const FDg=fdnCalc(),zg=FDg?-FDg.F.ffh:0;
   for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.gutter||r.gutter==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};

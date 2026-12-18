@@ -22,7 +22,7 @@ const {chromium}=require('playwright')
   await run(`M=blankModel();curLv=0;M.wallH=10;setMode('plan');setTool('select');ensureTypes();
    addRoom(-10,-10,20,20,'House');
    {
-    const host=Object.assign(addRoofRect(-10,-10,10,10,'gable'),{ridge:'x',pitch:12});
+    const host=Object.assign(addRoofRect(-10,-10,10,10,'gable'),{ridge:'x',pitch:12,tails:'ogee'});
     const wing=Object.assign(addRoofRect(-10,9.7,0,12,'shed'),{high:'y0',pitch:4,join:host.id,tails:'ogee'});
     M.dormers=[{id:'test',type:'shed',roof:host.id,x:-5,y:8.25,w:3,h:4,pitch:4}];
     sel={kind:'roof',id:wing.id};changed();changedSel();fit()
@@ -42,6 +42,14 @@ const {chromium}=require('playwright')
     eaveRuns(r).length===1]
   })()`)
   assert.deepEqual(await check(),Array(9).fill(true))
+  assert.deepEqual(await run(`(()=>{
+   const [host,wing]=M.roofs,trim=joinedRakeTrim(M.roofs)
+   const run=eaveRuns(host).find(q=>q.k==='y1')
+   const left=r=>trim.get(r).filter(e=>e.k==='x0')
+   return [run.ca===run.a,run.ca===wing.x1+wing.ov,
+    left(host).length===1,left(wing).length===34,
+    left(wing).some(e=>Math.min(e.p[1],e.q[1])===0)]
+  })()`),Array(5).fill(true))
   const slider=page.locator('#sweepLength')
   assert.ok(await slider.isVisible())
   const start=()=>run("roofFaces(M.roofs[1]).B.extension.start")
