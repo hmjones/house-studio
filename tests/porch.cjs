@@ -66,12 +66,33 @@ const {chromium}=require('playwright')
    Object.assign(p,saved);return rows
   })()`)
   for(const row of rows)assert.deepEqual(row,{flush:2,clear:true,spaced:true})
+  // A full-width entry should stay open across a one-sided resize.
+  const entry=await run(`(()=>{
+   const p=M.rooms.find(r=>r.porch),saved={...p},o=M.openings[0],rec=o.rec;
+   delete o.rec;
+   Object.assign(p,{x:-5,w:10,colMax:8,colS:10/12,st:{full:true}});
+   const front=()=>porchPosts(p).filter(q=>q.y>15).map(q=>q.x).sort((a,b)=>a-b);
+   const compact=front();
+   porchEdge(p,'x1',7,false);
+   const wide=front();
+   porchEdge(p,'x1',5,false);
+   p.noPost=[[0,p.y+p.h-p.colS/2]];
+   porchEdge(p,'x1',7,false);
+   const manual=front();
+   porchEdge(p,'x1',5,false);
+   delete p.noPost;delete p.st;Object.assign(p,saved);o.rec=rec;
+   return {compact,wide,manual}
+  })()`)
+  assert.equal(entry.compact.length,2)
+  assert.equal(entry.wide.length,4)
+  assert.ok(entry.wide.every(x=>Math.abs(x)-5/12>=2.5))
+  assert.equal(entry.manual.length,2)
   await roof('none')
   const open=await inspect()
   assert.equal(open.roof,'none')
   assert.equal(await page.locator('#porch-height').count(),0)
   assert.ok(!open.cover&&!open.posts&&!open.beam&&!open.column&&!open.pads)
-  assert.deepEqual(open.step,before.step)
+  assert.ok(open.step.every((v,i)=>Math.abs(v-before.step[i])<1e-9))
   assert.ok(open.rails)
   for(const k of ['pbeam','pceil','ppost','pbracket'])assert.ok(!open.tags.includes(k),k)
   for(const k of ['pdeck','prail','pstep'])assert.ok(open.tags.includes(k),k)

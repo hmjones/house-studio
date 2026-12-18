@@ -3141,24 +3141,31 @@ function porchDoorBands(rm,s){
 }
 function porchPosts(rm,all){if(!porchHasColumns(rm))return [];const s=rm.colS||.67,mx=rm.colMax||8,pts=[],inO=p=>M.rooms.some(o=>o.porch&&o!==rm&&p.x>o.x+.01&&p.x<o.x+o.w-.01&&p.y>o.y+.01&&p.y<o.y+o.h-.01);
  const bands=porchDoorBands(rm,s),removed=p=>(rm.noPost||[]).some(([x,y])=>Math.hypot(p.x-x,p.y-y)<.4);
+ const sides=rm.st?.full&&rm.st.type!=='none'?porchSides(rm):null;
+ const entry=sides?.[rm.st?.side||'front'];
  for(const r of porchRuns(rm)){
   const shared=shortWrapSpan(rm,r);
   const a=shared?shared.a+s/2:inO(r.P(r.a-.3))?r.a:porchPostEnd(r,r.a,1)+s/2;
   const b=shared?shared.b-s/2:inO(r.P(r.b+.3))?r.b:porchPostEnd(r,r.b,-1)-s/2;
   const ax=r.ux?'x':'y',origin=r.P(0);
-  const blocked=p=>bands.find(d=>Math.abs(p[d.ax]-d.center)<d.half-1e-6);
+  // Leave breathing room beside the jambs when spacing permits.
+  const clearance=d=>Math.max(d.half,Math.min(mx/2,d.half+1));
+  const blocked=(p,end)=>bands.find(d=>Math.abs(p[d.ax]-d.center)<(!end&&d.ax===ax?clearance(d):d.half)-1e-6);
   // Preserve regular spacing wherever it works. Split a conflicting bay
   // around the doorway, then space the remaining spans independently.
   const stations=(lo,hi)=>{
    if(hi<lo)return [];
    const n=Math.max(1,Math.ceil((hi-lo)/mx)),row=[];
    for(let i=0;i<=n;i++){
-    const t=lo+(hi-lo)*i/n,p=r.P(t),d=blocked(p);
+    const t=lo+(hi-lo)*i/n,p=r.P(t),d=blocked(p,t===a||t===b);
     if(!d){row.push(t);continue}
     if(d.ax!==ax)return [];
     if(removed(p))continue;
-    const c=d.center-origin[ax];
-    return [...stations(lo,c-d.half),...stations(c+d.half,hi)]
+    // On a compact full-step entry, prefer one open bay to a pair
+    // crowding the approach when only the middle post conflicts.
+    if(r.k===entry&&!shared&&lo===a&&hi===b&&n===2&&i===1&&hi-lo<=mx*1.25&&!blocked(r.P(hi),true))continue;
+    const c=d.center-origin[ax],gap=clearance(d);
+    return [...stations(lo,c-gap),...stations(c+gap,hi)]
    }
    return row
   };
@@ -3467,6 +3474,14 @@ function porchEdge(r,k,v,snapCorner=true){const requested=v,mn=r.wrapOf&&k[0]!==
   if(target!==requested)v=target
  }
  const dv=v-E[k];if(Math.abs(dv)<1e-6)return false;E[k]=v;r.x=E.x0;r.y=E.y0;r.w=E.x1-E.x0;r.h=E.y1-E.y0;
+ // Keep manual omissions at the same fraction of the post run as it resizes.
+ if(r.noPost?.length){
+  const i=k[0]==='x'?0:1,start=i?y0:x0,inset=(r.colS||.67)/2,span=(i?y1:x1)-start-2*inset;
+  if(span>0)r.noPost=r.noPost.map(q=>{
+   const f=Math.max(0,Math.min(1,(q[i]-start-inset)/span)),next=q.slice();
+   next[i]+=dv*(k[1]==='0'?1-f:f);return next
+  })
+ }
  for(const q of M.roofs){if(q.porchOf!==r.id||q[k]==null)continue;if(Math.abs(q[k]-(v-dv))<4){q[k]+=dv;if(q.__sig)q.__sig=porchSig(q)}}syncWraps();return true}
 function setPorchSize(r,key,val){if(key!=='w'&&r.wrapOf){const M0=porchMain(r);if(M0&&M0!==r){setPorchSize(M0,key,val);return syncWraps()}}const A=porchAxes(r),hs=A.hs,LK=porchLocked(r);
  if(key==='w'){
