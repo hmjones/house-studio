@@ -947,6 +947,7 @@ function splitAt(p){const hit=wallAt(p,Math.max(.6,10/view.s));if(!hit)return nu
  sv=Math.max(.25,Math.min(L-.25,sv));const inOp=M.openings.find(o=>o.wallId===w.id&&sv>o.s-o.w/2-.05&&sv<o.s+o.w/2+.05);
  return{w,s:sv,bad:sv<.5||L-sv<.5?'Too close to the end of the wall':inOp?`That point is inside a ${inOp.type}: split beside it`:null}}
 function splitWall(w,sv){const u=dir(w),P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},w2=JSON.parse(JSON.stringify(w));w2.id=uid('w');w2.a={...P};w.b={...P};M.walls.push(w2);
+ if(M.roofs.some(r=>r.wallLinks)||M.rooms.some(r=>r.wallLinks))syncWallLinks();
  for(const o of M.openings)if(o.wallId===w.id&&o.s>sv){o.wallId=w2.id;o.s-=sv}
  for(const l of LIGHTS())if(l.wallId===w.id&&l.s>sv){l.wallId=w2.id;l.s-=sv}
  return w2}
@@ -1078,6 +1079,49 @@ function restoreWingTails(r){
    if((near(w.a[ax],edge)&&near(w.b[ax],far))||(near(w.b[ax],edge)&&near(w.a[ax],far)))return copyRoofTails(r,host)
   }
  }
+}
+// Wall IDs identify the support. The signed centerline offset keeps
+// intentional overhangs independent of veneer thickness. Reconcile on
+// edits/load, never while rendering a view or borrowing another level.
+function syncWallLinks(){
+ const levels=LVL();
+ for(let i=0;i<levels.length;i++){
+  const walls=levelArr(i,'walls').filter(isExtW);
+  function bind(obj,box,porch){
+   const links={};
+   for(const k of ['x0','x1','y0','y1']){
+    const a=k[0],b=a==='x'?'y':'x',v=box[k],prev=obj.wallLinks?.[k];
+    const hits=[];
+    for(const w of walls){
+     if(Math.abs(w.b[a]-w.a[a])>EPS)continue;
+     const overlap=Math.min(box[b+'1'],Math.max(w.a[b],w.b[b]))-Math.max(box[b+'0'],Math.min(w.a[b],w.b[b]));
+     if(overlap<=(porch?Math.min(w.t/2,.5):.5))continue;
+     const offset=v-w.a[a],kept=prev?.ids.includes(w.id)&&Math.abs(offset-prev.offset)<EPS;
+     if(!kept&&Math.abs(offset)>w.t/2+(porch ? .35 : .6))continue;
+     if(!kept&&Math.abs(offset)>=(box[a+'1']-box[a+'0'])/2)continue;
+     hits.push({w,offset,kept,overlap,dist:Math.abs(offset-(k[1]==='1'?1:-1)*w.t/2)})
+    }
+    if(!hits.length)continue;
+    const best=hits.sort((p,q)=>Number(!!q.kept)-Number(!!p.kept)||p.dist-q.dist||q.overlap-p.overlap)[0];
+    // A split keeps the original ID on only one half. Include the new
+    // collinear sections, dropping deleted or no longer overlapping ones.
+    const ids=hits.filter(h=>Math.abs(h.offset-best.offset)<EPS).map(h=>h.w.id).sort();
+    links[k]={ids,offset:best.offset}
+   }
+   if(Object.keys(links).length)obj.wallLinks=links;else delete obj.wallLinks
+  }
+  for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===i)bind(r,r,false);
+  for(const p of levelArr(i,'rooms'))if(p.porch)bind(p,porchBounds(p),true)
+ }
+}
+// Do not let a newly drawn parallel wall capture a linked edge.
+function followsRun(r,k,ids,near){
+ if((r.onLv||0)!==curLv||!r.wallLinks?.[k])return near;
+ return linkedRun(r,k,ids)
+}
+function linkedRun(r,k,ids){
+ const link=r.wallLinks?.[k];
+ return link&&link.ids.every(id=>ids.has(id))
 }
 function roofWallMigrate(){
  for(const r of M.roofs||[]){
@@ -1290,6 +1334,10 @@ const bearingWalls=i=>SWP?(LVL()[i].walls||[]):levelArr(i,'walls');
 function eaveWalls(r,s,i=Math.min((r&&r.onLv)||0,LVL().length-1)){const lh=lvH(i),hz=s[0]==='y',v=r[s],a0=hz?r.x0:r.y0,a1=hz?r.x1:r.y1,span=a1-a0,out=[];if(!(span>.5))return{lh,cov:0,raised:0,ws:out};
  for(const w of bearingWalls(i)){if(!isExtW(w))continue;const d=dir(w);if(hz?Math.abs(d.y)>.02:Math.abs(d.x)>.02)continue;const wv=hz?w.a.y:w.a.x;if(Math.abs(wv-v)>w.t/2+.6)continue;
   const a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y),ov=Math.min(b,a1)-Math.max(a,a0);if(ov>.5)out.push({w,ov,h:w.ht>0?w.ht:lh})}
+ const link=r.wallLinks?.[s];
+ if(link&&i===(r.onLv||0)&&out.some(o=>link.ids.includes(o.w.id))){
+  for(let j=out.length-1;j>=0;j--)if(!link.ids.includes(out[j].w.id))out.splice(j,1)
+ }
  const cov=out.reduce((t,o)=>t+o.ov,0)/span,raised=out.filter(o=>o.h>lh+.01).reduce((t,o)=>t+o.ov,0)/span;return{lh,cov,raised,ws:out}}
 /* the roof eave a wall carries, if any: the roof, which side, and how that eave stands */
 function wallEave(w){if(!isExtW(w))return null;const d=dir(w),hz=Math.abs(d.y)<.02;if(!hz&&Math.abs(d.x)>.02)return null;
@@ -3515,7 +3563,11 @@ function followEave(r,k,old,delta,line,lo,hi){
  if(!delta||r.porchOf)return;
  const axis=k[0],along=axis==='x'?'y':'x',li=r.onLv||0;
  for(const dm of M.dormers||[]){
-  if(dm.wall&&dm.roof===r.id&&Math.abs(dm[axis]-old)<.1)dm[axis]+=delta
+  if(!dm.wall||dm.roof!==r.id)continue;
+  const link=r.wallLinks?.[k],sign=k[1]==='1'?1:-1;
+  const flush=link&&levelArr(li,'walls').some(w=>link.ids.includes(w.id)&&
+   Math.abs(dm[axis]-(old-link.offset+sign*w.t/2))<.01);
+  if(flush||Math.abs(dm[axis]-old)<.1)dm[axis]+=delta
  }
  if(li!==curLv+1||line==null)return;
  const walls=levelArr(li,'walls'),aligned=p=>Math.abs(p[axis]-line)<.01&&p[along]>=lo-.01&&p[along]<=hi+.01;
@@ -3597,7 +3649,10 @@ function carryPorches(runs,roofs=new Set()){
    const meets=r=>{
     const overlap=Math.min(hi,pHi(r,along))-Math.max(lo,pLo(r,along));
     if(overlap<=Math.min(w.t/2,.5))return false; // corner contact only
-    return [pLo(r,axis),pHi(r,axis)].some(edge=>Math.abs(edge-w.a[axis])<w.t/2+.35)
+    return [pLo(r,axis),pHi(r,axis)].some((edge,i)=>{
+     const link=r.wallLinks?.[axis+i];
+     return link?link.ids.includes(w.id):Math.abs(edge-w.a[axis])<w.t/2+.35
+    })
    };
    if(group.some(meets)){dx=x||dx;dy=y||dy}
   }
@@ -3619,6 +3674,7 @@ function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return
  const C=[...chain],sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y;let lo=1e9,hi=-1e9;for(const c of C)for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}
  const hits=p=>onLine(p)&&sOf(p)>=lo-EPS&&sOf(p)<=hi+EPS,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d});
  if(projection)for(const part of projection.parts)chain.add(part);
+ const movedIds=new Set([...chain].map(w=>w.id));
  carryPorches([...chain].map(w=>({w,x:n.x*d,y:n.y*d})));
  const keep=M.openings.filter(o=>!chain.has(W(o.wallId))).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean);
  for(const x of M.walls){if(chain.has(x)){x.a=sh(x.a);x.b=sh(x.b);continue}for(const k of['a','b'])if(hits(x[k]))x[k]=sh(x[k])}
@@ -3631,7 +3687,7 @@ function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
-   const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(3,span))return false}}
+   const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,Math.abs(r[k]-c)<=t)){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(3,span))return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
@@ -3654,9 +3710,10 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
   const tol=Math.max(EPS,t/2+.02);// a room edge anywhere in the wall's thickness belongs to it
   if(Math.abs(r[p]-c)<tol){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<tol)r[sz]+=dd;else continue;if(r[sz]<2)return false}
  let roofMoved=false;
- for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(q0<lo-t-.1||q1>hi+t+.1)continue;
+ const movedIds=new Set([id]);
+ for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];const within=q0>=lo-t-.1&&q1<=hi+t+.1;
   // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
-  const span=r[k1]-r[k0];for(const k of[k0,k1])if(Math.abs(r[k]-c)<=t/2+.1){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
+  const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,within&&Math.abs(r[k]-c)<=t/2+.1)){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
  const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
  if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
@@ -5361,7 +5418,8 @@ function roofFaceAt(x,y,only){let best=null;for(const r of M.roofs){if(only&&r.i
 const dormerRoofEdge=(r,d)=>r[d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0']*(d.x+d.y);
 /* where a wall dormer's face goes: the outside face of the house wall under that eave (or the roof's edge line when no wall is found), as a distance along the downhill direction d */
 function dormerWallLine(dm,r,d,requireWall=false){const edge=dormerRoofEdge(r,d),lv=Math.min(r.onLv||0,LVL().length-1);let ws;try{ws=(lv===curLv&&!SWP)?M.walls:(LVL()[lv].walls||[])}catch(e){ws=M.walls}
- const tc=dm.x*-d.y+dm.y*d.x;let best=null,bd=1.25,host=null;for(const w of ws){const wu=dir(w);if(Math.abs(wu.x*d.x+wu.y*d.y)>.05)continue;const c=w.a.x*d.x+w.a.y*d.y,ta=w.a.x*-d.y+w.a.y*d.x,tb=w.b.x*-d.y+w.b.y*d.x;if(tc<Math.min(ta,tb)-.1||tc>Math.max(ta,tb)+.1)continue;const f=c+w.t/2,dd=Math.abs(f-edge);if(dd<bd){bd=dd;best=f;host=w}}
+ const ids=r.wallLinks?.[d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0']?.ids;
+ const tc=dm.x*-d.y+dm.y*d.x;let best=null,bd=1.25,host=null;for(const w of ws){const wu=dir(w);if(Math.abs(wu.x*d.x+wu.y*d.y)>.05)continue;const c=w.a.x*d.x+w.a.y*d.y,ta=w.a.x*-d.y+w.a.y*d.x,tb=w.b.x*-d.y+w.b.y*d.x;if(tc<Math.min(ta,tb)-.1||tc>Math.max(ta,tb)+.1)continue;const f=c+w.t/2,dd=Math.abs(f-edge);if(ids?.includes(w.id)&&dd<1.25){host=w;best=f;break}if(dd<bd){bd=dd;best=f;host=w}}
  if(host)DORMER_HOST.set(dm,host);else DORMER_HOST.delete(dm);
  return requireWall?best:best??edge}
 const DORMER_MIN_CURB=4/12; // clearance from the roof to the sill of a detached dormer
@@ -7207,6 +7265,8 @@ function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz
   if(Math.min(c1,b)-Math.max(c0,a)<1)continue;if((v-mid)*sg<=0)continue;const f=v+sg*w.t/2;
   // Prefer the supporting wall over a projecting bay when a change in
   // wall thickness has left the drawn roof just beyond the veneer.
+  const link=r.wallLinks?.[k];
+  if(near!=null&&link?.ids.includes(w.id)&&Math.abs(near-v-link.offset)<EPS)return f;
   if(near!=null&&Math.abs(f-near)<.2&&(aligned==null||Math.abs(f-near)<Math.abs(aligned-near)))aligned=f;
   // A second gable may project past this rake. Its front wall is not
   // beneath this roof. Prefer the outermost wall still under the end.
@@ -13403,7 +13463,7 @@ let lastSelCab=false;function changedSel(){
  if(whole3D()||SV.kind==='elev')focusObject(sel);
  else{const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked)}
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=!!(sel&&(sel.kind==='cab'||sel.kind==='cabgrp'||sel.kind==='fix'||sel.kind==='furn'));if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{repairSlabFits()}catch(e){console.warn(e)}try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{repairSlabFits()}catch(e){console.warn(e)}try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate();syncWallLinks()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(SHV.id)sheetClose();
@@ -14438,10 +14498,10 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   const axis=Math.abs(u.x)<EPS?'x':Math.abs(u.y)<EPS?'y':null;
   if(axis&&a[axis]){
    const cross=axis==='x'?'y':'x',ends=[w.a[cross],w.b[cross]];
-   spans.push({axis,c:w.a[axis],lo:Math.min(...ends),hi:Math.max(...ends),d:a[axis],t:w.t})
+   spans.push({id:w.id,axis,c:w.a[axis],lo:Math.min(...ends),hi:Math.max(...ends),d:a[axis],t:w.t})
   }
   const x=a.x===b.x?a.x:0,y=a.y===b.y?a.y:0;
-  if(x||y)porchRunsMoved.push({w:{a:w.a,b:w.b,t:w.t},x,y});
+  if(x||y)porchRunsMoved.push({w:{id:w.id,a:w.a,b:w.b,t:w.t},x,y});
   moves.set(w.id,{a,b,u});
   w.a={x:w.a.x+a.x,y:w.a.y+a.y};w.b={x:w.b.x+b.x,y:w.b.y+b.y}
  }
@@ -14467,6 +14527,12 @@ function moveWallSet(ids,dx,dy,carried,roofs){
    if(reach>=end-s.t-.1)return s
   }
  }
+ const byWall=new Map(spans.map(s=>[s.id,s]));
+ function linkedSpan(r,k){
+  if((r.onLv||0)!==curLv||!linkedRun(r,k,byWall))return;
+  const s=byWall.get(r.wallLinks[k].ids[0]);
+  if(s.axis===k[0])return s
+ }
  const shared=new Map();
  for(const child of M.roofs){
   if(child.porchOf||!child.join||child.type!=='gable'||(child.onLv||0)!==curLv)continue;
@@ -14475,13 +14541,14 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   const back=roofBase(child).side;
   if(!back)continue;
   const front=oppositeEdge(back),axis=back[0],cross=axis==='x'?'y':'x';
-  const outer=covering(child,axis,child[front],spans);
+  const outer=linkedSpan(child,front)||covering(child,axis,child[front],spans);
   if(!outer)continue;
   const lo=child[cross+'0'],hi=child[cross+'1'];
   // Measure the shoulder at its original wall face. A saved rake
   // overhang can place both roof footprints beyond the wall center.
   const shoulder=spans.find(s=>{
    if(s.axis!==axis||s.d!==outer.d||Math.min(Math.abs(s.lo-hi),Math.abs(s.hi-lo))>s.t+.1)return false;
+   if(parent.wallLinks?.[front]?.ids.includes(s.id)&&Math.abs(child[back]-parent[front])<=s.t+.1)return true;
    const face=s.c+(front[1]==='1'?1:-1)*s.t/2;
    const meets=v=>Math.min(Math.abs(v-s.c),Math.abs(v-face))<=s.t/2+.1;
    return meets(child[back])&&meets(parent[front])
@@ -14500,7 +14567,8 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   for(const axis of ['x','y']){
    const cross=axis==='x'?'y':'x',size=axis==='x'?'w':'h';
    const edge=(v,k)=>{
-    const s=shared.get(rect)?.[axis+k]||covering(rect,axis,v,spans);
+    const side=axis+k,linked=roof&&(rect.onLv||0)===curLv&&rect.wallLinks?.[side];
+    const s=shared.get(rect)?.[side]||(linked?linkedSpan(rect,side):covering(rect,axis,v,spans));
     if(s&&roof&&rect.onLv===curLv+1&&!levelArr(curLv+1,'walls').some(w=>isExtW(w)&&
       [w.a,w.b].every(p=>Math.abs(p[axis]-s.c)<.01&&p[cross]>=pos[cross]-s.t&&p[cross]<=end[cross]+s.t)))return null;
     return s

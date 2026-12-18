@@ -340,6 +340,32 @@ const {chromium}=require('playwright')
   assert.deepEqual(await finish(),['wt-brick',4,true,4.5])
   await run("M.roofs[1].gableTypes={y1:'wt-lap'};changed()")
   assert.deepEqual(await finish(),['wt-lap',4,true,4.5])
+  // Keep the original host even if another wall gets closer to the
+  // roof and porch edges. Split IDs follow their own overlapping ranges.
+  await run(`M=blankModel();curLv=0;ensureTypes();
+    addWallSeg({x:-10,y:10},{x:10,y:10},wtThick(WT('wt-brick')),'wt-brick');
+    Object.assign(addRoofRect(-10,-9,10,10.8,'gable'),{onLv:0,ridge:'y'});
+    addPorch(1,10.5,7,4).roof='hip';changed()`)
+  const host=await run('M.walls[0].id')
+  const supports=()=>run(`[M.roofs[0].wallLinks.y1.ids,M.rooms.find(r=>r.porch).wallLinks.y0.ids]`)
+  assert.deepEqual(await supports(),[[host],[host]])
+  await run(`addWallSeg({x:-10,y:10.5},{x:10,y:10.5},wtThick(WT('wt-lap')),'wt-lap');
+    changed();stashActive();M=JSON.parse(snapshot());changed()`)
+  assert.deepEqual(await supports(),[[host],[host]])
+  assert.equal(await run("gableHost({roofId:M.roofs[0].id,end:'y1'},0).gableType.id"),'wt-brick')
+  assert.deepEqual(await run("eaveWalls(M.roofs[0],'y1').ws.map(s=>s.w.id)"),[host])
+  await run('moveSeg(M.walls[1].id,1);changed()')
+  const positions=()=>run('[M.roofs[0].y1,M.rooms.find(r=>r.porch).y]')
+  assert.deepEqual(await positions(),[10.8,10.5])
+  const second=await run('const second=splitWall(M.walls[0],10);changed();second.id')
+  assert.deepEqual(await supports(),[[host,second].sort(),[second]])
+  await run('const before=snapshot();moveWall(M.walls[0].id,-2);commit(before)')
+  assert.deepEqual(await positions(),[8.8,8.5])
+  await run('undo()')
+  assert.deepEqual(await positions(),[10.8,10.5])
+  await run('M.walls=M.walls.filter(w=>w.id!=='+JSON.stringify(second)+');changed()')
+  assert.deepEqual(await run('M.roofs[0].wallLinks.y1.ids'),[host])
+  assert.ok(!await run("M.rooms.find(r=>r.porch).wallLinks?.y0"))
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}
