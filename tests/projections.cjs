@@ -478,6 +478,26 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.deepEqual(gableHits,[true,true,true])
+  // A cross gable meeting the eave cuts uphill to the actual valley.
+  // An attic dormer on the opposite slope must leave the room clear.
+  const attic=await run(`(()=>{
+   M=blankModel();curLv=0;sel=null;ensureTypes();M.wallH=10;
+   addRoom(-24,-14,48,28,'Living');stashActive();
+   const host=Object.assign(addRoofRect(-24,-14,24,14,'gable'),{onLv:0,pitch:12,ridge:'x'});
+   Object.assign(addRoofRect(-10,14,10,20,'gable'),{onLv:0,pitch:12,ridge:'y',join:host.id});
+   changed();addDormer({roof:host.id,x:0,y:-12});changed();
+   NOMERGE=true;
+   try{build3dMain()}finally{NOMERGE=false}
+   R3.group.updateMatrixWorld(true);
+   const meshes=MESHES(R3.group);
+   const roof=meshes.filter(m=>m.userData.tag?.rid===host.id);
+   const covered=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,30,z),new THREE.Vector3(0,-1,0)).intersectObjects(roof,false).length>0;
+   const dm=DORS()[0],walls=meshes.filter(m=>m.userData.tag?.dm===dm.id&&m.userData.tag.kind==='dwall');
+   return {coverage:[covered(1,10),covered(-1,10),covered(1,3),covered(15,10)],
+    bottom:Math.min(...walls.map(m=>new THREE.Box3().setFromObject(m).min.y))}
+  })()`)
+  assert.deepEqual(attic.coverage,[false,false,true,true])
+  assert.ok(attic.bottom>=10&&attic.bottom<14,'attic dormer bottom '+attic.bottom)
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}

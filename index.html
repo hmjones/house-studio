@@ -1549,6 +1549,15 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
     F[t.side]=x.raw.B.E[t.side];passage=true;
     (raw.B.passageCuts??=[]).push(x.w.id)
    }
+   // A cross gable can start at the host wall. Its trimmed slopes
+   // still extend uphill to the valley, beyond the bearing footprint.
+   // Keep the lateral limits so the overhang alone never opens a hole.
+   if(!x.w.porchOf&&!r.porchOf&&x.w.type==='gable'){
+    for(const t of x.raw.B.Ts){
+     if(t.T!==r||t.atEnd||t.fit||t.leg||!t.side||!endSides(x.raw.B).includes(t.side))continue;
+     F[t.side]=x.raw.B.E[t.side]
+    }
+   }
    const clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
@@ -12632,7 +12641,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   TAG={kind:'dwall',id:dm.id+':f',dm:dm.id};
   const DMS=masonryDetails(dm,frontType),axisStart=dm.x*u.x+dm.y*u.y;
   const frontU=t=>DMS?(u.x+u.y)*(axisStart+t):t;
-  const bF=G3.wall?Math.min(base,G3.wallJoin.top):elev?base:Math.min(base,FZ);
+  // Above a full-height story the dormer opens into the roof space.
+  // Only a floor within that space needs a floor patch and deep returns.
+  const hostZ=q=>G3.bands?Math.max(...G3.bands.map(b=>b.c+b.m*q)):hP+ms*q;
+  // Match the 4-foot plan cut used by dormerReach. Low knee walls
+  // still have usable floor space beneath the window.
+  const attic=Math.min(RPL(G3.hit.r),hP-th)>FZ+4;
+  const bF=G3.wall?Math.min(base,G3.wallJoin.top):elev?base:attic?Math.min(hP-.01,hostZ(tF)-th-.01):Math.min(base,FZ);
   const ci=G3.wallJoin?.half??W/2;
   if(DMS||(G3.wall&&!elev&&ci>-wa&&ci>wb)){
    // Continue the house wall at the front and the sloping ceiling inside.
@@ -12679,9 +12694,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(z0w>bF+.01)dbox(wa,wb,bF,z0w,mFIo(-1),tF);
    if(ztw>z1w+.01)dbox(wa,wb,z1w,ztw,mFIo(-1),tF)
   }
-  /* inside, the front wall carries on down to the floor, and the dormer gets the room's floor */
-  
-  if(!elev){TAG={kind:'dormer',id:dm.id,dm:dm.id};const fl=qFl-tF,tm=(TIN['1']-TIN['-1'])/2,c=toW(tm,tF+fl/2,0);add(new THREE.PlaneGeometry(TIN['1']+TIN['-1']+.02,fl).rotateX(-Math.PI/2),m.floor,c[0],FZ+.015,c[1],-Math.atan2(u.y,u.x),false);TAG={kind:'dwall',id:dm.id+':f',dm:dm.id}}
+  if(!elev&&!attic){TAG={kind:'dormer',id:dm.id,dm:dm.id};const fl=qFl-tF,tm=(TIN['1']-TIN['-1'])/2,c=toW(tm,tF+fl/2,0);add(new THREE.PlaneGeometry(TIN['1']+TIN['-1']+.02,fl).rotateX(-Math.PI/2),m.floor,c[0],FZ+.015,c[1],-Math.atan2(u.y,u.x),false);TAG={kind:'dwall',id:dm.id+':f',dm:dm.id}}
   TAG={kind:'dwin',id:dm.id,dm:dm.id};
   const headLimit=(a,b,q)=>ztw+(DMS&&dm.type==='gable'?pd*Math.max(0,W/2-Math.max(Math.abs(a),Math.abs(b))):pd*Math.min(0,q))-.02;
   winParts(wa,wb,z0w,z1w,{...dm,type:'window'},(s0,s1,z0,z1,mat,thk,off=0,...r)=>{
@@ -12705,7 +12718,6 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   /* a wall dormer's side walls are solid: from the sloped ceiling up to the dormer's ceiling, siding outside, drywall inside, closed all round, so a cutaway shows them cut like any wall rather than as loose flaps */
   // Follow the actual roof under the dormer cheeks. A single chord here
   // would leave daylight between the siding and a curved main roof.
-  const hostZ=q=>G3.bands?Math.max(...G3.bands.map(b=>b.c+b.m*q)):hP+ms*q;
   const breaks=[0];
   if(G3.bands)for(let i=1;i<G3.bands.length;i++){
    const a=G3.bands[i-1],b=G3.bands[i],q=(a.c-b.c)/(b.m-a.m);
@@ -12723,7 +12735,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    }
    meshUV(T,U,mat)
   };
-  const CHS=G3.wall&&!elev;if(CHS){const HR=M.roofs.find(r=>r.id===dm.roof),kk=((HR&&HR.th)||.75)/* the roof slab's thickness is measured plumb */+.01,bot=q=>hostZ(q)-kk,top=q=>zt-kR+(zc-zt)*q/Math.max(.01,Dc);
+  const CHS=(G3.wall||attic)&&!elev;if(CHS){const HR=M.roofs.find(r=>r.id===dm.roof),kk=((HR&&HR.th)||.75)/* the roof slab's thickness is measured plumb */+.01,bot=q=>hostZ(q)-kk,top=q=>zt-kR+(zc-zt)*q/Math.max(.01,Dc);
    for(const sd of[-1,1]){TAG={kind:'dwall',id:dm.id+':s'+sd,dm:dm.id};const to=sd*W/2,ti=sd*(W/2-tS),thR=((HR&&HR.th)||.75),/* the inside face starts at the inside of the front wall: the stretch through the wall's thickness is hidden in it */Q=[[tF,bot(tF)],[Dc,Math.min(bot(Dc),top(Dc)-.01)],[Dc,top(Dc)],[tF,top(tF)]],/* outside it starts on the roof's top, inside at the sloped ceiling */QO=[[0,bot(0)+thR],[Dc,Math.min(bot(Dc)+thR,top(Dc)-.01)],[Dc,top(Dc)],[0,top(0)]];
     const face=(t,mat,flip,PQ)=>{const T=[],U=[];for(const k of(flip?[0,2,1,0,3,2]:[0,1,2,0,2,3])){const[q,h]=PQ[k];T.push(...P3(t,q,h));U.push(q*sd*-1,h)}meshUV(T,U,mat)};
     if(G3.bands){curvedCheek(to,mS,0,.01);curvedCheek(ti,mI,tF,kk)}
