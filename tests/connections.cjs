@@ -46,7 +46,7 @@ const {chromium}=require('playwright')
    const [host,wing]=M.roofs,trim=joinedRakeTrim(M.roofs)
    const run=eaveRuns(host).find(q=>q.k==='y1')
    const left=r=>trim.get(r).filter(e=>e.k==='x0')
-   return [run.ca===run.a,run.ca===wing.x1+wing.ov,
+   return [run.ca===run.a,run.ca===wing.x1,
     left(host).length===1,left(wing).length===34,
     left(wing).some(e=>Math.min(e.p[1],e.q[1])===0)]
   })()`),Array(5).fill(true))
@@ -79,6 +79,20 @@ const {chromium}=require('playwright')
   await select.selectOption('standard')
   await pause()
   assert.deepEqual(await run("M.roofs.map(r=>[r.id,r.join,r.pitch,roofBase(r).yr])"),before)
+  // Moving the host end past a previously shared rake creates a return.
+  // Both lower eaves must reach the walls regardless of the sweep overhang.
+  for(const ov of [.5,1,2]){
+   assert.deepEqual(await run(`(()=>{
+    const [host,wing]=M.roofs
+    host.x0=-18
+    Object.assign(wing,{connection:'swept',connectionHost:host.id,ov:${ov}})
+    changed()
+    const [left,right]=eaveRuns(host).filter(q=>q.k==='y1').sort((a,b)=>a.a-b.a)
+    return [left.b,left.cb,right.a,right.ca,
+     !!roofFaceAt(wing.x0-.01,10.5,host.id),!!roofFaceAt(wing.x1+.01,10.5,host.id),
+     !!roofFaceAt(wing.x0+.01,10.5,host.id)]
+   })()`),[-10,-10,0,0,true,true,false])
+  }
   // The host footprint projects four inches past its finished gable.
   // One wing slope shares the rake and the other runs under it to the wall.
   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();

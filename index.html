@@ -1593,10 +1593,17 @@ function extensionFaces(B,P){
  strip(L,sg*(E[low]-start));
  return {B,faces}
 }
-// Subtract exactly the strip replaced by the extension, including its rake.
-function cutExtension(faces,B){
- const {i,a,b,sg,start}=B.extension,out=[];
- const cuts=[[0,-sg,sg*start],[-1,0,B.E[a]],[1,0,-B.E[b]]];
+// At an inside corner the host continues under the overhang to the
+// return wall. At a common outside end the extension replaces the rake too.
+function extensionCut(host,wing){
+ const {a,b,low}=wing.extension;
+ return {side:low,
+  a:wing.F[a]>host.F[a]+.001?wing.F[a]:wing.E[a],
+  b:wing.F[b]<host.F[b]-.001?wing.F[b]:wing.E[b]}
+}
+function cutExtension(faces,B,cut){
+ const {i,sg,start}=B.extension,out=[];
+ const cuts=[[0,-sg,sg*start],[-1,0,cut.a],[1,0,-cut.b]];
  for(let f of faces){
   for(const [u,v,c] of cuts){
    const x=i?u:v,y=i?v:u;
@@ -1754,8 +1761,8 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
  TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension){
-   const {E,extension:p}=x.raw.B;
-   (raw.B.extensionCuts??=[]).push({side:p.low,a:E[p.a],b:E[p.b]});
+   x.cut=extensionCut(raw.B,x.raw.B);
+   (raw.B.extensionCuts??=[]).push(x.cut);
    continue
   }/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
    // Include the connecting span in the cut, up to the valley itself.
@@ -1777,7 +1784,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
   }}finally{TUB.delete(r.id)}
- if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=x.raw.B.extension?cutExtension(faces,x.raw.B):trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
+ if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=x.cut?cutExtension(faces,x.raw.B,x.cut):trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
 const TUB=new Set();
 function trimUnder(faces0,W){
  // the wing's surface as triangles; under each, the roof keeps only what stands above the wing
