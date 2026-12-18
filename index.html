@@ -8290,7 +8290,7 @@ function drawingOptions(key){
  const plan=key.startsWith('plan:');
  return {detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
   roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,
-  levels:true,slopes:true,...M.viewSettings?.[key]}
+  levels:true,slopes:true,shadows:false,...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
  if(drawingOptions(key)[field]===value)return;
@@ -10718,6 +10718,7 @@ function viewSection(key){
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
+ if(['front','rear','left','right'].includes(key))fields+=toggle('shadows','Shadows');
  return `<section class="drawing-view" aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
 }
 function bindViewSection(key){
@@ -14366,7 +14367,12 @@ const elevTop=()=>Math.max(lastTop,M.wallH,...(typeof CHIMS==='function'?CHIMS()
 // really see is drawn; outlines print heavy, edges medium, surface patterns (siding, roof courses) fine ──
 function hlClip(poly,pl){const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],sp=pl[0]*p[0]+pl[1]*p[1]+pl[2]*p[2]-pl[3],sq=pl[0]*q[0]+pl[1]*q[1]+pl[2]*q[2]-pl[3];if(sp>=0)out.push(p);if((sp>=0)!==(sq>=0)){const t=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return out}
 function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const inv=camera.matrixWorldInverse,P=new THREE.Vector3(),visUp=x=>{for(let o=x;o;o=o.parent)if(!o.visible)return false;return true};
- const roofTriangles=[],roofGroups=new Map();
+ const roofTriangles=[],roofGroups=new Map(),casters=opt.shadows?[]:null;
+ const sweeps=new Map();
+ if(!CL&&!opt.roofPlan)for(const r of M.roofs)if(r.connection==='swept'){
+  const p=roofFaces(r).B.extension;
+  if(p?.swept)sweeps.set(r.id,{host:r.join,v:p.top-camera.position.y})
+ }
  const T=[],segs=[],TGI=[],TGL=[],TGM=new Map(),GSE=new Map();// TGI: tag index per triangle; T: flat array per triangle u0,v0,d0,u1,v1,d1,u2,v2,d2 ; segs: [ua,va,da,ub,vb,db,weight]
  const prj=(x,y,z,m)=>{P.set(x,y,z).applyMatrix4(m).applyMatrix4(inv);return[P.x,P.y,-P.z]};
  const kq=v=>Math.round(v*200)/200;
@@ -14383,6 +14389,7 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
      if(poly.length<3)continue;polys=[];for(let k=1;k+1<poly.length;k++)polys.push([poly[0],poly[k],poly[k+1]])}
     for(const w of polys){const a=pj(w[0]),b=pj(w[1]),c=pj(w[2]),ar=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
     // world-space normal for the crease test
+    if(casters)casters.push(...a,...b,...c);
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const nl=Math.hypot(nx,ny,nz);if(nl<1e-9)continue;nx/=nl;ny/=nl;nz/=nl;
     if(Math.abs(ar)>1e-7){
      if(x.userData.roofSkin&&!opt.roofPlan&&!CL&&Math.abs(ny)>.01)roofTriangles.push(TGI.length);
@@ -14510,6 +14517,17 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    // can land beyond the trim, exposing hidden edges of a wall behind it.
    if(probeClose){
     const a=front(mu+nx0*.003,mv+ny0*.003),b=front(mu-nx0*.003,mv-ny0*.003);
+     // The first chord of a tangent sweep differs slightly from the host
+     // plane. Hide only their shared start edge, never an exposed rake.
+     if(a&&b&&kind==='roof'&&sweeps.size&&Math.abs(dv)<.0001){
+      const x=TGL[TGI[a.t]],y=TGL[TGI[b.t]];
+      if(x?.kind==='roof'&&y?.kind==='roof'&&x.id!==y.id){
+       const p=sweeps.get(x.id)?.host===y.id?sweeps.get(x.id):sweeps.get(y.id)?.host===x.id?sweeps.get(y.id):null;
+       if(p&&Math.abs(p.v-mv)<.001&&(roofGroups.get(x.id)||x.id)===(roofGroups.get(y.id)||y.id)&&
+          Math.abs(a.d-(a.A*nx0+a.B*ny0)*.003-md)<.002&&
+          Math.abs(b.d+(b.A*nx0+b.B*ny0)*.003-md)<.002)return 0
+      }
+     }
     if(a&&b&&sameEl(TGI[a.t],TGI[b.t])&&a.d<=md+.002&&b.d<=md+.002&&
        (wt===2||TGL[TGI[a.t]]?.kind==='roof')&&
        Math.abs(a.A-b.A)<.002&&Math.abs(a.B-b.B)<.002&&
@@ -14544,7 +14562,62 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  for(const[ti,lp]of CUT)for(let i=0;i+1<lp.length;i++){out[3].push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1]);if(ti>=0)(BT[ti]||(BT[ti]=[])).push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1])}
  // what is under a point: the nearest surface's owner
  const pick=(u,v)=>{const f=front(u,v);return f&&TGI[f.t]>=0?TGL[TGI[f.t]]:null};
- return{lines:out,box:{u0,v0,u1,v1},pick,byTag:BT,tags:TGL,cut:CUT}}
+ const box={u0,v0,u1,v1};
+ return{lines:out,box,pick,byTag:BT,tags:TGL,cut:CUT,shadow:casters&&elevationShadow(casters,box)}}
+// Cast light from above the viewer's left. The two depth maps share the
+// elevation camera's coordinates, including faces seen edge-on by the viewer.
+function elevationShadow(tris,{u0,v0,u1,v1}){
+ const w=u1-u0,h=v1-v0;
+ if(!(w>0&&h>0))return null;
+ const sx=.55,sy=.8;
+ let near=Infinity,far=-Infinity;
+ for(let i=2;i<tris.length;i+=3){near=Math.min(near,tris[i]);far=Math.max(far,tris[i])}
+ const span=far-near,scale=Math.min(40,2400/Math.max(w,h),3200/Math.max(w+sx*span,h+sy*span));
+ const W=Math.ceil(w*scale),H=Math.ceil(h*scale);
+ function depthMap(light){
+  const width=light?Math.ceil((w+sx*span)*scale)+2:W,height=light?Math.ceil((h+sy*span)*scale)+2:H;
+  const depth=new Float32Array(width*height).fill(Infinity);
+  const point=i=>{
+   const z=tris[i+2]-near;
+   return [(tris[i]-u0+(light?sx*(span-z):0))*scale,(v1-tris[i+1]+(light?sy*(span-z):0))*scale,z]
+  };
+  for(let i=0;i<tris.length;i+=9){
+   const [a,b,c]=[point(i),point(i+3),point(i+6)].sort((a,b)=>a[1]-b[1]);
+   const dy=c[1]-a[1];if(dy<1e-7)continue;
+   const end=Math.min(height,Math.ceil(c[1]-.5));
+   for(let y=Math.max(0,Math.ceil(a[1]-.5));y<end;y++){
+    const v=y+.5,p=v<b[1]?a:b,q=v<b[1]?b:c;
+    const f=(v-a[1])/dy,g=(v-p[1])/(q[1]-p[1]);
+    const x0=a[0]+f*(c[0]-a[0]),x1=p[0]+g*(q[0]-p[0]);
+    if(Math.abs(x1-x0)<1e-7)continue;
+    const z0=a[2]+f*(c[2]-a[2]),dz=(p[2]+g*(q[2]-p[2])-z0)/(x1-x0);
+    const last=Math.min(width,Math.ceil(Math.max(x0,x1)-.5));
+    for(let x=Math.max(0,Math.ceil(Math.min(x0,x1)-.5));x<last;x++){
+     const j=y*width+x,z=z0+(x+.5-x0)*dz;
+     if(z<depth[j])depth[j]=z
+    }
+   }
+  }
+  return {width,depth}
+ }
+ const view=depthMap(false),sun=depthMap(true),canvas=document.createElement('canvas');
+ canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext('2d'),img=ctx.createImageData(W,H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=y*W+x,z=view.depth[i];if(!Number.isFinite(z))continue;
+  const d=(span-z)*scale,u=Math.round(x+sx*d),v=Math.round(y+sy*d);
+  let count=0;
+  for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+   if(u+k>=0&&sun.depth[(v+j)*sun.width+u+k]<z-1.8/scale)count++
+  }
+  img.data[i*4+3]=count*6
+ }
+ ctx.putImageData(img,0,0);
+ return {x:u0,y:-v1,w:W/scale,h:H/scale,url:canvas.toDataURL()}
+}
+function shadowSVG(s,k,x=0,y=0){
+ return s?`<image class="elevation-shadow" pointer-events="none" x="${(s.x+x)*k}" y="${(s.y-y)*k}" width="${s.w*k}" height="${s.h*k}" href="${s.url}"/>`:''
+}
 // courses on every roof face: lines parallel to the eave about 5" apart, so roofs read as shingle on the elevations
 function roofCourses(step=.42){const out=[];for(const r of M.roofs)for(const f of roofFaces(r).faces){if(f.length<3)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.05)continue;
   const zs=f.map(p=>p[2]),z0=Math.min(...zs),z1=Math.max(...zs),dz=step*Math.hypot(pl.a,pl.b)/Math.hypot(1,Math.hypot(pl.a,pl.b))*1;
@@ -14614,10 +14687,10 @@ function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md
 function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
  try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=buildingBounds();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:FDN().type==='none'?0:-FDN().ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
   let hw=wide/2+3;const hh=(top-lo)/2+1.5,cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
-  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,detail:drawingOptions(md).detail});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
+  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,detail:drawingOptions(md).detail,shadows:!sec&&drawingOptions(md).shadows});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
   const gy=(lo-cy)*k,gx0=(R.box.u0-1.5)*k,gx1=(R.box.u1+1.5)*k;
-  const g=pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="#3a3c40" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  const g=shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="#3a3c40" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
    ${ie?'':`<line x1="${gx0.toFixed(1)}" y1="${(-gy).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${(-gy).toFixed(1)}" stroke="#111214" stroke-width="2.6"/>`}`;
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}}}
@@ -14953,7 +15026,7 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try
  const ends=[];for(const w of[2,3])for(let i=0;i<d.R.lines[w].length;i+=2)ends.push(d.R.lines[w][i]+d.off,d.R.lines[w][i+1]+d.cy);
  const P=arr=>{let s='';for(let i=0;i<arr.length;i+=4)s+=`M${(arr[i]+d.off).toFixed(3)} ${(-(arr[i+1]+d.cy)).toFixed(3)}L${(arr[i+2]+d.off).toFixed(3)} ${(-(arr[i+3]+d.cy)).toFixed(3)}`;return s};
  const b=d.R.box,h0=b.u0+d.off,h1=b.u1+d.off,ns='vector-effect="non-scaling-stroke" fill="none" stroke-linecap="round"';
- let g=pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="#55585e" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
+ let g=shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="#55585e" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
  if(d.gv)g+=d.gv;if(!d.ie)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="3"/>`;
  // level lines with targets, as on the sheets
  const L=d.ie||!drawingOptions(md).levels?[]:planLevels(),ord=['First','Second','Third','Fourth'],lv=[];L.forEach((l,i)=>{const z=l.z||0,h=l.h||M.wallH;lv.push([(ord[i]||l.name).toUpperCase()+' FLOOR',z]);lv.push([i===0?'MAIN PLATE':i===1?'UPPER PLATE':(l.name.toUpperCase()+' PLATE'),z+h])});

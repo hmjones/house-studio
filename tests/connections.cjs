@@ -42,6 +42,16 @@ const {chromium}=require('playwright')
     eaveRuns(r).length===1]
   })()`)
   assert.deepEqual(await check(),Array(9).fill(true))
+  const breakLine=()=>run(`(()=>{
+   const d=captureElev('front',1/DPI),p=roofFaces(M.roofs[1]).B.extension;
+   for(const [i,q] of Object.entries(d.R.byTag)){
+    if(d.R.tags[i].kind!=='roof')continue;
+    for(let j=0;j<q.length;j+=4)if(Math.abs(q[j+1]+d.cy-p.top)<.001&&
+     Math.abs(q[j+3]-q[j+1])<.001&&Math.abs(q[j]-q[j+2])>1)return true
+   }
+   return false
+  })()`)
+  assert.equal(await breakLine(),false,'tangent sweep has no break in elevation')
   assert.deepEqual(await run(`(()=>{
    const [host,wing]=M.roofs,trim=joinedRakeTrim(M.roofs)
    const run=eaveRuns(host).find(q=>q.k==='y1')
@@ -96,6 +106,7 @@ const {chromium}=require('playwright')
   await select.selectOption('broken')
   await pause()
   assert.equal(await run("roofFaces(M.roofs[1]).B.extension.swept"),false)
+  assert.equal(await breakLine(),true,'broken pitch keeps its crease')
   await select.selectOption('standard')
   await pause()
   assert.deepEqual(await run("M.roofs.map(r=>[r.id,r.join,r.pitch,roofBase(r).yr])"),before)
