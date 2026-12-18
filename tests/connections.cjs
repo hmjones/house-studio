@@ -42,6 +42,25 @@ const {chromium}=require('playwright')
     eaveRuns(r).length===1]
   })()`)
   assert.deepEqual(await check(),Array(9).fill(true))
+  const slider=page.locator('#sweepLength')
+  assert.ok(await slider.isVisible())
+  const start=()=>run("roofFaces(M.roofs[1]).B.extension.start")
+  const head=()=>run("dormerHead(DORS()[0])")
+  const initial=await head()
+  assert.ok(await start()<7,'sweep should reach beyond the dormer')
+  await slider.press('Home')
+  await pause()
+  assert.ok(await start()>9)
+  assert.ok(Math.abs(await head()-initial)<1e-8)
+  await slider.press('End')
+  await pause()
+  assert.ok(await start()<7)
+  assert.deepEqual(await check(),Array(9).fill(true))
+  assert.ok(await run(`(()=>{
+   const r=M.roofs[1],d=DORS()[0],G=dormerGeo(d),faces=roofFaces(r).faces
+   return G.hP+G.curb-roofFaceAt(d.x,d.y,r.id).h>=DORMER_MIN_CURB-1e-6 &&
+    dormerHoleFaces(r,faces,false).length>faces.length
+  })()`))
   await page.locator('#sweepPitch').fill('3/12')
   await page.locator('#sweepPitch').press('Enter')
   await pause()

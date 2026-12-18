@@ -1536,25 +1536,45 @@ function extensionProfile(r,B=roofBase(r)){
  let limit=sg*(q-peak)-.05;
  if(!(D>.01&&limit>.1))return null;
  const m=(gableTop(T,H,q-sg*.1)-z)*10;
+ const mode=r.connectionHost===T.id?r.connection:'',swept=mode==='swept';
+ const clearances=[];
  for(const d of DORS()){
   if(d.roof!==T.id||d[cross]+Math.max(d.dw||0,dormerMinWidth(d))/2<B.E[a]||d[cross]-Math.max(d.dw||0,dormerMinWidth(d))/2>B.E[b])continue;
   const dist=(q-d[ax])*sg;
-  if(dist<=limit)limit=Math.min(limit,dist-.06)
+  if(dist>limit)continue;
+  if(!swept||d.wall||dist<=0)limit=dist-.06;
+  else clearances.push({dist,space:Math.max(0,(d.curb??.5)-DORMER_MIN_CURB)})
  }
  const plate=RPL(r)+(r.th||0)+plateOff(r,low),delta=plate-z+m*D;
  const straight=Math.abs(delta)<1e-5,min=Math.max(.1,(plate-z+.04)/m);
  if(!(m>0)||delta<-.00001||(!straight&&limit<min))return null;
- const mode=r.connectionHost===T.id?r.connection:'';
- const swept=mode==='swept',active=straight?mode==='continuous':swept||mode==='broken';
- const back=straight?0:Math.min(limit,Math.max(min,r.sweepStart??(mode==='broken'&&m>r.pitch/12?delta/(m-r.pitch/12)-D:4)));
- const start=q-sg*back,L=back+D,top=z+m*back,avg=(top-plate)/L;
- const maxPitch=avg*12*.97;
- const end=swept?Math.min(maxPitch,Math.max(.01,r.sweepPitch??Math.min(r.pitch,avg*9)))/12:avg;
- // Integrate a monotone slope. Its average must hit the new plate exactly.
- const power=swept?(m-avg)/(avg-end):0;
- const height=x=>x>=L?plate-end*(x-L):!swept?top-avg*x:
-  top-end*x-(m-end)*L/(1+power)*(1-(1-x/L)**(1+power));
- return {active,straight,swept,high,low,i,a,b,sg,m,min,limit,back,start,L,top,end,maxPitch,height}
+ const active=straight?mode==='continuous':swept||mode==='broken';
+ function profile(back){
+  const start=q-sg*back,L=back+D,top=z+m*back,avg=(top-plate)/L;
+  const maxPitch=avg*12*.97;
+  const end=swept?Math.min(maxPitch,Math.max(.01,r.sweepPitch??Math.min(r.pitch,m*2,avg*6)))/12:avg;
+  // Integrate a monotone slope. Its average must hit the new plate exactly.
+  const power=swept?(m-avg)/(avg-end):0;
+  const height=x=>x>=L?plate-end*(x-L):!swept?top-avg*x:
+   top-end*x-(m-end)*L/(1+power)*(1-(1-x/L)**(1+power));
+  return {back,start,L,top,end,maxPitch,height}
+ }
+ // A sweep can pass under the dormer until it reaches the sill clearance.
+ // Check the actual chords of the mesh, which sit just above the curve.
+ if(swept&&!straight)for(const {dist,space} of clearances){
+  if(dist>=limit)continue;
+  let lo=dist,hi=limit;
+  for(let j=0;j<16;j++){
+   const mid=(lo+hi)/2,p=profile(mid),step=p.L/32,t=(mid-dist)/step,k=Math.floor(t);
+   const surface=p.height(k*step)*(1-t+k)+p.height((k+1)*step)*(t-k);
+   if(surface<=z+m*dist+space)lo=mid;else hi=mid
+  }
+  limit=lo
+ }
+ if(!straight&&limit<min)return null;
+ const initial=mode==='broken'&&m>r.pitch/12?delta/(m-r.pitch/12)-D:Math.max(4,D*2);
+ const back=straight?0:Math.min(limit,Math.max(min,r.sweepStart??initial));
+ return {active,straight,swept,high,low,i,a,b,sg,m,min,limit,...profile(back)}
 }
 function extensionFaces(B,P){
  const {i,a,b,high,low,sg,start,L,height,swept}=P,E=B.E,faces=[];
@@ -1600,9 +1620,11 @@ function extensionHTML(r){
  return `<div class="f"><label for="roofConnection">Connection</label><select id="roofConnection">${[['standard','Standard'],...choices].map(([v,t])=>`<option value="${v}" ${current===v?'selected':''}>${t}</option>`).join('')}</select></div>
  <p class="note">${esc(RF(r.join).name)} stays at ${pitch(P.m)}. ${P.active?'The extension meets the outer wall plate.':'Choose how the slopes meet.'}</p>
  ${P.active&&!P.straight?`<div class="f"><label for="sweepStart">${P.swept?'Curve':'Break'} start</label><input id="sweepStart" value="${esc(fmt(P.back))}"></div>
+ ${P.swept?`<div class="hip-strength"><label for="sweepLength">Sweep length</label><input type="range" id="sweepLength" min="1" max="100" value="${sweepPercent(P)}"><output for="sweepLength">${sweepPercent(P)}%</output></div>`:''}
  <p class="note">Measured back from the original wall, up to ${fmt(P.limit)}.</p>
  <div class="f"><label for="sweepPitch">Eave pitch</label>${P.swept?`<input id="sweepPitch" value="${pitch(P.end)}">`:`<span class="val">${pitch(P.end)}</span>`}</div>`:''}`
 }
+function sweepPercent(p){return 1+Math.round(99*(p.back-p.min)/Math.max(.000001,p.limit-p.min))}
 function bindExtension(r){
  const select=$('#roofConnection');if(!select)return;
  select.onchange=()=>{
@@ -1611,6 +1633,20 @@ function bindExtension(r){
   else{r.connectionHost=r.join;r.connection=select.value}
   commit(b)
  };
+ const slider=$('#sweepLength');
+ if(slider){
+  const p=extensionProfile(r);
+  let before=null,raf=0;
+  slider.oninput=()=>{
+   before??=snapshot();
+   r.sweepStart=p.min+(p.limit-p.min)*(+slider.value-1)/99;
+   slider.nextElementSibling.value=slider.value+'%';
+   $('#sweepStart').value=fmt(r.sweepStart);
+   $('#sweepPitch').value=Number((extensionProfile(r).end*12).toFixed(2))+'/12';
+   if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw();if(!hidden3d())build3d()})
+  };
+  slider.onchange=()=>{if(before){cancelAnimationFrame(raf);commit(before);$('#sweepLength')?.focus({preventScroll:true})}}
+ }
  for(const key of ['sweepStart','sweepPitch']){
   const input=$('#'+key);if(!input)continue;
   input.onchange=()=>{
@@ -5546,6 +5582,23 @@ function dormerGeo(dm){
  ROOFC=new Map();try{return dormerGeometry(dm)}finally{ROOFC=null}
 }
 function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
+ // Keep the original host plane as the datum for the window and valley.
+ // The lower cheek and roof opening also follow the replacement strips.
+ let sweepBands=null;
+ if(!hit&&!dm.wall)for(const wing of M.roofs){
+  if(wing.join!==dm.roof||wing.connection!=='swept')continue;
+  const {B,faces}=roofFaces(wing),p=B.extension;
+  if(!p||!roofFaceAt(dm.x,dm.y,wing.id))continue;
+  const q=p.i?dm.y:dm.x,run=(q-p.start)*p.sg;
+  if(run<0||run>p.back)continue;
+  const h=p.top-p.m*run,s=-p.sg*p.m,pl={a:p.i?0:s,b:p.i?s:0,c:h-s*q};
+  hit={r:B.T,pl,h,f:faces[0]};
+  sweepBands=faces.filter(f=>f.some(pt=>(q-pt[p.i])*p.sg>0)).map(f=>plane3(f[0],f[1],f[2])).filter(Boolean).map(v=>({
+   m:-p.sg*(p.i?v.b:v.a),c:v.a*dm.x+v.b*dm.y+v.c
+  })).reverse();
+  sweepBands.push({m:p.m,c:h});
+  break
+ }
  // With no eave overhang the wall face may lie exactly on the roof polygon's boundary.
  if(!hit&&dm.wall){
   const r=RF(dm.roof);if(!r)return null;
@@ -5598,10 +5651,10 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  for(const f of faces){const cx=f.reduce((s,p)=>s+p[0],0)/f.length,cy=f.reduce((s,p)=>s+p[1],0)/f.length;
   for(const P of [[cx,cy],...f.map(p=>[cx+(p[0]-cx)*.96,cy+(p[1]-cy)*.96])]){
    const past=Math.max(0,P[0]*d.x+P[1]*d.y-limit),h2=roofFaceAt(P[0]-past*d.x,P[1]-past*d.y);
-   // Only the canopy ahead of the dormer face may overhang its host's
-   // connected extension. The cheeks and valley must stay on the host.
+   // On a shared sweep the dormer can straddle the seam. On other
+   // extensions only the canopy in front of its face can project over it.
    if(h2?.r.join===hit.r.id&&h2.r.connection&&roofFaces(h2.r).B.extension&&
-      (P[0]-dm.x)*d.x+(P[1]-dm.y)*d.y>0)continue;
+      (sweepBands||(P[0]-dm.x)*d.x+(P[1]-dm.y)*d.y>0))continue;
    if(!h2||h2.r!==hit.r)return null;
    if(curvedHost?roofFaceSide(h2.f)!==roofFaceSide(hit.f):Math.abs(h2.pl.a-pl.a)+Math.abs(h2.pl.b-pl.b)+Math.abs(h2.pl.c-pl.c)>1e-3)return null}}
  /* Share both ends of the siding joint with the wall cut. A shortened wall
@@ -5611,7 +5664,7 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
   const ht=DORMER_HOST.get(dm)?.ht,plate=RPL(hit.r),lv=Math.min(hit.r.onLv||0,LVL().length-1);
   wallJoin={top:ht>0?Math.min(plate,lvZ(lv)+ht):plate,half:W/2-dormerT(dm).tS+.01}
  }
- return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:null,shedDepth:curvedHost?meet(pd):null,ov,ovs,ovf,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef:wall?hP+curb+dm.h-1:hP}}
+ return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:sweepBands,shedDepth:curvedHost?meet(pd):null,ov,ovs,ovf,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef:wall?hP+curb+dm.h-1:hP}}
 // Moving a roof dormer never opts it into the wall cut. Only the
 // Flush with wall control can change it into a wall dormer.
 function pastDormerWall(dm,G,travel=0){
@@ -5690,7 +5743,9 @@ function placeDormerCandidate({roof,x,y}){
 function dormerInside(dm,G,qW,qE){const{tS,tF}=dormerT(dm),ti=G.W/2-tS,TIN={'-1':ti,'1':ti},QE={'-1':qE,'1':qE};const lv=dormerLevel(G);if(qW==null)qW=dormerReach(dm,G,levelArr(lv,'walls'),lv);
  for(const w of levelArr(lv,'walls')){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-qW)>.3)continue;
   for(const pt of[w.a,w.b]){const t=(pt.x-dm.x)*G.u.x+(pt.y-dm.y)*G.u.y,sd=t<0?-1:1,gap=Math.abs(t)-ti;if(gap>-.2&&gap<=.9&&Math.abs(gap)>.005){TIN[sd]=Math.abs(t);if(qE!=null)QE[sd]=Math.max(tF+.3,Math.min(G.D,qw+w.t/2))}/* the side wall's inside face runs on across the room wall's cut end, so wall and dormer read as one surface */}}return{TIN,QE}}
-function dormerHoleFaces(r,faces,wallOnly){const ds=DORS().filter(d=>!d.__g&&d.roof===r.id&&(!wallOnly||d.wall));if(!ds.length)return faces;
+function dormerHoleFaces(r,faces,wallOnly){
+ const parent=r.connection==='swept'&&roofFaces(r).B.extension?.swept?r.join:null;
+ const ds=DORS().filter(d=>!d.__g&&(d.roof===r.id||(parent&&d.roof===parent&&!d.wall))&&(!wallOnly||d.wall));if(!ds.length)return faces;
  const clip=(P,g)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],fa=g(a),fb=g(b);if(fa<=1e-9)o.push(a);if((fa<-1e-9&&fb>1e-9)||(fa>1e-9&&fb<-1e-9)){const t=fa/(fa-fb);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}}return o};
  const area=P=>{let s2=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];s2+=a[0]*b[1]-b[0]*a[1]}return s2/2};
  let out=faces;for(const dm of ds){const G=dormerGeo(dm);if(!G)continue;const{tS,tF}=dormerT(dm),{TIN}=dormerInside(dm,G),t0=-TIN['-1'],t1=TIN['1'];if(t1-t0<.3||G.D-tF<.3)continue;
@@ -16257,7 +16312,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(sel.kind==='roof'){
    const r=RF(sel.id),P=r?.connection&&roofFaces(r).B.extension;
    if(P&&!P.straight){
-    const u=(r[P.a]+r[P.b])/2,point=(q,z)=>new THREE.Vector3(P.i?u:q,z,P.i?q:u);
+    // Keep the upper grip clear of a centered dormer.
+    const u=r[P.a]+(r[P.b]-r[P.a])*.2,point=(q,z)=>new THREE.Vector3(P.i?u:q,z,P.i?q:u);
     const list=[{k:'sweepStart',rf:r,p:point(P.start,P.top),ax:point(P.start-P.sg,P.top+P.m).sub(point(P.start,P.top)).normalize()}];
     if(P.swept)list.push({k:'sweepPitch',rf:r,p:point(r[P.low]+P.sg*r.ov,P.height(P.L+r.ov)),ax:new THREE.Vector3(0,1,0)});
     return {kind:'porch',list}
