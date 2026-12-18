@@ -1521,6 +1521,108 @@ function cutRoofFaces(faces,ring,op=polygonClipping.intersection){
  }
  return out
 }
+// A shed extending an eave can replace the lower strip of its host slope.
+// Distances are horizontal runs. The parent ridge and both wall plates stay put.
+function extensionProfile(r,B=roofBase(r)){
+ const T=B.T,high=B.side;
+ if(r.type!=='shed'||!high||r.high!==high||r.porchOf||r.wrapL||r.outline||r.hipEnds?.length||
+    T?.type!=='gable'||T.outline||r.__atEnd||r.joins2?.length)return null;
+ const low=oppositeRoofSide(high),ax=low[0],i=ax==='y'?1:0,cross=i?'x':'y',sg=low[1]==='1'?1:-1;
+ const H=roofBase(T),a=cross+'0',b=cross+'1';
+ if(!!H.alongX!==!!i||sweepGeo(T,H,low)||B.E[a]<H.E[a]-.001||B.E[b]>H.E[b]+.001)return null;
+ const q=H.F[low],D=sg*(r[low]-q),z=gableTop(T,H,q);
+ const ridge=gableQs(T,H,false);
+ const peak=ridge.sort((a,b)=>gableTop(T,H,b)-gableTop(T,H,a))[0];
+ let limit=sg*(q-peak)-.05;
+ if(!(D>.01&&limit>.1))return null;
+ const m=(gableTop(T,H,q-sg*.1)-z)*10;
+ for(const d of DORS()){
+  if(d.roof!==T.id||d[cross]+Math.max(d.dw||0,dormerMinWidth(d))/2<B.E[a]||d[cross]-Math.max(d.dw||0,dormerMinWidth(d))/2>B.E[b])continue;
+  const dist=(q-d[ax])*sg;
+  if(dist<=limit)limit=Math.min(limit,dist-.06)
+ }
+ const plate=RPL(r)+(r.th||0)+plateOff(r,low),delta=plate-z+m*D;
+ const straight=Math.abs(delta)<1e-5,min=Math.max(.1,(plate-z+.04)/m);
+ if(!(m>0)||delta<-.00001||(!straight&&limit<min))return null;
+ const mode=r.connectionHost===T.id?r.connection:'';
+ const swept=mode==='swept',active=straight?mode==='continuous':swept||mode==='broken';
+ const back=straight?0:Math.min(limit,Math.max(min,r.sweepStart??(mode==='broken'&&m>r.pitch/12?delta/(m-r.pitch/12)-D:4)));
+ const start=q-sg*back,L=back+D,top=z+m*back,avg=(top-plate)/L;
+ const maxPitch=avg*12*.97;
+ const end=swept?Math.min(maxPitch,Math.max(.01,r.sweepPitch??Math.min(r.pitch,avg*9)))/12:avg;
+ // Integrate a monotone slope. Its average must hit the new plate exactly.
+ const power=swept?(m-avg)/(avg-end):0;
+ const height=x=>x>=L?plate-end*(x-L):!swept?top-avg*x:
+  top-end*x-(m-end)*L/(1+power)*(1-(1-x/L)**(1+power));
+ return {active,straight,swept,high,low,i,a,b,sg,m,min,limit,back,start,L,top,end,maxPitch,height}
+}
+function extensionFaces(B,P){
+ const {i,a,b,high,low,sg,start,L,height,swept}=P,E=B.E,faces=[];
+ B.extension=P;Object.defineProperty(E,'extension',{value:true});B.continues=B.T;B.F[high]=start;E[high]=start;
+ B.yr=P.top;B.ye=height(sg*(E[low]-start));
+ const point=(u,d)=>i?[u,start+sg*d,height(d)]:[start+sg*d,u,height(d)];
+ const strip=(d,e)=>{
+  if(e-d<1e-7)return;
+  const f=[point(E[a],d),point(E[a],e),point(E[b],e),point(E[b],d)];
+  faces.push((i?sg:-sg)>0?f:f.reverse())
+ };
+ const n=swept?32:1;
+ for(let j=0;j<n;j++)strip(L*j/n,L*(j+1)/n);
+ strip(L,sg*(E[low]-start));
+ return {B,faces}
+}
+// Subtract exactly the strip replaced by the extension, including its rake.
+function cutExtension(faces,B){
+ const {i,a,b,sg,start}=B.extension,out=[];
+ const cuts=[[0,-sg,sg*start],[-1,0,B.E[a]],[1,0,-B.E[b]]];
+ for(let f of faces){
+  for(const [u,v,c] of cuts){
+   const x=i?u:v,y=i?v:u;
+   if(f.every(p=>x*p[0]+y*p[1]+c>=-1e-9)){out.push(f);break}
+   const outside=clipPoly(f,-x,-y,-c);
+   if(outside.length>=3)out.push(outside);
+   f=clipPoly(f,x,y,c);
+   if(f.length<3)break
+  }
+ }
+ return out
+}
+function clearExtension(r){
+ delete r.connection;delete r.connectionHost;delete r.sweepStart;delete r.sweepPitch
+}
+function extensionHTML(r){
+ if(r.type!=='shed'||!r.join)return '';
+ const P=extensionProfile(r);
+ if(!P)return r.connection?'<p class="note">Using a standard join. Check the wall height, roof edges and dormer clearance.</p>':'';
+ const choices=P.straight?[['continuous','Continuous']]:[['broken','Broken pitch'],['swept','Swept']];
+ const current=P.active?r.connection:'standard';
+ const pitch=v=>Number((12*v).toFixed(2))+'/12';
+ return `<div class="f"><label for="roofConnection">Connection</label><select id="roofConnection">${[['standard','Standard'],...choices].map(([v,t])=>`<option value="${v}" ${current===v?'selected':''}>${t}</option>`).join('')}</select></div>
+ <p class="note">${esc(RF(r.join).name)} stays at ${pitch(P.m)}. ${P.active?'The extension meets the outer wall plate.':'Choose how the slopes meet.'}</p>
+ ${P.active&&!P.straight?`<div class="f"><label for="sweepStart">${P.swept?'Curve':'Break'} start</label><input id="sweepStart" value="${esc(fmt(P.back))}"></div>
+ <p class="note">Measured back from the original wall, up to ${fmt(P.limit)}.</p>
+ <div class="f"><label for="sweepPitch">Eave pitch</label>${P.swept?`<input id="sweepPitch" value="${pitch(P.end)}">`:`<span class="val">${pitch(P.end)}</span>`}</div>`:''}`
+}
+function bindExtension(r){
+ const select=$('#roofConnection');if(!select)return;
+ select.onchange=()=>{
+  const b=snapshot();
+  if(select.value==='standard')clearExtension(r);
+  else{r.connectionHost=r.join;r.connection=select.value}
+  commit(b)
+ };
+ for(const key of ['sweepStart','sweepPitch']){
+  const input=$('#'+key);if(!input)continue;
+  input.onchange=()=>{
+   const v=key==='sweepStart'?parseLen(input.value):parseFloat(input.value);
+   if(!(v>0&&Number.isFinite(v)))return renderInsp();
+   const b=snapshot(),p=extensionProfile(r);
+   r[key]=key==='sweepStart'?Math.max(p.min,Math.min(p.limit,v)):Math.min(p.maxPitch,v);
+   if(r[key]!==v)toast('Adjusted to fit the available roof slope');
+   commit(b)
+  }
+ }
+}
 function roofFacesRaw(r){
  const raw=roofEnvelope(r);
  if(!r.outline||r.wrapL)return raw;
@@ -1531,7 +1633,9 @@ function roofFacesRaw(r){
  return raw
 }
 
-function roofEnvelope(r){const B=roofBase(r),{E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
+function roofEnvelope(r){const B=roofBase(r);
+ if(r.connection){const P=extensionProfile(r,B);if(P?.active)return extensionFaces(B,P)}
+ const {E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
  /* a wraparound porch roof: one roof over an L. Every slope of both legs (each run's slope and any hipped ends) is a plane, and everywhere the roof is the lowest of them, so the legs always meet in clean hips whatever the depth, length or style. Each leg draws the pieces that belong to its own slopes. */
  if(r.type==='shed'&&r.wrapL){const Pt=M.roofs.find(q=>q.id===r.wrapL.partner);if(Pt){const mine=shedPlanes(r),all=[...mine,...shedPlanes(Pt)],out=[],sweep=sweptHip(r);let peak=-Infinity;
   /* a run's slope counts everywhere; a hipped end only over its own leg */for(const R of r.wrapL.fp){const act=all.filter(C=>C.main||C.leg===R.leg);for(const A of sweep?act:mine){if(!act.includes(A))continue;let poly=[[R[0],R[1],0],[R[2],R[1],0],[R[2],R[3],0],[R[0],R[3],0]];for(const C of act){if(C===A)continue;poly=clipPoly(poly,A.a-C.a,A.b-C.b,A.c-C.c);if(poly.length<3)break}
@@ -1607,11 +1711,11 @@ function valleyTrimEdge(r,t){
  const edge=t.side[0]+(t.side[1]==='0'?'1':'0');
  return Math.abs(r[t.side]-t.T[edge])<.01&&upperWallAcrossEnd(r,t.side)?edge:null
 }
-function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd);/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
+function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd&&!(raw.B.extension&&t.T===raw.B.T));/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
- TUB.add(r.id);try{for(const x of wings){/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
+ TUB.add(r.id);try{for(const x of wings){if(x.raw.B.extension)continue;/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
    // Include the connecting span in the cut, up to the valley itself.
    let passage=false;
    for(const t of x.raw.B.Ts)if(t.T===r&&(passageEdge(x.w,t)||uphillJoin(x.w,t))){
@@ -1631,7 +1735,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
   }}finally{TUB.delete(r.id)}
- if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
+ if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=x.raw.B.extension?cutExtension(faces,x.raw.B):trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
 const TUB=new Set();
 function trimUnder(faces0,W){
  // the wing's surface as triangles; under each, the roof keeps only what stands above the wing
@@ -3483,7 +3587,7 @@ function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0){let best=null;m
    }
   }
  }
- if(inF&&!(x>=Math.min(r.x0,r.x1)-.05&&x<=Math.max(r.x0,r.x1)+.05&&y>=Math.min(r.y0,r.y1)-.05&&y<=Math.max(r.y0,r.y1)+.05))continue;/* a wall trims only to roofs it stands under, not the hidden tie-in of a bay or wing roof reaching in over it */for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u>=min&&(best==null||u<best))best=u}}return best==null?null:best-LVZ}
+ if(inF&&!(r.connection&&roofFaces(r).B.extension)&&!(x>=Math.min(r.x0,r.x1)-.05&&x<=Math.max(r.x0,r.x1)+.05&&y>=Math.min(r.y0,r.y1)-.05&&y<=Math.max(r.y0,r.y1)+.05))continue;/* a wall trims only to roofs it stands under, not the hidden tie-in of a bay or wing roof reaching in over it */for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u>=min&&(best==null||u<best))best=u}}return best==null?null:best-LVZ}
 // a chimney's stack above its shoulders: narrower, starting at the shoulder height (the plate by default)
 function chimStack(c){if(!c.shd||c.shd==='none')return null;const sw=Math.min(c.sw||Math.max(1.5,c.w*.62),c.w-.25),z=c.sh||M.wallH;return{sw,z,steps:c.shd==='two'?2:1}}
 // the chimney's face profile, bottom to top, as [half width, height]; a drawn shape when there is one, else the shoulders preset
@@ -5494,6 +5598,10 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  for(const f of faces){const cx=f.reduce((s,p)=>s+p[0],0)/f.length,cy=f.reduce((s,p)=>s+p[1],0)/f.length;
   for(const P of [[cx,cy],...f.map(p=>[cx+(p[0]-cx)*.96,cy+(p[1]-cy)*.96])]){
    const past=Math.max(0,P[0]*d.x+P[1]*d.y-limit),h2=roofFaceAt(P[0]-past*d.x,P[1]-past*d.y);
+   // Only the canopy ahead of the dormer face may overhang its host's
+   // connected extension. The cheeks and valley must stay on the host.
+   if(h2?.r.join===hit.r.id&&h2.r.connection&&roofFaces(h2.r).B.extension&&
+      (P[0]-dm.x)*d.x+(P[1]-dm.y)*d.y>0)continue;
    if(!h2||h2.r!==hit.r)return null;
    if(curvedHost?roofFaceSide(h2.f)!==roofFaceSide(hit.f):Math.abs(h2.pl.a-pl.a)+Math.abs(h2.pl.b-pl.b)+Math.abs(h2.pl.c-pl.c)>1e-3)return null}}
  /* Share both ends of the siding joint with the wall cut. A shortened wall
@@ -6283,7 +6391,7 @@ function rakeUncovered(r,es){if(!M.roofs.some(o=>o!==r))return es;const out=[],N
   while(i<=N){if(cov[i]){i++;continue}let j=i;while(j<N&&!cov[j+1])j++;const t0=i===0?0:(i-.5)/N,t1=j===N?1:(j+.5)/N;if(t1-t0>.02)out.push({...e,p:at(t0),q:at(t1),part:true});i=j+1}}
  return out}
 function rakeEdgesFB(faces,E){const out=[];
- for(const f of faces)for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.abs(p[2]-q[2])<.05)continue;for(const[k,j,v,o]of[['x0',0,E.x0,{x:-1,y:0}],['x1',0,E.x1,{x:1,y:0}],['y0',1,E.y0,{x:0,y:-1}],['y1',1,E.y1,{x:0,y:1}]])if(Math.abs(p[j]-v)<1e-3&&Math.abs(q[j]-v)<1e-3){out.push({p,q,k,o});break}}
+ for(const f of faces)for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.abs(p[2]-q[2])<(E.extension?1e-7:.05))continue;for(const[k,j,v,o]of[['x0',0,E.x0,{x:-1,y:0}],['x1',0,E.x1,{x:1,y:0}],['y0',1,E.y0,{x:0,y:-1}],['y1',1,E.y1,{x:0,y:1}]])if(Math.abs(p[j]-v)<1e-3&&Math.abs(q[j]-v)<1e-3){out.push({p,q,k,o});break}}
  // a short sloped jog on its own (where unequal overhangs meet at a hip corner) is not a rake; short pieces of a curved rake connect to their neighbors and stay
  const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1e-3;return out.filter(e=>Math.hypot(e.p[0]-e.q[0],e.p[1]-e.q[1])>=1||out.some(e2=>e2!==e&&e2.k===e.k&&[e.p,e.q].some(a=>near(a,e2.p)||near(a,e2.q))))}
 // the two slabs either side of the wall line, without an edge drawn along the joint between them
@@ -10562,8 +10670,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
   ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Sits on</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
   <div class="f"><label>Type</label>${segHTML('rt',PRW?[['hip','Hip'],['shed','Shed'],['flat','Flat']]:[['gable','Gable'],['hip','Hip'],['shed','Shed'],['flat','Flat']],PRW?PRW.roof:r.type)}</div>${r.type==='shed'&&!PRW?`<div class="f"><label>High side</label>${segHTML('rhs',[['y0','Back'],['y1','Front'],['x0','Left'],['x1','Right']],r.high||'y0')}</div>`:''}${r.porchOf?`<p class="note">${r.edited?'Your edits to this porch roof are kept.':'This roof follows its porch until you change it.'} Delete it to leave the porch open.</p>${r.edited?'<div class="acts"><button class="btn" id="refit">Fit to the porch again</button></div>':''}`:''}
+  ${extensionHTML(r)}
   ${r.type!=='flat'&&!T?`<div class="f"><label>Ridge</label>${segHTML('rr',[['auto','Auto'],['x','Side to side'],['y','Front to back']],r.ridge||'auto')}</div>`:''}
-  ${r.type!=='flat'?(()=>{const B0=roofBase(r),mt=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false;return mt?`<div class="f"><label>Pitch</label><span class="val">${r.__pitch}/12, matching ${esc((RF(r.join)||{}).name||'the roof')}</span></div><div class="acts"><button class="btn" id="rpfree">Set its own pitch</button></div>`:`<div class="f"><label for="rpi">${(r.type==='gable'||r.type==='hip')&&!r.porchOf?'Main pitch':'Pitch'}</label><input type="text" id="rpi" value="${r.pitch}/12"></div>${r.__atEnd&&r.type==='gable'?`<div class="acts"><button class="btn" id="rpmatch">Match ${esc((RF(r.join)||{}).name||'the roof')}</button></div>`:''}`})():''}
+  ${r.type!=='flat'&&!(r.connection&&extensionProfile(r)?.active)?(()=>{const B0=roofBase(r),mt=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false;return mt?`<div class="f"><label>Pitch</label><span class="val">${r.__pitch}/12, matching ${esc((RF(r.join)||{}).name||'the roof')}</span></div><div class="acts"><button class="btn" id="rpfree">Set its own pitch</button></div>`:`<div class="f"><label for="rpi">${(r.type==='gable'||r.type==='hip')&&!r.porchOf?'Main pitch':'Pitch'}</label><input type="text" id="rpi" value="${r.pitch}/12"></div>${r.__atEnd&&r.type==='gable'?`<div class="acts"><button class="btn" id="rpmatch">Match ${esc((RF(r.join)||{}).name||'the roof')}</button></div>`:''}`})():''}
   ${r.type==='gable'?(()=>{const B0=roofBase(r),ax=B0.alongX,SW=sweepsOf(r),both=SW.length>1,cur=both?'both':SW[0]?SW[0].side:'',nm={y0:'Back slope',y1:'Front slope',x0:'Left slope',x1:'Right slope'},o=ax?[['','None'],['y0','Back slope'],['y1','Front slope'],['both','Both slopes']]:[['','None'],['x0','Left slope'],['x1','Right slope'],['both','Both slopes']];
    /* with both slopes curved each gets its own labelled pair of numbers, matching the two sets of handles in the editor */
    const rows=SW.map(w=>{const S=sweepGeo(r,B0,w.side);if(!S)return'';const wall=S.sideHi?(ax?B0.F.y1:B0.F.x1):(ax?B0.F.y0:B0.F.x0);return`${both?`<div class="sub" style="margin:10px 0 4px;font-size:11px;font-weight:600;color:var(--mut)">${nm[w.side]}</div>`:''}<div class="f"><label for="rsk-${w.side}">Arch starts</label><input type="text" id="rsk-${w.side}" data-side="${w.side}" class="rsk" value="${esc(fmt(S.dk))}"></div><div class="f"><label for="rse-${w.side}">Eave pitch</label><input type="text" id="rse-${w.side}" data-side="${w.side}" class="rse" value="${+(S.Pe*12).toFixed(1)}/12"></div><p class="note" style="margin-top:-2px">Straight at ${+(S.P*12).toFixed(1)}/12 for ${fmt(S.dk)} out from the ridge, then an arch that lands ${fmt(Math.abs(S.land-wall))} past the wall line.</p>`}).join('');
@@ -10580,20 +10689,21 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="jchips">${T?`<span class="jchip">${esc(T.name)}<button class="jx" id="unjoin" aria-label="Unjoin ${esc(T.name)}">×</button></span>`:''}${(r.joins2||[]).map((j,i)=>{const t=RF(j.id);return t?`<span class="jchip">${esc(t.name)}<button class="jx" data-j2="${i}" aria-label="Unjoin ${esc(t.name)}">×</button></span>`:''}).join('')}</div>
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
   <p class="note">Joining works like Revit's Join Roof: the side runs into the other roof, the hidden part is trimmed, and valleys form where the planes meet. A roof can run into several roofs, one per side.</p>`;
+  bindExtension(r);
   if($('#editFootprint'))$('#editFootprint').onclick=()=>editRoofFootprint(r);
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
   if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;delete r.plateLevels;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
-   r.type=v;delete r.ends;
+   clearExtension(r);r.type=v;delete r.ends;
    if(wall&&v!=='flat'){
     r.ends={[wall]:'wall'};
     resolveBumpRoof(r,v)
 
    }
-   if(v==='shed'&&!r.high)r.high='y0'});bindSeg('rhs',v=>{r.high=v});if($('#rpi'))$('#rpi').onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.pitch=v;commit(b)};if($('#rfl'))$('#rfl').onchange=e=>{const b=snapshot(),v=e.target.value,B0=roofBase(r),cs=B0.alongX?['y0','y1']:['x0','x1'],first=sweepsOf(r)[0],tpl=first?{kick:first.kick,eave:first.eave}:{};for(const k of cs)setSweep(r,k,(v==='both'||v===k)?(sweepOn(r,k)?{}:tpl):null);commit(b)};
+   if(v==='shed'&&!r.high)r.high='y0'});bindSeg('rhs',v=>{clearExtension(r);r.high=v});if($('#rpi'))$('#rpi').onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.pitch=v;commit(b)};if($('#rfl'))$('#rfl').onchange=e=>{const b=snapshot(),v=e.target.value,B0=roofBase(r),cs=B0.alongX?['y0','y1']:['x0','x1'],first=sweepsOf(r)[0],tpl=first?{kick:first.kick,eave:first.eave}:{};for(const k of cs)setSweep(r,k,(v==='both'||v===k)?(sweepOn(r,k)?{}:tpl):null);commit(b)};
   document.querySelectorAll('#insp .rsk').forEach(el=>el.onchange=e=>{const side=el.dataset.side,S=sweepGeo(r,roofBase(r),side),v=parseLen(e.target.value);if(!S)return;if(!(v>0&&v<S.L)){toast(`Keep it between the ridge and ${fmt(S.L)} out`);return renderInsp()}const b=snapshot();setSweep(r,side,{kick:v/S.L});commit(b)});
   document.querySelectorAll('#insp .rse').forEach(el=>el.onchange=e=>{const side=el.dataset.side,S=sweepGeo(r,roofBase(r),side),v=parseFloat(String(e.target.value).split('/')[0]);if(!S)return;if(!(v>=0&&v<S.P*12)){toast(`Keep the eave flatter than the roof: under ${+(S.P*12).toFixed(1)}/12`);return renderInsp()}const b=snapshot();setSweep(r,side,{eave:v});commit(b)});
   if($('#rsedit'))$('#rsedit').onclick=()=>sweepEdit(r.id);if($('#rgt'))$('#rgt').onchange=e=>{const b=snapshot();if(e.target.value)r.gableType=e.target.value;else delete r.gableType;commit(b)};bindSeg('rth',v=>{r.th=+v});bindSeg('rgu',v=>{r.gutter=v});bindSeg('rtl',v=>{r.tails=v});bindSeg('rrov',v=>{r.rov=v==='same'?null:+v});bindSeg('reen',v=>{r.eend=v});if($('#rchop'))$('#rchop').onclick=()=>chopEditor(r.id);bindSeg('rtz',v=>{r.tsz=v});bindSeg('rtp',v=>{r.tsp=+v});insp.querySelectorAll('[data-guc]').forEach(x=>x.onclick=()=>{const bb=snapshot();r.guc=x.dataset.guc;commit(bb)});if($('#rguall'))$('#rguall').onclick=()=>{const bb=snapshot();for(const r2 of M.roofs)if(r2.type!=='flat'){r2.gutter=r.gutter;r2.guc=r.guc}commit(bb)};bindSeg('rov',v=>{r.ov=+v});bindSeg('rr',v=>{r.ridge=v});
-  if($('#unjoin'))$('#unjoin').onclick=()=>{const b=snapshot();r.join=null;delete r.joinSide;// the next join moves up to be the main one
+  if($('#unjoin'))$('#unjoin').onclick=()=>{const b=snapshot();clearExtension(r);r.join=null;delete r.joinSide;// the next join moves up to be the main one
    if(r.joins2&&r.joins2.length){const j=r.joins2.shift();r.join=j.id;r.joinSide=j.side;if(!r.joins2.length)delete r.joins2}commit(b)};
   insp.querySelectorAll('[data-j2s]').forEach(x=>x.onchange=()=>{const b=snapshot();r.joins2[+x.dataset.j2s].side=x.value;commit(b)});
   insp.querySelectorAll('[data-j2]').forEach(x=>x.onclick=()=>{const b=snapshot();r.joins2.splice(+x.dataset.j2,1);if(!r.joins2.length)delete r.joins2;commit(b)});
@@ -12573,7 +12683,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const topAt=u=>{for(let i=0;i<n-1;i++){const a=T[i],b=T[i+1];if(-u<=a[0]+1e-9&&-u>=b[0]-1e-9){const t=(a[0]-(-u))/((a[0]-b[0])||1);return a[1]+(b[1]-a[1])*t}}return T[n-1][1]};
    // a frieze board at the wall line, the same paint as the rafters, closing the roof above where the outlookers die in: only over the wall, not out in the eave overhang
    /* where the rake dies into a lower roof instead of reaching an eave, the frieze carries on down under that roof, so it is never left cut off in the air */
-   {const eq=runs.find(q=>Math.abs(q.z-P0[2])<.05),o0=eq?-eq.ov:0,ext=eq?0:(()=>{/* only when another roof really runs under that end */const q=W(rov,1.2,0),ru=roofUnder(q[0],q[2],-50,M.roofs.filter(x=>x!==r));return ru!=null&&ru<P0[2]+.2&&ru>P0[2]-4?2.5:0})(),mL=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6);if(o0>oin+.1){const tp=T.filter(t=>t[0]<o0);const pts=[...(ext?[[ext,T[0][1]-mL*ext]]:[]),[o0,topAt(-o0)],...tp];const fr=[...pts,...pts.slice().reverse().map(([o,h])=>[o,h-(TH-TDECK)])];prism(fr,W,rov-.06,rov)}}
+   {const eq=runs.find(q=>Math.abs(q.z-P0[2])<.05),o0=eq?-eq.ov:0,ext=eq||B.extension||M.roofs.some(w=>w.connection&&w.join===r.id&&roofFaces(w).B.extension)?0:(()=>{/* only when another roof really runs under that end */const q=W(rov,1.2,0),ru=roofUnder(q[0],q[2],-50,M.roofs.filter(x=>x!==r));return ru!=null&&ru<P0[2]+.2&&ru>P0[2]-4?2.5:0})(),mL=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6);if(o0>oin+.1){const tp=T.filter(t=>t[0]<o0);const pts=[...(ext?[[ext,T[0][1]-mL*ext]]:[]),[o0,topAt(-o0)],...tp];const fr=[...pts,...pts.slice().reverse().map(([o,h])=>[o,h-(TH-TDECK)])];prism(fr,W,rov-.06,rov)}}
    // outlookers: on edge from inside the gable wall out to the barge, at the tail spacing, starting one bay up from the eave
    /* they sit tight under the roof deck, so in a flat elevation they read as stray ticks through the roof: 3D only */
    if(rov>.3&&!elev)for(let u=sp;u<hl-.3;u+=sp){const zt=topAt(u),Do=Math.min(D,Dv0*.85);prism([[-u-bw/2,zt],[-u+bw/2,zt],[-u+bw/2,zt-Do],[-u-bw/2,zt-Do]],W,bw,rov+.3)}}
@@ -12682,7 +12792,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const parent=exRoof(B.continues).value;
    if(finish.pattern===parent.pattern&&finish.color===parent.color)TAG.inkRoof=B.continues.id
   }
-  roofSkin(V,faces,B.E,finish,sweptHip(r));
+  roofSkin(V,faces,B.E,finish,sweptHip(r)||B.extension?.swept);
   /* inside the house the roof's underside is a painted drywall ceiling, not roofing: a liner just under the slab, within the outside walls (the eave's soffit covers the rest) */
   if(!elev&&!r.porchOf){
    const F={...B.F},th=r.th||.75,LV=[];
@@ -15924,6 +16034,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  T3.clearPreview=clearPreview;
  function gripTitle(a,it){
   if(a.kind==='light')return it.k==='height'?'Adjust height':'Move along wall';
+  if(it.k==='sweepStart')return 'Move transition';
+  if(it.k==='sweepPitch')return 'Adjust eave pitch';
   if(it.k==='hipCurve')return 'Adjust curve';
   if(a.kind==='porch'){
    if(it.k==='stepEnd')return it.turn?'Adjust return':'Resize steps';
@@ -16073,7 +16185,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(active){
      let text=it.resize?'Resize · '+cuIn(a.c.w):gripTitle(a,it);
      if(dragging){
-      if(D.type==='hipCurve'){text='Curve '+it.rf.hipCurve+'%';hipStrengthLabel(it.rf)}
+      if(D.type==='extension')text=D.msg||text;
+      else if(D.type==='hipCurve'){text='Curve '+it.rf.hipCurve+'%';hipStrengthLabel(it.rf)}
       else if(D.type==='pedge3'){
        const r=it.pr,horiz=it.k[0]==='x';
        const pt=(u,v)=>project(new THREE.Vector3(r.x+u*r.w,it.p.y,r.y+v*r.h));
@@ -16142,7 +16255,14 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  let HNDC={k:null,v:null};const hndAt=()=>{const k=tool+'|'+view3.mode+'|'+(sel?sel.kind+':'+sel.id:'')+'|'+BUILDN+'|'+(D&&D.type||'');if(HNDC.k===k)return HNDC.v;const v=hndAt0();HNDC={k,v};return v};
  const hndAt0=()=>{if(tool!=='select'||view3.mode!=='3d'||!sel)return null;const lz=(LVL()[curLv]||{}).z||0;
   if(sel.kind==='roof'){
-   const grip=hipGrip(RF(sel.id));
+   const r=RF(sel.id),P=r?.connection&&roofFaces(r).B.extension;
+   if(P&&!P.straight){
+    const u=(r[P.a]+r[P.b])/2,point=(q,z)=>new THREE.Vector3(P.i?u:q,z,P.i?q:u);
+    const list=[{k:'sweepStart',rf:r,p:point(P.start,P.top),ax:point(P.start-P.sg,P.top+P.m).sub(point(P.start,P.top)).normalize()}];
+    if(P.swept)list.push({k:'sweepPitch',rf:r,p:point(r[P.low]+P.sg*r.ov,P.height(P.L+r.ov)),ax:new THREE.Vector3(0,1,0)});
+    return {kind:'porch',list}
+   }
+   const grip=hipGrip(r);
    return grip?{kind:'porch',list:[grip]}:null
   }
   if(sel.kind==='light'){
@@ -16210,6 +16330,10 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   }
   else if(a.kind==='wall'){const w=a.w,{u}=wallFrame(w),n={x:-u.y,y:u.x};D={type:'wpush',id:w.id,whole:e.shiftKey,pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,n,d:0,lines:M.walls.filter(x=>x!==w&&Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999).map(x=>(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y).filter(o=>Math.abs(o)>EPS)}}
   else if(a.kind==='opening'){const{u,n}=wallFrame(a.w);D={type:'oslide',id:a.o.id,nrm:new THREE.Vector3(n.x,0,n.y),pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,s0:(P.x-a.w.a.x)*u.x+(P.z-a.w.a.y)*u.y,os:a.o.s}}
+  else if(it.k==='sweepStart'||it.k==='sweepPitch'){
+   const p=extensionProfile(it.rf);
+   D={type:'extension',key:it.k,id:it.rf.id,start:it.k==='sweepStart'?p.back:p.end*12,before:snapshot(),x:e.clientX,y:e.clientY,moved:false}
+  }
   else if(it.k==='hipCurve')D={type:'hipCurve',id:it.rf.id,start:it.rf.hipCurve,before:snapshot(),x:e.clientX,y:e.clientY,moved:false};
   else if(a.kind==='porch'&&it.k==='wrap'){const nrm=new THREE.Vector3(0,1,0);setRay(e);const v0=onPlane(nrm,P);if(!v0)return false;D={type:'pwrap3',id:a.r.id,end:it.end,nrm,pt:P,v0,before:snapshot(),x:e.clientX,y:e.clientY,moved:false}}
   else if(a.kind==='porch'&&(it.k==='step'||it.k==='stepEnd')){const nrm=new THREE.Vector3(0,1,0);setRay(e);const v0=onPlane(nrm,P);if(!v0)return false;const SP=porchStep(a.r);D={type:'pstep3',id:a.r.id,nrm,pt:P,v0,sp:SP,i:it.i,turn:it.turn,m0:SP.mid,ax:it.plan,before:snapshot(),x:e.clientX,y:e.clientY,moved:false}}
@@ -16287,6 +16411,13 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  if(D.type==='cuslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const c=CB(D.id);if(!c)return;const k=(v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y;D.k=k;cuMoveTo(c,{x:D.b0.x+D.ax.x*k,y:D.b0.y+D.ax.y*k},.35);sel={kind:'cab',id:c.id};live();return}
  if(D.type==='cgslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12,dx=D.ax.x*k,dy=D.ax.y*k;if(!cuGrpMove(D.gid,D.base,dx,dy))cuGrpMove(D.gid,D.base,D.d[0],D.d[1]);else D.d=[dx,dy];sel={kind:'cabgrp',id:D.gid};live();return}
  if(D.type==='dpart'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12;if(k===D.k)return;const last=M;M=JSON.parse(D.before);const msg=dormerPartMove(D.id,D.op,D.sd,k);if(msg==null){M=last;return}D.k=k;sel=D.skind==='dwall'?{kind:'dwall',id:D.sid,dm:D.id}:{kind:D.skind,id:D.sid};D.msg=msg;live();return}
+ if(D.type==='extension'){
+  const r=RF(D.id),p=r&&extensionProfile(r);if(!p)return;
+  const dy=e.clientY-D.y;
+  r[D.key]=D.key==='sweepStart'?Math.max(p.min,Math.min(p.limit,D.start-dy/30)):Math.max(.01,Math.min(p.maxPitch,D.start+dy/20));
+  D.msg=D.key==='sweepStart'?fmt(r.sweepStart):r.sweepPitch.toFixed(2)+'/12';
+  live();return
+ }
  if(D.type==='hipCurve'){
   const r=RF(D.id)||DM(D.id);if(!r)return;
   const strength=Math.max(1,Math.min(100,Math.round(D.start+(e.clientY-D.y)/1.5)));

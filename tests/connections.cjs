@@ -1,0 +1,58 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+  await run(`M=blankModel();curLv=0;M.wallH=10;setMode('plan');setTool('select');ensureTypes();
+   addRoom(-10,-10,20,20,'House');
+   {
+    const host=Object.assign(addRoofRect(-10,-10,10,10,'gable'),{ridge:'x',pitch:12});
+    const wing=Object.assign(addRoofRect(-10,9.7,0,12,'shed'),{high:'y0',pitch:4,join:host.id,tails:'ogee'});
+    M.dormers=[{id:'test',type:'shed',roof:host.id,x:-5,y:8.25,w:3,h:4,pitch:4}];
+    sel={kind:'roof',id:wing.id};changed();changedSel();fit()
+   }`)
+  const select=page.locator('#roofConnection')
+  assert.ok(await select.isVisible())
+  const before=await run("M.roofs.map(r=>[r.id,r.join,r.pitch,roofBase(r).yr])")
+  await select.selectOption('swept')
+  await pause()
+  const check=()=>run(`(()=>{
+   const [h,r]=M.roofs,P=roofFaces(r).B.extension
+   return [!!P?.swept,r.join===h.id,!!dormerGeo(DORS()[0]),
+    !roofFaceAt(-4,10,h.id),!!roofFaceAt(5,10,h.id),
+    Math.abs(P.height(P.L)-10.75)<1e-6,
+    Math.abs((P.height(0)-P.height(.00001))/.00001-1)<.001,
+    rakeEdges(r).filter(e=>e.k==='x0').length===33,
+    eaveRuns(r).length===1]
+  })()`)
+  assert.deepEqual(await check(),Array(9).fill(true))
+  await page.locator('#sweepPitch').fill('3/12')
+  await page.locator('#sweepPitch').press('Enter')
+  await pause()
+  assert.equal(await run("roofFaces(M.roofs[1]).B.extension.end"),.25)
+  await select.selectOption('broken')
+  await pause()
+  assert.equal(await run("roofFaces(M.roofs[1]).B.extension.swept"),false)
+  await select.selectOption('standard')
+  await pause()
+  assert.deepEqual(await run("M.roofs.map(r=>[r.id,r.join,r.pitch,roofBase(r).yr])"),before)
+  assert.deepEqual(errors,[])
+  console.log('Joined shed transitions passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
