@@ -7111,7 +7111,15 @@ function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1'
 
 // Where a gable end's wall stands: on the roof end line, unless the end was pushed past the wall below, in which case the gable
 // stays on that wall and the roof simply overhangs further (a deeper rake)
-function gablePlane(r,B,k){const v=B.F[k],wl=endWallLine(r,k,r.onLv||r.porchOf?null:v);if(wl==null)return v;const out=k.endsWith('1')?v-wl:wl-v;return out>.05?wl:v}
+function gablePlane(r,B,k){
+ const v=B.F[k],ground=!r.onLv&&!r.porchOf,wl=endWallLine(r,k,ground?v:null);
+ if(wl==null)return v;
+ // A finish change can move the supporting face either way relative
+ // to the drawn edge. Ignore projecting bays beyond the alignment range.
+ if(ground&&Math.abs(wl-v)<.2)return wl;
+ const out=k.endsWith('1')?v-wl:wl-v;
+ return out>.05?wl:v
+}
 // a wall's top under the roof, but never out under a gable's rake overhang: past the gable wall there is only roof overhang
 function fillUnder(x,y){
  const ru=roofUnder(x,y);if(ru==null)return null;

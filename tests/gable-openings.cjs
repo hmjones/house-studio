@@ -489,6 +489,17 @@ const {chromium}=require('playwright')
    R3.group.traverse(m=>{if(m.isMesh&&m.userData.base===R3.m.shutter)ids.add(m.userData.tag.id)})
    return [R3.m.shutter.color.clone().convertLinearToSRGB().getHexString(),ids.size,levelArr(0,'openings')[0].shut,levelArr(1,'openings')[0].shut]
   })()`),['567067',2,'board','louvered'])
+  // A roof drawn at the original lap siding face stays put when the
+  // veneer gets thicker. The generated window gable follows the brick.
+  const originalEdge=await run('M.roofs[0].y1')
+  await run('M.roofs[0].y1=14+wtThick(WT("wt-lap"))/2;changed();build3dMain()')
+  const brickEdge=await run('14+wtThick(WT("wt-brick"))/2')
+  for(const h of [11.25,13.1]){
+   const [kind,z]=await rayAt(7,h)
+   assert.equal(kind,h<12?'wall':'gable')
+   assert.ok(Math.abs(z-brickEdge)<.001,'gable follows thicker veneer at '+h)
+  }
+  await run('M.roofs[0].y1='+originalEdge)
   // Change wall construction without redrawing the roof. Its extra inch
   // at the eaves is overhang, even with a thicker gable above the bay.
   await run(`for(const w of M.walls)if(w.type==='wt-brick')w.type='wt-brick4';
