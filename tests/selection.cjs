@@ -325,6 +325,21 @@ const {chromium}=require('playwright')
   await run('undo()')
   assert.deepEqual(await stepped(),originalSteps)
   assert.match(await shiftFront(-4.5),/too small/)
+  // Older drawings can have both roof ends a few inches forward of
+  // the brick shoulder. Keep the rake offset, including on a later move.
+  await run(`for(const w of M.walls){w.type='wt-brick';w.t=wtThick(WT(w.type))}
+   const rear=M.roofs[1],small=M.roofs[2];
+   rear.y1=5+M.walls[1].t/2+4/12;small.y0=5.5;changed()`)
+  const finish=()=>run(`(()=>{
+   const r=M.roofs[1],B=roofBase(r),k='y1',v=gablePlane(r,B,k);
+   return [gableConstruction(gableSupport(r,B,k)).id,Math.round((r.y1-v)*12),
+    Math.abs(v-M.walls[1].a.y-M.walls[1].t/2)<.001,M.roofs[2].y0]
+  })()`)
+  assert.deepEqual(await finish(),['wt-brick',4,true,5.5])
+  assert.equal(await shiftFront(-1),'')
+  assert.deepEqual(await finish(),['wt-brick',4,true,4.5])
+  await run("M.roofs[1].gableTypes={y1:'wt-lap'};changed()")
+  assert.deepEqual(await finish(),['wt-lap',4,true,4.5])
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}

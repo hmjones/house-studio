@@ -7202,13 +7202,16 @@ function roofSidesHTML(r){if(r.type==='shed')return roofEdgesHTML(r);if(r.type!=
  h+=roofEdgesHTML(r,B);
  h+=`<p class="note">Drag the blue handles on the plan to move any end or side; they snap to wall faces.</p>`;return h}
 // the outside face of the outermost wall under a roof end, on that end's side
-function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz?r.x0:r.y0,c1=hz?r.x1:r.y1,mid=hz?(r.y0+r.y1)/2:(r.x0+r.x1)/2;let best=null,aligned=null;
+function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz?r.x0:r.y0,c1=hz?r.x1:r.y1,mid=hz?(r.y0+r.y1)/2:(r.x0+r.x1)/2;let best=null,aligned=null,under=null;
  for(const w of near==null?M.walls:bearingWalls(Math.min(r.onLv||0,LVL().length-1))){if(!isExtW(w))continue;const wu=dir(w);if(hz?Math.abs(wu.y)>.02:Math.abs(wu.x)>.02)continue;const v=hz?w.a.y:w.a.x,a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y);
   if(Math.min(c1,b)-Math.max(c0,a)<1)continue;if((v-mid)*sg<=0)continue;const f=v+sg*w.t/2;
   // Prefer the supporting wall over a projecting bay when a change in
   // wall thickness has left the drawn roof just beyond the veneer.
   if(near!=null&&Math.abs(f-near)<.2&&(aligned==null||Math.abs(f-near)<Math.abs(aligned-near)))aligned=f;
-  if(best==null||(f-best)*sg>0)best=f}return aligned??best}
+  // A second gable may project past this rake. Its front wall is not
+  // beneath this roof. Prefer the outermost wall still under the end.
+  if(near!=null&&(near-f)*sg>=0&&(under==null||(f-under)*sg>0))under=f;
+  if(best==null||(f-best)*sg>0)best=f}return aligned??under??best}
 function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1']){const el=$('#rsp-'+s);if(el)el.onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.sp={...(r.sp||{})};delete r.sp[s];if(Math.abs(v-(porchHip(r)?sideP(r,s,B)*12:r.pitch))>1e-6)r.sp[s]=v;if(!Object.keys(r.sp).length)delete r.sp;if(porchHip(r))r.__sig=porchSig(r);commit(b)};
   const height=$('#rheight-'+s),follow=$('#rfollow-'+s);
   if(height&&follow){
@@ -14475,10 +14478,15 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   const outer=covering(child,axis,child[front],spans);
   if(!outer)continue;
   const lo=child[cross+'0'],hi=child[cross+'1'];
-  const shoulder=spans.find(s=>s.axis===axis&&s.d===outer.d&&
-   Math.abs(s.c-child[back])<=s.t/2+.1&&Math.abs(s.c-parent[front])<=s.t/2+.1&&
-   (Math.abs(s.lo-hi)<=s.t+.1||Math.abs(s.hi-lo)<=s.t+.1));
-  if(!shoulder||!covering(parent,axis,parent[front],[...spans,{...shoulder,lo,hi}].sort((a,b)=>a.lo-b.lo)))continue;
+  // Measure the shoulder at its original wall face. A saved rake
+  // overhang can place both roof footprints beyond the wall center.
+  const shoulder=spans.find(s=>{
+   if(s.axis!==axis||s.d!==outer.d||Math.min(Math.abs(s.lo-hi),Math.abs(s.hi-lo))>s.t+.1)return false;
+   const face=s.c+(front[1]==='1'?1:-1)*s.t/2;
+   const meets=v=>Math.min(Math.abs(v-s.c),Math.abs(v-face))<=s.t/2+.1;
+   return meets(child[back])&&meets(parent[front])
+  });
+  if(!shoulder||!covering(parent,axis,shoulder.c,[...spans,{...shoulder,lo,hi}].sort((a,b)=>a.lo-b.lo)))continue;
   for(const [r,k] of [[child,back],[parent,front]]){
    if(!shared.has(r))shared.set(r,{});
    shared.get(r)[k]=shoulder
