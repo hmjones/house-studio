@@ -14452,6 +14452,38 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   o.s=(m.u.x*o.s-m.a.x)*u.x+(m.u.y*o.s-m.a.y)*u.y;
   if(o.s<(o.w||0)/2-EPS||o.s>len(w)-(o.w||0)/2+EPS)return 'A door, window or light would no longer fit'
  }
+ // A stepped facade can have a wall along only part of a roof end.
+ // Where a joined gable replaces the rest, its moving front wall and
+ // the adjacent shoulder together support the shared edge.
+ spans.sort((a,b)=>a.lo-b.lo);
+ function covering(r,axis,v,runs){
+  const cross=axis==='x'?'y':'x',end=r[cross+'1'];
+  let reach=r[cross+'0'];
+  for(const s of runs)if(s.axis===axis&&Math.abs(v-s.c)<=s.t/2+.1&&s.lo<=reach+s.t+.1&&s.hi>reach){
+   reach=s.hi;
+   if(reach>=end-s.t-.1)return s
+  }
+ }
+ const shared=new Map();
+ for(const child of M.roofs){
+  if(child.porchOf||!child.join||child.type!=='gable'||(child.onLv||0)!==curLv)continue;
+  const parent=RF(child.join);
+  if(!parent||parent.porchOf||(parent.onLv||0)!==curLv)continue;
+  const back=roofBase(child).side;
+  if(!back)continue;
+  const front=oppositeEdge(back),axis=back[0],cross=axis==='x'?'y':'x';
+  const outer=covering(child,axis,child[front],spans);
+  if(!outer)continue;
+  const lo=child[cross+'0'],hi=child[cross+'1'];
+  const shoulder=spans.find(s=>s.axis===axis&&s.d===outer.d&&
+   Math.abs(s.c-child[back])<=s.t/2+.1&&Math.abs(s.c-parent[front])<=s.t/2+.1&&
+   (Math.abs(s.lo-hi)<=s.t+.1||Math.abs(s.hi-lo)<=s.t+.1));
+  if(!shoulder||!covering(parent,axis,parent[front],[...spans,{...shoulder,lo,hi}].sort((a,b)=>a.lo-b.lo)))continue;
+  for(const [r,k] of [[child,back],[parent,front]]){
+   if(!shared.has(r))shared.set(r,{});
+   shared.get(r)[k]=shoulder
+  }
+ }
  // Test both edges against the original rectangle, including runs split
  // into several selected sections. A translated room keeps its full width.
  function follow(rect,roof){
@@ -14459,20 +14491,20 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   const end={x:roof?rect.x1:rect.x+rect.w,y:roof?rect.y1:rect.y+rect.h};
   for(const axis of ['x','y']){
    const cross=axis==='x'?'y':'x',size=axis==='x'?'w':'h';
-   const edge=v=>{
-    let reach=pos[cross];
-    for(const s of spans)if(s.axis===axis&&Math.abs(v-s.c)<=s.t/2+.1&&s.lo<=reach+s.t+.1&&s.hi>reach){
-     reach=s.hi;
-     if(reach<end[cross]-s.t-.1)continue;
-     if(roof&&rect.onLv===curLv+1&&!levelArr(curLv+1,'walls').some(w=>isExtW(w)&&
-       [w.a,w.b].every(p=>Math.abs(p[axis]-s.c)<.01&&p[cross]>=pos[cross]-s.t&&p[cross]<=end[cross]+s.t)))return null;
-     return s
-    }
-    return null
+   const edge=(v,k)=>{
+    const s=shared.get(rect)?.[axis+k]||covering(rect,axis,v,spans);
+    if(s&&roof&&rect.onLv===curLv+1&&!levelArr(curLv+1,'walls').some(w=>isExtW(w)&&
+      [w.a,w.b].every(p=>Math.abs(p[axis]-s.c)<.01&&p[cross]>=pos[cross]-s.t&&p[cross]<=end[cross]+s.t)))return null;
+    return s
    };
-   const first=edge(pos[axis]),last=edge(end[axis]),a=first?.d||0,b=last?.d||0;
+   const first=edge(pos[axis],0),last=edge(end[axis],1),a=first?.d||0,b=last?.d||0;
    if(!a&&!b)continue;
-   if(b<a&&end[axis]-pos[axis]+b-a<(roof?3:2))return false;
+   // A joined gable may have a short run along its ridge. Keep the
+   // full cross-slope width check and the roof tool's 1 ft footprint floor.
+   if(b<a){
+    const shortRun=shared.has(rect)&&rect.type==='gable'&&rect.join&&roofBase(rect).side?.[0]===axis;
+    if(end[axis]-pos[axis]+b-a<(shortRun?1:roof?3:2))return false
+   }
    if(roof){
     // Moving a run of walls uses the same eave attachments as a single
     // wall drag. Only follow an upper roof when its bearing wall matches.
@@ -14489,7 +14521,6 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   }
   return true
  }
- spans.sort((a,b)=>a.lo-b.lo);
  carryPorches(porchRunsMoved,roofs);
  for(const r of M.rooms.flatMap(RRECTS))if(!r.porch&&!follow(r,false))return 'That would make a room too small';
  for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){

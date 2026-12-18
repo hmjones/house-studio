@@ -307,6 +307,24 @@ const {chromium}=require('playwright')
   assert.deepEqual(await wallLengths(),[12,8.5,7])
   await page.keyboard.press('Escape')
   assert.ok(await run("tool==='select'&&R3.controls.enabled&&whole3D()"))
+  // Two offset fronts move together. The smaller gable spans the part
+  // of the wider gable's end that has no wall beneath it.
+  await run(`setMode('plan');M=blankModel();curLv=0;ensureTypes();
+   for(const [a,b] of [[[0,8.5],[12,8.5]],[[12,5],[24,5]],[[12,5],[12,8.5]],[[0,0],[0,8.5]],[[24,0],[24,5]]])
+    addWallSeg({x:a[0],y:a[1]},{x:b[0],y:b[1]},.6,'wt-lap');
+   const main=addRoofRect(-.3,-20,24.3,.3,'gable');
+   const mid=Object.assign(addRoofRect(-.3,.3,24.3,5.3,'gable'),{ridge:'y',join:main.id});
+   Object.assign(addRoofRect(-.3,5,12.3,8.8,'gable'),{ridge:'y',join:mid.id});
+   addPorch(1,8.5,10,3.5).roof='hip';changed()`)
+  const stepped=()=>run("M.roofs.map(r=>[r.y0,r.y1].map(n=>+n.toFixed(3)))")
+  const originalSteps=await stepped()
+  const shiftFront=d=>run(`const b=snapshot(),why=moveItems(M.walls.slice(0,2).map(w=>({kind:'wall',id:w.id})),0,${d});
+   if(why)M=JSON.parse(b);else commit(b);why`)
+  assert.equal(await shiftFront(-3),'')
+  assert.deepEqual(await stepped(),[[-20,.3],[.3,2.3],[2,5.8],[5.5,9]])
+  await run('undo()')
+  assert.deepEqual(await stepped(),originalSteps)
+  assert.match(await shiftFront(-4.5),/too small/)
   assert.deepEqual(errors,[])
   console.log('Multi-select, box direction, mixed moves, wall joins, undo, 3D orbit and elevation nudges passed')
  }finally{await browser.close()}
