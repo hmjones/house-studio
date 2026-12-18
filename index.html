@@ -838,6 +838,70 @@ function redo(){if(!fut.length)return;hist.push(snapshot());restoreEdit(fut.pop(
 const W=id=>M.walls.find(w=>w.id===id)||gableWindowWall(id);
 const len=w=>Math.hypot(w.b.x-w.a.x,w.b.y-w.a.y);
 const dir=w=>{const L=len(w)||1;return{x:(w.b.x-w.a.x)/L,y:(w.b.y-w.a.y)/L}};
+// Returns added by wall moves can retrace an existing wall in reverse.
+// Normalize at the edit/load boundary, never during a drag or a render.
+function mergeOverlappingWalls(){
+ const tol=1e-6;
+ for(let li=0;li<LVL().length;li++){
+  const walls=levelArr(li,'walls'),rooms=levelArr(li,'rooms');
+  const fixtures=[...levelArr(li,'openings'),...levelArr(li,'lights')];
+  const settings=({id,a,b,autoReturn,...rest})=>JSON.stringify(Object.keys(rest).sort().map(k=>[k,rest[k]]));
+  const groups=new Map();
+  for(const w of walls){
+   if(len(w)<tol)continue;
+   const key=settings(w);
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(w)
+  }
+  for(const group of groups.values())for(let i=0;i<group.length;i++){
+   const w=group[i],u=dir(w);
+   for(let j=i+1;j<group.length;j++){
+    const v=group[j],L=len(w);
+    const along=p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
+    const across=p=>Math.abs((p.x-w.a.x)*u.y-(p.y-w.a.y)*u.x);
+    if(across(v.a)>tol||across(v.b)>tol)continue;
+    const a=along(v.a),b=along(v.b),lo=Math.min(a,b),hi=Math.max(a,b);
+    if(Math.min(L,hi)-Math.max(0,lo)<=tol)continue;
+    // Leave specialized attachments with their original wall until
+    // their own offsets can be translated safely.
+    const refs=JSON.stringify([M.fdn,...['dims','cabs','fix','gvents'].map(k=>levelArr(li,k))]);
+    if(refs.includes(w.id)||refs.includes(v.id))continue;
+    const attached=fixtures.filter(o=>o.wallId===w.id||o.wallId===v.id);
+    if(attached.some(o=>!Number.isFinite(o.s)))continue;
+    const start=Math.min(0,lo),reverse=b<a;
+    for(const o of attached){
+     if(o.wallId===v.id){
+      o.wallId=w.id;o.s=a+(reverse?-o.s:o.s);
+      if(reverse){
+       if(o.side)o.side=-o.side;
+       if(o.type==='door')o.hinge=o.hinge?0:1
+      }
+     }
+     o.s-=start
+    }
+    if(lo<0)w.a={...(reverse?v.b:v.a)};
+    if(hi>L)w.b={...(reverse?v.a:v.b)};
+    if(!v.autoReturn)delete w.autoReturn;
+    const replace=ids=>[...new Set(ids.map(id=>id===v.id?w.id:id))];
+    for(const r of [...M.roofs,...rooms.filter(r=>r.porch)]){
+     if(r.on?.includes(v.id))r.on=replace(r.on);
+     for(const link of Object.values(r.wallLinks||{}))if(link.ids?.includes(v.id))link.ids=replace(link.ids)
+    }
+    walls.splice(walls.indexOf(v),1);group.splice(j,1);
+    if(sel?.kind==='wall'&&sel.id===v.id)sel.id=w.id;
+    if(groupSelected()&&sel.ids.includes(v.id)){
+     const items=sel.items.flatMap(t=>t.kind!=='wall'||t.id!==v.id?[t]:
+      sel.ids.includes(w.id)?[]:[{...t,id:w.id}]);
+     sel=items.length===1?items[0]:{...sel,items,ids:replace(sel.ids),keys:selectionKeys(items),
+      id:sel.kind==='walls'?replace(sel.ids).join('|'):items.map(tagKey).join('|')}
+    }
+    j=i; // The union may now reach an earlier candidate.
+    if(li===curLv){LVL()[li].walls=walls;LVL()[li].openings=M.openings;LVL()[li].lights=M.lights||[]}
+    JK=null
+   }
+  }
+ }
+}
 function addWallSeg(a,b,t,type){
  const horiz=Math.abs(a.y-b.y)<EPS,vert=Math.abs(a.x-b.x)<EPS;
  if(!horiz&&!vert){M.walls.push({id:uid('w'),a:{...a},b:{...b},t,...(type?{type}:{})});return}
@@ -3875,7 +3939,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  carryPorches([{w,x:n.x*d,y:n.y*d}]);
  const keep=M.openings.filter(o=>o.wallId!==w.id).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean),touched=[],add=[];
  for(const P of[A0,B0]){const att=[];for(const x of M.walls)if(x!==w)for(const k of['a','b'])if(at(x[k],P))att.push({x,k});
-  if(att.some(({x})=>par(x)&&onLine(x.a)&&onLine(x.b)))add.push({id:uid('w'),a:{...P},b:sh(P),t});else for(const{x,k}of att){x[k]=sh(P);touched.push(x)}}
+  if(att.some(({x})=>par(x)&&onLine(x.a)&&onLine(x.b)))add.push({id:uid('w'),a:{...P},b:sh(P),t,type:w.type});else for(const{x,k}of att){x[k]=sh(P);touched.push(x)}}
  for(const x of M.walls)if(x!==w)for(const k of['a','b']){const p=x[k];if(onLine(p)&&sOf(p)>EPS&&sOf(p)<L0-EPS){x[k]=sh(p);touched.push(x)}}
  w.a=sh(A0);w.b=sh(B0);M.walls.push(...add);
  {const gone=new Set(M.walls.filter(x=>x!==w&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
@@ -14195,7 +14259,7 @@ let lastSelCab=false;function changedSel(){
  if(whole3D()||SV.kind==='elev')focusObject(sel);
  else{const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked)}
  if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=interiorCutaway();if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
-function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();try{repairSlabFits()}catch(e){console.warn(e)}try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate();syncWallLinks()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
+function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();mergeOverlappingWalls();try{repairSlabFits()}catch(e){console.warn(e)}try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate();syncWallLinks()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(SHV.id)sheetClose();

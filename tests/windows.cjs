@@ -110,7 +110,13 @@ const {chromium}=require('playwright')
   await run(`M=blankModel();curLv=0;ensureTypes();
    addWallSeg({x:-4,y:0},{x:3.5,y:0},.59375,'wt-lap');
    M.walls.push({...M.walls[0],id:'reverse',a:{x:4,y:0},b:{x:-3.5,y:0}});
-   addOpening('window',-.5,0,3,{sill:3,h:4});sel=null;changed()`)
+   addOpening('window',-.5,0,3,{sill:3,h:4});
+   M.openings[0].wallId='reverse';M.openings[0].s=4.5;
+   const roof=addRoofRect(-4,-8,4,0,'gable');roof.on=['reverse',M.walls[0].id];
+   sel=null;changed()`)
+  assert.deepEqual(await run(`[M.walls.length,len(M.walls[0]),openingGeo(M.openings[0]).c.x,
+   M.openings[0].wallId===M.walls[0].id,M.roofs[0].on.length,
+   M.roofs[0].wallLinks.y1.ids[0]===M.walls[0].id]`),[1,8,-.5,true,1,true])
   const probe=()=>run(`(()=>{
    build3dMain();R3.group.updateMatrixWorld(true);
    const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,2),new THREE.Vector3(0,0,-1),0,4)
@@ -121,6 +127,19 @@ const {chromium}=require('playwright')
   assert.deepEqual(await probe(),[false,true,true,true])
   await run("M.openings[0].s+=2;changed()")
   assert.deepEqual(await probe(),[true,false,false,true])
+  // Moving a matching wall over another normalizes in one undoable edit.
+  await run(`M=blankModel();curLv=0;ensureTypes();
+   addWallSeg({x:0,y:0},{x:0,y:8},.59375,'wt-lap');
+   addWallSeg({x:2,y:1},{x:2,y:9},.59375,'wt-lap');
+   addWallSeg({x:0,y:9},{x:0,y:12},.59375,'wt-lap');
+   changed();{const before=snapshot();moveWall(M.walls[1].id,2);commit(before)}`)
+  assert.deepEqual(await run('M.walls.map(len)'),[9,3])
+  await run('undo()')
+  assert.deepEqual(await run('M.walls.map(len)'),[8,8,3])
+  await run('redo()')
+  assert.deepEqual(await run('M.walls.map(len)'),[9,3])
+  await run(`M.walls.push({...M.walls[0],id:'different',wallFinish:{color:'#123456'}});changed()`)
+  assert.equal(await run('M.walls.length'),3)
   assert.deepEqual(errors,[])
   console.log('Window duplication in plan, 3D and elevation, fit, cancel, undo and independent settings passed')
  }finally{await browser.close()}
