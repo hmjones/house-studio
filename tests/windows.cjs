@@ -106,6 +106,21 @@ const {chromium}=require('playwright')
   await page.mouse.move(ep[0]+1,ep[1])
   await click(ep)
   assert.equal((await check(3)).s,first.s)
+  // Opposite wall directions with a six-inch stagger at both ends.
+  await run(`M=blankModel();curLv=0;ensureTypes();
+   addWallSeg({x:-4,y:0},{x:3.5,y:0},.59375,'wt-lap');
+   M.walls.push({...M.walls[0],id:'reverse',a:{x:4,y:0},b:{x:-3.5,y:0}});
+   addOpening('window',-.5,0,3,{sill:3,h:4});sel=null;changed()`)
+  const probe=()=>run(`(()=>{
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,2),new THREE.Vector3(0,0,-1),0,4)
+    .intersectObject(R3.group,true).filter(h=>h.object.isMesh).map(h=>h.object.userData.tag?.kind);
+   return [hit(-1.6,4.3).includes('wall'),hit(-1.6,4.3).includes('opening'),
+    hit(2,4.3).includes('wall'),hit(-1.6,2).includes('wall')]
+  })()`)
+  assert.deepEqual(await probe(),[false,true,true,true])
+  await run("M.openings[0].s+=2;changed()")
+  assert.deepEqual(await probe(),[true,false,false,true])
   assert.deepEqual(errors,[])
   console.log('Window duplication in plan, 3D and elevation, fit, cancel, undo and independent settings passed')
  }finally{await browser.close()}

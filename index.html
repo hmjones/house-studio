@@ -12729,9 +12729,30 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  };
  const gableWalls=gableWallRoles(M.walls,LI),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=renderJoins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
+ // A window belongs to one wall, but coincident segments can cover its glass.
+ // Project the opening into each segment's local coordinates, even if reversed.
+ const windowCuts=[],hostsById=new Map(M.walls.map(w=>[w.id,w]));
+ for(const o of M.openings){
+  if(o.type!=='window')continue;
+  const host=hostsById.get(o.wallId);
+  if(!host||len(host)<EPS||(LI>0&&!opFits(o,host,ruF)))continue;
+  const d=dir(host);
+  windowCuts.push({o,host,d,x:host.a.x+d.x*o.s,y:host.a.y+d.y*o.s})
+ }
+ function sharedWindowCuts(w,u,n,L){
+  const cuts=[];
+  for(const {o,host,d,x,y} of windowCuts){
+   if(host.id===w.id||Math.abs(d.x*n.x+d.y*n.y)>1e-7)continue;
+   const dx=x-w.a.x,dy=y-w.a.y;
+   if(Math.abs(dx*n.x+dy*n.y)>.0001)continue;
+   const s=dx*u.x+dy*u.y,a=Math.max(0,s-o.w/2),b=Math.min(L,s+o.w/2);
+   if(b-a>.0001)cuts.push({...o,s:(a+b)/2,w:b-a,cutOnly:true})
+  }
+  return cuts
+ }
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
- for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=joinedShape(w,J);
+ for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...sharedWindowCuts(w,u,n,L),...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=joinedShape(w,J);
   const cut=(s0,s1)=>{let q=S.map(p=>[p.x,p.y,0]);if(s0!=null)q=clipPoly(q,-u.x,-u.y,u.x*w.a.x+u.y*w.a.y+s0);if(s1!=null)q=clipPoly(q,u.x,u.y,-(u.x*w.a.x+u.y*w.a.y)-s1);return q.map(p=>({x:p[0],y:p[1]}))};
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
@@ -12745,7 +12766,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();add(g,sd>0&&WF&&WF.mat&&!elev?WF.mat:m.wall,0,0,0)};
   // openings that overlap along the wall (a window stacked over another) are built as one group: the wall fills every gap between them
   /* in elevation a round window is drawn standing just proud of an uncut wall, so the drawing shows the circle and nothing of the square hole behind it */
-  const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,MS,shp,true)}
+  const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(!o.cutOnly&&RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,MS,shp,true)}
   let cur=null;const grp=[];for(const o of ops){if(RNDe(o))continue;const a=o.s-o.w/2,b=o.s+o.w/2,g=grp[grp.length-1];if(g&&a<g.b-1e-3){g.ops.push(o);g.b=Math.max(g.b,b)}else grp.push({a,b,ops:[o]})}
   const bases=wallBaseRuns(w,LI,floorLayout);
   // A single wall can span the house and the garage. Keep the mitered ends
@@ -12776,7 +12797,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     wallPiece(a,b,cov,g.ops.some(o=>o.dws&&o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4))}
    const wallBox=box;
    for(const o of g.ops){
-    if(o.gvh)continue;
+    if(o.gvh||o.cutOnly)continue;
     const dz=garageDoor(o)?openingBottom(o):0;
     const box=dz?(a,b,z0,z1,...args)=>wallBox(a,b,z0+dz,z1+dz,...args):wallBox;
     const a=o.s-o.w/2,b=o.s+o.w/2,top=o.type==='window'?o.sill+o.h:o.h;TAG=o.dws?{kind:'dwin',id:o.dm,dm:o.dm}:{kind:'opening',id:o.id};const MS=masonryDetails(o,wty);if(o.type==='window'){winParts(a,b,o.sill,top,o,box,w.t,MS,shp);if(o.shut&&o.shut!=='none')shutParts(a,b,o.sill,top,o,box,w,u,n,extSide(w,n),w.t,MS)}else if(panelGarage(o)){garageParts(a,b,top,box,shp,w.t,o,MS)}else if(o.type==='door'){if(MS){const E=w.t/2,fo=E-MS.V-.1;box(a,a+.15,0,top,m.extTrim,.3,fo,true);box(b-.15,b,0,top,m.extTrim,.3,fo,true);box(a,b,top-.15,top,m.extTrim,.3,fo,true);doorParts(a,b,top,o,box,w.t,extSide(w,n),MS);masonryHead(a,b,top,box,E,MS)}else doorParts(a,b,top,o,box,w.t,extSide(w,n),null)}else if(o.type==='rhole'){/* the recess: door in a back wall, side walls in from the wall's inside face, the head, and a stone floor (here xs is the list of split points: the wall's outside is XS) */const XS=extSide(w,n),G=o.R,D=o.door,t=w.t,eb=G.eb,tb=G.tb,tr=G.tr,da=D.s-D.w/2,db=D.s+D.w/2,ob=eb-tb/2,ri=(eb-t/2)/2,rd=-t/2-eb;
@@ -12884,7 +12905,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(!roofed&&!(sd===xs&&stackAdj(w,LI+1)))E.push(...pt(A,H,o),...pt(B,H,o));
    for(const[e,P2]of[[e0,A],[e1,B]])if(e.k==='free'||e.k==='miter'||e.k==='multi'){/* a wall end that stops at a dormer's side wall: on the dormer's side the two faces run on as one, so no line */
     if(DHC.some(h=>{const t=(P2.x-h.ox)*h.ux+(P2.y-h.oy)*h.uy,q=-((P2.x-h.ox)*h.dx+(P2.y-h.oy)*h.dy);return Math.abs(Math.abs(t)-h.ti)<.02&&Math.abs(q-h.qW)<w.t/2+.3&&((h.ox-P2.x)*o.x+(h.oy-P2.y)*o.y)>0}))continue;E.push(...pt(P2,(e===e0?bases[0]:bases.at(-1)).base,o),...pt(P2,H,o))}
-   for(const op of ops)if(op.type!=='dhole')/* a dormer opening has no outline: the dormer's walls carry on from the room's */if(op.type==='rhole'){if(sd===xs){const G=op.R,k=sd*(w.t/2+.005),Q=(s2,z)=>[w.a.x+u.x*s2+n.x*k,z,w.a.y+u.y*s2+n.y*k],pl=[[G.a,0],...archPts(G),[G.b,0]];for(let i=0;i+1<pl.length;i++)E.push(...Q(...pl[i]),...Q(...pl[i+1]))}}else if(op.type==='window'&&op.style==='round'){/* a round hole is outlined round */const R=Math.min(op.w,op.h)/2,cz=op.sill+op.h/2,k=sd*(w.t/2+.005),P=t=>{const s2=op.s+Math.cos(t)*R;return[w.a.x+u.x*s2+n.x*k,cz+Math.sin(t)*R,w.a.y+u.y*s2+n.y*k]};for(let i=0;i<48;i++)E.push(...P(i/48*Math.PI*2),...P((i+1)/48*Math.PI*2))}else E.push(...rectAt(w,u,n,op.s-op.w/2,op.s+op.w/2,openingBottom(op),openingBottom(op)+op.h,sd*(w.t/2+.005)))}
+   for(const op of ops)if(!op.cutOnly&&op.type!=='dhole')/* a dormer opening has no outline: the dormer's walls carry on from the room's */if(op.type==='rhole'){if(sd===xs){const G=op.R,k=sd*(w.t/2+.005),Q=(s2,z)=>[w.a.x+u.x*s2+n.x*k,z,w.a.y+u.y*s2+n.y*k],pl=[[G.a,0],...archPts(G),[G.b,0]];for(let i=0;i+1<pl.length;i++)E.push(...Q(...pl[i]),...Q(...pl[i+1]))}}else if(op.type==='window'&&op.style==='round'){/* a round hole is outlined round */const R=Math.min(op.w,op.h)/2,cz=op.sill+op.h/2,k=sd*(w.t/2+.005),P=t=>{const s2=op.s+Math.cos(t)*R;return[w.a.x+u.x*s2+n.x*k,cz+Math.sin(t)*R,w.a.y+u.y*s2+n.y*k]};for(let i=0;i<48;i++)E.push(...P(i/48*Math.PI*2),...P((i+1)/48*Math.PI*2))}else E.push(...rectAt(w,u,n,op.s-op.w/2,op.s+op.w/2,openingBottom(op),openingBottom(op)+op.h,sd*(w.t/2+.005)))}
   if(!roofed)for(const e of[e0,e1])if(e.k==='free')E.push(e.L.x,H,e.L.y,e.R.x,H,e.R.y);
   // Use the same roof as the upper wall mesh. Pulling one corner of a
   // window header down to a lower hip draws a diagonal through the glass.
