@@ -311,6 +311,31 @@ const {chromium}=require('playwright')
    assert.deepEqual(joins,['tee','tee'])
    assert.equal(outer.a[axis],0)
   }
+  // A plumbing wall continuing a 2x4 puts the additional two inches
+  // toward the perpendicular branch, leaving the other face unbroken.
+  for(const [mirror,rotate,reverse] of [[1,false,false],[-1,false,true],[1,true,true],[-1,true,false]]){
+   const xy=(x,y)=>rotate?[y,x*mirror]:[x*mirror,y]
+   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();WALLAUTO=false;curWallType='wt-int6';
+    for(const [x,y] of ${JSON.stringify([xy(0,5),xy(6,0)])})
+     addWallSeg({x:0,y:0},{x,y},wtThick(WT('wt-int4')),'wt-int4')
+    changed();setTool('wall');view={tx:350,ty:300,s:42};draw()`)
+   const start=xy(0,reverse?-5:0),end=xy(0,reverse?0:-5)
+   await clickAt(...start)
+   await page.mouse.move(...await point(...end))
+   const preview=await run("wallDraft(cursor)")
+   await clickAt(...end)
+   await page.keyboard.press('Escape')
+   const [base,wall,shape]=await run("[M.walls[0],M.walls[2],wallShape(M.walls[2])]")
+   const axis=rotate?'y':'x'
+   assert.equal(wall.type,'wt-int6')
+   assert.equal(wall.a[axis],wall.b[axis])
+   assert.equal(preview.a[axis],wall.a[axis])
+   assert.equal(preview.b[axis],wall.b[axis])
+   assert.equal(base.a[axis],0)
+   assert.equal(wall.a[axis]*mirror-wall.t/2,-base.t/2)
+   assert.equal(Math.min(...shape.map(p=>mirror*p[axis])),-base.t/2)
+  }
+  await run("WALLAUTO=true;curWallType='wt-lap'")
   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();setTool('select');changed();setMode('3d');build3dMain();
    R3.userMoved=true;R3.controls.target.set(0,3,0);R3.persp.position.set(14,22,30);R3.controls.update();render3(true);setTool('wall')`)
   await pause()
