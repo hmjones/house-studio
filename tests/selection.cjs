@@ -283,6 +283,34 @@ const {chromium}=require('playwright')
   await clickAt(-8,7)
   assert.equal(await run("drag===null"),true)
   assert.deepEqual((await wallLengths()).slice(-4),[5,3,5,3])
+  // Continue a thinner partition from an exterior return. Both directions,
+  // mirrored corners and rotated plans should give the same finished face.
+  for(const [mirror,rotate,reverse] of [[1,false,false],[-1,false,true],[1,true,true],[-1,true,false]]){
+   const xy=(x,y)=>rotate?[y,x*mirror]:[x*mirror,y]
+   const shell=[[-10,-5],[10,-5],[10,10],[0,10],[0,4.5],[-10,4.5],[-10,-5]].map(p=>xy(...p))
+   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();WALLAUTO=true;
+    {const pts=${JSON.stringify(shell)};
+     for(let i=1;i<pts.length;i++){
+      const [x,y]=pts[i-1],[x1,y1]=pts[i]
+      addWallSeg({x,y},{x:x1,y:y1},wtThick(WT('wt-lap')),'wt-lap')
+     }}
+    changed();setTool('wall');view={tx:350,ty:300,s:42};draw()`)
+   const start=xy(0,reverse?4.5:-5),end=xy(0,reverse?-5:4.5)
+   await clickAt(...start)
+   await page.mouse.move(...await point(...end))
+   const preview=await run("wallDraft(cursor)")
+   await clickAt(...end)
+   await page.keyboard.press('Escape')
+   const [wall,outer,joins]=await run("(()=>{const w=M.walls.at(-1);return [w,M.walls[3],wallJoins(M.walls)[w.id].map(j=>j.k)]})()")
+   const axis=rotate?'y':'x'
+   assert.equal(wall.type,'wt-int4')
+   assert.equal(wall.a[axis],wall.b[axis])
+   assert.equal(preview.a[axis],wall.a[axis])
+   assert.equal(preview.b[axis],wall.b[axis])
+   assert.equal(wall.a[axis]*mirror+wall.t/2,outer.t/2)
+   assert.deepEqual(joins,['tee','tee'])
+   assert.equal(outer.a[axis],0)
+  }
   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();setTool('select');changed();setMode('3d');build3dMain();
    R3.userMoved=true;R3.controls.target.set(0,3,0);R3.persp.position.set(14,22,30);R3.controls.update();render3(true);setTool('wall')`)
   await pause()

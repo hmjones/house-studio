@@ -7641,7 +7641,15 @@ function wallJoins(walls){const joined={};
  const ends=[];for(const w of walls){if(len(w)<EPS)continue;const u=dir(w);ends.push({w,i:0,p:w.a,v:u},{w,i:1,p:w.b,v:{x:-u.x,y:-u.y}})}
  const nrm=w=>{const u=dir(w);return{x:-u.y,y:u.x}};
  for(const E of ends){const{w,p,v}=E,h=w.t/2,n=nrm(w),sq=e=>({L:{x:p.x+n.x*h-v.x*e,y:p.y+n.y*h-v.y*e},R:{x:p.x-n.x*h-v.x*e,y:p.y-n.y*h-v.y*e}});
-  const nb=ends.filter(o=>o.w!==w&&Math.hypot(o.p.x-p.x,o.p.y-p.y)<.05);
+  const nb=ends.filter(o=>{
+   if(o.w===w)return false;
+   const gap=Math.hypot(o.p.x-p.x,o.p.y-p.y);
+   // A small deliberate face offset (e.g. 2x6 partition against lap)
+   // must not collapse into a shared centerline during miter generation.
+   if(gap>.0001&&gap<.05&&Math.abs(gap-Math.abs(w.t-o.w.t)/2)<EPS&&
+      isExtW(o.w)!==isExtW(w))return false;
+   return gap<.05
+  });
   // face line to trim against (tee), from a wall running through p
   let tee=null;const straight=nb.some(o=>o.v.x*v.x+o.v.y*v.y<-.999);
   for(const o of walls){if(o===w||len(o)<EPS)continue;const L=len(o),u=dir(o),s=(p.x-o.a.x)*u.x+(p.y-o.a.y)*u.y;if(s<.05||s>L-.05)continue;const d=Math.abs((p.x-o.a.x)*-u.y+(p.y-o.a.y)*u.x);if(d<.05||(d<o.t/2-.02&&Math.abs(u.x*v.x+u.y*v.y)<.05)){tee={dir:u,n:{x:-u.y,y:u.x},o:o.a,h:o.t/2,w:o};break}}
@@ -7955,7 +7963,8 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
 function previewSVG(){let o='';
- const marker=drag?.type==='wall'&&cursor?wallTip(cursor)||cursor:cursor;
+ const draftWall=drag?.type==='wall'&&cursor?wallDraft(cursor):null;
+ const marker=draftWall?.b||cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
   o+=`<g pointer-events="none"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${c}" stroke-width="2.2"/><circle cx="${N((A.x+B2.x)/2)}" cy="${N((A.y+B2.y)/2)}" r="3.5" fill="${c}"/></g>`;
   const L=len(w),q1=toS({x:w.a.x+u.x*sv/2,y:w.a.y+u.y*sv/2}),q2=toS({x:w.a.x+u.x*(sv+L)/2,y:w.a.y+u.y*(sv+L)/2});if(!bad){o+=pill(q1.x,q1.y,fmt(sv),true)+pill(q2.x,q2.y,fmt(L-sv),true)}}
@@ -7963,7 +7972,7 @@ function previewSVG(){let o='';
  else if(drag&&drag.type==='room'&&drag.end){const {x,y,w,h}=porchRectangle(drag.start,drag.end);
   o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.07)" stroke="#2f55d4" stroke-width="${Math.max(2,.5*view.s)}" data-ws="1" stroke-linejoin="miter" opacity=".9"/>`;
   const c=toS({x:x+w/2,y:y+h/2});o+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
- if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[...drag.pts];if(marker)pts.push(marker);for(let i=0;i<pts.length-1;i++){const tid=wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
+ if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[draftWall?.a||drag.pts[0]];if(marker)pts.push(marker);for(let i=0;i<pts.length-1;i++){const tid=draftWall?.type||wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
    if(ty&&ty.layers.length>1&&DETAIL()!=='coarse')o+=`<g pointer-events="none"><defs>${i?'':WLDEFS}<mask id="${mid}"><path d="M${PT}Z" fill="#fff"/></mask></defs><path d="M${PT}Z" fill="#fff" stroke="#1d1e20" stroke-width="1.6" stroke-linejoin="miter"/>${wallLayersSVG(w,ty,mid,DETAIL()==='fine')}</g>`;
    else o+=`<path d="M${PT}Z" fill="#1d1e20" pointer-events="none"/>`}
   if(cursor&&pts.length>1){const [a,b]=pts,c=toS({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),d=Math.hypot(b.x-a.x,b.y-a.y);if(d>EPS||drag.text)o+=pill(c.x,c.y-22,drag.text?esc(drag.text):fmt(d),true)}}
@@ -8212,15 +8221,55 @@ function wallTip(q){
  if(!Number.isFinite(v)||v<=.25||/\/\s*0+\s*"?$/.test(s)||d<EPS)return null;
  return {x:a.x+(q.x-a.x)*v/d,y:a.y+(q.y-a.y)*v/d}
 }
+// At a re-entrant corner the inside face of the continuing exterior
+// wall is opposite the return. Translate the partition, never the shell.
+// Use the same endpoints for plan, 3D, typed lengths and placement.
+function wallDraft(q){
+ const a=drag.pts[0],b=wallTip(q);
+ if(!b)return null;
+ const type=wallTypeFor(a,b),ty=WT(type),t=ty?wtThick(ty):.5;
+ const draft={a,b,type,t};
+ if(ty?.fn!=='int'||len(draft)<=.25)return draft;
+ const along=Math.abs(a.x-b.x)>Math.abs(a.y-b.y)?'x':'y',across=along==='x'?'y':'x';
+ const span=Math.abs(a[along]-b[along]);
+ if(Math.abs(a[across]-b[across])>Math.min(.4,span*.08))return draft;
+ let line=null;
+ for(const [point,other] of [[a,b],[b,a]]){
+  const sign=Math.sign(other[along]-point[along]);
+  for(const w of M.walls){
+   if(Math.abs(w.a[across]-w.b[across])>EPS||!isExtW(w)||w.t<=t+EPS)continue;
+   const corner=sign*(w.b[along]-w.a[along])>0?w.b:w.a;
+   if(Math.abs(point[along]-corner[along])>.01||Math.abs(point[across]-corner[across])>w.t/2+EPS)continue;
+   let inside=0;
+   for(const r of M.walls){
+    if(r===w||Math.abs(r.a[along]-corner[along])>.01||Math.abs(r.b[along]-corner[along])>.01||!isExtW(r))continue;
+    const da=r.a[across]-corner[across],db=r.b[across]-corner[across];
+    if(Math.min(da,db)<-.01&&Math.max(da,db)>.01)return draft;
+    if(Math.min(Math.abs(da),Math.abs(db))>.01)continue;
+    const side=-Math.sign(da+db);
+    if(inside&&inside!==side)return draft;
+    inside=side
+   }
+   if(!inside)continue;
+   const target=corner[across]+inside*(w.t-t)/2;
+   if(line!=null&&Math.abs(target-line)>EPS)return draft;
+   line=target
+  }
+ }
+ // Preserve a fixed chain vertex or an exact length on a diagonal.
+ if(line==null||(drag.first&&Math.abs(a[across]-line)>EPS)||
+    (drag.text&&Math.abs(a[across]-b[across])>EPS))return draft;
+ return {...draft,a:{...a,[across]:line},b:{...b,[across]:line}}
+}
 function placeWall(q,chain){
- const a=drag.pts[0],tip=wallTip(q);
- if(!tip){toast('Point along the wall and enter a length over 3 inches');return}
+ ENCL=null;
+ const draft=wallDraft(q);
+ if(!draft){toast('Point along the wall and enter a length over 3 inches');return}
+ const {a,b:tip,type,t}=draft;
  if(Math.hypot(tip.x-a.x,tip.y-a.y)<=.25)return finishWall();
  const first=drag.first||a,closed=drag.first&&Math.hypot(first.x-tip.x,first.y-tip.y)<EPS;
  const b=closed?first:{x:tip.x,y:tip.y},prior=snapshot();
- ENCL=null;
- const type=wallTypeFor(a,b);
- addWallSeg(a,b,WT(type)?wtThick(WT(type)):.5,type);
+ addWallSeg(a,b,t,type);
  drag=null;cursor=null;
  commit(prior);
  if(chain&&!closed){startWall(b);drag.first=first}
@@ -16216,12 +16265,12 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   }
   if(wallMode()&&cursor&&w&&h){
    c.updateMatrixWorld();
-   const start=drag?.pts?.[0],end=start?wallTip(cursor)||cursor:cursor,z=lvZ(curLv);
+   const draft=drag?.pts?.[0]&&wallDraft(cursor),start=draft?.a||drag?.pts?.[0],end=draft?.b||cursor,z=lvZ(curLv);
    const dot=p=>`<circle cx="${p.x}" cy="${p.y}" r="5" fill="${blue}" stroke="white" stroke-width="2"/>`;
    const point=(p,height=0)=>project(new THREE.Vector3(p.x,z+height,p.y));
    const length=start?Math.hypot(end.x-start.x,end.y-start.y):0;
    if(length>EPS){
-    const type=WT(wallTypeFor(start,end)),half=type?wtThick(type)/2:.25;
+    const type=WT(draft?.type||wallTypeFor(start,end)),half=type?wtThick(type)/2:.25;
     const ux=(end.x-start.x)/length,uy=(end.y-start.y)/length;
     const side=(c.position.z-start.y)*ux-(c.position.x-start.x)*uy>=0?1:-1;
     const at=(s,d,height=0)=>point({x:start.x+s*ux-d*uy,y:start.y+s*uy+d*ux},height);
