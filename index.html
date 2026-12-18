@@ -1006,7 +1006,7 @@ function clearAt(x,y,lv){const z0=lvZ(lv),DM=HDM||[];for(const q of DM)if(inPoly
 let HDM=null,HDC=null;const inPoly=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
 /* the headroom of each room on this floor, on a half-foot grid: [class 0 under 5', 1 from 5' to 7', 2 from 7' up] runs per row, plus the floor area in each */
 function headroomMap(){if(curLv<1)return null;const key=JSON.stringify([curLv,hist.length,fut.length,M.rooms.map(r=>[r.x,r.y,r.w,r.h,r.ext||0]),M.roofs.length]);if(HDC&&HDC.key===key)return HDC.v;
- HDM=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const q=dormerReach(dm,G),W2=G.W/2;HDM.push([G.toW(-W2,-.5,0),G.toW(W2,-.5,0),G.toW(W2,q,0),G.toW(-W2,q,0)].map(p=>[p[0],p[1]]))}
+ HDM=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||!cutsDormer(G))continue;const q=dormerReach(dm,G),W2=G.W/2;HDM.push([G.toW(-W2,-.5,0),G.toW(W2,-.5,0),G.toW(W2,q,0),G.toW(-W2,q,0)].map(p=>[p[0],p[1]]))}
  const st=.5,out={};let any=false;for(const rm0 of M.rooms){if(rm0.porch)continue;const R={runs:[],a:[0,0,0],tot:0};for(const rm of RRECTS(rm0)){for(let y=rm.y+st/2;y<rm.y+rm.h;y+=st){let cur=null;for(let x=rm.x+st/2;x<rm.x+rm.w;x+=st){const h=clearAt(x,y,curLv),k=h==null||h>=7?2:h>=5?1:0;if(h!=null)any=true;R.a[k]+=st*st;R.tot+=st*st;if(cur&&cur.k===k&&Math.abs(cur.x1-(x-st/2))<1e-6)cur.x1=x+st/2;else{cur={k,x0:x-st/2,x1:x+st/2,y0:y-st/2,y1:y+st/2};R.runs.push(cur)}}}}out[rm0.id]=R}
  HDM=null;const v=any?out:null;HDC={key,v};return v}
 /* knee walls: inside an upper-floor room, along each line where the roof underside comes down to height h */
@@ -6725,6 +6725,13 @@ function levelAtHeight(z){
  return k
 }
 function dormerLevel(G){return levelAtHeight(G.lvRef??G.hP)}
+// A roof can host dormers above the last occupied floor. Keep their model
+// level for 3D editing, but only cut walls on plans passing through them.
+function dormerPlanBase(G){return G.wall?Math.min(G.hP,G.hP+G.curb):G.hP}
+function cutsDormer(G){
+ const cut=lvZ(curLv)+4;
+ return dormerLevel(G)===curLv&&dormerPlanBase(G)<=cut&&cut<=G.zt
+}
 function selectedDormerLevel(tag){
  if(!['dgroup','dormer','dwin','dwall'].includes(tag?.kind))return;
  const dm=DM(tag.dm||String(tag.id).split(':')[0]),g=dm&&dormerGeo(dm);
@@ -6740,7 +6747,7 @@ function dormerReach(dm,G,WS,LV){WS=WS||M.walls;LV=LV??curLv;const tw=dormerT(dm
  {const B=dormerBackQs(dm,G,WS);if(B.length)qWall=B[0].q}return qWall<1e9?qWall:qCut}
 // floor area each room gains from the dormers that open into it (this level)
 function dormerAreas(){return withPlanRoofs(collectDormerAreas)}
-function collectDormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
+function collectDormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||!cutsDormer(G))continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
   if(rm)out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw)}return out}
 const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
 
@@ -6792,7 +6799,7 @@ function dormerPartMove(id,op,sd,k){const dm=DM(id),G=dm&&dormerGeo(dm);if(!G)re
  else if(op==='w'){const lim=Math.max(0,G.W/2-inset-hw);dm.wo=Math.max(-lim,Math.min(lim,wo+k));msg=Math.abs(dm.wo)<1e-6?'Window centered':`Window ${fmt(Math.abs(dm.wo))} off center`}
  return dormerOK(dm)?msg:null}
 function dormerPieces(){return withPlanRoofs(collectDormerPieces)}
-function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
+function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||!cutsDormer(G))continue;const T0=dormerT(dm),tF=T0.tF,tS=T0.tS,W2=G.W/2,hit=dormerReachT(dm,G),qEnd=hit?hit.q+hit.t/2:dormerReach(dm,G),qIn=hit?hit.q-hit.t/2:qEnd;/* side walls run through to the far face of the wall they meet, so the corner closes */
   const wl=Math.min(dm.w,G.W-2*tS-.2)/2,wo=G.wo,P=(t,q)=>{const p=G.toW(t,q,0);return{x:p[0],y:p[1]}},rect=(t0,t1,q0,q1)=>[P(t0,q0),P(t1,q0),P(t1,q1),P(t0,q1)];
   const fw=(t0,t1)=>({poly:rect(t0,t1,0,tF),w:{id:dm.id+'f'+t0.toFixed(2),a:P(t0,tF/2),b:P(t1,tF/2),t:tF,type:T0.fty.id},ty:T0.fty,out:G.d,dm});
   /* the front wall's ends are mitred against the side walls, so the layers turn the corner */
@@ -6811,7 +6818,17 @@ function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dorm
   if(hit){const ti=W2-tS,hp=rect(-ti,ti,qIn,qEnd),cs=[];for(const w of M.walls){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-hit.q)>.05)continue;const t0=(w.a.x-dm.x)*G.u.x+(w.a.y-dm.y)*G.u.y,t1=(w.b.x-dm.x)*G.u.x+(w.b.y-dm.y)*G.u.y;if(Math.min(t0,t1)<ti-.05&&Math.max(t0,t1)>-ti+.05)cs.push({id:w.id,poly:hp})}
    if(cs.length)out.push({hole:true,dm,cuts:cs,poly:hp,ti,qIn,qEnd,P})}}return out}
 function dormerPlanSVG(){let g='<defs><marker id="darr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f55d4"/></marker></defs>';const PT=q=>q.map(p=>{const S=toS(p);return N(S.x)+','+N(S.y)}).join(' ');
- for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;if(!planShows('dgroup',dm.id))continue;const on=itemSelected('dgroup',dm.id)||sel&&((sel.kind==='dormer'||sel.kind==='dgroup')&&sel.id===dm.id||(sel.kind==='dwall'&&sel.id.startsWith(dm.id+':'))||(sel.kind==='dwin'&&sel.id===dm.id)),col=on?'#2f55d4':'#1d1e20',W2=G.W/2,qEnd=dormerReach(dm,G),tS=dormerT(dm).tS;
+ for(const dm of DORS()){const G=dormerGeo(dm);if(!G||!planShows('dgroup',dm.id))continue;
+  if(!cutsDormer(G)){
+   if(visibilityPrefs().dormersAbove&&dormerPlanBase(G)>lvZ(curLv)+4){
+    // Project the cheek walls to the roof intersection. No cut, fill or pick target.
+    const w=G.W/2,q=dm.type==='shed'?Math.min(60,G.shedDepth??(G.zt-G.hP)/Math.max(.05,G.m-G.pd)):G.D;
+    const outline=[[-w,0],[w,0],[w,q],[-w,q]].map(([t,d])=>{const [x,y]=G.toW(t,d,0);return{x,y}});
+    g+=`<polygon data-dormer-above="${dm.id}" points="${PT(outline)}" fill="none" stroke="#62666b" stroke-width=".8" stroke-dasharray="5 4" pointer-events="none"/>`
+   }
+   continue
+  }
+  const on=itemSelected('dgroup',dm.id)||sel&&((sel.kind==='dormer'||sel.kind==='dgroup')&&sel.id===dm.id||(sel.kind==='dwall'&&sel.id.startsWith(dm.id+':'))||(sel.kind==='dwin'&&sel.id===dm.id)),col=on?'#2f55d4':'#1d1e20',W2=G.W/2,qEnd=dormerReach(dm,G),tS=dormerT(dm).tS;
   const P=(t,q)=>{const p=G.toW(t,q,0);return{x:p[0],y:p[1]}},tF0=dormerT(dm).tF;
   // the roof above shows dashed only while the dormer is selected, like other roofs
   if(on)for(const f of G.faces)g+=`<polygon points="${PT(f.map(p=>({x:p[0],y:p[1]})))}" fill="none" stroke="#2f55d4" stroke-width=".9" stroke-dasharray="6 4" pointer-events="none"/>`;
@@ -14605,7 +14622,8 @@ function planVisibilityPanel(){
  return '<details id="plan-visibility" '+(s.expanded?'open':'')+'><summary>Visibility</summary>'+
  Object.entries(planCategoriesHere()).map(([c,label])=>{
   const checked=!v.off?.includes(c)&&(c!=='roof'||v.outlines)&&!v.hidden?.some(k=>planCat(k)===c);
-  return '<label class="view-toggle">'+label+'<input type="checkbox" data-category="'+c+'" '+(checked?'checked':'')+'></label>'
+  const row='<label class="view-toggle">'+label+'<input type="checkbox" data-category="'+c+'" '+(checked?'checked':'')+'></label>';
+  return c==='dgroup'?row+'<label class="view-toggle">Dormers above<input type="checkbox" data-category="dormersAbove" '+(v.dormersAbove?'checked':'')+'></label>':row
  }).join('')+'<button class="btn" id="plan-show-all">Reset visibility</button></details>'
 }
 function bindPlanVisibility(panel){
@@ -14613,6 +14631,10 @@ function bindPlanVisibility(panel){
  panel.ontoggle=()=>s.expanded=panel.open;
  for(const el of panel.querySelectorAll('input')){
   const c=el.dataset.category;
+  if(c==='dormersAbove'){
+   el.onchange=()=>{s.expanded=true;planSave({...v,dormersAbove:el.checked})};
+   continue
+  }
   el.indeterminate=[...(v.hidden||[]),...(v.shown||[])].some(k=>planCat(k)===c);
   el.onchange=()=>{s.expanded=true;planCategory(c,el.checked)}
  }
@@ -14677,7 +14699,7 @@ $('#plan-vis-bar').onclick=e=>{
  if(op==='done')togglePlanReveal();
  if(op==='unhide')planRestore(new Set(planSession().picked));
  if(op==='restore')planReset(false);
- if(op==='all'){planReset(false);planSave(visibilityPrefs().outlines?{outlines:true}:{})}
+ if(op==='all'){planReset(false);const {outlines,dormersAbove}=visibilityPrefs();planSave({outlines,dormersAbove})}
 };
 svg.addEventListener('pointerdown',e=>{
  const s=planSession();if(!s.reveal||e.button!==0)return;
