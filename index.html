@@ -11983,7 +11983,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     /* above the plate the face is outdoors wherever nothing roofs over the far side as high: a room added against a gable end leaves the gable above it outside, so the fill still rises there */
     // A custom height remains the plate. Only extend it within the footprint
     // of the gable it supports, never up to an unrelated roof above it.
-    const profileAt=!autoTop(w)?(x,y)=>roofUnder(x,y,H-.05-topOffset,endRoofs,true):carried.has(w.id)||eaveReturns.has(w.id)?ruF:fillUnder;
+    // An attached roof can reach the wall face without supporting the
+    // gable behind it. Follow the gable within its bearing footprint,
+    // preserving the usual profile for wall runs past the gable.
+    const fallback=carried.has(w.id)||eaveReturns.has(w.id)?ruF:fillUnder;
+    const profileAt=!endRoofs?fallback:(x,y)=>roofUnder(x,y,H-.05-topOffset,endRoofs,true)??(autoTop(w)?fallback(x,y):null);
     const above=(x,y)=>{const z=profileAt(x,y);return z==null?z:z+topOffset};
     const FR=(()=>{const st=.25,ins=s2=>WF.runs.some(([r0,r1])=>s2>=r0&&s2<=r1),o2=w.t/2+.6,out=[];let cur=null;for(let s2=lo;s2<=hi+1e-6;s2+=st){let on=ins(s2);if(!on){const px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,rw=above(px,py),ro=above(px+n.x*xs*o2,py+n.y*xs*o2);on=rw!=null&&rw>H+.3&&(ro==null||ro<rw-.5)}if(on){if(cur)cur[1]=s2;else cur=[s2,s2]}else if(cur){out.push(cur);cur=null}}if(cur)out.push(cur);
      /* keep the original run ends exactly */for(const[r0,r1]of WF.runs)for(const c of out){if(Math.abs(c[0]-Math.max(lo,r0))<.3)c[0]=Math.min(c[0],r0);if(Math.abs(c[1]-Math.min(hi,r1))<.3)c[1]=Math.max(c[1],r1)}return out.length?out:WF.runs})();

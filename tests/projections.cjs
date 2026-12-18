@@ -458,6 +458,26 @@ const {chromium}=require('playwright')
   })()`)
   assert.ok(wing.top>=10&&wing.top<11,'return height '+wing.top)
   for(const [x,y] of wing.normals)assert.deepEqual([x,y],[707,707])
+  // Three exterior walls and an unjoined hip terminating at the
+  // right gable should leave the full siding face above the addition.
+  const gableHits=await run(`(()=>{
+   const wall=M.walls.find(w=>w.a.x===33.5&&w.b.x===33.5),t=wall.t,e=t/2;
+   const start=M.walls.length;
+   for(const [x,y,u,v] of [[33.5,-9,44.5,-9],[44.5,-9,44.5,9],[44.5,9,33.5,9]])
+    addWallSeg({x,y},{x:u,y:v},t,'wt-lap');
+   Object.assign(addRoofRect(33.5+e,-9-e,44.5+e,9+e,'hip'),{
+    pitch:4,onLv:0,join:null,ends:{x0:'wall'},on:M.walls.slice(start).map(w=>w.id)
+   });
+   changed();NOMERGE=true;
+   try{build3dMain()}finally{NOMERGE=false}
+   R3.group.updateMatrixWorld(true);
+   return [-3,0,5].map(z=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(50,15,z),new THREE.Vector3(-1,0,0));
+    const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh);
+    return hit?.object.userData.tag?.id===wall.id&&Math.abs(hit.point.x-33.5-e)<.01
+   })
+  })()`)
+  assert.deepEqual(gableHits,[true,true,true])
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
