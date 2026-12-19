@@ -1371,8 +1371,15 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
     r.__tuck=topW<topT-.05;r.__rakeCut={k:side,rake:E[side],pls:pls.map(q=>({a:q.a,b:q.b,c:q.c})),th:T.th||.75};E[side]=wallFace}}
   else{r.__atEnd=false;/* a shed well below the big roof's eave (a porch on a two-storey wall) has nothing to run into: it stops at the wall */const zHi=r.type==='shed'&&(r.high||'y0')===side?RPL(r)+(r.th||0)+r.pitch/12*(side[0]==='y'?F.y1-F.y0:F.x1-F.x0):null;r.__low=zHi!=null&&zHi<RPL(T)-.5;
    if(!r.__low){if(side==='x1')E.x1=Math.max(E.x1,tx);else if(side==='x0')E.x0=Math.min(E.x0,tx);else if(side==='y1')E.y1=Math.max(E.y1,ty);else E.y0=Math.min(E.y0,ty)}}}
- // a gable's rakes can overhang less than its eaves, down to none
- if(r.type==='gable'&&r.rov!=null&&r.rov!==r.ov)for(const k of alongX?['x0','x1']:['y0','y1'])if(k!==side){const ro=r.rov||rakeProud(r,F,k)+(r.tails&&r.tails!=='none'?1.5/12:1/12);E[k]=k.endsWith('0')?F[k]-ro:F[k]+ro};// none still lets the rake board or barge rafter sit proud of the finished wall
+ // A flush rake still clears the finish and its barge board.
+ const shedRake=r.type==='shed'&&!r.porchOf&&!r.wrapL;
+ if((r.type==='gable'||shedRake)&&r.rov!=null){
+  const ends=shedRake?(r.high||'y0')[0]==='y':alongX;
+  for(const k of ends?['x0','x1']:['y0','y1'])if(k!==side){
+   const ro=r.rov||rakeProud(r,F,k)+(r.tails&&r.tails!=='none'?1.5/12:1/12);
+   E[k]=F[k]+(k.endsWith('0')?-ro:ro)
+  }
+ }
  // further joins: this roof also runs into other roofs on its other sides
  const Ts=T&&r.type!=='flat'?[{T,side,atEnd:!!r.__atEnd}]:[];
  if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=T2.type==='gable'?roofBase(T2):null,ae=!!(T2B&&((j.side[0]==='y')!==T2B.alongX)),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
@@ -1716,7 +1723,15 @@ function extensionProfile(r,B=roofBase(r)){
     T?.type!=='gable'||T.outline||r.__atEnd)return null;
  const low=oppositeRoofSide(high),ax=low[0],i=ax==='y'?1:0,cross=i?'x':'y',sg=low[1]==='1'?1:-1;
  const H=roofBase(T),a=cross+'0',b=cross+'1';
- if(!!H.alongX!==!!i||sweepGeo(T,H,low)||B.E[a]<H.E[a]-.001||B.E[b]>H.E[b]+.001)return null;
+ if(!!H.alongX!==!!i||sweepGeo(T,H,low))return null;
+ // A common gable end is defined by its wall, independent of rake trim.
+ // Keep a real projection past the host ineligible for this connection.
+ for(const k of [a,b]){
+  const sign=k===a?-1:1;
+  if(Math.abs(B.F[k]-H.F[k])<.001){
+   if(r.rov==null)B.E[k]=H.E[k]
+  }else if(sign*(B.E[k]-H.E[k])>.001)return null
+ }
  const q=H.F[low],D=sg*(r[low]-q),z=gableTop(T,H,q);
  const ridge=gableQs(T,H,false);
  const peak=ridge.sort((a,b)=>gableTop(T,H,b)-gableTop(T,H,a))[0];
@@ -1800,8 +1815,8 @@ function extensionFaces(B,P){
 function extensionCut(host,wing){
  const {a,b,low}=wing.extension;
  return {side:low,
-  a:wing.sweepValley!==a&&wing.F[a]>host.F[a]+.001?wing.F[a]:wing.E[a],
-  b:wing.sweepValley!==b&&wing.F[b]<host.F[b]-.001?wing.F[b]:wing.E[b]}
+  a:wing.sweepValley===a?wing.E[a]:wing.F[a]>host.F[a]+.001?wing.F[a]:Math.min(host.E[a],wing.E[a]),
+  b:wing.sweepValley===b?wing.E[b]:wing.F[b]<host.F[b]-.001?wing.F[b]:Math.max(host.E[b],wing.E[b])}
 }
 function cutExtension(faces,B,cut){
  const {i,sg,start}=B.extension,out=[];
@@ -11790,7 +11805,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="sec">Build</div>
   <div class="f"><label>Thickness</label>${segHTML('rth',[[.5,'6"'],[.75,'9"'],[1,'12"'],[1.5,'18"']],r.th)}</div>
   <div class="f"><label>Overhang</label>${segHTML('rov',[[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.ov)}</div>
-  ${r.type==='gable'?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same','Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
+  ${(r.type==='gable'||(r.type==='shed'&&!r.porchOf&&!r.wrapL&&!r.hipEnds?.length))?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same',r.type==='shed'&&r.join?'Auto':'Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${r.type==='gable'&&(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Rafter tails</label>${segHTML('rtl',TAIL_STY,r.tails||'none')}</div>${r.tails&&r.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('rtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],r.tsz||'2x6')}</div><div class="f"><label>Spacing</label>${segHTML('rtp',[[16,'16" o.c.'],[24,'24" o.c.']],r.tsp||24)}</div>${r.ov<.75?'<p class="note" style="margin:-2px 0 6px">Exposed tails need an overhang to show. Try 1\' or more.</p>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Gutters</label>${segHTML('rgu',GUT_STY,r.gutter||'none')}</div>${r.gutter&&r.gutter!=='none'?`<div class="f"><label>Gutter color</label><div class="swrow">${GUT_COL.map(([x,n])=>`<button class="swc" data-guc="${x}" style="background:${x}" aria-pressed="${x===(r.guc||'#f3f1ec')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 6px">${r.gutter==='half'?'6" half round with 3" round downspouts':'5" K-style with 2x3 rectangular downspouts'} on ${(()=>{const n=eaveRuns(r).length;return n===1?'its eave':`its ${n} eave runs`})()}. Downspouts sit near the corners, one on short runs and one at each end past 30'; over a lower roof they empty onto it.</p><div class="acts"><button class="btn" id="rguall">Use on every roof</button></div>`:''}`:''}
   <div class="sec">Joins</div>
