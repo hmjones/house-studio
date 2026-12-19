@@ -6505,16 +6505,65 @@ function snapFoundationDim(p,tol){
 function planOpeningVisible(o){
  return (!o.wallId?.startsWith('gable:')||o.sill<=4&&o.sill+o.h>=4)&&planShows('opening',o.id)
 }
+// Use local edge order and a fraction along the edge so a dimension follows
+// the same part of an item after a move, resize or rotation.
+function dimFootprints(kind,f){
+ const rect=(P,a,b,c,d)=>[P(a,c),P(b,c),P(b,d),P(a,d)];
+ if(kind==='fix')return [rect(fixFrame(f).P,-f.w/2,f.w/2,0,f.d)];
+ if(kind==='furn')return [rect(furnFrame(f),-f.w/2,f.w/2,-f.d/2,f.d/2)];
+ if(isU(f))return [cuPoly(f)];
+ if(f.layer==='island'){
+  const r=islandRect(f);
+  return r?[rect((x,y)=>({x,y}),r.x0,r.x1,r.y0,r.y1)]:[]
+ }
+ const G=edgeLine(f),depth=f.layer==='upper'?1.08:f.layer==='tall'?2:2.08;
+ return G?cabSegs(f).map(([a,b])=>rect((x,y)=>cabPt(G,x,y),a,b,0,depth)):[]
+}
+function dimItemPoint(poly,edge,t){
+ if(edge===-1)return {x:(poly[0].x+poly[2].x)/2,y:(poly[0].y+poly[2].y)/2};
+ const a=poly[edge],b=poly[(edge+1)%poly.length];
+ return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}
+}
+function dimItemPoly(r){
+ const f=r.item==='fix'?FX(r.id):r.item==='cab'?CB(r.id):FU(r.id);
+ return f&&dimFootprints(r.item,f)[r.part]
+}
 function snapDim(p,tol){if(fdnView)return snapFoundationDim(p,tol);let best=null,bd=tol||12/view.s,bh=null;const tryP=(q,h=null,r=null)=>{const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,...(r?{r}:{})};bh=h}};const walls=M.walls.filter(w=>planShows('wall',w.id)),DL=new Map(walls.map(w=>[w.id,dimLines(w)]));
  for(const w of walls){const u=dir(w),n={x:-u.y,y:u.x},D=DL.get(w.id);tryP(w.a,null,{w:w.id,e:'a',t:0,off:0});tryP(w.b,null,{w:w.id,e:'b',t:0,off:0});
   for(const[q,e]of[[w.a,-1],[w.b,1]])for(const off of D.offs){const al=Math.abs(off);tryP({x:q.x+u.x*al*e+n.x*off,y:q.y+u.y*al*e+n.y*off},null,{w:w.id,e:e<0?'a':'b',t:al*e,off})}}
  for(const o of M.openings){if(!planOpeningVisible(o))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},D=DL.get(w.id)||dimLines(w),c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},oh=Math.abs(u.x)>.9?'h':Math.abs(u.y)>.9?'v':null;for(const k of[-.5,0,.5])for(const off of[...D.offs,0])tryP({x:c.x+u.x*o.w*k+n.x*off,y:c.y+u.y*o.w*k+n.y*off},oh,{o:o.id,k,off})}
+ let face=null,dist=tol||9/view.s;
+ for(const [kind,items] of [['fix',FIX()],['cab',CABS()],['furn',FURN()]])for(const f of items){
+  if(!planShows(kind,f.id))continue;
+  dimFootprints(kind,f).forEach((poly,part)=>{
+   const ref=(edge,t)=>({item:kind,id:f.id,part,edge,t});
+   if(poly.length===4)tryP(dimItemPoint(poly,-1,0),null,ref(-1,0));
+   const curved=f.kind==='freetub'||f.kind==='toilet'||f.kind==='round4';
+   poly.forEach((a,i)=>{
+    const b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);
+    if(L<EPS)return;
+    tryP(dimItemPoint(poly,i,.5),null,ref(i,.5));
+    if(curved)return;
+    tryP(a,null,ref(i,0));
+    const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/(L*L);
+    if(t<=0||t>=1)return;
+    const q=dimItemPoint(poly,i,t),d=Math.hypot(q.x-p.x,q.y-p.y);
+    if(d<dist){dist=d;face={...q,r:ref(i,t),u:{x:dx/L,y:dy/L}}}
+   })
+  })
+ }
  if(best)return{p:best,hit:true,pt:true,hd:bh};
  let fb=null,fd=tol||10/view.s,fu=null;for(const w of walls){const u=dir(w),n={x:-u.y,y:u.x},L=len(w),sa=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;if(sa<-w.t/2||sa>L+w.t/2)continue;const q=(p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y;
   for(const off of DL.get(w.id).offs){const d=Math.abs(q-off);if(d<fd){fd=d;fu=u;fb={x:w.a.x+u.x*sa+n.x*off,y:w.a.y+u.y*sa+n.y*off,r:{w:w.id,s:sa,off}}}}}
+ if(face&&dist<fd){const {u,...q}=face;fu=u;fb=q}
  if(fb)return{p:fb,hit:true,wl:fu,hd:Math.abs(fu.x)<.1?'h':Math.abs(fu.y)<.1?'v':null};return{p:{x:Math.round(p.x*24)/24,y:Math.round(p.y*24)/24},hit:false}}
-/* dimensions stick to what they measure: each end remembers the wall face, corner or opening it was picked on and follows it when that moves */
+/* dimensions stick to what they measure: each end remembers the item, wall face, corner or opening it was picked on and follows it when that moves */
 function dimRefPt(r,edges){if(!r)return null;
+ if(r.item){
+  const poly=dimItemPoly(r);
+  if(!poly||r.edge>=poly.length||(r.edge===-1&&poly.length!==4))return null;
+  return dimItemPoint(poly,r.edge,r.t)
+ }
  if(r.fd){
   const edge=edges?.get(r.fd);if(!edge)return null;
   const {a,b}=edge;return {x:a.x+(b.x-a.x)*r.t,y:a.y+(b.y-a.y)*r.t}
@@ -6553,7 +6602,18 @@ function dimSVG(d,col,hit){const G=dimGeo(d),A=toS(G.A),B=toS(G.B),a=toS(d.a),b=
 function planDimensionsSVG(){
  let g='';
  for(const d of DIMS()){if(!planShows('dim',d.id))continue;const on=sel&&sel.kind==='dim'&&sel.id===d.id;g+=dimSVG(d,on?'#2f55d4':'#3a3c40',true)}
- if(!PRINT&&tool==='dim'){if(dimSnap){const S2=toS(dimSnap);g+=`<circle cx="${N(S2.x)}" cy="${N(S2.y)}" r="5" fill="none" stroke="#2f55d4" stroke-width="1.6" pointer-events="none"/>`}
+ if(!PRINT&&tool==='dim'){if(dimSnap){
+  const S2=toS(dimSnap),r=dimSnap.r;
+  if(r?.item&&r.edge===-1){
+   g+=`<path d="M${S2.x-9} ${S2.y}h18 M${S2.x} ${S2.y-9}v18" stroke="#2f55d4" stroke-width="1.6" pointer-events="none"/>`
+  }else if(r?.item&&r.t>0){
+   const poly=dimItemPoly(r);
+   if(poly?.[r.edge]){
+    const a=toS(poly[r.edge]),b=toS(poly[(r.edge+1)%poly.length]);
+    g+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#2f55d4" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/>`
+   }
+  }
+  g+=`<circle cx="${N(S2.x)}" cy="${N(S2.y)}" r="5" fill="none" stroke="#2f55d4" stroke-width="1.6" pointer-events="none"/>`}
   /* before the second pick the dimension is already drawn, square to the plan (along whichever way you have moved further), its line running through the pointer */
   if(dimD&&dimD.pts.length===1&&dimD.cur){const a0=dimD.pts[0],A=toS(a0),c=dimD.cur,dx=Math.abs(c.x-a0.x),dy=Math.abs(c.y-a0.y),T={a:a0,b:c,dir:dimD.shift?'a':dimWallDir(dimD)||(dx>=dy?'h':'v')};T.at=dimAt(T,c);if((T.dir==='h'?dx:T.dir==='v'?dy:Math.hypot(dx,dy))>.05)g+=dimSVG(T,'#2f55d4',false);g+=`<circle cx="${N(A.x)}" cy="${N(A.y)}" r="3.5" fill="#2f55d4" pointer-events="none"/>`}
   if(dimD&&dimD.pts.length>1&&dimD.p){for(const d of dimChain(dimD,dimD.p,dimD.hov))g+=dimSVG(d,'#2f55d4',false);for(const q of dimD.pts){const S=toS(q);g+=`<circle cx="${N(S.x)}" cy="${N(S.y)}" r="3" fill="#2f55d4" pointer-events="none"/>`}
@@ -8774,7 +8834,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
 /* ------------------------------------------------------------------ hints & tools */
-const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, keep clicking walls, corners or openings to chain more, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Drag a box to select · <kbd>Shift</kbd>-click to add or remove · drag a selection to move · <kbd>Space</kbd> + drag to pan',
+const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, pick more walls, openings or item edges and centers to chain, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Drag a box to select · <kbd>Shift</kbd>-click to add or remove · drag a selection to move · <kbd>Space</kbd> + drag to pan',
  room:'Click inside walls to make that space a room · drag across an open space to split it with a separation line',
  split:'Click a wall where it should break in two · snaps to whole and half feet and to walls that meet it · each piece can then take its own type, height or move',
  roof:'Click a room for a roof fit to it, or drag over the walls for one of any size · it snaps to the outside corners',
