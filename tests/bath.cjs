@@ -1,0 +1,68 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+  const model=process.argv[2]&&JSON.parse(fs.readFileSync(process.argv[2])).model
+  await run(model?'M='+JSON.stringify(model):'M=blankModel();curLv=0;ensureTypes();addRoom(-8,-8,16,16,"Bath");M.rooms=[]')
+  await run("curLv=0;sel=null;ensureTypes();changed();fit();setTool('select');changedSel()")
+  await pause()
+  const kinds=['tiletub','tubshower','freetub','tileshower']
+  for(const kind of kinds){
+   await run("setTool('bath')")
+   await page.click('#fxn .sxb')
+   await page.click('#fxn [data-v="'+kind+'"]')
+   const [x,y]=await run('(()=>{const p=toS({x:0,y:0}),r=svg.getBoundingClientRect();return [p.x+r.left,p.y+r.top]})()')
+   await page.mouse.move(x+40,y)
+   await page.mouse.move(x,y)
+   await page.waitForSelector('[data-bath-preview]')
+   const ghost=await run('fixGhost')
+   assert.equal(ghost.kind,kind)
+   assert.equal(await run('FIX().length'),0)
+   await page.mouse.click(x,y)
+   const placed=await run('FIX().map(({id,...f})=>f)')
+   assert.deepEqual(placed,[ghost])
+   assert.equal(await page.locator('[data-bath-preview]').count(),0)
+   await run('undo()')
+  }
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-8,-8,16,16,'Bath');sel=null;changed();fit();setMode('3d');setTool('bath');fixKind='tileshower'`)
+  await page.waitForTimeout(350)
+  const [x,y]=await run(`(()=>{const r=R3.renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3(0,0,0).project(R3.persp);return[r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2]})()`)
+  await page.mouse.move(x,y)
+  await page.waitForSelector('[data-bath-preview]')
+  const ghost=await run('fixGhost')
+  assert.equal(ghost.kind,'tileshower')
+  await page.mouse.click(x,y)
+  assert.deepEqual(await run('FIX().map(({id,...f})=>f)'),[ghost])
+  for(const kind of kinds){
+   const count=await run(`(()=>{
+    let n=0;
+    const f=fixPlace('${kind}',{x:0,y:-7})
+    fix3d(f,{mc:()=>null,add:g=>{
+     if(!g.attributes.position.array.every(Number.isFinite))throw Error('Invalid mesh')
+     n++;g.dispose()
+    }})
+    return n
+   })()`)
+   assert(count>=5,kind)
+  }
+  assert.deepEqual(errors,[])
+  console.log('Bath picker, roomless plan previews, placement, undo, 3D preview and fixture meshes passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

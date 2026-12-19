@@ -5311,7 +5311,12 @@ function light3d(l,ctx){
  }
 }
 
-const FIXDEF={toilet:{w:1.67,d:2.33,name:'Toilet'},vanity:{w:3,d:1.83,name:'Vanity'},tub:{w:5,d:2.5,name:'Tub'},shower:{w:3,d:3,name:'Shower'},freetub:{w:5.5,d:2.67,name:'Freestanding tub'},fireplace:{w:6,d:1.5,name:'Fireplace'}};
+const FIXDEF={toilet:{w:1.67,d:2.33,name:'Toilet'},vanity:{w:3,d:1.83,name:'Vanity'},
+ tiletub:{w:5,d:2.5,name:'Tub with tiled walls'},
+ tubshower:{w:5,d:2.5,name:'Tub/shower insert'},
+ freetub:{w:5.5,d:2.67,name:'Freestanding tub'},
+ tileshower:{w:4,d:3,name:'Tile shower with glass door'},
+ tub:{w:5,d:2.5,name:'Tub'},shower:{w:3,d:3,name:'Shower'},fireplace:{w:6,d:1.5,name:'Fireplace'}};
 const FP_STY=[['mantel','Painted mantel'],['brick','Brick'],['stone','Stone to ceiling'],['modern','Modern linear']];
 const FIXF=[{x:0,y:1},{x:-1,y:0},{x:0,y:-1},{x:1,y:0}];// facing for rot 0..3 (back on the n, e, s, w wall)
 function fixFrame(f){const fd=FIXF[f.rot||0],u={x:-fd.y,y:fd.x};return{f:fd,u,P:(s2,d2)=>({x:f.x+u.x*s2+fd.x*(d2-f.d/2),y:f.y+u.y*s2+fd.y*(d2-f.d/2)})}}
@@ -5320,29 +5325,69 @@ function edgeHalf(room,e){const hz=e==='n'||e==='s',v=e==='n'?room.y:e==='s'?roo
  for(const w of M.walls){const u=dir(w);if(hz?Math.abs(u.y)>.02:Math.abs(u.x)>.02)continue;if(Math.abs((hz?w.a.y:w.a.x)-v)<.05)h=Math.max(h===.1875?0:h,w.t/2)}return h||.1875}
 function roomAtPt(p){let room=null,ba=1e9;for(const r of M.rooms)if(!r.porch&&inRm(r,p.x,p.y)&&rmArea(r)<ba){ba=rmArea(r);room=r}return room}
 // where a fixture of this kind goes for a pointer at p: against the nearest wall of the room, clear of the corners
-function fixPlace(kind,p,keep){const room=roomAtPt(p);if(!room)return null;const D=FIXDEF[kind];let w=keep&&keep.w||D.w,d=keep&&keep.d||D.d;
- if(kind==='freetub'){const rot=keep?keep.rot||0:(room.w>=room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,x:snp(p.x),y:snp(p.y),room:room.id}}
+// Read the four wall runs directly when no room label has been created.
+// The same clearances drive the preview and final placement.
+function fixtureBay(p){
+ const sides={};
+ for(const wall of M.walls){
+  const {a,b}=wall,hz=Math.abs(a.y-b.y)<EPS;
+  if(!hz&&Math.abs(a.x-b.x)>=EPS)continue;
+  const axis=hz?'x':'y',cross=hz?'y':'x';
+  if(p[axis]<Math.min(a[axis],b[axis])-EPS||p[axis]>Math.max(a[axis],b[axis])+EPS)continue;
+  const delta=a[cross]-p[cross],key=hz?(delta<0?'n':'s'):(delta<0?'w':'e');
+  if(!sides[key]||Math.abs(delta)<sides[key].dist)sides[key]={dist:Math.abs(delta),v:a[cross],half:wall.t/2}
+ }
+ const {n,e,s,w}=sides;
+ if(!n||!e||!s||!w)return null;
+ return {x:w.v,y:n.v,w:e.v-w.v,h:s.v-n.v,sides}
+}
+function fixPlace(kind,p,keep){
+ const D=FIXDEF[kind];if(!D)return null;
+ const room=roomAtPt(p)||fixtureBay(p);
+ if(!room&&kind!=='freetub')return null;let w=keep&&keep.w||D.w,d=keep&&keep.d||D.d;
+ if(kind==='freetub'){const rot=keep?keep.rot||0:(room&&room.w<room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,x:snp(p.x),y:snp(p.y),room:room?.id}}
  const ds={n:p.y-room.y,s:room.y+room.h-p.y,w:p.x-room.x,e:room.x+room.w-p.x};let e='n';for(const k in ds)if(ds[k]<ds[e])e=k;
- const rot={n:0,e:1,s:2,w:3}[e],hz=e==='n'||e==='s',h=edgeHalf(room,e),lo=hz?room.x:room.y,hi=hz?room.x+room.w:room.y+room.h,hl=edgeHalf(room,hz?'w':'n'),hh=edgeHalf(room,hz?'e':'s'),a0=lo+hl,a1=hi-hh,span=a1-a0;
+ const rot={n:0,e:1,s:2,w:3}[e],hz=e==='n'||e==='s',half=k=>room.sides?.[k]?.half??edgeHalf(room,k),h=half(e),lo=hz?room.x:room.y,hi=hz?room.x+room.w:room.y+room.h,hl=half(hz?'w':'n'),hh=half(hz?'e':'s'),a0=lo+hl,a1=hi-hh,span=a1-a0;
  // an alcove tub or a shower runs wall to wall when the room is close to its length
- if((kind==='tub'||kind==='shower')&&!keep&&span>=4.4&&span<=6.2)w=span;w=Math.min(w,span);
+ if(['tub','shower','tiletub','tubshower','tileshower'].includes(kind)&&!keep&&span>=4.4&&span<=6.2)w=span;
+ if(span<1)return null;
+ w=Math.min(w,span);
  const clr=kind==='toilet'?1.25-w/2:0;let c=(hz?p.x:p.y);c=Math.round(c*4)/4;c=Math.max(a0+w/2+Math.max(0,clr),Math.min(a1-w/2-Math.max(0,clr),c));if(span<=w+.01)c=(a0+a1)/2;
  const back=e==='n'?room.y+h:e==='s'?room.y+room.h-h:e==='w'?room.x+h:room.x+room.w-h,fd=FIXF[rot],cx=hz?c:back+fd.x*d/2,cy=hz?back+fd.y*d/2:c;
  return{kind,w,d,rot,x:cx,y:cy,room:room.id}}
+function previewFix(p){
+ const next=p&&fixPlace(fixKind,p);
+ if(JSON.stringify(next)===JSON.stringify(fixGhost))return;
+ fixGhost=next;
+ if(whole3D())T3.bathPreview?.();else drawPreview()
+}
+function placeFix(p){
+ const next=p&&fixPlace(fixKind,p);
+ if(!next)return toast('Place the fixture inside an enclosed room');
+ const b=snapshot(),f=addFix(next);
+ fixGhost=null;setTool('select',false);sel={kind:'fix',id:f.id};commit(b)
+}
 function addFix(o){const f={id:uid('x'),...o};FIX().push(f);return f}
 // plan symbol, drawn in clean linework
-function fixSVG(f,on,ghost){const{P}=fixFrame(f),ink=on||ghost?'#2f55d4':'#2a2b2e',fill=ghost?'rgba(47,85,212,.06)':'#fbfbfa',sw=on?1.4:1,W2=f.w/2,D=f.d;
- const poly=(pts,fl=fill,st=ink,w=sw,x='')=>`<polygon points="${pts.map(q=>{const S=toS(q);return N(S.x)+','+N(S.y)}).join(' ')}" fill="${fl}" stroke="${st}" stroke-width="${w}" ${x}/>`;
+function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFrame(f),ink=on||ghost?'#2f55d4':'#2a2b2e',fill=ghost?'rgba(47,85,212,.2)':'#fbfbfa',sw=ghost?2:on?1.4:1,W2=f.w/2,D=f.d;
+ const poly=(pts,fl=fill,st=ink,w=sw,x='')=>`<polygon points="${pts.map(q=>{const S=project(q);return N(S.x)+','+N(S.y)}).join(' ')}" fill="${fl}" stroke="${st}" stroke-width="${w}" ${x}/>`;
  const rect=(s0,s1,d0,d1,fl,st,w,x)=>poly([P(s0,d0),P(s1,d0),P(s1,d1),P(s0,d1)],fl,st,w,x);
  const ell=(sc,dc,rs,rd,fl=fill,st=ink,w=sw)=>{const pts=[];for(let i=0;i<28;i++){const a=i/28*Math.PI*2;pts.push(P(sc+Math.cos(a)*rs,dc+Math.sin(a)*rd))}return poly(pts,fl,st,w)};
  const rr=(s0,s1,d0,d1,r,fl,st,w)=>{const pts=[],c=[[s1-r,d1-r,0],[s0+r,d1-r,1],[s0+r,d0+r,2],[s1-r,d0+r,3]];for(const[cs,cd,k]of c)for(let i=0;i<=6;i++){const a=(k+i/6)*Math.PI/2;pts.push(P(cs+Math.cos(a)*r,cd+Math.sin(a)*r))}return poly(pts,fl,st,w)};
- let g=`<g data-fix="${f.id}" style="cursor:pointer">`;
+ let g=ghost?'<g pointer-events="none" data-bath-preview>':`<g data-fix="${f.id}" style="cursor:pointer">`;
  if(f.kind==='toilet'){g+=rect(-W2,W2,0,.6,fill,ink,sw)+ell(0,.6+(D-.6)/2,W2*.78,(D-.6)/2)+ell(0,.6+(D-.6)/2+.05,W2*.5,(D-.6)/2-.22,'none',ink,sw*.7)}
  else if(f.kind==='vanity'){g+=rect(-W2,W2,0,D,fill,ink,sw);const n=f.sinks||(f.w>=5?2:1);for(let i=0;i<n;i++){const sc=-W2+f.w*(i+.5)/n;g+=ell(sc,D*.55,Math.min(.7,f.w/n*.3),D*.28,'none',ink,sw*.8)+ell(sc,D*.2,.06,.06,ink,ink,.5)}}
- else if(f.kind==='tub'){g+=rect(-W2,W2,0,D,fill,ink,sw)+rr(-W2+.25,W2-.25,.25,D-.2,.45,'none',ink,sw*.8)+ell(-W2+.75,D/2,.09,.09,'none',ink,.7)}
- else if(f.kind==='shower'){g+=rect(-W2,W2,0,D,fill,ink,sw)+`<line x1="${N(toS(P(-W2,0)).x)}" y1="${N(toS(P(-W2,0)).y)}" x2="${N(toS(P(W2,D)).x)}" y2="${N(toS(P(W2,D)).y)}" stroke="${ink}" stroke-width=".6"/><line x1="${N(toS(P(W2,0)).x)}" y1="${N(toS(P(W2,0)).y)}" x2="${N(toS(P(-W2,D)).x)}" y2="${N(toS(P(-W2,D)).y)}" stroke="${ink}" stroke-width=".6"/>`+ell(0,D/2,.12,.12,fill,ink,.8)+rect(-W2,W2,D-.06,D,ink,ink,.5)}
+ else if(['tub','tiletub','tubshower'].includes(f.kind)){g+=rect(-W2,W2,0,D,fill,ink,sw)+rr(-W2+.25,W2-.25,.25,D-.2,.45,'none',ink,sw*.8)+ell(-W2+.75,D/2,.09,.09,'none',ink,.7)}
+ else if(f.kind==='shower'||f.kind==='tileshower'){g+=rect(-W2,W2,0,D,fill,ink,sw)+`<line x1="${N(project(P(-W2,0)).x)}" y1="${N(project(P(-W2,0)).y)}" x2="${N(project(P(W2,D)).x)}" y2="${N(project(P(W2,D)).y)}" stroke="${ink}" stroke-width=".6"/><line x1="${N(project(P(W2,0)).x)}" y1="${N(project(P(W2,0)).y)}" x2="${N(project(P(-W2,D)).x)}" y2="${N(project(P(-W2,D)).y)}" stroke="${ink}" stroke-width=".6"/>`+ell(0,D/2,.12,.12,fill,ink,.8)+rect(-W2,W2,D-.06,D,ink,ink,.5)}
  else if(f.kind==='freetub'){g+=rr(-W2,W2,0,D,D*.48,fill,ink,sw)+rr(-W2+.3,W2-.3,.3,D-.3,D*.36,'none',ink,sw*.8)}
  else if(f.kind==='fireplace'){g+=rect(-W2,W2,0,D,fill,ink,sw)+rect(-Math.min(W2-.6,1.6),Math.min(W2-.6,1.6),0,D*.6,'#d9d9d6',ink,.8)+rect(-W2-.25,W2+.25,D,D+1.5,'none',ink,.7,'stroke-dasharray="4 3"')}
+ if(['tiletub','tubshower','tileshower'].includes(f.kind)){
+  g+=rect(-W2+.08,W2-.08,.08,D,'none',ink,.7);
+  if(f.kind==='tileshower'){
+   const door=Math.min(2.5,f.w-.2);
+   g+=rect(-door/2,door/2,D-.1,D,fill,ink,1)+rect(door/2-.27,door/2-.15,D-.14,D+.04,ink,ink,.6)
+  }else if(f.kind==='tubshower')g+=ell(-W2+.38,D/2,.17,.17,fill,ink,1)
+ }
  return g+'</g>'}
 
 const CABNAME={base:'Base cabinets',upper:'Upper cabinets',tall:'Tall cabinets',island:'Island'};
@@ -5767,7 +5812,84 @@ function fix3d(f,ctx){const{add,m,mc}=ctx,{P,f:fd}=fixFrame(f),ry=-Math.atan2(fi
   for(let i=0;i<n;i++){const sc=-W2+f.w*(i+.5)/n;cyl(sc,D*.55,Math.min(.65,f.w/n*.28),D*.25,2.955,2.97,dark);cyl(sc,.22,.05,.05,2.96,3.55,chrome);box(sc-.04,sc+.04,.22,.55,3.48,3.55,chrome)}}
  else if(f.kind==='tub'){box(-W2,W2,0,D,0,.25,por);box(-W2,W2,0,.25,.25,1.67,por);box(-W2,W2,D-.2,D,.25,1.67,por);box(-W2,-W2+.25,.25,D-.2,.25,1.67,por);box(W2-.25,W2,.25,D-.2,.25,1.67,por);cyl(-W2+.12,D/2,.04,.04,1.67,2.2,chrome)}
  else if(f.kind==='shower'){box(-W2,W2,0,D,0,.33,por);const gl=fix3d.gl||(fix3d.gl=new THREE.MeshStandardMaterial({color:'#dbe7ea',transparent:true,opacity:.28,roughness:.1,depthWrite:false}));box(-W2,W2,D-.06,D-.02,.33,7,gl);box(-W2,W2,D-.08,D,6.96,7.02,chrome);cyl(0,.35,.25,.25,6.4,6.45,chrome)}
- else if(f.kind==='freetub'){cyl(0,D/2,W2,D/2,0,1.9,por,true);cyl(0,D/2,W2-.25,D/2-.25,1.9,1.91,dark);cyl(W2-.5,D/2,.05,.05,0,2.9,chrome)}
+ else if(f.kind==='freetub'){
+  // Revolve a continuous profile from the foot over the rolled rim into the bowl.
+  const profile=[[0,0],[.76,0],[.8,.06],[.95,1.1],[1,1.8],[.995,1.87],[.97,1.9],[.92,1.9],[.9,1.86],[.86,1.2],[.69,.4],[.6,.29],[0,.29]];
+  const bowl=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),64);
+  bowl.scale(W2,1,D/2);add(bowl,por,f.x,0,f.y,ry,true,'trim');
+  cyl(0,D/2,.09,.09,.29,.3,chrome);
+  const tap=W2*.84,back=D*.13;
+  cyl(tap,back,.11,.11,0,.06,chrome);cyl(tap,back,.045,.045,0,2.55,chrome);
+  box(tap-.045,tap+.045,back,D/2,2.47,2.55,chrome);cyl(tap,D/2,.044,.044,2.37,2.55,chrome)
+ }
+ else if(['tiletub','tubshower','tileshower'].includes(f.kind)){
+  const shower=f.kind==='tileshower',insert=f.kind==='tubshower';
+  const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:8);
+  const grout=mc('#a6a49d'),tile=mc('#ebe9e3'),metal=mc('#494a49');
+  if(shower){
+   box(-W2,W2,0,D,0,base,por);box(-W2,W2,D-.22,D,base,.34,tile);
+   cyl(0,D/2,.14,.14,base,base+.01,metal);
+   for(let j=-2;j<=2;j++)box(-.09,.09,D/2+j*.04-.008,D/2+j*.04+.008,base+.01,base+.015,chrome)
+  }else{
+   // Apron, rim and recessed well with rounded corners.
+   const rim=new THREE.Shape();
+   rim.moveTo(-W2,0);rim.lineTo(W2,0);rim.lineTo(W2,D);rim.lineTo(-W2,D);rim.closePath();
+   const cut=new THREE.Path(),a=W2-.21,b=D-.21,r=Math.min(.4,a*.7,(b-.21)*.4);
+   cut.moveTo(-a+r,.21);cut.lineTo(a-r,.21);cut.quadraticCurveTo(a,.21,a,.21+r);
+   cut.lineTo(a,b-r);cut.quadraticCurveTo(a,b,a-r,b);cut.lineTo(-a+r,b);
+   cut.quadraticCurveTo(-a,b,-a,b-r);cut.lineTo(-a,.21+r);cut.quadraticCurveTo(-a,.21,-a+r,.21);
+   rim.holes.push(cut);
+   const shell=new THREE.ExtrudeGeometry(rim,{depth:base-.06,bevelThickness:.03,bevelSize:.025,bevelSegments:3});
+   shell.rotateX(-Math.PI/2);const origin=P(0,0);add(shell,por,origin.x,.03,origin.y,ry,true,'trim');
+   box(-W2+.05,W2-.05,.05,D-.05,0,.28,por);
+   cyl(-W2+.68,D/2,.09,.09,.28,.29,chrome);
+   box(-W2+.07,-W2+.58,D/2-.055,D/2+.055,1.93,2.04,chrome)
+  }
+  // Three-sided surround. Tile joints line up through both corners.
+  const surround=(offset,from,to,z0,z1,mat,side,back=0)=>{
+   if(side===0)box(from,to,back,offset,z0,z1,mat);
+   else if(side<0)box(-W2+back,-W2+offset,from,to,z0,z1,mat);
+   else box(W2-offset,W2-back,from,to,z0,z1,mat)
+  };
+  for(const side of [-1,0,1]){
+   const backing=insert ? .09 : .055;
+   const start=side ? .08 : -W2,end=side?D:W2;
+   surround(backing,side?backing:start,end,base,H,insert?por:grout,side);
+   if(insert)continue;
+   const cols=Math.max(1,Math.round(end-start)),rows=Math.max(1,Math.round((H-base)*2));
+   const dx=(end-start)/cols,dz=(H-base)/rows;
+   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const x=start+dx*i,z=base+dz*j;
+    surround(.08,x+.006,x+dx-.006,z+.006,z+dz-.006,tile,side,backing)
+   }
+  }
+  if(insert)for(const z of [3,4.5]){
+   box(W2-.76,W2-.09,.09,.55,z,z+.09,por);
+   box(-W2+.09,-W2+.65,.09,.55,z,z+.09,por)
+  }
+  const tap=-W2+.16,mid=D/2;
+  box(tap-.09,tap+.04,mid-.15,mid+.15,3,3.3,chrome);
+  box(tap,tap+.17,mid-.04,mid+.04,3.1,3.19,metal);
+  if(insert||shower){
+   const z=Math.min(H-.15,6.55);
+   box(tap-.08,tap+.68,mid-.035,mid+.035,z-.04,z+.04,chrome);
+   cyl(tap+.65,mid,.035,.035,z-.2,z,chrome);
+   cyl(tap+.65,mid,.25,.25,z-.24,z-.18,chrome)
+  }
+  if(shower){
+   const glass=fix3d.gl||(fix3d.gl=new THREE.MeshStandardMaterial({color:'#dbe7ea',transparent:true,opacity:.28,roughness:.1,depthWrite:false}));
+   const edge=Math.min(1.25,W2-.1),y=D-.1,topZ=Math.min(H,7);
+   if(W2-edge>.11)for(const sign of [-1,1]){
+    const x=sign*(W2-.08),j=sign*(edge+.015);
+    box(Math.min(x,j),Math.max(x,j),y-.015,y+.015,.34,topZ,glass)
+   }
+   box(-edge,edge,y-.015,y+.015,.37,topZ,glass);
+   for(const z of [1.1,topZ-.85])box(-edge-.08,-edge+.08,y-.055,y+.055,z,z+.23,metal);
+   const pull=edge-.2;
+   for(const z of [3,4])box(pull-.03,pull+.03,y-.04,y+.17,z,z+.06,metal);
+   cyl(pull,y+.17,.035,.035,3,4.06,metal)
+  }
+ }
  else if(f.kind==='fireplace'){const st=f.fp||'mantel',el=ctx.elev,H=M.wallH,trim=mc('#f2f1ec'),blk=mc('#1d1e20'),hearthM=mc(st==='modern'?'#4a4b4d':'#5d5a55'),fbW=Math.min(W2*2-1.2,st==='modern'?Math.max(3,W2*2-1.5):3.2),fbH=st==='modern'?1.3:2.6,fz=st==='modern'?1.5:.33,brk=el?mc('#fff'):finishTex({kind:'brick',color:'#8f5546'},false),stn=el?mc('#fff'):finishTex({kind:'stone',color:'#bdb5a6'},false),wood=mc('#6e4c34');
   /* the hearth in front, the firebox set back, then the surround of each style */
   const tbox=(s0,s1,d0,d1,z0,z1,mat)=>{if(mat!==brk&&mat!==stn)return box(s0,s1,d0,d1,z0,z1,mat);const c=P((s0+s1)/2,(d0+d1)/2);add(boxUV(s1-s0,z1-z0,d1-d0),mat,c.x,(z0+z1)/2,c.y,ry,true,'trim')};
@@ -8478,7 +8600,7 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
 /* the stage size, kept up to date without asking the layout engine on every redraw */
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
-function previewSVG(){let o='';
+function previewSVG(){let o='';if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixGhost,false,true);
  const draftWall=drag?.type==='wall'&&cursor?wallDraft(cursor):null;
  const marker=draftWall?.b||cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
@@ -8519,7 +8641,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  g+=cuTopsSVG();for(const c of CABS())if(planShows('cab',c.id))if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,itemSelected('cab',c.id));for(const c of CABS())if(planShows('cab',c.id))if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,itemSelected('cab',c.id));
  if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
  for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))if(planShows('furn',f.id))g+=furnSVG(f,itemSelected('furn',f.id));if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
- for(const f of FIX())if(planShows('fix',f.id))g+=fixSVG(f,itemSelected('fix',f.id));for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);if(tool==='bath'&&fixGhost)g+=fixSVG(fixGhost,false,true);
+ for(const f of FIX())if(planShows('fix',f.id))g+=fixSVG(f,itemSelected('fix',f.id));for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
  if(tool==='cab'&&cabGhost){
   if(cabGhost.island){
    const {G,W,D,left,back,ok,poly}=cabGhost,ink=ok?'#315de5':'#b85d44';
@@ -8720,10 +8842,11 @@ function setTool(t,refresh=true){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','roof','pan','post','chim','stair','dim','text','bath','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Draw rooms and roofs on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','roof','pan','post','chim','stair','dim','text','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Draw rooms and roofs on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
+svg.addEventListener('pointerleave',()=>{if(tool==='bath')previewFix(null)});
 const local=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 // A short press anchors a point. A drag can place the first segment
 // in one gesture. Subsequent clicks continue from the last placed wall.
@@ -8857,7 +8980,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   const b=snapshot(),l=addLight(g);sel={kind:'light',id:l.id};lightGhost=null;commit(b);return
  }
  if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};commit(b);furnGhost=null;return}
- if(tool==='bath'){const g=fixPlace(fixKind,p);if(!g){toast('Click inside a room, near the wall it backs onto');return}const b=snapshot();const f=addFix(g);sel={kind:'fix',id:f.id};commit(b);fixGhost=null;return}
+ if(tool==='bath'){placeFix(p);return}
  if(tool==='dormer'){toast('Dormers go on the roof: click a roof face in the 3D view');setMode('3d');return}
  if(tool==='cab'){if(islandDraft)return placeIsland(p);const F=cuFit(CUTOOL.t,CUTOOL.w,p);if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
  if(tool==='window'&&e.target.dataset?.gable){
@@ -8958,7 +9081,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='dimmove'){const d=DMN(drag.id);if(d){if(d.ch&&d.dir!=='a'){const v=dimAt(d,p);for(const o of DIMS())if(o.ch===d.ch)o.at=v}else d.at=dimAt(d,p);drag.moved=true;draw()}return}
  if(tool==='cab'){if(islandDraft){cabGhost={island:true,...islandFit(p)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p);cabGhost=F?{id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
  if(tool==='furn'){furnGhost={id:'ghost',...furnPlace(furnKind,p,furnRot)};draw();return}
- if(tool==='bath'){const g=fixPlace(fixKind,p);if(JSON.stringify(g)!==JSON.stringify(fixGhost)){fixGhost=g;draw()}return}
+ if(tool==='bath'){previewFix(p);return}
  if(tool==='split'){const g=splitAt(p);if(JSON.stringify(g&&[g.w.id,g.s])!==JSON.stringify(splitHover&&[splitHover.w.id,splitHover.s])){splitHover=g;drawPreview()}return}
  if(tool==='ilight'){
   const g=interiorPlace(p);
@@ -11100,7 +11223,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  }
  if(sel&&sel.kind==='fix'){const f=FX(sel.id);if(!f){sel=null;return renderInsp0()}const D=FIXDEF[f.kind];
   insp.innerHTML=`<h4>${D.name}</h4><div class="sub">${fmt(f.w)} × ${fmt(f.d)}</div>
-  <div class="f"><label>Type</label>${segHTML('fxk',Object.entries(FIXDEF).map(([k,v])=>[k,v.name.replace('Freestanding tub','Free tub')]),f.kind)}</div>
+  <div class="f"><label>Type</label>${segHTML('fxk',Object.entries(FIXDEF).map(([k,v])=>[k,v.name]),f.kind)}</div>
   <div class="f"><label for="fxw">Width</label><input type="text" id="fxw" value="${esc(fmt(f.w))}"></div>
   <div class="f"><label for="fxd">Depth</label><input type="text" id="fxd" value="${esc(fmt(f.d))}"></div>
   ${f.kind==='vanity'?`<div class="f"><label>Sinks</label>${segHTML('fxs',[[1,'One'],[2,'Two']],f.sinks||(f.w>=5?2:1))}</div>`:''}
@@ -11124,9 +11247,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="fudup">Duplicate</button><button class="btn" id="del">Delete</button></div>`;
   const len=(id,k2)=>{$('#'+id).onchange=e=>{const v=parseLen(e.target.value);if(v>.3){const b=snapshot();f[k2]=v;commit(b)}else renderInsp()}};len('fuw','w');len('fud','d');
   bindSeg('furot',v=>{f.rot=+v});$('#fudup').onclick=()=>{const b=snapshot(),c={...f,id:uid('fu'),x:f.x+1,y:f.y+1};FURN().push(c);sel={kind:'furn',id:c.id};commit(b)};$('#del').onclick=delSel;return}
- if(!sel&&tool==='bath'){insp.innerHTML=`<h4>${fixKind==='fireplace'?'Fireplace':'Bath fixtures'}</h4><div class="sub">Click inside a room, near the wall it backs onto</div>
-  <div class="f"><label>Place</label>${segHTML('fxn',Object.entries(FIXDEF).map(([k,v])=>[k,v.name.replace('Freestanding tub','Free tub')]),fixKind)}</div>`;
-  insp.querySelectorAll('#fxn button').forEach(x=>x.onclick=()=>{fixKind=x.dataset.v;fixGhost=null;renderInsp();draw()});return}
+ if(!sel&&tool==='bath'){insp.innerHTML=`<h4>${fixKind==='fireplace'?'Fireplace':'Bath fixtures'}</h4><div class="sub">Move inside the room to preview. Click to place.</div>
+  <div class="f"><label>Place</label>${segHTML('fxn',Object.entries(FIXDEF).map(([k,v])=>[k,v.name]),fixKind)}</div>`;
+  insp.querySelectorAll('#fxn [data-v]').forEach(x=>x.onclick=()=>{fixKind=x.dataset.v;fixGhost=null;renderInsp();draw()});return}
  if(!sel&&tool==='dim'&&(fdnView||SV?.kind==='elev')){
   insp.innerHTML='<h4>Dimension</h4><p class="note" style="color:var(--mut)">Pick two points or edges, then click where the dimension line goes. It belongs to this view.</p>';return
  }
@@ -14021,7 +14144,7 @@ function stashActive(){const L=LVL()[curLv];L.h=M.wallH;for(const k of LKEYS)L[k
 const whole3D=()=>$('#app').classList.contains('m-3d');
 let planReturn=null,porchPlane=null;
 const cutFloor=()=>view3.cut?Math.min(planLevels().length-1,levelAtHeight(view3.cutH??4)):0;
-const interiorTool=t=>t==='cab'||t==='ilight'||t==='wall';
+const interiorTool=t=>t==='bath'||t==='cab'||t==='ilight'||t==='wall';
 function bindLevel(i){
  if(i===curLv||!LVL()[i])return;
  stashActive();const L=LVL()[i];
@@ -16614,6 +16737,23 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   }
   return best
  }
+ const bathMode=()=>tool==='bath'&&whole3D()&&view3.mode==='3d';
+ function bathPoint(e){
+  setRay(e);
+  if(ray.ray.direction.y>=-.001)return null;
+  const v=onPlane(new THREE.Vector3(0,1,0),new THREE.Vector3(0,lvZ(curLv),0));
+  return v&&{x:v.x,y:v.z}
+ }
+ T3.bathPreview=()=>drawGrips(null);
+ canvas.addEventListener('pointermove',e=>{
+  if(!bathMode()||e.buttons)return;
+  e.stopImmediatePropagation();previewFix(bathPoint(e))
+ },true);
+ canvas.addEventListener('pointerleave',()=>{if(bathMode())previewFix(null)});
+ canvas.addEventListener('pointerdown',e=>{
+  if(!bathMode()||e.button!==0)return;
+  e.preventDefault();e.stopImmediatePropagation();placeFix(bathPoint(e))
+ },true);
  const screenPoint=e=>({x:e.clientX,y:e.clientY});
  canvas.addEventListener('pointerdown',e=>{
   if(!wallMode()||e.button!==0)return;
@@ -16937,6 +17077,11 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     <path stroke-dasharray="4 4" opacity=".65" d="M${L.x} ${L.y}L${A.x} ${A.y}M${R.x} ${R.y}L${B.x} ${B.y}"/>
     <path d="M${A.x} ${A.y}L${B.x} ${B.y}M${A.x-tx} ${A.y-ty}l${2*tx} ${2*ty}M${B.x-tx} ${B.y-ty}l${2*tx} ${2*ty}"/>
    </g>${label(x,y,size,blue,Math.abs(deg)>70||y<35||y>h-35?0:deg)}</g>`
+  }
+  if(bathMode()&&fixGhost&&w&&h){
+   c.updateMatrixWorld();
+   const point=p=>project(new THREE.Vector3(p.x,lvZ(curLv)+.04,p.y));
+   art+=fixSVG(fixGhost,false,true,point)
   }
   if(wallMode()&&cursor&&w&&h){
    c.updateMatrixWorld();
@@ -17494,7 +17639,7 @@ Operations you can use (only these, with these fields):
 - {"op":"add_cabinets","room":"room id","edge":"n|s|e|w","layer":"base|upper","sink":"none|window|center","range":"none|center","fridge":"none|start|end"}  a run along that whole edge of the room
 - {"op":"add_island","room":"room id","len":7,"dep":3.5,"seat":1,"ox":0,"oy":0,"rot":0}  ox, oy shift its center from the room's center; rot 1 turns it to run north-south; seat 1 adds an overhang for stools
 - {"op":"update_cabinets","id":"...", any cabinet fields}
-- {"op":"add_fixture","kind":"toilet|vanity|tub|shower|freetub","x":..,"y":..}  give a point just inside the wall it should back onto; it snaps to that wall
+- {"op":"add_fixture","kind":"toilet|vanity|tiletub|tubshower|freetub|tileshower|tub|shower","x":..,"y":..}  give a point just inside the wall it should back onto; it snaps to that wall
 - {"op":"add_furniture","kind":"...","x":..,"y":..,"rot":0}  x,y is the piece's center; rot 0 puts its back to the north, 90 to the east, 180 south, 270 west. Kinds: ${furn}
 - {"op":"add_roof","room":"room id","type":"gable|hip|shed|flat","pitch":8}  pitch is rise per 12; a roof for one room ties into the roof it touches. For one roof over several rooms give "rooms":["id","id"] instead of room, and for one roof over the whole house give "room":"all". A roof covers any number of rooms: when the user asks for a (single) roof over the house or over several rooms, add exactly one roof that way, never one roof per room. Add a roof per room only when the user asks for separate roofs or a room is a wing or bump-out that needs its own
 - {"op":"update_roof","id":"...","type":..,"pitch":..,"overhang":..}
