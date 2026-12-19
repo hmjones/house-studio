@@ -214,6 +214,24 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.deepEqual(trimmed,[[true,true,false],[true,true,false]])
+  // The adjacent higher shed needs its full wall and a siding return
+  // where the sweep drops below the main eave.
+  const joint=await run(`(()=>{
+   const [,main,wing]=M.roofs;
+   addWallSeg({x:7.7,y:12},{x:20,y:12},wtThick(WT('wt-lap')),'wt-lap');
+   const front=M.walls.at(-1);
+   const upper=Object.assign(addRoofRect(7.4,10,20,12+front.t/2,'shed'),{
+    high:'y0',pitch:3,ov:1,th:.75,join:main.id,connection:'swept',connectionHost:main.id
+   });
+   changed();build3d();R3.group.updateMatrixWorld(true);
+   const hit=(x,y,z,dx,dz,id)=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,y,z),new THREE.Vector3(dx,0,dz),0,1);
+    return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.id===id)
+   };
+   return [hit(8.4,9.5,12.8,0,-1,front.id),hit(7.2,9.5,11.5,1,0,wing.id),
+    hit(6.8,9.35,11.5,0,-1,wing.id)]
+  })()`)
+  assert.deepEqual(joint,[true,true,true])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

@@ -12544,7 +12544,7 @@ function interiorCutaway(){
  return ['cab','bath','furn','ilight'].includes(tool)||['cab','cabgrp','fix','furn'].includes(sel?.kind)||interiorSelected()
 }
 function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
- const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[],upperCorners=[];
+ const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[],upperCorners=[],sweepSteps=[];
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
   m.extTrim.color.set(exProject('trim').value.color);
@@ -12872,7 +12872,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // restart the running bond. Wall geometry still uses its local coordinates.
  const finishU=s=>WF?.masonry?WF.axisSign*(s+WF.axisStart):s;
  const finishV=z=>WF?.masonry?z+LVZ:z;
- const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map(),eaveReturns=new Map(),sweepReturns=new Map();
+ const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map(),eaveReturns=new Map(),sweepReturns=new Map(),higherEaves=new Map();
  // Close the upper wall beneath the connecting gable. Sample the roof at
  // the wall only, so neither the room nor the wall extends across the gap.
  if(LI>0)for(const r of M.roofs){
@@ -12896,6 +12896,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      const {a,b,t,id}=w;
      if(w.topFixed||Math.max(a.x,b.x)+t<x0||Math.min(a.x,b.x)-t>x1||
         Math.max(a.y,b.y)+t<y0||Math.min(a.y,b.y)-t>y1)continue;
+     // A higher eave still needs its supporting wall above the lower roof.
+     const eave=wallEave(w);
+     const p=B.extension,k=eave?.k;
+     const join=eave&&eave.r.type==='shed'&&[p.a,p.b].includes(k)&&
+      B.Ts.find(t=>t.valley&&t.side===oppositeRoofSide(k)&&t.T.id===eave.r.join);
+     if(join&&RPL(eave.r)+plateOff(eave.r,k)>RPL(r)+plateOff(r,p.low)+.01){
+      higherEaves.set(id,[eave.r]);
+      const axis=p.low[0],corner=Math.min(p.sg*a[axis],p.sg*b[axis])*p.sg;
+      if(Math.abs(corner-eave.r[p.high])<t+.01)
+       sweepSteps.push({r,p,k,corner,host:join.T,upper:eave.r,finish:exWallType(WT(w.type),w).finish})
+     }
      if(!sweepReturns.has(id))sweepReturns.set(id,[]);
      sweepReturns.get(id).push(r)
     }
@@ -12988,6 +12999,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // still use the original level datum and bearing geometry.
   let topOffset=0,fixedTop=false;
   const wallRoof=(x,y,min,inF)=>{
+   const higher=higherEaves.get(TAG?.id);
+   if(higher){
+    const h=roofUnder(x,y,0,higher);
+    if(h!=null)return h+topOffset
+   }
    const returns=sweepReturns.get(TAG?.id);
    const z=returns&&!CLIP&&!vNow()?null:ruF(x,y,min,inF);
    if(returns){
@@ -13863,6 +13879,42 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      if(half&&!elev)for(let i=1;i+1<pts.length;i++){const g=new THREE.SphereGeometry(sr,10,6).toNonIndexed();g.translate(...pts[i]);P.push(...g.attributes.position.array)}}});
    if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,mat,0,0,0,0,true,false)}}
   TAG=null}
+ // Below the valley, the lower sweep stops at the host eave. Close
+ // that exposed edge and turn the siding back to the taller wall.
+ if(!cutaway||elev)for(const {r,p,k,corner,host,upper,finish} of sweepSteps){
+  const sign=k[1]==='1'?1:-1,edge=roofFaces(host).B.E[k],front=upper[k];
+  if(sign*(front-edge)<=0)continue;
+  const V=[],uv=[],pt=(u,v)=>p.i?[v,u]:[u,v];
+  const panel=(side,a,b)=>{
+   const sample=q=>{
+    const [x,y]=side?pt(corner,q):pt(q,edge);
+    const low=roofFaceAt(...pt(side?corner:q,side?q:edge+sign*.002),r.id);
+    const high=roofFaceAt(x,y,upper.id)||(!side&&roofFaceAt(...pt(q,edge-sign*.002),host.id));
+    if(!low||!high)return null;
+    return {x,y,q,base:low.h-.025,top:Math.max(low.h-.025,high.h-.04)}
+   };
+   const n=Math.ceil(Math.abs(b-a)*6);
+   let prev=sample(a);
+   for(let i=1;i<=n;i++){
+    const next=sample(a+(b-a)*i/n);
+    if(prev&&next&&(prev.top>prev.base||next.top>next.base)){
+     const forward=(p.i?-1:1)*(side?p.sg:sign)*(b-a)>0;
+     const [l,h]=forward?[prev,next]:[next,prev];
+     for(const [v,z] of [[l,l.base],[h,h.base],[h,h.top],[l,l.base],[h,h.top],[l,l.top]]){
+      V.push(v.x,z,v.y);uv.push(v.q,z)
+     }
+    }
+    prev=next
+   }
+  };
+  panel(false,p.start,corner);panel(true,edge,front);
+  if(!V.length)continue;
+  TAG={kind:'roof',id:r.id,rid:r.id};
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  add(g,elev?m.wall:finishTex(finish,false),0,0,0)
+ }
  // A finish belongs to the roof. Apply the same panel geometry to the house,
  // porch and dormers after their faces have been trimmed to the final outline.
  function roofSkin(V,faces,E,cover,curvedHip=false){
