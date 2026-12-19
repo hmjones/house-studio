@@ -1768,7 +1768,7 @@ function extensionFaces(B,P){
  // Sweep strips have to reach the valley on a lateral join too. Extend
  // the working surface only, then trim it against the receiving slope.
  for(const t of B.Ts){
-  if(swept&&t.T.connection==='swept'&&[a,b].includes(t.side)&&t.T.high===t.side){
+  if(t.T.connection==='swept'&&[a,b].includes(t.side)&&t.T.high===t.side){
    const target=extensionProfile(t.T);
    if(target?.swept&&t.T.joins2?.some(j=>j.id===B.T.id&&j.side===high)){
     E[t.side]=target.start;t.valley=true;t.leg=false;B.sweepValley=t.side;
@@ -8458,10 +8458,10 @@ function sideToward(r,t){const cx=(r.x0+r.x1)/2,cy=(r.y0+r.y1)/2,tx=(t.x0+t.x1)/
 // At a stepped corner the supporting walls need not overlap. Carry
 // the higher sweep sideways into the one already meeting its host.
 function sweepJoinSide(upper,lower){
- if(upper.connection!=='swept'||lower.connection!=='swept'||!upper.join||
+ if(!upper.connection||lower.connection!=='swept'||!upper.join||
     !lower.joins2?.some(j=>j.id===upper.join&&j.side===upper.high))return null;
  const B=roofBase(upper),p=extensionProfile(upper,B),q=extensionProfile(lower);
- if(!p?.swept||!q?.swept||p.i===q.i)return null;
+ if(!p?.active||!q?.swept||p.i===q.i)return null;
  if(joinedSide(B,q.high)&&!upper.joins2?.some(j=>j.side===q.high&&j.id===lower.id))return null;
  // The shared valley must fit between the receiving sweep's top
  // and eave, otherwise extending the roof would leave a free edge.
@@ -8947,7 +8947,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // roofs (overhead, dashed)
  for(const r of M.roofs){if(!planShows('roof',roofOwner(r)))continue;
   const outlined=visibilityPrefs().outlines||(!PR&&planSession().reveal&&planHidden('roof:'+roofOwner(r)));
-  const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#9fb1ea':'#85878c';let d='',dh='';
+  const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#bf790e':'#85878c';let d='',dh='';
   const onE=(p,q)=>onRoofCut(E,p,q)||[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
   /* each edge once; an edge between two pieces of the same plane (how curved or trimmed slopes are built) is not a roof line, so only eaves, rakes, ridges, hips and valleys show */
   const EG=new Map(),kp=p=>p[0].toFixed(2)+','+p[1].toFixed(2);for(const f of faces){const pl=f.length>2?plane3(f[0],f[1],f[2]):null;for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.hypot(q[0]-p[0],q[1]-p[1])<1e-3)continue;const k=[kp(p),kp(q)].sort().join('|');const e=EG.get(k);if(e)e.pls.push(pl);else EG.set(k,{p,q,pls:[pl]})}}
@@ -12533,7 +12533,7 @@ function colorLighting(on){
 }
 const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['mc'+col+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.9}));
 function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
- const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#dfe6fb':'#9fb1ea'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
+ const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#ffebb8':'#efb752'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
   edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})};
  m.extTrim=k==='color'?m.frame.clone():m.frame;
  m.shutter=m.frame.clone();m.shutter.userData.fk='shutter';
@@ -14382,7 +14382,7 @@ function inkRender(cam){const r=R3.renderer,sz=r.getDrawingBufferSize(new THREE.
    iMat:new THREE.ShaderMaterial({side:THREE.DoubleSide,clipping:true,uniforms:{uId:{value:0}},vertexShader:'#include <clipping_planes_pars_vertex>\nvoid main(){vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <clipping_planes_vertex>\n}',fragmentShader:'#include <clipping_planes_pars_fragment>\nuniform float uId;void main(){\n#include <clipping_planes_fragment>\nfloat a=abs(uId);gl_FragColor=vec4(mod(a,256.)/255.,floor(a/256.)/255.,uId<0.?1.:0.,1.);}'}),
    bMat:new THREE.ShaderMaterial({side:THREE.DoubleSide,clipping:true,uniforms:{tMap:{value:null},uHas:{value:0},uMode:{value:0},uCol:{value:new THREE.Color()},uvT:{value:new THREE.Matrix3()},uPaper:{value:.86}},
     vertexShader:'#include <clipping_planes_pars_vertex>\nuniform mat3 uvT;varying vec2 vUv;void main(){vUv=(uvT*vec3(uv,1.)).xy;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <clipping_planes_vertex>\n}',
-    fragmentShader:'#include <clipping_planes_pars_fragment>\nuniform sampler2D tMap;uniform float uHas,uMode,uPaper;uniform vec3 uCol;varying vec2 vUv;void main(){\n#include <clipping_planes_fragment>\nif(uMode>1.5&&uMode<2.5){gl_FragColor=vec4(uCol,1.);return;}/* selected: blue; the roof it joins: a paler blue */vec3 p=uMode>2.5?vec3(.86,.89,.99):uMode>.5?vec3(.845,.896,.998):vec3(uPaper);if(uHas>.5){float l=dot(texture2D(tMap,vUv).rgb,vec3(.333));p-=vec3(clamp((.9-l)*1.4,0.,.42));}gl_FragColor=vec4(p,1.);}'}),
+    fragmentShader:'#include <clipping_planes_pars_fragment>\nuniform sampler2D tMap;uniform float uHas,uMode,uPaper;uniform vec3 uCol;varying vec2 vUv;void main(){\n#include <clipping_planes_fragment>\nif(uMode>1.5&&uMode<2.5){gl_FragColor=vec4(uCol,1.);return;}/* selected: blue; linked roofs: amber */vec3 p=uMode>2.5?vec3(1.,.89,.66):uMode>.5?vec3(.845,.896,.998):vec3(uPaper);if(uHas>.5){float l=dot(texture2D(tMap,vUv).rgb,vec3(.333));p-=vec3(clamp((.9-l)*1.4,0.,.42));}gl_FragColor=vec4(p,1.);}'}),
    qs:new THREE.Scene(),qc:new THREE.OrthographicCamera(-1,1,1,-1,0,1)};
   K.cMat=new THREE.ShaderMaterial({uniforms:{tB:{value:K.base.texture},tN:{value:K.n.texture},tI:{value:K.i.texture},hx:{value:new THREE.Vector2(.5/w,.5/h)}},depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
