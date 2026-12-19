@@ -503,6 +503,28 @@ const {chromium}=require('playwright')
   })()`)
   assert.deepEqual(attic.coverage,[false,false,true,true])
   assert.ok(attic.bottom>=10&&attic.bottom<14,'attic dormer bottom '+attic.bottom)
+  // A partition under the gable leaves only the two exterior shoulders
+  // available to support the wall end of the small hip roof.
+  const attached=await run(`(()=>{
+   M=blankModel();curLv=0;sel=null;ensureTypes();
+   const t=wtThick(WT('wt-lap')),h=t/2;
+   const path=[[-24,-12],[0,-12],[0,-8],[9,-8],[9,8],[0,8],[0,12],[-24,12],[-24,-12]];
+   for(let i=1;i<path.length;i++){
+    const [x,y]=path[i-1],[X,Y]=path[i];
+    addWallSeg({x,y},{x:X,y:Y},t,'wt-lap')
+   }
+   addWallSeg({x:0,y:-8},{x:0,y:8},.375,'wt-int4');
+   const main=Object.assign(addRoofRect(-24-h,-12-h,h,12+h,'gable'),{ridge:'x',wck:1});
+   const hip=Object.assign(addRoofRect(h+10/12,-8-h,9+h,8+h,'hip'),{ends:{x0:'wall'},pitch:4,wck:1});
+   changed();
+   const check=()=>Math.abs(roofFaces(hip).B.E.x0-main.x1)<EPS&&Math.abs(hip.x1-hip.x0-9)<EPS;
+   const repaired=check(),ids=M.walls.filter(w=>w.a.x===w.b.x&&w.a.x>=0).map(w=>({kind:'wall',id:w.id}));
+   const why=moveLevelItems(ids,-1,0,new Set());
+   const moved=check()&&Math.abs(main.x1-h+1)<EPS;
+   delete hip.ends;hip.x0+=.5;syncWallLinks();
+   return [repaired,why,moved,Math.abs(hip.x0-main.x1-.5)<EPS]
+  })()`)
+  assert.deepEqual(attached,[true,'',true,true])
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}

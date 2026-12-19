@@ -1257,6 +1257,33 @@ function syncWallLinks(){
    if(Object.keys(links).length)obj.wallLinks=links;else delete obj.wallLinks
   }
   for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===i)bind(r,r,false);
+  // An addition can replace the wall below a gable with a partition or
+  // open space. Its two return walls still meet the ends of the exterior
+  // wall sections carrying the gable. Reuse that face and its movement IDs.
+  for(const r of M.roofs){
+   const k=singleRoofWall(r);
+   if(!k||(r.onLv||0)!==i||r.outline||r.wallLinks?.[k])continue;
+   const a=k[0],b=a==='x'?'y':'x',outer=oppositeRoofSide(k),sign=k[1]==='0'?1:-1;
+   const corners=[0,1].map(end=>{
+    const ids=r.wallLinks?.[b+end]?.ids;
+    const points=walls.filter(w=>ids?.includes(w.id)).flatMap(w=>[w.a,w.b]);
+    return points.sort((p,q)=>sign*(p[a]-q[a]))[0]
+   });
+   if(corners.some(p=>!p)||Math.abs(corners[0][a]-corners[1][a])>EPS)continue;
+   for(const host of M.roofs){
+    if(host===r||host.porchOf||(host.onLv||0)!==i||host.type!=='gable')continue;
+    const link=host.wallLinks?.[outer];
+    if(!link||sign*(r[outer]-host[outer])<1||sign*(host[outer]-host[k])<=0)continue;
+    const supports=walls.filter(w=>link.ids.includes(w.id));
+    // A centerline footprint can intentionally tuck a bay under the
+    // gable. Only repair an edge at a confirmed exterior finish face.
+    if(!supports.every(w=>Math.abs(link.offset-sign*w.t/2)<EPS))continue;
+    if(!corners.every(p=>supports.some(w=>[w.a,w.b].some(q=>Math.hypot(q.x-p.x,q.y-p.y)<EPS))))continue;
+    r[k]=host[outer];
+    r.wallLinks[k]={ids:[...link.ids],offset:link.offset};
+    break
+   }
+  }
   for(const p of levelArr(i,'rooms'))if(p.porch)bind(p,porchBounds(p),true)
  }
 }
