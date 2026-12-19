@@ -187,6 +187,33 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.deepEqual(sweep,[[10,true,true],[9,true,true],[10,true,true]])
+  // Neither wall needs a saved link to the sweep. The partition ends
+  // inside the valley extension, short of the shed's drawn footprint.
+  const trimmed=await run(`(()=>{
+   const wing=M.roofs.at(-1);
+   M.walls.at(-1).ht=8;
+   addWallSeg({x:-12,y:20},{x:8,y:20},wtThick(WT('wt-brick')),'wt-brick');
+   const end=M.walls.at(-1);
+   addWallSeg({x:7,y:4},{x:7,y:11.8},wtThick(WT('wt-int4')),'wt-int4');
+   const partition=M.walls.at(-1);
+   delete wing.wallLinks;changed();view3.mode='3d';build3d();
+   return [end,partition].map(w=>{
+    let under=0,full=false,above=false;
+    R3.group.traverse(o=>{
+     if(!o.isMesh||o.userData.tag?.id!==w.id)return;
+     const a=o.geometry.attributes.position;
+     for(let i=0;i<a.count;i++){
+      const x=a.getX(i),y=a.getZ(i),h=a.getY(i);
+      if(h<7)continue;
+      const cap=roofUnder(x,y,0,[wing]);
+      if(cap!=null&&cap<9.5){under++;if(h>cap+.03)above=true}
+      if(cap==null&&Math.abs(h-10)<.01)full=true
+     }
+    });
+    return [under>0,full,above]
+   })
+  })()`)
+  assert.deepEqual(trimmed,[[true,true,false],[true,true,false]])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}
