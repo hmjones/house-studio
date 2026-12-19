@@ -214,6 +214,23 @@ const {chromium}=require('playwright')
   })()`)
   assert.ok(await porchCorners())
   assert.equal(await run('fdnCalc().skirts.length'),3)
+  // Sample visible joints below the floor, clear of the central stairs.
+  // The porch rowlock sits 3 inches lower than the house rowlock.
+  for(const [md,top] of [['front',0],['rear',-.25]]){
+   const [courses,joints,cap]=await run(`(()=>{
+    const d=captureElev('${md}',1/DPI),a=d.R.lines[1],top=${top};
+    let courses=0,joints=0,cap=0;
+    for(let i=0;i<a.length;i+=4){
+     const x=Math.abs(a[i]+d.off),z=a[i+1]+d.cy,h=a[i+3]-a[i+1];
+     if(Math.abs(h)<.001&&z<-1&&Math.abs(a[i+2]-a[i])>2)courses++;
+     if(x<5||x>8||Math.abs(a[i+2]-a[i])>.001)continue;
+     if(z<-1&&Math.abs(Math.abs(h)-8/36)<.01)joints++;
+     if(Math.abs(Math.max(z,z+h)-top)<.01&&Math.abs(Math.abs(h)-4/12)<.01)cap++
+    }
+    return [courses,joints,cap]
+   })()`)
+   assert.ok(courses>=4&&joints>=8&&cap>=8,md+' masonry '+[courses,joints,cap])
+  }
   assert.ok(await run('(()=>{const f=fdnCalc();return [...f.stems,...f.skirts].every(q=>q.gap===1/12&&q.gapRing&&q.veneerRing)})()'))
   assert.match(await run('capturePlan(0,true,()=>[.25]).g'),/fill="url\(#mBrick\)"/)
   // Measure the actual front meshes through a slice clear of the steps.
