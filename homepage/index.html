@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ArchRender — Home design and architectural rendering</title>
+  <link rel="preload" href="assets/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/instrument.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="home.css">
+  <script defer src="home.js"></script>
+</head>
+<body id="top">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="slide" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+</svg>
+<header class="wide">
+  <a href="#top"><img class="logo" src="assets/archrender.png" alt="ArchRender"></a>
+  <nav id="nav"><a href="#design">Design</a><a href="#render">Rendering</a><a href="https://www.archrender.ai/pricing">Pricing</a></nav>
+  <div class="account">
+    <a href="https://app.archrender.ai/auth">Sign in <svg><use href="#arrow"/></svg></a>
+    <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M2 8h20M2 16h20"/></svg></button>
+  </div>
+</header>
+<main>
+  <section class="intro">
+    <h1>Design it. <em>Render it.</em></h1>
+    <p>Design a home from scratch in ArchRender, or bring your own<br class="desktop"> 3D model or drawing and turn it into a photorealistic render.</p>
+    <div class="actions">
+      <a class="button dark" href="../">Start designing <svg><use href="#arrow"/></svg></a>
+      <a class="button" href="https://app.archrender.ai/"><svg><use href="#upload"/></svg> Render my design</a>
+    </div>
+  </section>
+  <div class="wide compare" style="--split:42%">
+    <img class="after" src="assets/render.webp" fetchpriority="high" alt="Sunlight on a white brick cottage with a copper porch roof and cedar shingles">
+    <img class="before" src="assets/drawing.webp" fetchpriority="high" alt="Line drawing of the same cottage">
+    <span class="grip"><svg><use href="#slide"/></svg></span>
+    <input type="range" min="0" max="100" value="42" aria-label="Compare drawing with render">
+  </div>
+  <section id="design" class="content">
+    <div class="lead">
+      <h2>Tools that understand<br> <em>what you mean.</em></h2>
+      <p>Try an idea while it’s fresh. ArchRender keeps the connected parts of your design together, and you can fine-tune each one.</p>
+    </div>
+    <div class="studio">
+      <div class="edits">
+        <div class="edit">
+          <button aria-expanded="true" aria-controls="wall"><span>01</span>Move a wall</button>
+          <p id="wall">Give the room a few more feet. The porch travels with the front wall, the roof extends, and the dormers stay flush.</p>
+        </div>
+        <div class="edit">
+          <button aria-expanded="false" aria-controls="pitch"><span>02</span>Raise the ridge</button>
+          <p hidden id="pitch">Try a steeper pitch. The roof reshapes around the dormers while the walls and porch hold their heights.</p>
+        </div>
+        <div class="edit">
+          <button aria-expanded="false" aria-controls="window"><span>03</span>Widen a window</button>
+          <p hidden id="window">Let in more light. The opening grows from the center, and the trim, panes and shutters resize together.</p>
+        </div>
+        <a class="textlink" href="../">Open the design studio <svg><use href="#arrow"/></svg></a>
+      </div>
+      <div class="demo">
+        <div id="frame" role="img" aria-label="ArchRender 3D view of a cottage"></div>
+        <div class="controls">
+          <button id="motion" aria-label="Play demo"><svg><use href="#play"/></svg></button>
+          <label for="progress">Room depth</label>
+          <input type="range" id="progress" value="0" min="0" max="24">
+          <output for="progress">20′ 0″</output>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="views" class="content">
+    <h2>One model. <em>Every view.</em></h2>
+    <p>Check the materials in 3D, study the rooflines, then see how the shadows fall on the front elevation.</p>
+    <div class="view-tabs" role="group" aria-label="Cottage preview">
+      <button aria-pressed="true" data-view="color">Color</button>
+      <button aria-pressed="false" data-view="lines">Lines</button>
+      <button aria-pressed="false" data-view="elevation">Front elevation</button>
+    </div>
+    <div class="screens">
+      <img loading="lazy" id="color" alt="Linden Cottage in ArchRender's 3D color view" src="assets/color.webp">
+      <img loading="lazy" id="lines" aria-hidden="true" alt="The same model in Lines" src="assets/lines.webp">
+      <img loading="lazy" id="elevation" aria-hidden="true" alt="A front elevation with cast shadows" src="assets/elevation.webp">
+    </div>
+  </section>
+  <section id="render">
+    <div class="content">
+      <div class="lead">
+        <h2>Already have<br> <em>a design?</em></h2>
+        <div><p>Start with a sketch, an elevation, or a 3D model. Choose the view, describe the finishes and light, and see how the space feels.</p>
+        <a class="textlink" href="https://app.archrender.ai/">Render my design <svg><use href="#arrow"/></svg></a></div>
+      </div>
+      <div class="compare interior" style="--split:34%">
+        <img class="after" loading="lazy" src="assets/kitchen.webp" alt="An oak kitchen with brass lighting in soft afternoon sun">
+        <img class="before" loading="lazy" src="assets/model.webp" alt="A white 3D model of the kitchen">
+        <span class="grip"><svg><use href="#slide"/></svg></span>
+        <input type="range" min="0" max="100" value="34" aria-label="Compare 3D model with render">
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="content">
+  <a href="#top"><img class="logo" src="assets/archrender.png" alt="ArchRender"></a>
+  <a href="../">Design studio</a><a href="https://app.archrender.ai/">Rendering</a><a href="https://www.archrender.ai/pricing">Pricing</a>
+</footer>
+</body>
+</html>
