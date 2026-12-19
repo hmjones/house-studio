@@ -839,15 +839,17 @@ const W=id=>M.walls.find(w=>w.id===id)||gableWindowWall(id);
 const len=w=>Math.hypot(w.b.x-w.a.x,w.b.y-w.a.y);
 const dir=w=>{const L=len(w)||1;return{x:(w.b.x-w.a.x)/L,y:(w.b.y-w.a.y)/L}};
 // Returns added by wall moves can retrace an existing wall in reverse.
-// Normalize at the edit/load boundary, never during a drag or a render.
-function mergeOverlappingWalls(){
+// Normally only repair overlaps. A moving opening may explicitly request
+// one touching pair, retaining the host's direction and wall ID.
+function mergeOverlappingWalls(pair){
  const tol=1e-6;
  for(let li=0;li<LVL().length;li++){
+  if(pair&&li!==curLv)continue;
   const walls=levelArr(li,'walls'),rooms=levelArr(li,'rooms');
   const fixtures=[...levelArr(li,'openings'),...levelArr(li,'lights')];
   const settings=({id,a,b,autoReturn,...rest})=>JSON.stringify(Object.keys(rest).sort().map(k=>[k,rest[k]]));
   const groups=new Map();
-  for(const w of walls){
+  for(const w of pair||walls){
    if(len(w)<tol)continue;
    const key=settings(w);
    if(!groups.has(key))groups.set(key,[]);
@@ -861,7 +863,8 @@ function mergeOverlappingWalls(){
     const across=p=>Math.abs((p.x-w.a.x)*u.y-(p.y-w.a.y)*u.x);
     if(across(v.a)>tol||across(v.b)>tol)continue;
     const a=along(v.a),b=along(v.b),lo=Math.min(a,b),hi=Math.max(a,b);
-    if(Math.min(L,hi)-Math.max(0,lo)<=tol)continue;
+    const overlap=Math.min(L,hi)-Math.max(0,lo);
+    if(pair?Math.abs(overlap)>tol:overlap<=tol)continue;
     // Leave specialized attachments with their original wall until
     // their own offsets can be translated safely.
     const refs=JSON.stringify([M.fdn,...['dims','cabs','fix','gvents'].map(k=>levelArr(li,k))]);
@@ -898,6 +901,7 @@ function mergeOverlappingWalls(){
     j=i; // The union may now reach an earlier candidate.
     if(li===curLv){LVL()[li].walls=walls;LVL()[li].openings=M.openings;LVL()[li].lights=M.lights||[]}
     JK=null
+    if(pair)return true
    }
   }
  }
@@ -1067,6 +1071,40 @@ function enclosedAt(w,n,xs,s){const u=dir(w),L=len(w),t=Math.max(.5,Math.min(L-.
  return hit(1,0)&&hit(-1,0)&&hit(0,1)&&hit(0,-1)}
 function outRuns(w,n,xs){const L=len(w),u=dir(w),d=w.t/2+.3,st=.25,runs=[];let cur=null;for(let s=-w.t;s<=L+w.t+1e-6;s+=st){const o=!inRoom(w.a.x+u.x*s+n.x*xs*d,w.a.y+u.y*s+n.y*xs*d);if(o&&!cur)cur=[s-st/2,s];else if(o)cur[1]=s;else if(cur){cur[1]+=st/2;runs.push(cur);cur=null}}if(cur){cur[1]=L+w.t+1;runs.push(cur)}if(runs.length)runs[0][0]=Math.min(runs[0][0],-w.t-1);return runs}
 function clampO(o){const w=W(o.wallId);if(!w)return;const L=len(w);const m=.6;o.w=Math.min(o.w,L-2*m);o.s=Math.max(o.w/2+m,Math.min(L-o.w/2-m,o.s))}
+// Only consume an unused partition split on an explicit move. Never
+// normalize intentional splits just because a plan is loaded or drawn.
+function slideOpening(o,w,at,D){
+ const pad=o.w/2+.6;
+ const partition=!w.gable&&WT(w.type)?.fn==='int';
+ if(partition){
+  while(at<pad-1e-7||at>len(w)-pad+1e-7){
+   const left=at<pad,p=left?w.a:w.b;
+   const neighbors=M.walls.filter(v=>{
+    if(v===w)return false;
+    const u=dir(v),s=Math.max(0,Math.min(len(v),(p.x-v.a.x)*u.x+(p.y-v.a.y)*u.y));
+    return Math.hypot(p.x-v.a.x-s*u.x,p.y-v.a.y-s*u.y)<1e-6
+   });
+   if(neighbors.length!==1)break;
+   const v=neighbors[0],before=len(w);
+   if(!mergeOverlappingWalls([w,v]))break;
+   if(left){
+    const shift=len(w)-before;
+    at+=shift;
+    if(D?.alignStation!=null)D.alignStation+=shift
+   }
+  }
+ }
+ let lo=pad,hi=len(w)-pad;
+ if(partition){
+  for(const other of M.openings){
+   if(other===o||other.wallId!==w.id)continue;
+   const gap=(other.w+o.w)/2;
+   if(other.s<o.s)lo=Math.max(lo,Math.min(o.s,other.s+gap));
+   if(other.s>o.s)hi=Math.min(hi,Math.max(o.s,other.s-gap))
+  }
+ }
+ o.s=Math.max(lo,Math.min(hi,at))
+}
 function bbox(walls=M.walls){if(!walls.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const w of walls)for(const p of[w.a,w.b]){x0=Math.min(x0,p.x-w.t/2);y0=Math.min(y0,p.y-w.t/2);x1=Math.max(x1,p.x+w.t/2);y1=Math.max(y1,p.y+w.t/2)}return{x0,y0,x1,y1}}
 function buildingBounds(){return bbox(LVL().flatMap((_,i)=>levelArr(i,'walls')))}
 function isRect(){if(!M.rooms.length)return false;const b=bbox();if(!b)return false;let r0=1e9,s0=1e9,r1=-1e9,s1=-1e9,a=0;for(const r of M.rooms){r0=Math.min(r0,r.x);s0=Math.min(s0,r.y);r1=Math.max(r1,r.x+r.w);s1=Math.max(s1,r.y+r.h);a+=r.w*r.h}return Math.abs(a-(r1-r0)*(s1-s0))<1&&M.walls.every(w=>[w.a,w.b].every(p=>p.x>=r0-EPS&&p.x<=r1+EPS&&p.y>=s0-EPS&&p.y<=s1+EPS))}
@@ -8974,7 +9012,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='cabmove'&&isU(CB(drag.id))){const c=CB(drag.id),dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;cuMoveTo(c,{x:drag.o0.x+dx,y:drag.o0.y+dy});draw();schedule3d();return}
  if(drag&&drag.type==='cabmove'){const c=CB(drag.id);if(c){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;c.ox=Math.round((drag.o0.x+dx)*2)/2;c.oy=Math.round((drag.o0.y+dy)*2)/2;draw();schedule3d()}return}
  if(drag&&drag.type==='open'){const o=M.openings.find(x=>x.id===drag.id),w=o&&W(o.wallId);if(w){const u=dir(w),at=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
-  o.s=guideOpening(drag,o,w,at,e)?.at??Math.round(at*2)/2;clampO(o);draw();schedule3d()}return}
+  slideOpening(o,w,guideOpening(drag,o,w,at,e)?.at??Math.round(at*2)/2,drag);draw();schedule3d()}return}
  const t=e.target;const h=t.dataset?.wall?{kind:'wall',id:t.dataset.wall}:t.dataset?.gable?{kind:'gable',id:t.dataset.gable}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});
 svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='fdNew'||drag.type==='fdEdit')return fdDrawEnd();
@@ -15949,7 +15987,7 @@ addEventListener('keydown',e=>{const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],Arrow
    $('#hint').textContent=e.shiftKey?'Dormer nudged 6 inches':'Dormer nudged 1 inch · Shift for 6 inches';
    return
   }
-  if(k==='opening'){const o=M.openings.find(x=>x.id===id),w=o&&W(o.wallId);if(o&&w){const u=dir(w),L=len(w);let ds=px*u.x+py*u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;if(Math.abs(ds)>1e-9){o.s=Math.max(o.w/2+.6,Math.min(L-o.w/2-.6,o.s+ds));done=true}
+  if(k==='opening'){const o=M.openings.find(x=>x.id===id),w=o&&W(o.wallId);if(o&&w){const u=dir(w);let ds=px*u.x+py*u.y;if(in3&&dh)ds=Math.abs(ds)>Math.abs(dh)*.3?Math.sign(ds)*Math.abs(dh):0;if(Math.abs(ds)>1e-9){slideOpening(o,w,o.s+ds);done=true}
     if(vert&&dz&&garageDoor(o)){o.sill=garageLimit(o,w,Math.round((openingBottom(o)+dz)*48)/48);done=true}else if(vert&&dz&&o.type==='window'){const lim=winTop(o,w,o.s);o.sill=Math.max(0,Math.min(lim-o.h,Math.round((o.sill+dz)*48)/48));done=true}if(!done)why='That way runs across the wall'}}
   else if(groupSelected()){
    if(Math.hypot(px,py)<EPS)why='Use Left or Right to move across this view';
@@ -17257,7 +17295,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    const v=onPlane(D.nrm,D.pt);if(!v)return;M=JSON.parse(D.before);const o=M.openings.find(x=>x.id===D.id),w=o&&W(o.wallId);if(!w)return;const{u}=wallFrame(w),s=(v.x-w.a.x)*u.x+(v.z-w.a.y)*u.y;let z=v.y;
    if(o.type==='window')z-=lvZ(curLv);
    if(D.type==='oslide'){
-    const at=D.os+(s-D.s0);o.s=guideOpening(D,o,w,at,e)?.at??(w.gable&&Math.abs(w.gable.ridge-at)<.4?w.gable.ridge:snap(at));clampO(o)
+    const at=D.os+(s-D.s0);slideOpening(o,w,guideOpening(D,o,w,at,e)?.at??(w.gable&&Math.abs(w.gable.ridge-at)<.4?w.gable.ridge:snap(at)))
    }
    else{const s0=o.s-o.w/2,s1=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,L=len(w);
     if(D.edge==='l'){const a=Math.max(.6,Math.min(s1-1.5,snap(s)));o.w=s1-a;o.s=(a+s1)/2}
