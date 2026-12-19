@@ -250,6 +250,8 @@ const {chromium}=require('playwright')
      upper.join===main.id,wing.join===host.id,
      wing.joins2.some(j=>j.id===main.id),roofFaces(upper).B.sweepValley==='x0',
      seats().every((h,i)=>Math.abs(h-before[i])<.001)];
+    const edge=eaveRuns(upper).find(q=>q.k==='y1');
+    checks.push(!!edge&&edge.ca===edge.a&&edge.a<upper.x0);
     const front=M.walls.find(w=>w.a.y===12&&w.b.y===12);
     R3.group.updateMatrixWorld(true);
     for(const x of [6.8,7.69,7.71,8.4]){
@@ -270,7 +272,7 @@ const {chromium}=require('playwright')
     checks.push(!roofFaces(upper).B.sweepValley&&!roofFaceAt(5,11.5,upper.id));
     return checks
    })()`)
-   assert.deepEqual(result,Array(15).fill(true))
+   assert.deepEqual(result,Array(16).fill(true))
   }
   // A higher crossing gable folds down at the receiving roof's pitch.
   const hips=await run(`(()=>{
@@ -282,6 +284,7 @@ const {chromium}=require('playwright')
     const host=make(-10,10,-24,24,axis==='x'?'y':'x',9)
     const wing=make(sign>0?10:-26,sign>0?26:-10,-9,9,axis,12)
     wing.join=host.id;changed()
+    checks.push(!eaveRuns(wing).some(q=>q.k===axis+(sign>0?'0':'1')))
     const at=(u,r=wing)=>roofFaceAt(...xy(sign*u,.1),r.id)?.h
     const near=(a,b)=>Math.abs(a-b)<.001
     checks.push(near(at(.5),18.625),near(at(1.5),19.375),near(at(3),19.65),
@@ -293,7 +296,7 @@ const {chromium}=require('playwright')
    }
    return checks
   })()`)
-  assert.deepEqual(hips,Array(28).fill(true))
+  assert.deepEqual(hips,Array(32).fill(true))
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

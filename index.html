@@ -1891,7 +1891,7 @@ function joinedGableHips(r,B){
   if(wing.q<H.F[across+'0']||wing.q>H.F[across+'1'])continue;
   B.E[side]=host.q;
   if(T===B.T)B.continues=T;
-  hips.push({a:axis==='x'?sg*pitch:0,b:axis==='y'?sg*pitch:0,c:host.z-sg*pitch*host.q})
+  hips.push({side,a:axis==='x'?sg*pitch:0,b:axis==='y'?sg*pitch:0,c:host.z-sg*pitch*host.q})
  }
  return hips
 }
@@ -7384,10 +7384,17 @@ function eaveRuns(r){
  // A hip crossing a shared edge can leave a horizontal segment there.
  // It is an internal seam, so it gets no frieze, tails or gutter.
  const {B,faces}=roofFaces(r),seam=porchHipSeams.get(r);
- const runs=eaveRunsFB(faces,B.E,B.F||B.E,r.__rakeCut ? .001 : B.passageCuts ? .05 : 1).filter(q=>q.k!==seam?.k);
+ // The low edge of a crossing hip lies on the receiving ridge. It
+ // has no overhang, even if it extends well beyond the bearing wall.
+ const runs=eaveRunsFB(faces,B.E,B.F||B.E,r.__rakeCut ? .001 : B.passageCuts ? .05 : 1)
+  .filter(q=>q.k!==seam?.k&&!B.joinHips?.some(h=>h.side===q.k));
  // Carry the connecting eaves to the receiving wall. At the valley, stop
  // the host's frieze and tails at the actual cut instead of spanning it.
  for(const q of runs){
+  // Follow the exposed eave all the way to the swept valley.
+  const axis=q.ax?'y':'x';
+  if(B.sweepValley===axis+'0')q.ca=q.a;
+  if(B.sweepValley===axis+'1')q.cb=q.b;
   for(const t of B.Ts)if(passageEdge(r,t)){
    if(t.side[1]==='0')q.ca=q.a;else q.cb=q.b
   }
