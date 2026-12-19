@@ -955,7 +955,45 @@ function snapRectToWalls(r){const o={...r},tol=w=>w.t/2+.75;
 function roomsForCells(G,cells){let rs=cellsToRects(G,cells,true).map(snapRectToWalls).filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1);
  /* a space that is really one rectangle with a jog in the grid comes out as one */
  rs.sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));const keep=[];for(const r of rs){if(keep.some(k=>r.x0>=k.x0-.05&&r.x1<=k.x1+.05&&r.y0>=k.y0-.05&&r.y1<=k.y1+.05))continue;keep.push(r)}return keep}
-function makeRooms(rs){/* one space, one room: the biggest rectangle is the room, the rest are its bump-outs */const n0=M.rooms.filter(r=>!r.porch).length,R2=q=>({x:q.x0,y:q.y0,w:q.x1-q.x0,h:q.y1-q.y0}),[m0,...more]=rs,rm={id:uid('r'),name:`Room ${n0+1}`,...R2(m0)};if(more.length)rm.ext=more.map(R2);M.rooms.push(rm);return[rm]}
+function roomShape(rs){
+ const rect=q=>({x:q.x0,y:q.y0,w:q.x1-q.x0,h:q.y1-q.y0}),r=rect(rs[0]);
+ if(rs.length>1)r.ext=rs.slice(1).map(rect);
+ return r
+}
+function inferRoomUse(r){
+ // Measure clear space independently of the project's area reporting setting.
+ const parts=netRects(r),area=parts.reduce((a,q)=>a+q.w*q.h,0);
+ if(area<3||parts.some(q=>Math.min(q.w,q.h)>5.75)||FIX().some(f=>inRm(r,f.x,f.y)))return '';
+ let doors=0,paths=0,wide=0;
+ for(const o of M.openings){
+  const g=openingGeo(o);if(!g)continue;
+  const inside=d=>inRm(r,g.c.x+d*g.n.x,g.c.y+d*g.n.y),d=g.w.t/2+.08;
+  if(inside(d)===inside(-d))continue;
+  if(o.type==='window'||o.type==='garage')return '';
+  if(o.type==='door')doors++;
+  if(o.type==='opening'||o.type==='door'){paths++;if(o.w>=4)wide++}
+ }
+ const short=Math.min(parts[0].w,parts[0].h),long=Math.max(parts[0].w,parts[0].h);
+ if(paths>=2&&short>=2.25&&(long>=short*1.65||paths>=3||wide>=2))return 'Hall';
+ if(paths===1&&doors===1&&short>=1.25&&(area<=35||short<=3&&area<=48))return 'Closet';
+ return ''
+}
+function classifyRoom(r){
+ if(r.porch||r.roomUse||!/^Room \d+$/.test(r.name))return false;
+ const use=inferRoomUse(r);if(!use)return false;
+ r.roomUse=use;r.name=use;return true
+}
+function roomCells(G,f){
+ if(f.leak)return [];
+ const rs=roomsForCells(G,f.cells);
+ // Retain small door-accessible closets without promoting wall voids to rooms.
+ if(rs.length&&f.cells.length*G.R*G.R<9&&inferRoomUse(roomShape(rs))!=='Closet')return [];
+ return rs
+}
+function makeRooms(rs){
+ const n=M.rooms.filter(r=>!r.porch).length+1,rm={id:uid('r'),name:`Room ${n}`,...roomShape(rs)};
+ classifyRoom(rm);M.rooms.push(rm);return[rm]
+}
 
 /* rooms follow their walls: a room keeps the point it was made from, and when walls or separation lines change it is filled again from there.
    Older rooms that already match the space their walls close off join in the first time they are checked */
@@ -981,7 +1019,7 @@ function refitRooms(repair=null){const sig=JSON.stringify([curLv,M.walls.map(w=>
  for(const r of rooms.sort((a,b)=>rmArea(b)-rmArea(a))){if(!r.seed&&RFCHK.has(r))continue;RFCHK.add(r);
   const tries=[];if(r.seed)tries.push(r.seed);for(const q of RRECTS(r)){tries.push({x:q.x+q.w/2,y:q.y+q.h/2});for(const fx of[.25,.75])for(const fy of[.25,.75])tries.push({x:q.x+q.w*fx,y:q.y+q.h*fy})}
   let k=-1,sd=null;for(const t of tries){const c=cellOf(t);if(c>=0&&!G.B[c]){k=c;sd=t;break}}if(k<0)continue;
-  const f=floodCells(G,k%G.nx,Math.floor(k/G.nx),new Uint8Array(G.nx*G.ny));if(f.leak||f.cells.length*G.R*G.R<9)continue;const rs=roomsForCells(G,f.cells);if(!rs.length)continue;
+  const f=floodCells(G,k%G.nx,Math.floor(k/G.nx),new Uint8Array(G.nx*G.ny));const rs=roomCells(G,f);if(!rs.length)continue;
   const tot=rs.reduce((t,q)=>t+ar(q),0),others=M.rooms.filter(o=>o!==r&&!o.porch),cov=rs.reduce((t,q)=>t+others.reduce((u,o)=>u+RRECTS(o).reduce((v,b)=>v+ov(q,b),0),0),0);
   if(cov>tot*.15){if(r.seed&&!repair)clash=r;continue}
   if(repair){
@@ -1001,7 +1039,7 @@ function rmAreaM(r){return NETA()&&!r.porch?netRects(r).reduce((t,q)=>t+q.w*q.h,
 function rmSize(r){if(!NETA()||r.porch)return{w:r.w,h:r.h};const q=netRects(r)[0];return{w:q.w,h:q.h}}
 /* every closed-off space with no room in it yet (seed null), or just the one around a point */
 function detectRooms(seed){const G=wallGrid();if(!G)return[];const seen=new Uint8Array(G.nx*G.ny),made=[];
- const one=(i,j)=>{const f=floodCells(G,i,j,seen);if(f.leak||f.cells.length*G.R*G.R<9)return null;const rs=roomsForCells(G,f.cells);if(!rs.length)return null;
+ const one=(i,j)=>{const f=floodCells(G,i,j,seen),rs=roomCells(G,f);if(!rs.length)return null;
   /* a space that already has a room over most of it is left alone */const area=rs.reduce((t,r)=>t+(r.x1-r.x0)*(r.y1-r.y0),0);let cov=0;for(const r of rs)for(const q of M.rooms.flatMap(x=>x.porch?[]:RRECTS(x))){const ox=Math.min(r.x1,q.x+q.w)-Math.max(r.x0,q.x),oy=Math.min(r.y1,q.y+q.h)-Math.max(r.y0,q.y);if(ox>0&&oy>0)cov+=ox*oy}if(cov>area*.5)return 'has';return rs};
  if(seed){const i=Math.floor((seed.x-G.x0)/G.R),j=Math.floor((seed.y-G.y0)/G.R);if(i<0||j<0||i>=G.nx||j>=G.ny||G.B[i+j*G.nx])return null;return one(i,j)}
  for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){const k=i+j*G.nx;if(G.B[k]||seen[k])continue;const rs=one(i,j);if(rs&&rs!=='has')made.push(...makeRooms(rs))}return made}
@@ -8665,7 +8703,14 @@ function viewFast(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform&&!(
  w.setAttribute('transform',M2);const eff=view.s<9?Math.max(.6,view.s/9):view.s>22?Math.min(1.25,view.s/22):1;const ik=(eff/k).toFixed(4);if(w.__ik!==ik){w.__ik=ik;w.style.setProperty('--ik',ik)}
  for(const pt of svg.querySelectorAll('pattern#gf,pattern#gm'))pt.setAttribute('patternTransform',M2);
  w.dataset.lod=view.s<11&&!M.viewSettings?.[planKey()]?.detail?'lo':'hi';
- for(const l of w.querySelectorAll('g.rlab')){const W=+l.dataset.lw*view.s,H=+l.dataset.lh*view.s;l.style.display=W<44||H<26?'none':'';const z=l.querySelector('[data-sz]');if(z)z.style.display=W>96&&H>44?'':'none'}
+ for(const l of w.querySelectorAll('g.rlab')){
+  const W=+l.dataset.lw*view.s,H=+l.dataset.lh*view.s,closet=l.hasAttribute('data-closet');
+  l.style.display=W<(closet?31:44)||H<(closet?22:26)?'none':'';
+  const z=l.querySelector('[data-sz]'),details=z&&W>96&&H>44;
+  if(z)z.style.display=details?'':'none';
+  const label=l.firstElementChild;label.setAttribute('dy',details?'0':'6');
+  if(closet){const name=W<60*eff?'CL.':'Closet';if(label.textContent!==name)label.textContent=name}
+ }
  if(!(window.SV&&SV.kind==='elev')){const z=$('#zval');if(z)z.textContent=Math.round(view.s/14*100)+'%'}}
 const panFast=viewFast;
 /* trackpad panning slides the canvas as one layer, then settles once the gesture pauses */
@@ -8846,11 +8891,14 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    const r=ltDims(l).W/2;
    if(Math.abs(l.x-cx)<r+40/s&&Math.abs(l.y-cy)<r+20/s)cy=l.y+r+20/s
   }
-  const RT=drawingOptions(planKey()).roomTag;if(RT==='off')continue;const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<44||hpx<26))continue;const big=PR?wpx>96:true;
+  let RT=drawingOptions(planKey()).roomTag;if(RT==='off')continue;
+  if(rm.tagDetail==='name'||(!rm.tagDetail&&!rm.porch&&(rm.roomUse==='Hall'||rm.roomUse==='Closet'||rmArea(rm)<=40)))RT='name';
+  const closet=rm.roomUse==='Closet'&&rm.name==='Closet';
+  const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<(closet?31:44)||hpx<(closet?22:26)))continue;const big=PR?wpx>96:true;
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
-   const nm=esc(rm.name.toUpperCase()),clg=LVL()[curLv]&&LVL()[curLv].h||M.wallH;g+=`<text x="${N(c.x)}" y="${N(c.y-(big?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
+   const nm=closet&&wpx<60?'CL.':esc(rm.name.toUpperCase()),clg=LVL()[curLv]&&LVL()[curLv].h||M.wallH;g+=`<text x="${N(c.x)}" y="${N(c.y-(big&&RT!=='name'&&hpx>40?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
    if(RT!=='name'&&big&&hpx>40)g+=`<text x="${N(c.x)}" y="${N(c.y+12)}" text-anchor="middle" font-size="9.5" fill="#111214">${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='vault'?'VAULTED':`${fmt(clg).replace(/ /g,'')} CLG`}</text>`;continue}
-  g+=`<g class="rlab" data-room="${rm.id}" data-lw="${rw}" data-lh="${rh}"><text x="${N(c.x)}" y="${N(c.y-(big?2:-3))}" text-anchor="middle" font-size="${big?13.5:11.5}" font-weight="500" letter-spacing="-.01em" fill="#16171a" pointer-events="none">${esc(rm.name)}</text>`;
+  g+=`<g class="rlab" ${closet?'data-closet=""':''} data-room="${rm.id}" data-lw="${rw}" data-lh="${rh}"><text x="${N(c.x)}" y="${N(c.y-(big?2:-3))}" text-anchor="middle" font-size="${big?13.5:11.5}" font-weight="500" letter-spacing="-.01em" fill="#16171a" pointer-events="none">${esc(rm.name)}</text>`;
   if(RT!=='name'&&big)g+=`<text data-sz="1" x="${N(c.x)}" y="${N(c.y+14)}" text-anchor="middle" font-size="10.5" font-family="Geist Mono,ui-monospace,monospace" fill="#7a7d83" pointer-events="none">${RT==='area'||(rm.ext&&rm.ext.length)?`${Math.round(roomArea(rm,DA0))} sq ft`:`${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():(()=>{const z=rmSize(rm);return`${fs(z.w)} × ${fs(z.h)}`})()}${DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:''}`}</text>`;g+='</g>'}
  // overall dims
  g+=notesSVG();if(!planSession().only&&(tool==='select'||tool==='roof'||curTab()==='roof'))g+=bareSVG();
@@ -11942,6 +11990,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const floor=roomFloor(r);
   insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
+  <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>
+  <div class="f"><label>Plan label</label>${segHTML('rtagdetail',[['auto','Automatic'],['name','Name only'],['view','Use view settings']],r.tagDetail||'auto')}</div>
   <div class="f2"><div class="f"><label>Area</label><span class="val">${fmtA(roomArea(r))}${dormerAreas()[r.id]?' with the dormer':''}</span></div><div class="f"><label>Measured to</label>${segHTML('rmeas',[['net','Inside faces'],['gross','Wall centers']],M.areaMode||'net')}</div></div>
   ${roomFloorHTML(r,floor)}
   <div class="f"><label>Ceiling shape</label>${segHTML('rceil',[['flat',`Flat at ${fs(M.wallH)}`],['vault','Vaulted, follows the roof']],r.ceil==='vault'?'vault':'flat')}</div>
@@ -11963,6 +12013,11 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#lroof'))$('#lroof').onclick=()=>{const b=snapshot();for(const q of lowRoofsOver(r))q.onLv=curLv;commit(b);toast('The roof now sits on the walls up here')};
   if($('#kwadd'))$('#kwadd').onclick=()=>{const h=parseLen($('#kwh').value);if(!(h>=2&&h<=8)){toast("Knee walls run 2' to 8'");return}const b=snapshot(),n=addKneeWalls(r,h);if(n){commit(b);toast(`${n} knee wall${n>1?'s':''} added at ${fmt(h)}`)}else toast('No sloped roof comes down that low over this room')};
   bindRoomFloor(r);
+  bindSeg('ruse',v=>{
+   if(r.name===r.roomUse||/^Room( \d+)?$/.test(r.name))r.name=v;
+   r.roomUse=v
+  });
+  bindSeg('rtagdetail',v=>{if(v==='auto')delete r.tagDetail;else r.tagDetail=v});
   $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});bindSeg('rflr',v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});bindSeg('rbase',v=>{if(v)r.base=v;else delete r.base});bindSeg('rcrown',v=>{if(v)r.crown=v;else delete r.crown});
   if($('#rtrimall'))$('#rtrimall').onclick=()=>{TRIMUI=!TRIMUI;renderInsp()};if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindTrimPanel();bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
@@ -16627,7 +16682,12 @@ function runAct(a,source){
  if(a==='sched'){scheduleOpen();return}
  if(a==='sheets'){sheetsOpen(false);return}
  if(a==='pdf'){sheetsOpen(true);return}
- if(a==='detect'){const b=snapshot(),made=detectRooms(null);if(!made.length){toast(M.walls.length?'Every space the walls close off already has a room':'Draw some walls first');return}sel={kind:'room',id:made[made.length-1].id};commit(b);toast(made.length===1?'1 room added':made.length+' rooms added');return}
+ if(a==='detect'){
+  const b=snapshot(),updated=M.rooms.filter(classifyRoom),made=detectRooms(null);
+  if(!made.length&&!updated.length){toast(M.walls.length?'Every space the walls close off already has a room':'Draw some walls first');return}
+  sel={kind:'room',id:(made.at(-1)||updated.at(-1)).id};commit(b);
+  toast([made.length&&`${made.length} room${made.length===1?'':'s'} added`,updated.length&&`${updated.length} room${updated.length===1?'':'s'} labeled`].filter(Boolean).join(' · '));return
+ }
  if(a==='fdn'){enterFdn();return}
  if(a[0]==='v'&&a.length>1&&['v3d','vfront','vright','vrear','vleft'].includes(a)){const v=a.slice(1);if(v==='3d'){elevLeave();setMode('3d')}else elevOpen(v);return}
  if(a==='cut'){$('#cutbtn').click();return}
