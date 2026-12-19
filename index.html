@@ -2471,7 +2471,7 @@ function followStacked(){
  const same=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<1e-4;
  let ends;
  for(let i=1;i<LVL().length;i++){
-  const lower=levelArr(i-1,'walls'),upper=levelArr(i,'walls');
+  const lower=levelArr(i-1,'walls'),upper=levelArr(i,'walls'),runs=[];
   for(const w of upper){
    if(!w.on)continue;
    const o=lower.find(x=>x.id===w.on.id);
@@ -2490,8 +2490,11 @@ function followStacked(){
     });
     if(pinned){delete w.on;continue}
    }
+   const x=o.a.x-w.a.x,y=o.a.y-w.a.y;
+   runs.push({w:{...w},x:Math.abs(o.b.x-w.b.x-x)<EPS?x:0,y:Math.abs(o.b.y-w.b.y-y)<EPS?y:0});
    w.a={...o.a};w.b={...o.b};w.on.a={...o.a};w.on.b={...o.b}
   }
+  carryWallItems(runs,null,i)
  }
 }
 function borrowedWall(w,li){if(li<1||!isExtW(w))return false;const lw=(LVL()[li-1]&&LVL()[li-1].walls)||[],u=dir(w),L=len(w),iv=[];
@@ -3912,8 +3915,39 @@ function wallBay(w){
   if(roof)return {left,right,parts,bay,roof}
  }
 }
-// Match against the original wall runs. A porch travels as a unit even
-// when the wall was split or more than one side of a wrap was selected.
+// Match against the original wall faces, before translation. The back
+// midpoint owns the attachment even when a long item spans several splits.
+function carryWallItems(runs,carried,li=curLv){
+ if(!runs.length)return;
+ const move=(item,back,n)=>{
+  for(const {w,x,y} of runs){
+   const u=dir(w);
+   if(Math.abs(n.x*u.x+n.y*u.y)>EPS)continue;
+   const dx=back.x-w.a.x,dy=back.y-w.a.y,s=dx*u.x+dy*u.y;
+   if(s<-EPS||s>len(w)+EPS||Math.abs(dx*n.x+dy*n.y-w.t/2)>.001)continue;
+   item.x+=x;item.y+=y;carried?.add(item.id);return
+  }
+ };
+ for(const f of levelArr(li,'fix')){
+  if(f.kind==='freetub')continue;
+  const {P,f:n}=fixFrame(f);move(f,P(0,0),n)
+ }
+ for(const c of levelArr(li,'cabs')){
+  if(!isU(c)||c.free||c.grp)continue;
+  move(c,c,cuG(c).n)
+ }
+ for(const f of levelArr(li,'furn')){
+  if(!wallFurniture(f.kind))continue;
+  const n=FIXF[(((f.rot||0)/90)%4+4)%4];
+  if(n)move(f,{x:f.x-n.x*f.d/2,y:f.y-n.y*f.d/2},n)
+ }
+}
+function carryWallAttachments(runs,roofs,carried){
+ carryWallItems(runs,carried);
+ carryPorches(runs,roofs)
+}
+// A porch travels as a unit even when the wall was split or more
+// than one side of a wrap was selected.
 function carryPorches(runs,roofs=new Set()){
  if(!runs.length)return;
  for(const main of M.rooms){
@@ -3953,7 +3987,7 @@ function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return
  const hits=p=>onLine(p)&&sOf(p)>=lo-EPS&&sOf(p)<=hi+EPS,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d});
  if(projection)for(const part of projection.parts)chain.add(part);
  const movedIds=new Set([...chain].map(w=>w.id));
- carryPorches([...chain].map(w=>({w,x:n.x*d,y:n.y*d})));
+ carryWallAttachments([...chain].map(w=>({w,x:n.x*d,y:n.y*d})));
  const keep=M.openings.filter(o=>!chain.has(W(o.wallId))).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean);
  for(const x of M.walls){if(chain.has(x)){x.a=sh(x.a);x.b=sh(x.b);continue}for(const k of['a','b'])if(hits(x[k]))x[k]=sh(x[k])}
  {const gone=new Set(M.walls.filter(x=>!chain.has(x)&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
@@ -3974,7 +4008,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},B0={...w.b},L0=len(w),t=w.t,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d}),at=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<EPS;
  const onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
  const mid={x:(A0.x+B0.x)/2,y:(A0.y+B0.y)/2},pr={x:mid.x+n.x*Math.sign(d)*.6,y:mid.y+n.y*Math.sign(d)*.6},outward=!M.rooms.some(r=>pr.x>r.x&&pr.x<r.x+r.w&&pr.y>r.y&&pr.y<r.y+r.h);
- carryPorches([{w,x:n.x*d,y:n.y*d}]);
+ carryWallAttachments([{w,x:n.x*d,y:n.y*d}]);
  const keep=M.openings.filter(o=>o.wallId!==w.id).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean),touched=[],add=[];
  for(const P of[A0,B0]){const att=[];for(const x of M.walls)if(x!==w)for(const k of['a','b'])if(at(x[k],P))att.push({x,k});
   if(att.some(({x})=>par(x)&&onLine(x.a)&&onLine(x.b)))add.push({id:uid('w'),a:{...P},b:sh(P),t,type:w.type});else for(const{x,k}of att){x[k]=sh(P);touched.push(x)}}
@@ -15078,9 +15112,10 @@ const FURNDEF={
 let furnKind='queen',furnRot=0,furnGhost=null;
 var CLIPB=null,PASTE=null,MOD=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'⌘':'Ctrl+';
 function furnFrame(f){const r=(f.rot||0)*Math.PI/180,c=Math.cos(r),sn=Math.sin(r);return(lx,ly)=>({x:f.x+lx*c-ly*sn,y:f.y+lx*sn+ly*c})}
+function wallFurniture(kind){return kind!=='rug'&&!kind.startsWith('dine')&&kind!=='round4'&&kind!=='coffee'}
 function furnPlace(kind,p,rot){const D=FURNDEF[kind];const r=rot||0,sw=r%180!==0,W=sw?D.d:D.w,H=sw?D.w:D.d;let x=Math.round(p.x*12)/12,y=Math.round(p.y*12)/12;
  // against a wall when it is close: the back of the piece goes to the room's edge (half the wall in)
- const rm=roomAtPt(p);if(rm&&kind!=='rug'&&!kind.startsWith('dine')&&kind!=='round4'&&kind!=='coffee'){const back={0:'n',90:'e',180:'s',270:'w'}[((r%360)+360)%360],h=edgeHalf(rm,back),sn=.9;
+ const rm=roomAtPt(p);if(rm&&wallFurniture(kind)){const back={0:'n',90:'e',180:'s',270:'w'}[((r%360)+360)%360],h=edgeHalf(rm,back),sn=.9;
   if(back==='n'&&p.y-(rm.y+h)-H/2<sn)y=rm.y+h+H/2;if(back==='s'&&rm.y+rm.h-h-p.y-H/2<sn)y=rm.y+rm.h-h-H/2;if(back==='w'&&p.x-(rm.x+h)-W/2<sn)x=rm.x+h+W/2;if(back==='e'&&rm.x+rm.w-h-p.x-W/2<sn)x=rm.x+rm.w-h-W/2}
  return{kind,x,y,rot:r,w:D.w,d:D.d}}
 // the symbol, in feet, centred, with its back toward -y
@@ -15687,7 +15722,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   }
   return true
  }
- carryPorches(porchRunsMoved,roofs);
+ carryWallAttachments(porchRunsMoved,roofs,carried);
  for(const r of M.rooms.flatMap(RRECTS))if(!r.porch&&!follow(r,false))return 'That would make a room too small';
  for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){
   const {x0,y0,x1,y1}=r;
@@ -15756,7 +15791,7 @@ function moveLevelItems(items,dx,dy,roofs){
  let moved=!!walls.size;
  for(const {kind,id} of items){
   const o=moveObjects[kind]?.(id);if(!o)return 'An item is no longer available';
-  if(kind==='wall')continue;
+  if(kind==='wall'||carried.has(id))continue;
   if(kind==='opening'||kind==='light'&&!ceilingLight(o)){
    if(carried.has(o.wallId)||o.wallId?.startsWith('gable:')&&roofs.has(o.wallId.slice(6).split('|')[0]))continue;
    const w=W(o.wallId),u=dir(w),ds=dx*u.x+dy*u.y;
