@@ -228,10 +228,11 @@ const {chromium}=require('playwright')
     const ray=new THREE.Raycaster(new THREE.Vector3(x,y,z),new THREE.Vector3(dx,0,dz),0,1);
     return ray.intersectObject(R3.group,true).some(h=>h.object.isMesh&&h.object.userData.tag?.id===id)
    };
-   return [hit(8.4,9.5,12.8,0,-1,front.id),hit(7.2,9.5,11.5,1,0,wing.id),
-    hit(6.8,9.35,11.5,0,-1,wing.id)]
+   const brick=M.walls.find(w=>w.type==='wt-brick');
+   return [hit(8.4,9.5,12.8,0,-1,front.id),hit(7.2,9.5,11.5,1,0,front.id),
+    hit(6.8,9.35,11.5,0,-1,front.id),hit(.1,9.99,20.7,0,-1,brick.id)]
   })()`)
-  assert.deepEqual(joint,[true,true,true])
+  assert.deepEqual(joint,[true,true,true,true])
   // The walls stop short, but the roof surfaces cross. Either pick order
   // should add a valley without replacing either primary connection.
   for(const mode of ['swept','broken'])for(const reverse of [false,true]){
@@ -249,6 +250,13 @@ const {chromium}=require('playwright')
      upper.join===main.id,wing.join===host.id,
      wing.joins2.some(j=>j.id===main.id),roofFaces(upper).B.sweepValley==='x0',
      seats().every((h,i)=>Math.abs(h-before[i])<.001)];
+    const front=M.walls.find(w=>w.a.y===12&&w.b.y===12);
+    R3.group.updateMatrixWorld(true);
+    for(const x of [6.8,7.69,7.71,8.4]){
+     const ray=new THREE.Raycaster(new THREE.Vector3(x,9.5,12.8),new THREE.Vector3(0,0,-1));
+     const face=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag?.id===front.id);
+     checks.push(Math.abs(face?.point.z-(12+front.t/2))<.001)
+    }
     for(const y of [10.5,11.5,12.15]){
      let a=-8,b=7;
      for(let i=0;i<20;i++){
@@ -262,7 +270,7 @@ const {chromium}=require('playwright')
     checks.push(!roofFaces(upper).B.sweepValley&&!roofFaceAt(5,11.5,upper.id));
     return checks
    })()`)
-   assert.deepEqual(result,Array(11).fill(true))
+   assert.deepEqual(result,Array(15).fill(true))
   }
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')

@@ -12950,7 +12950,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       higherEaves.set(id,[eave.r]);
       const axis=p.low[0],corner=Math.min(p.sg*a[axis],p.sg*b[axis])*p.sg;
       if(Math.abs(corner-eave.r[p.high])<t+.01)
-       sweepSteps.push({r,p,k,corner,host:join.T,upper:eave.r,finish:exWallType(WT(w.type),w).finish})
+       sweepSteps.push({r,p,k,w,host:join.T,upper:eave.r,finish:exWallType(WT(w.type),w).finish})
      }
      if(!sweepReturns.has(id))sweepReturns.set(id,[]);
      sweepReturns.get(id).push(r)
@@ -13053,7 +13053,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const z=returns&&!CLIP&&!vNow()?null:ruF(x,y,min,inF);
    if(returns){
     const cap=roofUnder(x,y,0,returns);
-    if(cap!=null)return Math.min(z==null?H:z+topOffset,cap)
+    // The prism subtracts clearance from a roof underside. A wall
+    // ending at the plate below the gable needs its full height.
+    if(cap!=null&&(z!=null||cap<H+.02))return z==null?cap:Math.min(z+topOffset,cap)
    }
    return z==null?z:z+topOffset
   };
@@ -13269,6 +13271,16 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
    runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;
+  if(higherEaves.has(w.id))for(const step of sweepSteps)if(step.w===w){
+   // Use the actual finished endpoint after miters and T joints.
+   const {p,k}=step,sign=k[1]==='1'?1:-1;
+   const front=w.a[k[0]]+sign*w.t/2,axis=p.low[0];
+   const ends=S.filter(v=>Math.abs(v[k[0]]-front)<.001);
+   if(ends.length){
+    step.front=front;
+    step.corner=p.sg*Math.min(...ends.map(v=>p.sg*v[axis]))
+   }
+  }
   if(LI===0&&WF&&H>H0+.001)raisedWalls.push({poly:S,z:H});
   if(LI>0&&WF&&!GHOSTW&&J[w.id].some(end=>end.k==='miter'))
    upperCorners.push({li:LI,poly:S,z:lvZ(LI)+H,u})
@@ -13926,8 +13938,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   TAG=null}
  // Below the valley, the lower sweep stops at the host eave. Close
  // that exposed edge and turn the siding back to the taller wall.
- if(!cutaway||elev)for(const {r,p,k,corner,host,upper,finish} of sweepSteps){
-  const sign=k[1]==='1'?1:-1,front=upper[k];
+ if(!cutaway||elev)for(const {r,p,k,w,corner,front,host,upper,finish} of sweepSteps){
+  if(corner==null)continue;
+  const sign=k[1]==='1'?1:-1;
   const joined=roofFaces(upper).B.sweepValley===p.high;
   const edge=joined?front:roofFaces(host).B.E[k];
   if(!joined&&sign*(front-edge)<=0)continue;
@@ -13956,7 +13969,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   };
   panel(false,p.start,corner);if(!joined)panel(true,edge,front);
   if(!V.length)continue;
-  TAG={kind:'roof',id:r.id,rid:r.id};
+  TAG={kind:'wall',id:w.id};
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
