@@ -272,6 +272,28 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,Array(15).fill(true))
   }
+  // A higher crossing gable folds down at the receiving roof's pitch.
+  const hips=await run(`(()=>{
+   const checks=[]
+   for(const axis of ['x','y'])for(const sign of [-1,1]){
+    M=blankModel();curLv=0;M.wallH=10;ensureTypes()
+    const xy=(u,v)=>axis==='x'?[u,v]:[v,u]
+    const make=(u0,u1,v0,v1,ridge,pitch)=>Object.assign(addRoofRect(...xy(u0,v0),...xy(u1,v1),'gable'),{ridge,pitch,ov:1,th:.75})
+    const host=make(-10,10,-24,24,axis==='x'?'y':'x',9)
+    const wing=make(sign>0?10:-26,sign>0?26:-10,-9,9,axis,12)
+    wing.join=host.id;changed()
+    const at=(u,r=wing)=>roofFaceAt(...xy(sign*u,.1),r.id)?.h
+    const near=(a,b)=>Math.abs(a-b)<.001
+    checks.push(near(at(.5),18.625),near(at(1.5),19.375),near(at(3),19.65),
+     at(-.2)==null,near(at(-.2,host),18.1))
+    for(const pitch of [10.8,12]){
+     host.pitch=pitch;changed()
+     checks.push(!roofFaces(wing).B.joinHips?.length)
+    }
+   }
+   return checks
+  })()`)
+  assert.deepEqual(hips,Array(28).fill(true))
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

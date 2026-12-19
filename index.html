@@ -1870,8 +1870,45 @@ function bindExtension(r){
   }
  }
 }
+// Continue the far slope of a receiving gable up over a taller
+// crossing ridge. Keep the bearing footprint and both ridge heights.
+function joinedGableHips(r,B){
+ const hips=[];
+ if(r.type!=='gable'||r.porchOf)return hips;
+ for(const {T,side,atEnd,fit,leg} of B.Ts){
+  if(atEnd||fit||leg||T.type!=='gable'||T.outline||!endSides(B).includes(side))continue;
+  const H=roofBase(T);
+  if(H.alongX===B.alongX)continue;
+  const peak=(roof,base)=>gableQs(roof,base,false).map(q=>({q,z:gableTop(roof,base,q)}))
+   .reduce((a,b)=>a.z>b.z?a:b);
+  const host=peak(T,H),wing=peak(r,B);
+  if(wing.z<=host.z+.001)continue;
+  const axis=side[0],across=axis==='x'?'y':'x',sg=side[1]==='0'?1:-1;
+  const pitch=(host.z-gableTop(T,H,host.q-sg*.01))/.01;
+  if(!(pitch>.001))continue;
+  const tip=host.q+sg*(wing.z-host.z)/pitch;
+  if(sg*(B.E[oppositeRoofSide(side)]-tip)<=0||sg*(B.F[side]-host.q)<-.001)continue;
+  if(wing.q<H.F[across+'0']||wing.q>H.F[across+'1'])continue;
+  B.E[side]=host.q;
+  if(T===B.T)B.continues=T;
+  hips.push({a:axis==='x'?sg*pitch:0,b:axis==='y'?sg*pitch:0,c:host.z-sg*pitch*host.q})
+ }
+ return hips
+}
 function roofFacesRaw(r){
  const raw=roofEnvelope(r);
+ for(const hip of raw.B.joinHips||[]){
+  const out=[];
+  for(const f of raw.faces){
+   const plane=plane3(f[0],f[1],f[2]);
+   if(!plane){out.push(f);continue}
+   const a=plane.a-hip.a,b=plane.b-hip.b,c=plane.c-hip.c;
+   const keep=clipPoly(f,a,b,c),cap=clipPoly(f,-a,-b,-c);
+   if(parea(keep)>1e-7)out.push(keep);
+   if(parea(cap)>1e-7)out.push(cap.map(([x,y])=>[x,y,hip.a*x+hip.b*y+hip.c]))
+  }
+  raw.faces=out
+ }
  if(!r.outline||r.wrapL)return raw;
  const E=raw.B.E,ring=roofOutline(r,E);
  Object.defineProperty(E,'outline',{value:ring});
@@ -1881,6 +1918,7 @@ function roofFacesRaw(r){
 }
 
 function roofEnvelope(r){const B=roofBase(r);
+ if(r.type==='gable'&&B.Ts.length)B.joinHips=joinedGableHips(r,B);
  if(r.connection){const P=extensionProfile(r,B);if(P?.active)return extensionFaces(B,P)}
  const {E,alongX,ye,yr,side}=B,o=[],hip=r.type==='hip';
  /* a wraparound porch roof: one roof over an L. Every slope of both legs (each run's slope and any hipped ends) is a plane, and everywhere the roof is the lowest of them, so the legs always meet in clean hips whatever the depth, length or style. Each leg draws the pieces that belong to its own slopes. */
@@ -13996,7 +14034,15 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // separate for editing and keeping real valleys distinct at low pitches.
   if(B.continues){
    const parent=exRoof(B.continues).value;
-   if(finish.pattern===parent.pattern&&finish.color===parent.color)TAG.inkRoof=B.continues.id
+   if(finish.pattern===parent.pattern&&finish.color===parent.color){
+    TAG.inkRoof=B.continues.id;
+    // A swept extension shares the same linework as its hipped parent.
+    const parentBase=roofFaces(B.continues).B;
+    if(parentBase.joinHips?.length&&parentBase.continues){
+     const next=exRoof(parentBase.continues).value;
+     if(next.pattern===finish.pattern&&next.color===finish.color)TAG.inkRoof=parentBase.continues.id
+    }
+   }
   }
   roofSkin(V,faces,B.E,finish,sweptHip(r)||B.extension?.swept);
   /* inside the house the roof's underside is a painted drywall ceiling, not roofing: a liner just under the slab, within the outside walls (the eave's soffit covers the rest) */
