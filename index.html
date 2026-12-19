@@ -2180,7 +2180,7 @@ const EX_CATALOG={
  parged:[['Natural','#b9b6b0'],['Lime white','#edeae3'],['Driftwood','#998d7f'],['Graphite','#646568']],
  paint:[['Porcelain','#f1f2f3'],['Alabaster','#e8e6df'],['Fog','#d8dbd8'],['Ink','#303332']],
  trim:[['Warm white','#f9f7f1'],['Linen','#e6e4dc'],['Putty','#c5bdad'],['Sage','#868f80'],['Bronze','#554b40'],['Iron','#303332']],
- frame:[['Match trim','#f9f7f1','paint'],['Dark oak','#715340','wood'],['Charcoal','#292c32','black']]
+ frame:[['Match trim','#f9f7f1','paint'],['Dark oak','#715340','wood'],['Weathered olive','#625f48','olive'],['Charcoal','#292c32','black']]
 };
 const EX_MORTARS=[['Natural',''],['Warm white','#e9e1d3'],['Sand','#cfb999'],['Cool gray','#aaa9a5'],['Charcoal','#544f4c']];
 // Shutters have their own project setting but share saved paints with My Materials.
@@ -2270,7 +2270,7 @@ function exDeck(p){
  })
 }
 function exFrame(p){
- const list=exteriorOptions('frame'),style=p.brStyle==='steel'?'black':p.brStyle==='timber'?'wood':'paint';
+ const list=exteriorOptions('frame'),style=p.brStyle==='steel'?'black':p.brStyle==='timber'?'wood':archedBracket(p.brStyle)?'olive':'paint';
  return exChoice('frame:'+p.id,'frame','These brackets',list.find(x=>x.pattern===style),list.find(x=>x.pattern===p.brFinish),
   v=>{for(const r of porchGroup(p))r.brFinish=v?.pattern||'auto'},'Bracket style')
 }
@@ -3286,12 +3286,13 @@ function placeVent(pl){
   const before=snapshot(),id=uid('gv');
   GV().push({...v,id});sel={kind:'gvent',id};commit(before);setTool('select')
 }
-const bracketStyles=[['curve','Curved wood'],['classic','Traditional scroll'],['timber','Straight timber'],['steel','Slim steel']];
+const bracketStyles=[['curve','Curved wood'],['arch','Arched timber'],['twin','Twin arch'],['cove','Solid cove corbel'],['classic','Traditional scroll'],['timber','Straight timber'],['steel','Slim steel']];
+const archedBracket=style=>['arch','twin','cove'].includes(style);
 function bracketLayout(r,hs=porchHouseSide(r)){
  if(r.support!=='brackets'||!hs||r.roof==='none')return [];
  const axis=hs[0],along=axis==='x'?'y':'x',sign=hs[1]==='0'?1:-1,
   width=axis==='x'?r.h:r.w,depth=axis==='x'?r.w:r.h,base=r[axis]+(sign<0?depth:0),
-  style=r.brStyle||'curve',size=r.brSize||(style==='steel'?1.5/12:style==='timber'?5/12:4/12),
+  style=r.brStyle||'curve',size=r.brSize||(style==='steel'?1.5/12:style==='timber'?5/12:archedBracket(style)?(style==='twin'?7:6)/12:4/12),
   inset=Math.min(width/2-size,Math.max(size*.65,r.brInset??.5)),items=[];
  // Anchor to the actual siding plane, keeping the mounting plates clear of openings.
  const spans=[];
@@ -3315,7 +3316,7 @@ function bracketLayout(r,hs=porchHouseSide(r)){
    if(!best||dist<best.dist)best={v,dist,face:s.face}
   }
   if(!best)continue;
-  const reach=depth-(best.face-base)*sign-.12,drop=r.brDrop||Math.min(3.5,Math.max(1.75,reach*.9));
+  const reach=depth-(best.face-base)*sign-.12,drop=r.brDrop||(archedBracket(style)?Math.min(4.5,Math.max(2,reach*1.16)):Math.min(3.5,Math.max(1.75,reach*.9)));
   const at=d=>({[axis]:best.face+sign*d,[along]:best.v});
   items.push({at,reach,drop,size,style,angle:-Math.atan2(axis==='y'?sign:0,axis==='x'?sign:0)})
  }
@@ -3338,7 +3339,34 @@ function drawPorchBracket(q,top,mat,add){
   h=Math.min(s,D*.24,L*.21),foot=steel?.07:h*.68,p=at(0);
  const put=(g)=>add(g,mat,p.x,top,p.y,angle,true,'trim');
  const block=(x,y,w,d,b)=>{const g=new THREE.BoxGeometry(w,d,b);g.translate(x,y,0);put(g)};
- const solid=(shape,b)=>{const g=new THREE.ExtrudeGeometry(shape,{depth:b,bevelEnabled:false,curveSegments:22});g.translate(0,0,-b/2);put(g)};
+ const solid=(shape,b,offset=0)=>{const g=new THREE.ExtrudeGeometry(shape,{depth:b,bevelEnabled:false,curveSegments:22});g.translate(0,0,offset-b/2);put(g)};
+ if(archedBracket(style)){
+  if(h<=0)return;
+  // Round the exposed ends of the arm and plate. Leave a small reveal
+  // on either side of the brace so the three timbers read separately.
+  const f=h*.92,arm=new THREE.Shape(),plate=new THREE.Shape();
+  arm.moveTo(0,0);arm.lineTo(L,0);arm.lineTo(L,-h*.18);
+  arm.quadraticCurveTo(L,-h,L-h*.82,-h);arm.lineTo(0,-h);arm.closePath();solid(arm,s);
+  plate.moveTo(-.012,-h);plate.lineTo(f,-h);plate.lineTo(f,-D+f);
+  plate.quadraticCurveTo(f,-D,-.012,-D);plate.closePath();solid(plate,s);
+  const x=L-h*1.04,y=-D+h*1.06,dx=x-f,dy=-h-y;
+  const brace=new THREE.Shape();
+  if(style==='cove'){
+   brace.moveTo(f,-h);brace.lineTo(f,y);
+   brace.bezierCurveTo(f+dx*.09,y+dy*.68,x-dx*.68,-h-dy*.09,x,-h);
+   brace.closePath();solid(brace,s*.92)
+  }else{
+   const w=Math.min(h*1.17,dx*.38,dy*.38);
+   brace.moveTo(f,y);
+   brace.quadraticCurveTo(f+dx*.32,y+dy*.68,x,-h);
+   brace.lineTo(x-w,-h);
+   brace.quadraticCurveTo(f+(dx-w)*.32,y+w+(dy-w)*.68,f,y+w);
+   brace.closePath();
+   if(style==='twin')for(const side of [-1,1])solid(brace,s*.29,side*s*.3);
+   else solid(brace,s*.88)
+  }
+  return
+ }
  // Horizontal arm, wall plate and an open knee brace in the local side plane.
  block(L/2,-h/2,L,h,s);
  if(steel){
@@ -12888,8 +12916,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(t==null)for(const run of runs)for(let i=0;i<=24;i++){const p=run.P(run.a+(run.b-run.a)*i/24);if(hs&&(hs==='y0'?p.y-rm.y:hs==='y1'?rm.y+rm.h-p.y:hs==='x0'?p.x-rm.x:rm.x+rm.w-p.x)<2)continue;const ru=roofUnder(p.x,p.y,0,mine.length?mine:null);if(ru!=null&&ru>bd+1&&ru<=M.wallH+2.5)t=t==null?ru:Math.min(t,ru)}
   if(t==null)t=M.wallH;
   const rects=runs.map(run=>{const A=run.P(run.a),B2=run.P(run.b),hor=Math.abs(run.uy)<.5,ext=sz/2;return hor?[Math.min(A.x,B2.x)-(run.a<.01?0:ext),Math.max(A.x,B2.x)+(run.b>run.L-.01?0:ext),A.y-sz/2,A.y+sz/2]:[A.x-sz/2,A.x+sz/2,Math.min(A.y,B2.y)-(run.a<.01?0:ext),Math.max(A.y,B2.y)+(run.b>run.L-.01?0:ext)]});
-  const finish=br?exFrame(porchMain(rm)||rm).value.pattern:'paint';
-  const beamMat=finish==='paint'?m.extTrim:mmatC(elev,finish==='wood'?'#715340':'#292c32');
+  const finish=br?exFrame(porchMain(rm)||rm).value:null;
+  const beamMat=!finish||finish.pattern==='paint'?m.extTrim:mmatC(elev,finish.color);
   {
    const bg=beamGeo(rects,bd);if(bg)add(bg,beamMat,0,t-bd,0,0,true,'trim');
    if(br)TAG={kind:'pbracket',id:rm.id};if(br)for(const q of bracketLayout(rm,hs))drawPorchBracket(q,t-bd,beamMat,add)

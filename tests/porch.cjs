@@ -469,6 +469,28 @@ const {chromium}=require('playwright')
   assert.ok(nudged[0]>initial[0])
   assert.equal(nudged[1],initial[1])
   assert.ok(Math.abs(nudged[5]-initial[5]-nudged[0]+initial[0])<1e-6)
+  await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();addRoom(-12,-9,24,18,'Entry')
+   addOpening('door',0,9,3)
+   const p=addPorch(-4,9,8,3.5)
+   Object.assign(p,{roof:'shed',support:'brackets'})
+   sel={kind:'pbracket',id:p.id};changed();changedSel();fit()
+  })()`)
+  for(const style of ['arch','twin','cove','curve']){
+   await page.selectOption('#pbrstyle',style)
+   await pause()
+   const result=await run(`(()=>{
+    const p=M.rooms.find(r=>r.porch),layout=bracketLayout(p)
+    build3dMain()
+    let meshes=0
+    R3.group.traverse(o=>{
+     if(o.isMesh&&o.userData.tag?.kind==='pbracket'&&o.geometry.attributes.position.array.every(Number.isFinite))meshes++
+    })
+    return [p.brStyle,layout.length,layout.every(q=>Math.abs(q.at(0).x)>1.5+q.size/2),
+     porchPosts(p).length,exFrame(p).value.pattern,meshes]
+   })()`)
+   assert.deepEqual(result,[style,2,true,0,style==='curve'?'paint':'olive',style==='twin'?8:6])
+  }
   assert.deepEqual(errors,[])
   console.log('Porch reload, heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}
