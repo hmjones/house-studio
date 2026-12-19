@@ -1351,13 +1351,21 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
  if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=T2.type==='gable'?roofBase(T2):null,ae=!!(T2B&&((j.side[0]==='y')!==T2B.alongX)),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
   // A shed can join a valley along one side and still need its high
   // edge to run up to a second slope. Extend only for a direct join.
+  // A second roof covering the full side of a hip porch replaces that
+  // hip. A partial overlap still needs the exposed part of the end slope.
+  const across=j.side[0]==='x'?'y':'x',near=oppositeRoofSide(j.side);
+  const valley=!!(r.porchOf&&r.type==='hip'&&T&&!r.__low&&!r.__atEnd&&j.leg&&!j.fit&&!r.wrapL&&T2B&&!ae&&
+   !r.ends?.[j.side]&&Math.abs(T2[near]-F[j.side])<=r.ov+T2.ov+.01&&
+   T2B.E[across+'0']<=F[across+'0']+.01&&T2B.E[across+'1']>=F[across+'1']-.01&&
+   Math.abs(RPL(T2)-RPL(r))<1);
   const uphill=uphillJoin(r,j);
+  if(valley)E[j.side]=(j.side[1]==='0'?Math.min:Math.max)(E[j.side],j.side[0]==='x'?tx:ty);
   if(uphill&&!ae&&!shedReachesPlate(r,T2))continue;
   if(uphill){
    const k=j.side,lo=k[1]==='0',ax=k[0],v=ae?gablePlane(T2,T2B,oppositeRoofSide(k)):ax==='x'?tx:ty;
    E[k]=lo?Math.min(E[k],v):Math.max(E[k],v)
   }
-  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg,uphill})}
+  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg&&!valley,valley,uphill})}
  /* an edge against a wall: no slope, no overhang, no trim; the roof runs straight into the wall's face there */
  const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side&&!Ts.some(t=>t.uphill&&t.side===k));
  if(r.type==='gable'&&!r.porchOf&&!T&&!Ts.length){
@@ -1592,7 +1600,7 @@ function sideP(r,s,B){if(r.__atEnd&&r.type==='gable'&&r.matchPitch!==false)retur
  if(porchHip(r)&&r.hipSidePitch!=null&&s[0]!==hipDepthAxis(r,B))return r.hipSidePitch/12;
  if(r.kr&&r.kr[s]){const o=plateOff(r,s);if(o>.01){const half=(B.alongX?B.F.y1-B.F.y0:B.F.x1-B.F.x0)/2;return Math.max(.5/12,B.p-o/half)}}/* keep the ridge: the raised side flattens to meet it */return B.p}
 const DCO={x0:F=>[1,0,-F.x0],x1:F=>[-1,0,F.x1],y0:F=>[0,1,-F.y0],y1:F=>[0,-1,F.y1]};
-function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s))/* an eave against a wall has no slope */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
+function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s)&&!B.Ts?.some(t=>t.valley&&t.side===s))/* no end slope against a wall or full valley */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
  for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
  const seam=porchHipSeams.get(r);
  if(seam?.turn)pl.push({s:seam.k,p:B.p,d:DCO[seam.k](seam.parent),o:0});
@@ -1915,7 +1923,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
   }/* only under the wing's own footprint: out under its rake or eave overhang the roof below carries on, so no strip of wall shows beneath the overhang */const F={...x.raw.B.F};
    // Include the connecting span in the cut, up to the valley itself.
    let passage=false;
-   for(const t of x.raw.B.Ts)if(t.T===r&&(passageEdge(x.w,t)||uphillJoin(x.w,t))){
+   for(const t of x.raw.B.Ts)if(t.T===r&&(t.valley||passageEdge(x.w,t)||uphillJoin(x.w,t))){
     F[t.side]=x.raw.B.E[t.side];passage=true;
     (raw.B.passageCuts??=[]).push(x.w.id)
    }

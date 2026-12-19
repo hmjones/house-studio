@@ -147,6 +147,30 @@ const {chromium}=require('playwright')
    assert.ok(Math.abs(lower-wall)<1e-6)
    assert.ok(Math.abs(trim-wall)<1e-6)
   }
+  // A hip porch between two gables needs a continuous front plane up to
+  // both valleys. Test each handedness, then shorten and detach the wing.
+  for(const sign of [-1,1]){
+   const result=await run(`(()=>{
+    M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+    const sign=${sign},side=sign<0?'x0':'x1',free=oppositeRoofSide(side);
+    const gable=(a,b,c,d,ridge,pitch)=>Object.assign(addRoofRect(a,b,c,d,'gable'),{ridge,pitch,ov:1,th:.75,join:null});
+    const wing=gable(sign<0?-34:12,-24,sign<0?-12:34,18,'y',14);
+    const host=gable(-12,-10,12,10,'x',12);
+    const p=addPorch(-12,-20,24,10);p.roof='hip';p.pitch=4;
+    const r=Object.assign(addRoofRect(-12,-20,12,-10,'hip'),{porchOf:p.id,ov:1,th:.75,pitch:4,join:host.id,joinSide:'y1',joins2:[{id:wing.id,side,leg:true}]});
+    const plane=roofPlanes(r,roofBase(r)).map(p=>p.s);
+    const y=-14,x=sign*(12+6*4/14);
+    const inside=roofFaceAt(x-sign*.01,y,r.id),outside=roofFaceAt(x+sign*.01,y,wing.id);
+    const checks=[plane.includes(free),!plane.includes(side),
+     Math.abs(inside?.h-(RPL(r)+r.th+2))<.001,
+     Math.abs(outside?.h-inside?.h)<.02,
+     !roofFaceAt(x+sign*.01,y,r.id),!roofFaceAt(x-sign*.01,y,wing.id)];
+    wing.y0=-16;checks.push(roofPlanes(r,roofBase(r)).some(p=>p.s===side));
+    wing.y0=-24;delete r.joins2;checks.push(roofPlanes(r,roofBase(r)).some(p=>p.s===side));
+    return checks
+   })()`)
+   assert.deepEqual(result,Array(8).fill(true))
+  }
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}
