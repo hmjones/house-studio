@@ -232,6 +232,36 @@ const {chromium}=require('playwright')
     hit(6.8,9.35,11.5,0,-1,wing.id)]
   })()`)
   assert.deepEqual(joint,[true,true,true])
+  // The walls stop short, but the sweeps cross. Either pick order
+  // should add a valley without replacing either primary connection.
+  for(const reverse of [false,true]){
+   const result=await run(`(()=>{
+    const [host,main,wing,upper]=M.roofs;
+    const seats=()=>[wing,upper].map(r=>{
+     const p=roofFaces(r).B.extension;
+     return p.height(p.L)-r.th
+    });
+    const before=seats();
+    const ok=${reverse} ? addJoin(wing,upper) : addJoin(upper,wing);
+    changed();build3d();
+    const checks=[ok!==false,upper.join===main.id,wing.join===host.id,
+     wing.joins2.some(j=>j.id===main.id),roofFaces(upper).B.sweepValley==='x0',
+     seats().every((h,i)=>Math.abs(h-before[i])<.001)];
+    for(const y of [10.5,11.5,12.15]){
+     let a=-8,b=7;
+     for(let i=0;i<20;i++){
+      const x=(a+b)/2;
+      if(roofFaceAt(x,y,upper.id))b=x;else a=x
+     }
+     const left=roofFaceAt(a-.01,y,wing.id),right=roofFaceAt(b+.01,y,upper.id);
+     checks.push(b<6&&Math.abs(left?.h-right?.h)<.03&&!roofFaceAt(b+.01,y,wing.id))
+    }
+    upper.joins2=upper.joins2.filter(j=>j.id!==wing.id);changed();build3d();
+    checks.push(!roofFaces(upper).B.sweepValley&&!roofFaceAt(5,11.5,upper.id));
+    return checks
+   })()`)
+   assert.deepEqual(result,Array(10).fill(true))
+  }
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

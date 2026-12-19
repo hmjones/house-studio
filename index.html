@@ -1768,6 +1768,13 @@ function extensionFaces(B,P){
  // Sweep strips have to reach the valley on a lateral join too. Extend
  // the working surface only, then trim it against the receiving slope.
  for(const t of B.Ts){
+  if(swept&&t.T.connection==='swept'&&[a,b].includes(t.side)&&t.T.high===t.side){
+   const target=extensionProfile(t.T);
+   if(target?.swept&&t.T.joins2?.some(j=>j.id===B.T.id&&j.side===high)){
+    E[t.side]=target.start;t.valley=true;t.leg=false;B.sweepValley=t.side;
+    continue
+   }
+  }
   if(!swept||t.T===B.T||t.fit||t.leg||![a,b].includes(t.side)||t.T.type!=='gable')continue;
   const host=roofBase(t.T),k=t.side;
   if(!crossSides(host).includes(k))continue;
@@ -1793,8 +1800,8 @@ function extensionFaces(B,P){
 function extensionCut(host,wing){
  const {a,b,low}=wing.extension;
  return {side:low,
-  a:wing.F[a]>host.F[a]+.001?wing.F[a]:wing.E[a],
-  b:wing.F[b]<host.F[b]-.001?wing.F[b]:wing.E[b]}
+  a:wing.sweepValley!==a&&wing.F[a]>host.F[a]+.001?wing.F[a]:wing.E[a],
+  b:wing.sweepValley!==b&&wing.F[b]<host.F[b]-.001?wing.F[b]:wing.E[b]}
 }
 function cutExtension(faces,B,cut){
  const {i,sg,start}=B.extension,out=[];
@@ -1981,7 +1988,20 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
   }}finally{TUB.delete(r.id)}
- if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl)faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t));for(const x of wings)faces=x.cut?cutExtension(faces,x.raw.B,x.cut):trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
+ if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl){
+  if(raw.B.sweepValley&&raw.B.sweepValley===t.side){
+   // The transverse sweep is convex, so keeping the part above all
+   // its planes gives one valley edge per band without a grid of cuts.
+   for(const f of roofFacesRaw(t.T).faces){
+    const q=plane3(f[0],f[1],f[2]);if(!q)continue;
+    faces=faces.map(face=>{
+     const p=plane3(face[0],face[1],face[2]);
+     return p?clipPoly(face,q.a-p.a,q.b-p.b,q.c-p.c):face
+    }).filter(face=>face.length>=3&&parea(face)>1e-5)
+   }
+  }else faces=trimTo(faces,raw.B.E,t.T,t.side,raw.B.F,valleyTrimEdge(r,t))
+ }
+ for(const x of wings)faces=x.cut?cutExtension(faces,x.raw.B,x.cut):trimUnder(faces,x.raw);faces=faces.filter(f=>f.length>=3).map(f=>{let ar=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];ar+=p[0]*o[1]-o[0]*p[1]}return ar>0?f.slice().reverse():f});return{B:raw.B,faces}}
 const TUB=new Set();
 function trimUnder(faces0,W){
  // the wing's surface as triangles; under each, the roof keeps only what stands above the wing
@@ -8435,7 +8455,32 @@ function bareSVG(){if(fdnView)return'';let g='';for(const rm of bareRooms()){con
 function sideToward(r,t){const cx=(r.x0+r.x1)/2,cy=(r.y0+r.y1)/2,tx=(t.x0+t.x1)/2,ty=(t.y0+t.y1)/2,dx=tx-cx,dy=ty-cy;
  const gx=dx>0?t.x0-r.x1:r.x0-t.x1,gy=dy>0?t.y0-r.y1:r.y0-t.y1;// the gap (negative when they overlap) on each axis
  const ax=Math.abs(dx)/((r.x1-r.x0+t.x1-t.x0)/2),ay=Math.abs(dy)/((r.y1-r.y0+t.y1-t.y0)/2);return(ax>=ay?(dx>0?'x1':'x0'):(dy>0?'y1':'y0'))}
-function addJoin(from,to){if(to.join===from.id)to.join=null;to.joins2=(to.joins2||[]).filter(j=>j.id!==from.id);if(!to.joins2.length)delete to.joins2;
+// At a stepped corner the supporting walls need not overlap. Carry
+// the higher sweep sideways into the one already meeting its host.
+function sweepJoinSide(upper,lower){
+ if(upper.connection!=='swept'||lower.connection!=='swept'||!upper.join||
+    !lower.joins2?.some(j=>j.id===upper.join&&j.side===upper.high))return null;
+ const B=roofBase(upper),p=extensionProfile(upper,B),q=extensionProfile(lower);
+ if(!p?.swept||!q?.swept||p.i===q.i)return null;
+ if(joinedSide(B,q.high)&&!upper.joins2?.some(j=>j.side===q.high&&j.id===lower.id))return null;
+ // The shared valley must fit between the receiving sweep's top
+ // and eave, otherwise extending the roof would leave a free edge.
+ if(p.top>q.top+.001||p.height(p.L)<=q.height(q.L))return null;
+ if(q.sg*(lower[q.low]-B.E[q.high])<=0||q.sg*(upper[q.low]-q.start)<=0||
+    p.sg*(B.E[p.low]-RF(upper.join)[p.low])<=0||p.sg*(lower[p.low]-upper[p.low])<=0)return null;
+ return q.high
+}
+function addJoin(from,to){
+ for(const [upper,lower] of [[from,to],[to,from]]){
+  const side=sweepJoinSide(upper,lower);
+  if(side){
+   if(upper.joins2?.some(j=>j.id===lower.id&&j.side===side))return;
+   if(lower.joins2?.some(j=>j.id===upper.id))lower.joins2=lower.joins2.filter(j=>j.id!==upper.id);
+   upper.joins2=[...(upper.joins2||[]).filter(j=>j.id!==lower.id),{id:lower.id,side,leg:false}];
+   return
+  }
+ }
+ if(to.join===from.id)to.join=null;to.joins2=(to.joins2||[]).filter(j=>j.id!==from.id);if(!to.joins2.length)delete to.joins2;
  if(!from.join||!RF(from.join)){from.join=to.id;delete from.joinSide;return}if(from.join===to.id||(from.joins2||[]).some(j=>j.id===to.id))return;
  const B=roofBase(from),high=from.type==='shed'&&(from.high||'y0'),c=[['x0',to.x0<from.x0-.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['x1',to.x1>from.x1+.1,Math.min(from.y1,to.y1)-Math.max(from.y0,to.y0)],['y0',to.y0<from.y0-.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)],['y1',to.y1>from.y1+.1,Math.min(from.x1,to.x1)-Math.max(from.x0,to.x0)]]
   .filter(([k,beyond,ov])=>beyond&&ov>.5&&(!joinedSide(B,k)||k===high&&!B.Ts.some(t=>t.side===k)&&shedReachesPlate(from,to))).sort((p,q)=>q[2]-p[2]);
@@ -13882,8 +13927,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // Below the valley, the lower sweep stops at the host eave. Close
  // that exposed edge and turn the siding back to the taller wall.
  if(!cutaway||elev)for(const {r,p,k,corner,host,upper,finish} of sweepSteps){
-  const sign=k[1]==='1'?1:-1,edge=roofFaces(host).B.E[k],front=upper[k];
-  if(sign*(front-edge)<=0)continue;
+  const sign=k[1]==='1'?1:-1,front=upper[k];
+  const joined=roofFaces(upper).B.sweepValley===p.high;
+  const edge=joined?front:roofFaces(host).B.E[k];
+  if(!joined&&sign*(front-edge)<=0)continue;
   const V=[],uv=[],pt=(u,v)=>p.i?[v,u]:[u,v];
   const panel=(side,a,b)=>{
    const sample=q=>{
@@ -13907,7 +13954,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     prev=next
    }
   };
-  panel(false,p.start,corner);panel(true,edge,front);
+  panel(false,p.start,corner);if(!joined)panel(true,edge,front);
   if(!V.length)continue;
   TAG={kind:'roof',id:r.id,rid:r.id};
   const g=new THREE.BufferGeometry();
