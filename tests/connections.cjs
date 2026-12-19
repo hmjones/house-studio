@@ -171,6 +171,22 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,Array(8).fill(true))
   }
+  const sweep=await run(`(()=>{
+   M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   addWallSeg({x:8,y:12},{x:8,y:20},wtThick(WT('wt-lap')),'wt-lap');
+   const wall=M.walls.at(-1);
+   const host=Object.assign(addRoofRect(-24,-20,0,20,'gable'),{ridge:'y',pitch:14});
+   const main=Object.assign(addRoofRect(0,-12,30,10,'gable'),{ridge:'x',pitch:11});
+   const wing=Object.assign(addRoofRect(0,13,8,20,'shed'),{high:'x0',pitch:3,ov:1,th:.75,
+    join:host.id,connection:'swept',connectionHost:host.id,joins2:[{id:main.id,side:'y0',leg:false}]});
+   const ridge=roofBase(host).yr;
+   return [10,9,10].map(h=>{
+    wall.ht=h;changed();
+    const p=roofFaces(wing).B.extension;
+    return [Math.round((p.height(p.L)-wing.th)*100)/100,!!roofFaceAt(2,11.5,wing.id),roofBase(host).yr===ridge]
+   })
+  })()`)
+  assert.deepEqual(sweep,[[10,true,true],[9,true,true],[10,true,true]])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}
