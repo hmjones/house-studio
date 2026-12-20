@@ -243,6 +243,18 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.deepEqual(trimmed,[[true,true,false],[true,true,false]])
+  // A wall under both the sweep and a separate gable must not grow
+  // another exterior face across the bottom four feet of the gable.
+  const owners=await run(`(()=>{
+   const wall=M.walls.at(-2),host=M.roofs[0];
+   R3.group.updateMatrixWorld(true);
+   return [-8.1,-6.1,-4.1].map(x=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,11.25,25),new THREE.Vector3(0,0,-1));
+    const hits=ray.intersectObject(R3.group,true).filter(h=>h.object.isMesh&&h.point.z>19&&h.point.z<21);
+    return [hits.some(h=>h.object.userData.tag?.id===host.id+'|y1'),hits.some(h=>h.object.userData.tag?.id===wall.id)]
+   })
+  })()`)
+  assert.deepEqual(owners,Array(3).fill([true,false]))
   // The adjacent higher shed needs its full wall and a siding return
   // where the sweep drops below the main eave.
   const joint=await run(`(()=>{
