@@ -125,8 +125,24 @@ const {chromium}=require('playwright')
     return [w.t*12,Math.round((frame.o+frame.i)*12*10)/10,layers.split('url(#mBrick)').length-1,blocked,
      JSON.parse(snapshot()).wallTypes.filter(t=>t.id===w.type).length]
    })()`)
-   assert.deepEqual(result,[size+9.75,size-.5,2,false,1])
+   // Two long skins and the two passage returns. Joined corners stay open.
+   assert.deepEqual(result,[size+9.75,size-.5,4,false,1])
   }
+  const ends=await run(`(()=>{
+   const t=WT('wt-brick-both6')
+   addWallSeg({x:12,y:0},{x:12,y:7},wtThick(t),t.id)
+   const w=M.walls.at(-1)
+   sel=null;changed();build3dMain();R3.group.updateMatrixWorld(true)
+   const meshes=MESHES(R3.group)
+   const sample=(x,y,sign)=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,3,y),new THREE.Vector3(0,0,sign),0,2)
+    const hit=ray.intersectObjects(meshes,false).find(h=>h.object.userData.tag?.id===w.id)
+    return [hit?.face.materialIndex,hit?.uv.x]
+   }
+   const a=sample(11.85,-1,1),b=sample(12.15,-1,1),c=sample(12,8,-1)
+   return [wallLayersSVG(w,t,'end',true).split('url(#mBrick)').length-1,a[0],b[0],c[0],Math.abs(a[1]-b[1])>.29]
+  })()`)
+  assert.deepEqual(ends,[4,1,1,1,true])
   assert.deepEqual(errors,[])
   console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
  }finally{await browser.close()}
