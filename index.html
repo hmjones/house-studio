@@ -13297,7 +13297,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(h==='soldier'){const {md,n,w,s0}=brickSpan(a,b,X3),bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[.9,1,1.08,.95,1.04][i%5];box(s0+i*md+.012,s0+(i+1)*md-.012,z1+.012,z1+7.625/12,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off+.004,true)}box(s0,s0+w,z1,z1+8/12,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else if(h==='stone')box(a-X3,b+X3,z1,z1+8/12,mmat('stone','#d8d2c5'),dep+.02,off+.01,true);
   else if(h==='cast'){box(a-X3,b+X3,z1,z1+10/12,mmat('cast','#e4dfd3'),dep+.02,off+.01,true);const c=(a+b)/2;box(c-.25,c+.25,z1-.04,z1+11/12,mmat('cast','#e4dfd3'),dep+.07,off+.035,true)}
-  else if(h==='cedar')box(a-X3,b+X3,z1,z1+8/12,mmat('cedar','#9a6a44'),dep+.06,off+.03,true)};
+  else if(h==='cedar'){
+   const roof=exProject('roof').value,cedar=roof.pattern==='cedar'?roof:exteriorOptions('roof').find(f=>f.pattern==='cedar');
+   box(a-X3,b+X3,z1,z1+8/12,mmat('cedar',cedar.color),dep+.06,off+.03,true)
+  }};
  const masonrySill=(a,b,z0,box,E,MS,fo)=>{const k=MS.sill,V=MS.V,back=fo-.15,front=E+.13,dep=front-back,off=(front+back)/2;if(k==='none')return;
   if(k==='rowlock'){const {md,n,w,s0}=brickSpan(a,b,.1),bc=MS.ty.finish.color||'#94584a';for(let i=0;i<n;i++){const sh=[1,.92,1.06,.97][i%4];box(s0+i*md+.012,s0+(i+1)*md-.012,z0-.34,z0+.012,mmat('br'+bc+sh,shadeHex(bc,sh)),dep,off,true)}box(s0,s0+w,z0-.35,z0+.004,mmat('mortar'+mortarColor(MS.ty.finish),mortarColor(MS.ty.finish)),dep-.02,off-.01)}
   else box(a-X3,b+X3,z0-.3,z0+.015,mmat(k==='cast'?'cast':'stone',k==='cast'?'#e4dfd3':'#d8d2c5'),dep,off,true)};
@@ -13842,11 +13845,30 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
   if(st==='round'&&SH){if(FWD){const b0=box,s0=SH,P=T*.5+.3;box=(p,q,r,t,mt,th,off=0,e)=>b0(p,q,r,t,mt,th,off+P,e);SH=(S,c,mt,th,off=0,e)=>s0(S,c,mt,th,off+P,e)}const cx=(a+b)/2,cz=(z0+z1)/2,R=Math.min(b-a,z1-z0)/2,ring=(r0,r1)=>{const S=new THREE.Shape();S.absarc(0,cz,r1,0,Math.PI*2,false);if(r0>0){const h=new THREE.Path();h.absarc(0,cz,r0,0,Math.PI*2,true);S.holes.push(h)}return S};
    if(!FWD&&SH.face){const C=[[a,z0],[b,z0],[b,z1],[a,z1]],Hh=[];for(let i=0;i<64;i++){const t=-i/64*Math.PI*2;Hh.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}SH.face(C,Hh,1);SH.face(C,Hh,-1)}
-   if(!FWD)SH(ring(R-.02,R),cx,F,T-.002,0);SH(ring(R-FR,R),cx,F,.3,fo,ed);const ri=R-FR-SW;SH(ring(ri,R-FR),cx,F,.14,fo,ed);SH(ring(0,ri+.02),cx,m.glass,.02,fo);
+   if(!FWD){const back=MS?fo:E;SH(ring(R-.02,R),cx,F,E+back-.002,(back-E)/2)}SH(ring(R-FR,R),cx,F,.3,fo,ed);const ri=R-FR-SW;SH(ring(ri,R-FR),cx,F,.14,fo,ed);SH(ring(0,ri+.02),cx,m.glass,.02,fo);
    const GX=Math.max(1,Math.min(6,o.gx??2)),GY=Math.max(1,Math.min(6,o.gy??2));
    for(let i=1;i<GX;i++){const x=cx-ri+2*ri*i/GX,hc=Math.sqrt(Math.max(0,ri*ri-(x-cx)**2));box(x-MB/2,x+MB/2,cz-hc,cz+hc,F,.09,fo,ed);box(x-MB/4,x+MB/4,cz-hc,cz+hc,F,.15,fo,ed)}
    for(let j=1;j<GY;j++){const z=cz-ri+2*ri*j/GY,hc=Math.sqrt(Math.max(0,ri*ri-(z-cz)**2));box(cx-hc,cx+hc,z-MB/2,z+MB/2,F,.09,fo,ed);box(cx-hc,cx+hc,z-MB/4,z+MB/4,F,.15,fo,ed)}
-   if(MS){SH(ring(R,R+.36),cx,mmat('rs'+(MS.ty.finish.color||''),MS.ty.finish.color||'#94584a'),MS.V+.08,E-MS.V/2+.03,ed)}else{SH(ring(R,R+CW),cx,F,.09,E+.045,ed);SH(ring(R+CW,R+CW+.07),cx,F,.14,E+.07,ed)}
+   if(MS){
+    // A radial course returns to the recessed frame. Batch the voussoirs
+    // by shade so a larger window doesn't need a draw call per joint.
+    const f=MS.ty.finish,mc=mortarColor(f),outer=R+.36,mid=(R+outer)/2;
+    const count=4*Math.max(3,Math.round(2*Math.PI*mid/(f.kind==='stone'?.55:2.625/12)/4));
+    const step=2*Math.PI/count,gap=.012/mid,groups=[[],[],[],[]];
+    SH(ring(R+.006,outer),cx,mmat('mortar'+mc,mc),MS.V+.012,E-MS.V/2+.006);
+    for(let i=0;i<count;i++){
+     const a=i*step+gap,b=(i+1)*step-gap,pts=[];
+     for(const r of [outer,R])for(let j=0;j<=3;j++){
+      const t=r===outer?a+(b-a)*j/3:b-(b-a)*j/3;
+      pts.push(new THREE.Vector2(r*Math.cos(t),cz+r*Math.sin(t)))
+     }
+     groups[i%4].push(new THREE.Shape(pts))
+    }
+    groups.forEach((shapes,i)=>{
+     const k=(f.pattern==='painted'?[1,.99,1.01,1]:[1,.96,1.03,.98])[i];
+     SH(shapes,cx,mmat('rs'+f.color+k,shadeHex(f.color,k)),MS.V+.03,E-MS.V/2+.015,ed)
+    })
+   }else{SH(ring(R,R+CW),cx,F,.09,E+.045,ed);SH(ring(R+CW,R+CW+.07),cx,F,.14,E+.07,ed)}
    {const TR=TRIM(),cw=TR.cw/12;if(TR.casing!=='none')SH(ring(R,R+cw),cx,F,.06,-E-.03,ed)}
    return}
   const uw=(b-a)/ux,uh=(z1-z0)/uy;

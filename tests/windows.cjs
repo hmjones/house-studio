@@ -140,6 +140,24 @@ const {chromium}=require('playwright')
   assert.deepEqual(await run('M.walls.map(len)'),[9,3])
   await run(`M.walls.push({...M.walls[0],id:'different',wallFinish:{color:'#123456'}});changed()`)
   assert.equal(await run('M.walls.length'),3)
+  // Radial veneer joints, recessed sash and shared cedar tone.
+  for(const [type,roofIndex] of [['wt-brick',1],['wt-stone',2]]){
+   const [joint,unit,frame,header,expected]=await run(`(()=>{
+    M=blankModel();curLv=0;ensureTypes();addRoom(-10,-8,20,16,'Living');
+    for(const w of M.walls)w.type='${type}';
+    ensureTypes();addOpening('window',-4,8,3,{style:'round',h:3,sill:3});
+    addOpening('window',4,8,3,{h:4,sill:3,header:'cedar'});
+    const roofs=exteriorOptions('roof');exProject('roof').set(roofs[${roofIndex}]);
+    sel=null;LOOK='color';INK=false;changed();build3dMain();R3.group.updateMatrixWorld(true);
+    const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,11),new THREE.Vector3(0,0,-1))
+     .intersectObject(R3.group,true).find(h=>h.object.isMesh);
+    const face=8+W(M.openings[0].wallId).t/2;
+    return [hit(-4,6.18).point.z-face,hit(-3.94,6.18).point.z-face,hit(-4,5.91).point.z-face,
+     hit(4,7.3).object.material.color.getHexString(),new THREE.Color(roofs[${roofIndex}===1?1:0].color).multiplyScalar(.9).getHexString()]
+   })()`)
+   assert.ok(unit>joint && joint>0 && frame<-.2,JSON.stringify({type,joint,unit,frame}))
+   assert.equal(header,expected)
+  }
   assert.deepEqual(errors,[])
   console.log('Window duplication in plan, 3D and elevation, fit, cancel, undo and independent settings passed')
  }finally{await browser.close()}
