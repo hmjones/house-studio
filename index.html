@@ -1571,6 +1571,53 @@ function wallPlate(w,li=curLv){
  }
  return lvH(li)
 }
+// A lower three-sided projection leaves an opening in the original wall.
+// Resolve it from the two returns, even before the small roof exists.
+function projectionInfill(li){
+ const walls=M.walls.filter(w=>isExtW(w)&&len(w)>.01),spans=new Map();
+ const at=(w,p)=>Math.hypot(w.a.x-p.x,w.a.y-p.y)<.01?w.b:Math.hypot(w.b.x-p.x,w.b.y-p.y)<.01?w.a:null;
+ function addSpan(ax,sg,ends,z){
+  if(ends.length!==2||Math.abs(ends[0][ax]-ends[1][ax])>.01)return;
+  const q=ax==='x'?'y':'x';
+  ends.sort((a,b)=>a[q]-b[q]);
+  const flanks=ends.map((p,i)=>walls.find(w=>{
+   const far=at(w,p);
+   return far&&Math.abs(far[ax]-p[ax])<.01&&(far[q]-p[q])*(i?1:-1)>.01
+  }));
+  if(flanks.some(w=>!w))return;
+  const plate=Math.min(...flanks.map(w=>wallHeight(w,li)));
+  if(z>=plate-.001)return;
+  // A real back wall owns its finish and any doors or windows in it.
+  if(M.walls.some(w=>Math.abs(w.a[ax]-ends[0][ax])<.01&&Math.abs(w.b[ax]-ends[0][ax])<.01&&
+    Math.min(w.a[q],w.b[q])<ends[1][q]-.01&&Math.max(w.a[q],w.b[q])>ends[0][q]+.01))return;
+  spans.set(flanks.map(w=>w.id).join('|'),{ax,q,sg,ends,flanks,plate,z})
+ }
+ // Also support existing roof-driven projections where just one wall was edited.
+ for(const r of M.roofs){
+  if((r.onLv||0)!==li)continue;
+  const bearing=roofBearing(r),back=bearing?.back;
+  if(!back)continue;
+  const ax=back[0],returns=walls.filter(w=>bearing.walls.has(w.id)&&Math.abs(dir(w)[ax])>.99);
+  addSpan(ax,back[1]==='0'?1:-1,returns.flatMap(w=>[w.a,w.b]).filter(p=>Math.abs(p[ax]-r[back])<1),bearing.height)
+ }
+ for(const front of walls){
+  if(!front.ht&&!front.topOffset)continue;
+  const ax=Math.abs(front.a.x-front.b.x)<.01?'x':'y',q=ax==='x'?'y':'x';
+  if(Math.abs(front.a[ax]-front.b[ax])>.01)continue;
+  const z=wallHeight(front,li);
+  const ends=[front.a,front.b].map(p=>{
+   for(const w of walls){
+    const far=at(w,p);
+    if(far&&Math.abs(far[q]-p[q])<.01&&Math.abs(wallHeight(w,li)-z)<.001)return far
+   }
+  });
+  if(!ends.every(Boolean))continue;
+  const sg=Math.sign(front.a[ax]-ends[0][ax]),n={x:0,y:0};n[ax]=sg;
+  if(extSide(front,n)!==1)continue;
+  addSpan(ax,sg,ends,z)
+ }
+ return spans.values()
+}
 // Offsets trim the wall independently of the plate that carries the roof.
 function wallHeight(w,li=curLv){return wallPlate(w,li)+(w?.topOffset||0)}
 // A straight gable can spring from a lower story on just one side.
@@ -14158,20 +14205,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}
     if(HPf.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HPf,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}}
   WF=null}TAG=null;H=H0;topOffset=0;fixedTop=false;
- // Close the gap above a lower bump-out up to the adjoining walls' plate.
- // Their height can differ from the level default, e.g. a raised garage.
- for(const r of M.roofs){
-  if((r.onLv||0)!==LI)continue;
-  const bearing=roofBearing(r),back=bearing?.back;
-  if(!back)continue;
-  const ax=back[0],q=ax==='x'?'y':'x',sg=back[1]==='0'?1:-1;
-  const returns=M.walls.filter(w=>bearing.walls.has(w.id)&&Math.abs(dir(w)[ax])>.99);
-  const ends=returns.flatMap(w=>[w.a,w.b]).filter(p=>Math.abs(p[ax]-r[back])<1).sort((a,b)=>a[q]-b[q]);
-  if(ends.length!==2)continue;
-  const flanks=ends.map(p=>M.walls.find(w=>isExtW(w)&&Math.abs(dir(w)[q])>.99&&[w.a,w.b].some(a=>Math.hypot(a.x-p.x,a.y-p.y)<.01)));
-  if(flanks.some(w=>!w)||flanks[0]===flanks[1])continue;
-  const plate=Math.min(...flanks.map(w=>wallHeight(w,LI))),z=bearing.height;
-  if(z>=plate-.001)continue;
+ for(const {ax,q,sg,ends,flanks,plate,z} of projectionInfill(LI)){
   const w=flanks[0],ty=exWallType(WT(w.type),w);
   const u=dir(w),n={x:-u.y,y:u.x},xs=sg*n[ax],d=w.a[ax]+sg*w.t/2;
   const endsAt=(x,i)=>wallShape(x).slice().sort((a,b)=>Math.abs(a[q]-ends[i][q])-Math.abs(b[q]-ends[i][q])).slice(0,2).sort((a,b)=>sg*(b[ax]-a[ax]));

@@ -263,6 +263,22 @@ const {chromium}=require('playwright')
    return top>=8.9&&top<10.5
   })()`),'the return stops at the wing roof instead of rising through it')
 
+  // The brick return must close to the edited plates with no roof over the bay.
+  await run(`M.roofs.pop();for(const w of M.walls)if(Math.max(w.a.y,w.b.y)>14.01){w.ht=8;w.type='wt-brick'}
+   sel=null;ensureTypes();changed();build3dMain()`)
+  assert.equal(await run('[...projectionInfill(0)].length'),1)
+  for(const x of [-3,0,3])await faces('y1',x,'gable',true,10.5)
+  assert.ok(await run(`(()=>{
+   const sample=x=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(x,8.25,30),new THREE.Vector3(0,0,-1))
+    const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.visible)
+    return [hit.point.z,hit.uv.x-x,hit.uv.y]
+   }
+   const ref=sample(-6)
+   return [-3,0,3,6].every(x=>sample(x).every((v,i)=>Math.abs(v-ref[i])<.0001))
+  })()`),'flush face and continuous brick coordinates across both shoulders')
+  await run("addWallSeg({x:-3.5,y:14},{x:3.5,y:14},.375,'wt-int4');changed()")
+  assert.equal(await run('[...projectionInfill(0)].length'),0,'respect an actual back wall')
   // The vent and garage share a centerline. Neither opening can hide the other.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9,-14,18,28,'Garage');
    M.walls.forEach(w=>w.type='wt-brick');ensureTypes();M.wallH=10.5;
