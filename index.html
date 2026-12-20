@@ -3286,13 +3286,14 @@ function placeVent(pl){
   const before=snapshot(),id=uid('gv');
   GV().push({...v,id});sel={kind:'gvent',id};commit(before);setTool('select')
 }
-const bracketStyles=[['curve','Curved wood'],['arch','Arched timber'],['twin','Twin arch'],['cove','Solid cove corbel'],['classic','Traditional scroll'],['timber','Straight timber'],['steel','Slim steel']];
+const bracketStyles=[['curve','Curved wood'],['arch','Arched timber'],['twin','Twin arch'],['cove','Solid cove corbel'],['molded','Molded arch corbel'],['classic','Traditional scroll'],['timber','Straight timber'],['steel','Slim steel']];
+const bracketWidthIn={curve:6,arch:8,twin:9,cove:9,molded:10,classic:7,timber:7,steel:2.5};
 const archedBracket=style=>['arch','twin','cove'].includes(style);
 function bracketLayout(r,hs=porchHouseSide(r)){
  if(r.support!=='brackets'||!hs||r.roof==='none')return [];
  const axis=hs[0],along=axis==='x'?'y':'x',sign=hs[1]==='0'?1:-1,
   width=axis==='x'?r.h:r.w,depth=axis==='x'?r.w:r.h,base=r[axis]+(sign<0?depth:0),
-  style=r.brStyle||'curve',size=r.brSize||(style==='steel'?1.5/12:style==='timber'?5/12:archedBracket(style)?(style==='twin'?7:6)/12:4/12),
+  style=r.brStyle||'curve',size=r.brSize||(bracketWidthIn[style]||6)/12,
   inset=Math.min(width/2-size,Math.max(size*.65,r.brInset??.5)),items=[];
  // Anchor to the actual siding plane, keeping the mounting plates clear of openings.
  const spans=[];
@@ -3316,7 +3317,7 @@ function bracketLayout(r,hs=porchHouseSide(r)){
    if(!best||dist<best.dist)best={v,dist,face:s.face}
   }
   if(!best)continue;
-  const reach=depth-(best.face-base)*sign-.12,drop=r.brDrop||(archedBracket(style)?Math.min(4.5,Math.max(2,reach*1.16)):Math.min(3.5,Math.max(1.75,reach*.9)));
+  const reach=depth-(best.face-base)*sign-.12,drop=r.brDrop||(archedBracket(style)||style==='molded'?Math.min(4.5,Math.max(2,reach*1.16)):Math.min(3.5,Math.max(1.75,reach*.9)));
   const at=d=>({[axis]:best.face+sign*d,[along]:best.v});
   items.push({at,reach,drop,size,style,angle:-Math.atan2(axis==='y'?sign:0,axis==='x'?sign:0)})
  }
@@ -3340,6 +3341,27 @@ function drawPorchBracket(q,top,mat,add){
  const put=(g)=>add(g,mat,p.x,top,p.y,angle,true,'trim');
  const block=(x,y,w,d,b)=>{const g=new THREE.BoxGeometry(w,d,b);g.translate(x,y,0);put(g)};
  const solid=(shape,b,offset=0)=>{const g=new THREE.ExtrudeGeometry(shape,{depth:b,bevelEnabled:false,curveSegments:22});g.translate(0,0,offset-b/2);put(g)};
+ if(style==='molded'){
+  if(h<=0)return;
+  // A solid haunch with a concave soffit, projecting cap and stepped foot.
+  // Size the molding from the smaller span so it fits shallow canopies.
+  const cap=.58*h,base=D-1.14*h,toe=1.08*h,nose=L-.44*h;
+  block(L/2,-.09*h,L,.18*h,s*1.12);
+  const fillet=new THREE.Shape();
+  fillet.moveTo(0,-.18*h);fillet.lineTo(L-.04*h,-.18*h);
+  fillet.bezierCurveTo(L-.34*h,-.22*h,L-.16*h,-cap,L-.35*h,-cap);
+  fillet.lineTo(0,-cap);fillet.closePath();solid(fillet,s*1.05);
+  const body=new THREE.Shape();
+  body.moveTo(0,-cap);body.lineTo(nose,-cap);body.lineTo(nose,-cap-.16*h);
+  body.bezierCurveTo(toe+(nose-toe)*.42,-cap-.16*h,toe,-base+(base-cap)*.58,toe,-base);
+  body.lineTo(0,-base);body.closePath();solid(body,s);
+  block(.58*h,-base-.09*h,1.16*h,.18*h,s*1.09);
+  const footShape=new THREE.Shape();
+  footShape.moveTo(0,-base-.18*h);footShape.lineTo(toe,-base-.18*h);
+  footShape.bezierCurveTo(toe,-D+.48*h,.63*h,-D+.58*h,.63*h,-D+.14*h);
+  footShape.lineTo(.63*h,-D);footShape.lineTo(0,-D);footShape.closePath();solid(footShape,s);
+  return
+ }
  if(archedBracket(style)){
   if(h<=0)return;
   // Round the exposed ends of the arm and plate. Leave a small reveal
@@ -12081,7 +12103,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   $('#psupport').onchange=e=>ed(()=>{for(const x of GRP)x.support=e.target.value;if(sel.kind==="pbracket")sel={kind:"pbeam",id:r.id}});
   if(br){
    $('#pbrstyle').onchange=e=>ed(()=>{for(const x of GRP)x.brStyle=e.target.value});
-   for(const [id,key,min,max] of [['pbrdrop','brDrop',1,6],['pbrinset','brInset',0,r[PA.wk]/2-.25],['pbrsize','brSize',1/12,.75]]){
+   for(const [id,key,min,max] of [['pbrdrop','brDrop',1,6],['pbrinset','brInset',0,r[PA.wk]/2-.25],['pbrsize','brSize',1/12,14/12]]){
     $('#'+id).onchange=e=>{
      const raw=e.target.value.trim();
      if(!raw||/^auto$/i.test(raw))return ed(()=>{for(const x of GRP)delete x[key]});

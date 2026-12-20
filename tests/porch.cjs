@@ -487,9 +487,11 @@ const {chromium}=require('playwright')
      if(o.isMesh&&o.userData.tag?.kind==='pbracket'&&o.geometry.attributes.position.array.every(Number.isFinite))meshes++
     })
     return [p.brStyle,layout.length,layout.every(q=>Math.abs(q.at(0).x)>1.5+q.size/2),
+     layout[0].size*12,bracketLayout({...p,brSize:5/12})[0].size*12,
      porchPosts(p).length,exFrame(p).value.pattern,exFrame(p).value.color===exProject('trim').value.color,meshes]
    })()`)
-   assert.deepEqual(result,[style,2,true,0,'paint',true,({twin:8,classic:18,steel:8})[style]||6])
+   const widths={curve:6,arch:8,twin:9,cove:9,molded:10,classic:7,timber:7,steel:2.5}
+   assert.deepEqual(result,[style,2,true,widths[style],5,0,'paint',true,({twin:8,molded:10,classic:18,steel:8})[style]||6])
   }
   assert.equal(await run("exFrame({...M.rooms.find(r=>r.porch),brFinish:'olive'}).value.pattern"),'olive')
   assert.deepEqual(errors,[])
