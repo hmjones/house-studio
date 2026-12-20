@@ -2723,18 +2723,18 @@ const HEADERS=[['soldier','Brick soldier course'],['stone','Cut stone'],['cast',
 const SILLS=[['stone','Cut stone'],['rowlock','Brick rowlock'],['cast','Cast stone'],['none','None']];
 const veneerIn=t=>{let v=0;for(const l of t.layers){if(l.fn==='sheathing'||l.fn==='structure')break;v+=+l.t||0}return v};
 const isMasonry=t=>!!t&&t.fn==='ext'&&(t.finish.kind==='brick'||t.finish.kind==='stone');
-const hdrOf=(o,t)=>o.header||(o.type==='opening'?'none':t&&t.finish.kind==='brick'?'soldier':'stone');
+const curvedHead=o=>o.type==='opening'?passageGeo(o).rise>0:o.type==='door'?!!o.rec?.head&&o.rec.head!=='square':o.style==='round';
+const hdrOf=(o,t)=>curvedHead(o)?'none':o.header||(o.type==='opening'?'none':t&&t.finish.kind==='brick'?'soldier':'stone');
 const sillOf=(o,t)=>t?.finish.kind==='brick'?o.msill||'rowlock':o.msill&&o.msill!=='rowlock'?o.msill:'stone';
 const doubleBrick=t=>isMasonry(t)&&t.finish.kind==='brick'&&t.layers.at(-1)?.fn==='finish'&&/brick/i.test(t.layers.at(-1).mat);
 const masonryDetails=(o,t)=>isMasonry(t)?{V:veneerIn(t)/12,hdr:hdrOf(o,t),sill:sillOf(o,t),ty:t}:null;
 function masonryFields(o,t,isWindow){
  const passage=o.type==='opening';
- if(!passage&&!isMasonry(t)||isWindow&&o.style==='round')return '';
+ if(!passage&&!isMasonry(t)||curvedHead(o))return '';
  const field=(id,label,list,cur)=>`<div class="f"><label for="${id}">${label}</label><select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select></div>`;
  if(passage){
   const choices=t?.finish.kind==='brick'?HEADERS:HEADERS.filter(([k])=>k!=='soldier');
-  return field('ohdr','Header',choices,hdrOf(o,t))+
-   (passageGeo(o).rise&&hdrOf(o,t)!=='none'?'<p class="note" style="color:var(--mut)">The header sits above the crown of the arch.</p>':'')
+  return field('ohdr','Header',choices,hdrOf(o,t))
  }
  const sills=t.finish.kind==='brick'?SILLS:SILLS.filter(([k])=>k!=='rowlock');
  return field('ohdr','Header',HEADERS,hdrOf(o,t))+(isWindow?field('osil','Sill',sills,sillOf(o,t)):'')+
@@ -7555,10 +7555,30 @@ const shutOne=o=>o.w<2.5;
 function shutterHost(o,w){
  return o.type==='window'||o.type==='opening'||(o.type==='door'&&w&&isExtW(w)&&!garageDoor(o))
 }
-// Mount recessed entry shutters at the outer opening, below any arch.
+// Mount recessed entry shutters at the outer opening, including its arch.
 function shutterSpan(o,w){
  const g=o.type==='opening'?passageGeo(o):o.rec&&recGeo(o,w,recH());
- return g?{...o,w:g.b-g.a,h:g.spring}:o
+ return g?{...o,w:g.b-g.a,h:g.apex}:o
+}
+// Reflect the closed leaf across its hinge. Keep the existing stop clearance
+// at the meeting edge and use the same samples as the wall cut.
+function shutterOutline(G,single,sd,e,width,base,round){
+ const pts=archPts(G),arc=single?pts:pts.slice(0,(pts.length+1)/2);
+ const run=arc[arc.length-1][0]-G.a;
+ const top=arc.map(([x,y])=>[e+sd*width*(x-G.a)/run,y]);
+ if(sd<0)top.reverse();
+ if(!round)return top.concat([[top.at(-1)[0],base],[top[0][0],base]]);
+ const lower=top.slice(single||sd>0?1:0,single||sd<0?-1:undefined);
+ return top.concat(lower.reverse().map(([x,y])=>[x,2*G.spring-y]))
+}
+// Clip inward from each clockwise edge so the top rail follows the arch.
+function shutterInset(poly,st){
+ let inside=poly;
+ for(let i=0;i<poly.length;i++){
+  const [x,y]=poly[i],[u,v]=poly[(i+1)%poly.length],a=y-v,b=u-x;
+  inside=clipPoly(inside,a,b,st*Math.hypot(a,b)-a*x-b*y)
+ }
+ return inside
 }
 function entryShutterNote(o,w){
  const span=shutterSpan(o,w),fit=shutFit(o,w),single=shutOne(span);
@@ -7580,7 +7600,7 @@ function shutFit(o,w){if(!o.shut||o.shut==='none'||!w||!shutterHost(o,w))return[
  const start=me.s0-(span.w-o.w)/2,end=me.s1+(span.w-o.w)/2;
  const zone=q=>{const qw=w.gable?w:W(q.o.wallId),other=shutterSpan(q.o,qw),extra=(other.w-q.o.w)/2;
   if(shutterHost(q.o,qw)&&q.o.shut&&q.o.shut!=='none'){const fl=qw&&(dir(qw).x*dir(w).x+dir(qw).y*dir(w).y)<0?-1:1,P2=shutPlan(other,qw),l=P2.find(x=>x.sd*fl<0),r=P2.find(x=>x.sd*fl>0);return[q.s0-extra-Math.max(CW,l?shutTot(l):0),q.s1+extra+Math.max(CW,r?shutTot(r):0)]}const ex=q.o.type==='window'?CW:.3;return[q.s0-extra-ex,q.s1+extra+ex]};
- if(span.h<=.75&&o.type!=='window')return [];
+ if((o.type==='opening'?passageGeo(o).spring:span.h)<=.75&&o.type!=='window')return [];
  const fits=(sd,T)=>{
   const x0=sd<0?start-T:end,x1=x0+T;
   if(x0<FR.lo+.05||x1>FR.hi-.05)return false;
@@ -13615,14 +13635,61 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    for(const[q0,q1]of bands){if(elev)push(x0+st,x1-st,q0,q1,zc-xs*th*.3,.02);// in drawings the louver field reads solid, so the wall behind never shows through
     const n2=Math.max(2,Math.round((q1-q0)/(elev?.25:.125))),sp=(q1-q0)/n2;for(let i=0;i<n2;i++){const yc=q0+sp*(i+.5);if(elev)push(x0+st,x1-st,yc-.012,yc+.012,zc,th*.7);else push(x0+st,x1-st,yc-.06,yc+.06,zc-th*.15*xs,.018,-xs*.6)}}// drawings show a louver every 3" as a single line
    return[z1-t2/2,...mids,z0+b2/2]};
+  const curvedPanel=(poly,x0,x1,z0,z1,hingeTop)=>{
+   const SW=x1-x0,H=hingeTop-z0,st=Math.min(.17,SW*.16);
+   const strip=(p,l,r)=>clipPoly(clipPoly(p,-1,0,l),1,0,-r);
+   const band=(p,d,t)=>clipPoly(clipPoly(p,0,-1,d),0,1,-t);
+   const vec=p=>p.map(([x,y])=>new THREE.Vector2(x,y));
+   const solid=(p,z,depth,hole=null,groove=false)=>{
+    if(parea(p)<1e-7)return;
+    const shape=new THREE.Shape(vec(p));
+    if(hole)shape.holes.push(new THREE.Path(vec(hole)));
+    const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+    g.translate(0,0,z-depth/2);
+    (groove?PB:P).push(...g.attributes.position.array);
+    (groove?NB:NN).push(...g.attributes.normal.array)
+   };
+   if(o.shut==='board'){
+    const nb=Math.max(2,Math.round(SW/.6)),bw=SW/nb,bt=Math.min(.45,H*.18);
+    if(elev){
+     solid(poly,zc-xs*th*.3,.02);
+     for(let i=0;i<nb;i++)solid(strip(poly,x0+i*bw+(i?.015:0),x0+(i+1)*bw-(i+1<nb?.015:0)),zc,th*.6)
+    }else{
+     solid(poly,zc,th*.6);
+     for(let i=1;i<nb;i++){const c=x0+i*bw;solid(strip(poly,c-.012,c+.012),zc+xs*(th*.3+.002),.004,null,true)}
+    }
+    for(const z of round?[G.spring-.25*R,G.spring+.25*R]:[z0+bt,hingeTop-bt])solid(band(strip(poly,x0+.08,x1-.08),z-.25,z+.25),zc-xs*th*.65,.08);
+    return [hingeTop-bt,z0+bt]
+   }
+   const inside=shutterInset(poly,st),mid=z0+H*(o.type==='window'?.5:.3);
+   solid(poly,zc,th,inside.length>=3?inside:null);
+   if(elev)solid(inside,zc-xs*th*.3,.02);
+   if(H>3.4)solid(band(inside,mid-mr/2,mid+mr/2),zc,th);
+   const sp=elev?.25:.125;
+   for(let y=z0+st+sp/2;y<z1-st;y+=sp){
+    if(H>3.4&&Math.abs(y-mid)<mr/2)continue;
+    const row=band(inside,y-.012,y+.012);
+    if(!row.length)continue;
+    const xx=row.map(p=>p[0]),l=Math.min(...xx),r=Math.max(...xx);
+    if(r-l<.01)continue;
+    if(elev)push(l,r,y-.012,y+.012,zc,th*.7);
+    else push(l,r,y-.06,y+.06,zc-th*.15*xs,.018,-xs*.6)
+   }
+   return [hingeTop-st*.7,z0+st*.7]
+  };
+  const round=o.type==='window'&&o.style==='round',R=Math.min(b-a,z1-z0)/2;
+  const G=round?{a,b,c:(a+b)/2,spring:(z0+z1)/2,rise:R,head:'round'}:
+   o.type==='opening'?passageGeo(o):o.rec&&recGeo(o,w,recH());
   // one shutter per stacked unit, meeting at the transom bar
-  const HS=o.type==='window'?unitHs(o).slice().reverse():[z1-z0],hsc=(z1-z0)/HS.reduce((p2,q)=>p2+q,0),ZB=[z0];for(const h2 of HS)ZB.push(ZB[ZB.length-1]+h2*hsc);const gp=ZB.length>2?.03:0;
+  const HS=o.type==='window'&&!round?unitHs(o).slice().reverse():[z1-z0],hsc=(z1-z0)/HS.reduce((p2,q)=>p2+q,0),ZB=[z0];for(const h2 of HS)ZB.push(ZB[ZB.length-1]+h2*hsc);const gp=ZB.length>2?.03:0;
   for(const q of shutFit(o,w)){const sd=q.sd,e=sd<0?a:b,W2=q.ws[0],x0=sd<0?e-W2:e,x1=x0+W2;
-   for(let j=0;j+1<ZB.length;j++){const q0=ZB[j]+(j?gp:0),q1=ZB[j+1]-(j+2<ZB.length?gp:0),H=q1-q0,rails=panel(x0,x1,q0,q1);
+   for(let j=0;j+1<ZB.length;j++){const q0=ZB[j]+(j?gp:0),q1=ZB[j+1]-(j+2<ZB.length?gp:0),H=q1-q0;
+    const rails=G?.rise?curvedPanel(shutterOutline(G,shutOne({w:b-a}),sd,e,W2,q0,round),x0,x1,q0,q1,G.spring):panel(x0,x1,q0,q1);
+    if(round)rails.splice(0,rails.length,G.spring+.25*R,G.spring-.25*R);
     // strap hinges on the back face, so only the knuckle and pintle show at the window edge
-    const sl=Math.min(.95,W2*.42);for(const hz of[rails[0],rails[rails.length-1]]){const s0=sd<0?e-sl:e,s1=sd<0?e:e+sl;box(s0,s1,hz-.05,hz+.05,HW,.02,back-.012,false);const pa=sd<0?e:e-.04;box(pa,pa+.04,hz-.06,hz+.06,HW,off+th/2-E,E+(off+th/2-E)/2,false)}
+    const sl=G?.rise&&o.shut==='louvered'?Math.min(.16,W2*.15):Math.min(.95,W2*.42);for(const hz of[rails[0],rails[rails.length-1]]){const s0=sd<0?e-sl:e,s1=sd<0?e:e+sl;box(s0,s1,hz-.05,hz+.05,HW,.02,back-.012,false);const pa=sd<0?e:e-.04;box(pa,pa+.04,hz-.06,hz+.06,HW,off+th/2-E,E+(off+th/2-E)/2,false)}
     // an S-shaped shutter dog on the wall at the free edge holds it open
-    const fx=sd<0?x0-.14:x1+.05;box(fx,fx+.09,q0+H*.25,q0+H*.25+.18,HW,.04,E+.04,false)}}
+    const fx=sd<0?x0-.14:x1+.05,dog=round?G.spring-.09:q0+H*.25;box(fx,fx+.09,dog,dog+.18,HW,.04,E+.04,false)}}
   const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,legacy?mmatC(elev,'#'+new THREE.Color(o.shc).multiplyScalar(.55).getHexString()):m.shutterGroove)};
  winParts=(a,b,z0,z1,o,box,T=.5,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=MS?masonryFrameCenter(E,MS.V):E-.2,ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
@@ -13786,7 +13853,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(o.type==='opening'){
      TAG={kind:'opening',id:o.id};
      const G=passageGeo(o);
-     if(o.header&&o.header!=='none'&&(o.header!=='soldier'||wty?.finish.kind==='brick')){
+     if(hdrOf(o,wty)!=='none'&&(o.header!=='soldier'||wty?.finish.kind==='brick')){
       const detail=masonryDetails(o,wty)||{V:Math.min(w.t,.25),hdr:o.header,ty:wty};
       masonryHead(G.a,G.b,G.apex,wallBox,w.t/2,detail)
      }
@@ -13939,7 +14006,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'||o.type==='opening'){const G=o.R||passageGeo(o);return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(o.dws)return[a,b,z0,1e3];if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
     const reverseHoles=holes.slice();
-    for(const op of ops)if(op.type==='opening'&&op.header&&op.header!=='none'&&(op.header!=='soldier'||wty.finish.kind==='brick')){
+    for(const op of ops)if(op.type==='opening'&&hdrOf(op,wty)!=='none'&&(op.header!=='soldier'||wty.finish.kind==='brick')){
      const {a,b,apex}=passageGeo(op);
      holes.push([a-X3,b+X3,apex,apex+(op.header==='cast'?10:8)/12])
     }

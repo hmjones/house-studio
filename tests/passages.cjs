@@ -108,6 +108,8 @@ const {chromium}=require('playwright')
   await run("setMode('3d');sel={kind:'wall',id:M.openings[0].wallId};changedSel()")
   await page.locator('#insp [data-passage]').click()
   assert.ok(await run("sel.kind==='opening'&&sel.id===M.openings[0].id"))
+  assert.equal(await page.locator('#ohdr').count(),0)
+  await choose('square')
   assert.equal(await page.inputValue('#ohdr'),'none')
   for(const header of ['soldier','stone','cast','cedar','none']){
    await page.selectOption('#ohdr',header)
@@ -120,6 +122,27 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,[header,header!=='none'])
   }
+  await page.selectOption('#ohdr','cast')
+  for(const shape of ['seg','ellipse','round']){
+   await choose(shape)
+   assert.equal(await page.locator('#ohdr').count(),0)
+   assert.deepEqual(await run(`(()=>{
+    const o=M.openings[0],G=passageGeo(o)
+    build3dMain();R3.group.updateMatrixWorld(true)
+    const ray=new THREE.Raycaster(new THREE.Vector3(.35,o.h+.25,7),new THREE.Vector3(0,0,-1),0,4)
+    const hit=ray.intersectObjects(MESHES(R3.group),false).some(h=>h.object.userData.tag?.id===o.id)
+    const fit=[-1,1].every(sd=>{
+      const e=sd<0?G.a:G.b,width=o.w/2-1/12
+      const p=shutterOutline(G,false,sd,e,width,0,false)
+      return p.some(([x,y])=>Math.abs(x-e)<1e-6&&Math.abs(y-G.spring)<1e-6)&&
+       p.some(([x,y])=>Math.abs(x-e-sd*width)<1e-6&&Math.abs(y-G.apex)<1e-6)
+    })
+    return [hit,fit,o.header]
+   })()`),[false,true,'cast'])
+  }
+  await choose('square')
+  assert.equal(await page.inputValue('#ohdr'),'cast')
+  await choose('round')
   // Install both presets in a saved library, then exercise the suggestion.
   await run(`M.wallTypeVersion=1;M.wallTypes=M.wallTypes.filter(t=>!doubleBrick(t));
    sel={kind:'opening',id:M.openings[0].id};changed();changedSel()`)
@@ -171,7 +194,7 @@ const {chromium}=require('playwright')
    return [wallLayersSVG(w,t,'end',true).split('url(#mBrick)').length-1,a[0],b[0],c[0],Math.abs(a[1]-b[1])>.29]
   })()`)
   assert.deepEqual(ends,[4,1,1,1,true])
-  // Passage shutters follow the spring line. Never shrink a pair to fit.
+  // Passage shutters reach the crown. Never shrink a pair to fit.
   for(const [i,style] of [[0,'louvered'],[1,'board']]){
    await run("sel={kind:'opening',id:M.openings["+i+"].id};changedSel()")
    await page.locator('#osh .sxb').click()
@@ -183,7 +206,7 @@ const {chromium}=require('playwright')
     const plan=openingSVG(o).includes('stroke-width="2.4"')
     build3dMain();captureElev('front',1/DPI)
     o.w=7;const blocked=fit();o.w=width
-    return [saved.shut,panels,blocked,plan,shutterSpan(o,w).h===o.h-(o.type==='opening'?o.w/2:0)]
+    return [saved.shut,panels,blocked,plan,shutterSpan(o,w).h===o.h]
    })()`)
    assert.deepEqual(check,[style,i?[17,17]:[35,35],[],true,true])
   }
