@@ -155,6 +155,32 @@ const {chromium}=require('playwright')
    return [wallLayersSVG(w,t,'end',true).split('url(#mBrick)').length-1,a[0],b[0],c[0],Math.abs(a[1]-b[1])>.29]
   })()`)
   assert.deepEqual(ends,[4,1,1,1,true])
+  // Passage shutters follow the spring line. Never shrink a pair to fit.
+  for(const [i,style] of [[0,'louvered'],[1,'board']]){
+   await run("sel={kind:'opening',id:M.openings["+i+"].id};changedSel()")
+   await page.locator('#osh .sxb').click()
+   await page.locator('#osh [data-v="'+style+'"]').click()
+   const check=await run(`(()=>{
+    const o=M.openings.find(o=>o.id===sel.id),w=W(o.wallId)
+    const fit=()=>shutFit(o,w).map(q=>Math.round(q.ws[0]*12))
+    const width=o.w,panels=fit(),saved=JSON.parse(snapshot()).openings.find(v=>v.id===o.id)
+    const plan=openingSVG(o).includes('stroke-width="2.4"')
+    build3dMain();captureElev('front',1/DPI)
+    o.w=7;const blocked=fit();o.w=width
+    return [saved.shut,panels,blocked,plan,shutterSpan(o,w).h===o.h-(o.type==='opening'?o.w/2:0)]
+   })()`)
+   assert.deepEqual(check,[style,i?[17,17]:[35,35],[],true,true])
+  }
+  assert.equal(await run("shutterHost(M.openings[1],{type:'wt-int4'})"),false)
+  assert.deepEqual(await run(`(()=>{
+   const door=M.openings[1],w=W(door.wallId)
+   door.rec={ow:7,d:2,head:'square'}
+   const blocked=shutFit(door,w).length
+   door.rec.ow=5
+   const widths=shutFit(door,w).map(q=>Math.round(q.ws[0]*12))
+   changed();build3dMain()
+   return [blocked,widths]
+  })()`),[0,[29,29]])
   assert.deepEqual(errors,[])
   console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
  }finally{await browser.close()}

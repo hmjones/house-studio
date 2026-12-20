@@ -7541,18 +7541,37 @@ function eaveRunsFB(faces,E,F,minRun=1){const runs=[];
 const SHUT_STY=[['none','None'],['louvered','Louvered'],['board','Board and batten']];
 // a narrow window gets one shutter its full width, a wider one a pair of halves; stacked units (a transom over a window) each get their own shutters
 const shutOne=o=>o.w<2.5;
+function shutterHost(o,w){
+ return o.type==='window'||o.type==='opening'||(o.type==='door'&&w&&isExtW(w)&&!garageDoor(o))
+}
+// Mount recessed entry shutters at the outer opening, below any arch.
+function shutterSpan(o,w){
+ const g=o.type==='opening'?passageGeo(o):o.rec&&recGeo(o,w,recH());
+ return g?{...o,w:g.b-g.a,h:g.spring}:o
+}
+function entryShutterNote(o,w){
+ const span=shutterSpan(o,w),fit=shutFit(o,w),single=shutOne(span);
+ const side=single?'<div class="f"><label>Shutter side</label>'+segHTML('oshs',[['left','Left'],['right','Right']],o.shside||'right')+'</div>':'';
+ const size=esc(fmt(shutPlan(span,w)[0].ws[0]));
+ return side+'<p class="note" style="color:var(--mut)">'+(fit.length?
+  (single?'One shutter, ':'Two shutters, each ')+size+' wide × '+esc(fmt(span.h))+' tall.':
+  'Shutters won’t fit. Allow '+size+' of clear wall on '+(single?'one side.':'each side.'))+'</p>'
+}
 function shutPlan(o,w){const u=w&&dir(w),xs=w?.gable?.P.sd??(w?extSide(w,{x:-u.y,y:u.x}):1),p=(o.shside==='left'?-1:1)*xs;// left and right as seen from outside
  const k=1/12;return shutOne(o)?[{sd:p,ws:[o.w-k]}]:[{sd:-1,ws:[o.w/2-k]},{sd:1,ws:[o.w/2-k]}]}// an inch shy of the opening, so a closed pair clears the stops
 const shutTot=q=>q.ws.reduce((x,y)=>x+y,0),shutPairs=o=>shutPlan(o).length>1;
 // which sides actually get shutters: hinged at the opening edge, they need open wall beside the window, clear of corners, other openings and their shutters. A pair goes up together or not at all; a single tries the other side
-function shutFit(o,w){if(!o.shut||o.shut==='none'||!w)return[];
+function shutFit(o,w){if(!o.shut||o.shut==='none'||!w||!shutterHost(o,w))return[];
  // Projecting a sill to the roof level produces a copy of the saved opening.
  const FR=facadeRun(w),me=FR.ops.find(q=>q.o===o||o.id&&q.o.id===o.id);
  if(!me)return[];
- const CW=.29,gap=.04,PL=shutPlan(o,w);
- const zone=q=>{if(q.o.type==='window'&&q.o.shut&&q.o.shut!=='none'){const qw=w.gable?w:W(q.o.wallId),fl=qw&&(dir(qw).x*dir(w).x+dir(qw).y*dir(w).y)<0?-1:1,P2=shutPlan(q.o,qw),l=P2.find(x=>x.sd*fl<0),r=P2.find(x=>x.sd*fl>0);return[q.s0-Math.max(CW,l?shutTot(l):0),q.s1+Math.max(CW,r?shutTot(r):0)]}const ex=q.o.type==='window'?CW:.3;return[q.s0-ex,q.s1+ex]};
+ const span=shutterSpan(o,w),CW=.29,gap=.04,PL=shutPlan(span,w);
+ const start=me.s0-(span.w-o.w)/2,end=me.s1+(span.w-o.w)/2;
+ const zone=q=>{const qw=w.gable?w:W(q.o.wallId),other=shutterSpan(q.o,qw),extra=(other.w-q.o.w)/2;
+  if(shutterHost(q.o,qw)&&q.o.shut&&q.o.shut!=='none'){const fl=qw&&(dir(qw).x*dir(w).x+dir(qw).y*dir(w).y)<0?-1:1,P2=shutPlan(other,qw),l=P2.find(x=>x.sd*fl<0),r=P2.find(x=>x.sd*fl>0);return[q.s0-extra-Math.max(CW,l?shutTot(l):0),q.s1+extra+Math.max(CW,r?shutTot(r):0)]}const ex=q.o.type==='window'?CW:.3;return[q.s0-extra-ex,q.s1+extra+ex]};
+ if(span.h<=.75&&o.type!=='window')return [];
  const fits=(sd,T)=>{
-  const x0=sd<0?me.s0-T:me.s1,x1=x0+T;
+  const x0=sd<0?start-T:end,x1=x0+T;
   if(x0<FR.lo+.05||x1>FR.hi-.05)return false;
   if(w.gable&&Math.min(w.gable.P.at(x0),w.gable.P.at(x1))<o.sill+o.h)return false;
   return !FR.ops.some(q=>{
@@ -9039,17 +9058,23 @@ function wallLayersSVG(w,ty,maskId,fine,xs0){const u=dir(w),n={x:-u.y,y:u.x},xs=
 function openingSVG(o,cls=''){const g=openingGeo(o);if(!g)return'';const{w,u,n,p0,p1}=g,h=w.t/2+.04;const off=(p,k)=>({x:p.x+n.x*k,y:p.y+n.y*k});
  let s=`<polygon points="${P([off(p0,h),off(p1,h),off(p1,-h),off(p0,-h)])}" fill="#ffffff" class="${cls}"/>`;
  const L=(a,b,sw,col='#1d1e20',x='')=>{const A=toS(a),B=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${col}" stroke-width="${sw}" ${x}/>`};
+ const shutters=()=>{
+  let s='';
+  if(o.shut&&o.shut!=='none'){const xs=w.gable?.P.sd??extSide(w,n),k=xs*(w.t/2+.14),du={x:(p1.x-p0.x)/o.w,y:(p1.y-p0.y)/o.w},at=(p,d)=>({x:p.x+du.x*d,y:p.y+du.y*d});
+   for(const q of shutFit(o,w)){let e=at(q.sd<0?p0:p1,q.sd*(shutterSpan(o,w).w-o.w)/2);for(const W2 of q.ws){const f=at(e,q.sd*W2);s+=L(off(e,k),off(f,k),2.4,col)+L(off(f,k*.8),off(f,k*1.2),.8,col);e=f}}}
+  return s
+ };
  const col=cls?'#2f55d4':'#1d1e20';
+ s+=shutters();
  s+=L(off(p0,w.t/2),off(p0,-w.t/2),1.2,col)+L(off(p1,w.t/2),off(p1,-w.t/2),1.2,col);
  if(o.type==='window'){s+=L(off(p0,w.t/2),off(p1,w.t/2),.9,col)+L(off(p0,-w.t/2),off(p1,-w.t/2),.9,col)+L(p0,p1,.7,col);
-  if(o.shut&&o.shut!=='none'){const xs=w.gable?.P.sd??extSide(w,n),k=xs*(w.t/2+.14),du={x:(p1.x-p0.x)/o.w,y:(p1.y-p0.y)/o.w},at=(p,d)=>({x:p.x+du.x*d,y:p.y+du.y*d});
-   for(const q of shutFit(o,w)){let e=q.sd<0?p0:p1;for(const W2 of q.ws){const f=at(e,q.sd*W2);s+=L(off(e,k),off(f,k),2.4,col)+L(off(f,k*.8),off(f,k*1.2),.8,col);e=f}}}const ux=unitsOf(o).ux;for(let i=1;i<ux;i++){const f=i/ux,pm={x:p0.x+(p1.x-p0.x)*f,y:p0.y+(p1.y-p0.y)*f};s+=L(off(pm,w.t/2),off(pm,-w.t/2),1.1,col)}}
+  const ux=unitsOf(o).ux;for(let i=1;i<ux;i++){const f=i/ux,pm={x:p0.x+(p1.x-p0.x)*f,y:p0.y+(p1.y-p0.y)*f};s+=L(off(pm,w.t/2),off(pm,-w.t/2),1.1,col)}}
  else if(o.type==='door'&&o.rec&&recGeo(o,w,recH())){const G=recGeo(o,w,recH()),xs=extSide(w,n),Pw=(s2,e)=>({x:w.a.x+u.x*s2+n.x*xs*e,y:w.a.y+u.y*s2+n.y*xs*e}),ins=.8/view.s,Q=[Pw(G.a+ins,G.eb+ins),Pw(G.b-ins,G.eb+ins),Pw(G.b-ins,w.t/2),Pw(G.a+ins,w.t/2)];
   /* a recessed entry: the hole through the wall is drawn with the walls; here its floor, the head overhead (dashed) and the door at the back */
   s=`<polygon points="${P(Q)}" fill="#efede8"/>`+L(Pw(G.a,w.t/2),Pw(G.b,w.t/2),.8,col,'stroke-dasharray="5 3"');
   const g2=planOpeningGeo(o);
   for(const jamb of [g2.p0,g2.p1])s+=L(off(jamb,-G.tb/2),off(jamb,G.tb/2),1.2,col);
-  s+=doorPlan(o,g2,L,off,col);if(cls)s+=`<polygon points="${P([Pw(G.a,w.t/2),Pw(G.b,w.t/2),Pw(G.b,G.eb),Pw(G.a,G.eb)])}" fill="none" stroke="#2f55d4" stroke-width="1.4"/>`;return s}
+  s+=doorPlan(o,g2,L,off,col);if(cls)s+=`<polygon points="${P([Pw(G.a,w.t/2),Pw(G.b,w.t/2),Pw(G.b,G.eb),Pw(G.a,G.eb)])}" fill="none" stroke="#2f55d4" stroke-width="1.4"/>`;return s+shutters()}
  else if(o.type==='door')s+=doorPlan(o,g,L,off,col);
  else{/* an open passage: the head above is shown dashed along both faces of the wall */const da='stroke-dasharray="5 3"';s+=L(off(p0,w.t/2),off(p1,w.t/2),.8,col,da)+L(off(p0,-w.t/2),off(p1,-w.t/2),.8,col,da)}
  return s}
@@ -10210,7 +10235,7 @@ function exteriorPages(materials,k,pr,whole){
  if(['opening','dwin'].includes(k)){
   const o=k==='opening'&&M.openings.find(o=>o.id===sel.id);
   if(o&&panelGarage(o))add(garageFinish(o),'Door paint');
-  if(o?.type==='window'&&o.shut&&o.shut!=='none')add(exProject('shutters'),'Project shutters');
+  if(o&&o.shut&&o.shut!=='none'&&shutterHost(o,W(o.wallId)))add(exProject('shutters'),'Project shutters');
   if(k==='dwin'||o&&W(o.wallId)&&isExtW(W(o.wallId)))add(exProject('trim'),'Project exterior trim')
  }else if(k==='ppost'||k==='post'||materials.querySelector('.ex-row')&&['wall','roof','gable','dgroup','dormer','dwall','room','pbeam','pbracket','prail'].includes(k))add(exProject('trim'),'Project exterior trim');
  if(materials.querySelector('.ex-row'))materials.append(exPalette())
@@ -11870,8 +11895,10 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    const cx=o.lgx||gr.gx||1,cy=o.lgy||gr.gy||1;return`<div class="f"><label>Lites</label>${segHTML('dlp',LP.map(([x,y])=>[x+'x'+y,`${x} across × ${y} down`]),cx+'x'+cy,`${cx} across × ${cy} down`)}</div><div class="f"><label for="olgx">Lites across</label><input type="text" id="olgx" inputmode="numeric" value="${o.lgx??''}" placeholder="Auto (${gr.gx||1})"></div><div class="f"><label for="olgy">Lites down</label><input type="text" id="olgy" inputmode="numeric" value="${o.lgy??''}" placeholder="Auto (${gr.gy||1})"></div>`})()}`:''}
   ${o.type==='door'&&dT.fam!=='garage'&&isExtW(W(o.wallId))?recInspHTML(o):''}
   ${o.type==='opening'?passageControls(o)+`<div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>`:''}
+  ${shutterHost(o,W(o.wallId))?`  <div class="f"><label>Shutters</label>${segHTML('osh',SHUT_STY,o.shut||'none')}</div>
+  ${!isW&&o.shut&&o.shut!=='none'?entryShutterNote(o,W(o.wallId)):''}`:''}
   ${isW?`<div class="f"><label>Style</label>${segHTML('ost',[['dh','Double hung'],['casement','Casement'],['round','Round']],o.style||'dh')}</div>
-  <div class="f"><label>Shutters</label>${segHTML('osh',SHUT_STY,o.shut||'none')}</div>
+
   ${o.shut&&o.shut!=='none'?`${shutOne(o)?`<div class="f"><label>Shutter side</label>${segHTML('oshs',[['left','Left'],['right','Right']],o.shside||'right')}</div>`:''}<p class="note" style="margin:-2px 0 10px">${(()=>{const PL=shutPlan(o,W(o.wallId)),n2=PL.reduce((x,q)=>x+q.ws.length,0),ux=unitsOf(o).ux,ok=shutFit(o,W(o.wallId)).length;const uy=unitsOf(o).uy;return ok?`${uy>1?`${n2>1?'A pair':'One shutter'} for each of the ${uy} stacked units, ${fmt(shutTot(PL[0]))} wide`:shutOne(o)?`One shutter, ${fmt(o.w-1/12)} wide, covers this narrow window`:`A pair, each ${fmt(o.w/2-1/12)} wide`}, ${fmt(o.h)} tall, hinged at the window opening.`:`No room for ${n2>1?'these shutters':'a shutter'} here: ${PL.map(q=>`${fmt(shutTot(q))} of clear wall on the ${q.sd<0?'left':'right'}`).join(' and ')}, past corners and other windows.`})()}</p>`:''}`:''}
   <div class="f"><label for="ow">Width</label><input type="text" id="ow" value="${esc(fmt(o.w))}" placeholder="3 6 = 3'-6&quot;"></div>
   <div class="f"><label for="oh">Height</label><input type="text" id="oh" value="${esc(fmt(o.h))}"></div>
@@ -13503,7 +13530,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(!elev)for(let i=1;i<nb;i++){const c=x0+i*bw,n0=P.length;push(c-.012,c+.012,z0,z1,zc+xs*(th*.3+.002),.004);PB.push(...P.splice(n0));NB.push(...NN.splice(n0))}
     const bt=Math.min(.45,H*.18);for(const zz of[z0+bt,z1-bt])push(x0+.08,x1-.08,zz-.25,zz+.25,zc-xs*th*.65,.08);// battens out of sight behind
     return[z1-bt,z0+bt]}
-   const SW=x1-x0,H=z1-z0,st=Math.min(.17,SW*.16),t2=Math.min(tr,H*.2),b2=Math.min(br,H*.25),mids=H>3.4?[z0+b2+(H-b2-t2)*.5]:[];
+   const SW=x1-x0,H=z1-z0,st=Math.min(.17,SW*.16),t2=Math.min(tr,H*.2),b2=Math.min(br,H*.25),mids=H>3.4?[z0+b2+(H-b2-t2)*(o.type==='window'?.5:.3)]:[];
    push(x0,x0+st,z0,z1,zc,th);push(x1-st,x1,z0,z1,zc,th);push(x0+st,x1-st,z1-t2,z1,zc,th);push(x0+st,x1-st,z0,z0+b2,zc,th);for(const m2 of mids)push(x0+st,x1-st,m2-mr/2,m2+mr/2,zc,th);
    // louvers: slats tipped down and out, about 1-1/2" apart
    const bands=[];let lo=z0+b2;for(const m2 of mids){bands.push([lo,m2-mr/2]);lo=m2+mr/2}bands.push([lo,z1-t2]);
@@ -13511,7 +13538,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const n2=Math.max(2,Math.round((q1-q0)/(elev?.25:.125))),sp=(q1-q0)/n2;for(let i=0;i<n2;i++){const yc=q0+sp*(i+.5);if(elev)push(x0+st,x1-st,yc-.012,yc+.012,zc,th*.7);else push(x0+st,x1-st,yc-.06,yc+.06,zc-th*.15*xs,.018,-xs*.6)}}// drawings show a louver every 3" as a single line
    return[z1-t2/2,...mids,z0+b2/2]};
   // one shutter per stacked unit, meeting at the transom bar
-  const HS=unitHs(o).slice().reverse(),hsc=(z1-z0)/HS.reduce((p2,q)=>p2+q,0),ZB=[z0];for(const h2 of HS)ZB.push(ZB[ZB.length-1]+h2*hsc);const gp=ZB.length>2?.03:0;
+  const HS=o.type==='window'?unitHs(o).slice().reverse():[z1-z0],hsc=(z1-z0)/HS.reduce((p2,q)=>p2+q,0),ZB=[z0];for(const h2 of HS)ZB.push(ZB[ZB.length-1]+h2*hsc);const gp=ZB.length>2?.03:0;
   for(const q of shutFit(o,w)){const sd=q.sd,e=sd<0?a:b,W2=q.ws[0],x0=sd<0?e-W2:e,x1=x0+W2;
    for(let j=0;j+1<ZB.length;j++){const q0=ZB[j]+(j?gp:0),q1=ZB[j+1]-(j+2<ZB.length?gp:0),H=q1-q0,rails=panel(x0,x1,q0,q1);
     // strap hinges on the back face, so only the knuckle and pintle show at the window edge
@@ -13672,6 +13699,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const wallBox=box;
    for(const o of g.ops){
     if(o.gvh||o.cutOnly)continue;
+    const entry=o.type==='rhole'?o.door:o;
+    if(entry.type!=='window'&&entry.shut&&entry.shut!=='none'&&shutterHost(entry,w)){
+     TAG={kind:'opening',id:entry.id};
+     const span=shutterSpan(entry,w);
+     shutParts(entry.s-span.w/2,entry.s+span.w/2,0,span.h,entry,wallBox,w,u,n,extSide(w,n),w.t,masonryDetails(entry,wty))
+    }
     if(o.type==='opening'){
      TAG={kind:'opening',id:o.id};
      const G=passageGeo(o);
