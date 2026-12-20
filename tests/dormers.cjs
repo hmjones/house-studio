@@ -382,6 +382,17 @@ const {chromium}=require('playwright')
   await page.waitForTimeout(250)
   assert.equal(await run('BUILDN'),builds+1,'one rebuild after a plan edit')
   assert.ok(await run(`MESHES(R3.group).some(m=>m.userData.tag?.id===${JSON.stringify(added)})`))
+  // With no Level 2 the attic window is measured from the garage floor.
+  await run(`M=blankModel();curLv=0;ensureTypes();M.wallH=10;addRoom(-17,-17,34,34,'Garage');
+   Object.assign(addRoofRect(-17,-17,17,17,'gable'),{ridge:'y',pitch:14});
+   addDormer({roof:M.roofs[0].id,x:14,y:0});Object.assign(DORS()[0],{type:'shed',pitch:4,h:4,curb:.5});
+   changed();sel={kind:'dwin',id:DORS()[0].id};changedSel()`)
+  for(const h of [18,17]){
+   await setHead(h+"'")
+   assert.ok(Math.abs(await head()-h)<.001,'typed attic height above Level 1')
+  }
+  await setHead("32'")
+  assert.ok(await head()<32&&await run('!!dormerOK(DORS()[0])'),'still limited by roof geometry')
   assert.deepEqual(errors,[])
   console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}

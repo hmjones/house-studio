@@ -8274,7 +8274,9 @@ function setDormerHead(dm,head){const G=dormerGeo(dm);if(!G)return false;const l
  if(G.wall)return onWall()||back();
  const hp=lz+head-G.curb-dm.h,t=(G.hP-hp)/G.m;
  if(pastDormerWall(dm,G,t))return false;
- dm.x=Math.round((dm.x+G.d.x*t)*96)/96;dm.y=Math.round((dm.y+G.d.y*t)*96)/96;if(dormerOK(dm))return true;return back()}
+ // A typed elevation should not shift by rounding the plan setback to the drag grid.
+ dm.x+=G.d.x*t;dm.y+=G.d.y*t;
+ if(dormerOK(dm))return true;return back()}
 const headField=dm=>{
  const G=dormerGeo(dm);if(!G)return '';
  const level=dormerLevel(G),host=dormerHostLevel(G),top=G.hP+G.curb+dm.h;
@@ -8286,8 +8288,9 @@ const bindHead=dm=>{
  el.onchange=e=>{
   const v=parseLen(e.target.value),G=dormerGeo(dm);if(!G)return renderInsp();
   const min=G.wall?wallDormerMinHead(dm,G):dm.h+.5;
-  if(!Number.isFinite(v)||v<min||(!G.wall&&v>14)){
-   toast(G.wall?`Head height must be at least ${fmt(min)} above ${LVL()[dormerLevel(G)].name}`:`Head height must be between ${fmt(min)} and 14'`);
+  // Attic heads can be measured from Level 1. The roof fit below sets the upper limit.
+  if(!Number.isFinite(v)||v<min){
+   toast(`Head height must be at least ${fmt(min)} above ${LVL()[dormerLevel(G)].name}`);
    return renderInsp()
   }
   const b=snapshot(),cur=dormerHead(dm);
