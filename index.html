@@ -8783,21 +8783,38 @@ function passageGeo(o){
  const rise=head==='square'?0:Math.max(0,Math.min(max,head==='round'?r:o.archRise||o.w*(head==='seg'?.18:.3)));
  return {a:c-r,b:c+r,c,head,apex:o.h,rise,spring:o.h-rise,segmentRise:rise,max}
 }
-function porchBrickOption(w,opening){
- if(curLv!==0||!w||!['wt-brick','wt-brick4'].includes(w.type))return '';
+// Convert only the porch enclosure. The door wall separates the porch
+// from the house and keeps its interior finish.
+function porchBrickChanges(w,opening){
+ if(curLv!==0||!w)return [];
  const bays=passagePorches();
- const found=opening?bays.has(opening.id):[...bays.values()].some(e=>e.faces[0].wall===w);
- if(!found)return '';
- const t=WT('wt-brick-both'+(w.type==='wt-brick4'?4:6));
- if(!doubleBrick(t))return '';
- return '<p class="note" style="color:var(--mut)">Open porch · Add brick to the inside of this wall. Finished thickness '+esc(fmtIn(wtThick(t)*12))+'.</p>'+
-  '<div class="acts"><button class="btn" id="porchBrick" data-type="'+esc(t.id)+'">Use brick on both sides</button></div>'
+ const bay=opening?bays.get(opening.id):[...bays.values()].find(e=>e.porchWalls.includes(w));
+ if(!bay)return [];
+ const changes=[];
+ for(const [i,wall] of bay.porchWalls.entries()){
+  const size=wall.type==='wt-brick4'?4:wall.type==='wt-brick'?6:null;
+  if(!size)continue;
+  const type=WT('wt-brick-both'+size);
+  if(doubleBrick(type))changes.push({wall,type,role:i?'side':'front'})
+ }
+ return changes
 }
-function bindPorchBrick(w){
+function porchBrickOption(w,opening){
+ const changes=porchBrickChanges(w,opening);
+ if(!changes.length)return '';
+ const sides=changes.filter(c=>c.role==='side').length;
+ const label=[changes.length>sides&&'the front wall',sides===2?'both side walls':sides===1&&'one side wall'].filter(Boolean).join(' and ');
+ return '<p class="note" style="color:var(--mut)">Open porch · Add inside brick to '+label+'. The door wall stays unchanged.</p>'+
+  '<div class="acts"><button class="btn" id="porchBrick">Use brick on both sides</button></div>'
+}
+function bindPorchBrick(w,opening){
  const button=$('#porchBrick');
  if(button)button.onclick=()=>{
-  const t=WT(button.dataset.type),before=snapshot();
-  w.type=t.id;w.t=wtThick(t);commit(before)
+  const changes=porchBrickChanges(w,opening);
+  if(!changes.length)return;
+  const before=snapshot();
+  for(const {wall,type} of changes){wall.type=type.id;wall.t=wtThick(type)}
+  commit(before)
  }
 }
 function passageControls(o){
@@ -8808,7 +8825,7 @@ function passageControls(o){
  ${o.wallId?porchBrickOption(W(o.wallId),o):''}`
 }
 function bindPassage(o,placing=false){
- if(!placing)bindPorchBrick(W(o.wallId));
+ if(!placing)bindPorchBrick(W(o.wallId),o);
  (placing?toSeg:bindSeg)('passageHead',v=>{o.passage=v;delete o.archRise});
  const el=$('#archRise');if(!el)return;
  el.onchange=()=>{
@@ -8868,7 +8885,7 @@ function passagePorches(){
     const along=axis==='x'?'y':'x',local=t=>(t-wall.a[along])*dir(wall)[along];
     return {wall,axis,sd,span:[local(p),local(q)].sort((x,y)=>x-y)}
    };
-   entries.set(o.id,{r,side:k+(sign>0?'0':'1'),rect:rect(lo,hi,edge,inner),bay:rect(a,b,inner,rear),
+   entries.set(o.id,{r,porchWalls:[w,left,right],side:k+(sign>0?'0':'1'),rect:rect(lo,hi,edge,inner),bay:rect(a,b,inner,rear),
     faces:[face(w,k,-sign,a,b),face(back,k,sign,a,b),face(left,j,1,inner,rear),face(right,j,-1,inner,rear)]});
    break
   }
