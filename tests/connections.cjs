@@ -42,6 +42,20 @@ const {chromium}=require('playwright')
     eaveRuns(r).length===1]
   })()`)
   assert.deepEqual(await check(),Array(9).fill(true))
+  // Repeated selection queries reuse host faces, but a pitch edit must
+  // invalidate them even before the next 3D rebuild.
+  assert.deepEqual(await run(`(()=>{
+   const dm=DORS()[0],host=M.roofs[0],pitch=host.pitch
+   const first=dormerGeo(dm),original=roofFaces0
+   let calls=0
+   try{
+    roofFaces0=r=>{calls++;return original(r)}
+    const second=dormerGeo(dm),hits=calls
+    host.pitch=pitch+1
+    const edited=dormerGeo(dm)
+    return [hits,second.hP===first.hP,calls>hits,edited.hP!==first.hP]
+   }finally{host.pitch=pitch;roofFaces0=original}
+  })()`),[0,true,true,true])
   const breakLine=()=>run(`(()=>{
    const d=captureElev('front',1/DPI),p=roofFaces(M.roofs[1]).B.extension;
    for(const [i,q] of Object.entries(d.R.byTag)){

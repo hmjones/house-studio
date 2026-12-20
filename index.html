@@ -6477,8 +6477,9 @@ function dormerHostBands(hit,dm,d){
  return [...bands.values()].sort((a,b)=>a.m-b.m)
 }
 function dormerGeo(dm){
- if(ROOFC||(!sweptHip(dm)&&!sweptHip(RF(dm.roof))))return dormerGeometry(dm);
- ROOFC=new Map();try{return dormerGeometry(dm)}finally{ROOFC=null}
+ // Even a straight gable can have a swept extension. Share the validated
+ // host faces across level, inspector and grip queries, never the moving dormer.
+ return ROOFC?dormerGeometry(dm):withPlanRoofs(()=>dormerGeometry(dm))
 }
 function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  // Keep the original host plane as the datum for the window and valley.
