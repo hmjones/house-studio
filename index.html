@@ -2723,13 +2723,19 @@ const HEADERS=[['soldier','Brick soldier course'],['stone','Cut stone'],['cast',
 const SILLS=[['stone','Cut stone'],['rowlock','Brick rowlock'],['cast','Cast stone'],['none','None']];
 const veneerIn=t=>{let v=0;for(const l of t.layers){if(l.fn==='sheathing'||l.fn==='structure')break;v+=+l.t||0}return v};
 const isMasonry=t=>!!t&&t.fn==='ext'&&(t.finish.kind==='brick'||t.finish.kind==='stone');
-const hdrOf=(o,t)=>o.header||(t&&t.finish.kind==='brick'?'soldier':'stone');
+const hdrOf=(o,t)=>o.header||(o.type==='opening'?'none':t&&t.finish.kind==='brick'?'soldier':'stone');
 const sillOf=(o,t)=>t?.finish.kind==='brick'?o.msill||'rowlock':o.msill&&o.msill!=='rowlock'?o.msill:'stone';
 const doubleBrick=t=>isMasonry(t)&&t.finish.kind==='brick'&&t.layers.at(-1)?.fn==='finish'&&/brick/i.test(t.layers.at(-1).mat);
 const masonryDetails=(o,t)=>isMasonry(t)?{V:veneerIn(t)/12,hdr:hdrOf(o,t),sill:sillOf(o,t),ty:t}:null;
 function masonryFields(o,t,isWindow){
- if(!isMasonry(t)||o.type==='opening'||(isWindow&&o.style==='round'))return '';
+ const passage=o.type==='opening';
+ if(!passage&&!isMasonry(t)||isWindow&&o.style==='round')return '';
  const field=(id,label,list,cur)=>`<div class="f"><label for="${id}">${label}</label><select id="${id}">${list.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select></div>`;
+ if(passage){
+  const choices=t?.finish.kind==='brick'?HEADERS:HEADERS.filter(([k])=>k!=='soldier');
+  return field('ohdr','Header',choices,hdrOf(o,t))+
+   (passageGeo(o).rise&&hdrOf(o,t)!=='none'?'<p class="note" style="color:var(--mut)">The header sits above the crown of the arch.</p>':'')
+ }
  const sills=t.finish.kind==='brick'?SILLS:SILLS.filter(([k])=>k!=='rowlock');
  return field('ohdr','Header',HEADERS,hdrOf(o,t))+(isWindow?field('osil','Sill',sills,sillOf(o,t)):'')+
   `<p class="note masonry-note">Set back ${fmtIn(veneerIn(t))} into the ${t.finish.kind}, with no exterior trim. Solid headers and stone sills run 3" past each side.</p>`
@@ -8727,8 +8733,30 @@ function wallJoins(walls){const joined={};
    free.get(e.w.id).push(e)
   }else if(j.k==='tee'&&j.tw.length===1)tees.push(e)
  }
+ // A partition can overshoot a turned exterior corner and end inside
+ // the return. Stop it at the inside face and carry the siding across.
+ for(const e of tees){
+  if(!isExtW(e.w))continue;
+  const j=joined[e.w.id][e.i];
+  for(const stem of free.get(j.tw[0])||[]){
+   if(isExtW(stem.w)||Math.abs(stem.v.x*e.v.x+stem.v.y*e.v.y)>.001)continue;
+   const along=p=>(p.x-e.p.x)*stem.v.x+(p.y-e.p.y)*stem.v.y;
+   if(along(stem.p)>=-e.w.t/2||along(stem.p)<-e.w.t/2-1)continue;
+   const turn=tees.find(t=>joined[t.w.id][t.i].tw?.[0]===e.w.id&&isExtW(t.w)&&
+    t.v.x*stem.v.x+t.v.y*stem.v.y<-.999&&Math.abs(along(t.p))<=e.w.t/2+.01&&
+    Math.abs((t.p.x-stem.p.x)*e.v.x+(t.p.y-stem.p.y)*e.v.y)+(stem.w.t/2)<=t.w.t/2+.001);
+   if(!turn)continue;
+   const stop=joined[stem.w.id][stem.i],depth=e.w.t/2-along(stem.p);
+   for(const q of [stop.L,stop.R]){q.x+=stem.v.x*depth;q.y+=stem.v.y*depth}
+   Object.assign(stop,{k:'tee',tw:[e.w.id],v:stem.v});
+   const step=(turn.p.x-j.L.x)*e.v.x+(turn.p.y-j.L.y)*e.v.y-turn.w.t/2;
+   for(const q of [j.L,j.R]){q.x+=step*e.v.x;q.y+=step*e.v.y}
+   j.k='butt';delete j.tw
+  }
+ }
  const pairs=[];
  for(const e of tees){
+  if(!joined[e.w.id][e.i].tw)continue;
   const joint=joined[e.w.id][e.i];
   for(const stem of free.get(joint.tw[0])||[]){
    const dx=e.p.x-stem.p.x,dy=e.p.y-stem.p.y;
@@ -10536,7 +10564,7 @@ function organizeInspector(){
   const start=[...insp.children].find(el=>el.matches('.eyeb')&&el.textContent==='Finishes');
   for(let el=start;el;){const next=el.nextElementSibling;materials.append(el);if(el.querySelector(TRIMUI?'#tch':'#rfinall'))break;el=next}
   move('#rmeas',details)
- }else if(k==='opening'||k==='dwin'){
+ }else if((k==='opening'||k==='dwin')&&!find('#passageHead')){
   move('#osa,#oux,#ouy,#ogx,#ogy,#dsa,#dux,#dgx,#dgy,#ohdr,#osil,.masonry-note,[id^=ouh],[id^=ougy]',details)
  }else if(k==='wall')move('#wthru,.wall-thru-note,#weave,#wgab',details);
  else if(k==='cabgrp'){
@@ -11899,7 +11927,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const ty=WT(w.type)||WTS()[0],ext=WTS().filter(t=>t.fn==='ext'),int=WTS().filter(t=>t.fn==='int'),same=M.walls.filter(x=>x.type===ty.id).length;
   const opt=t=>`<option value="${t.id}"${t.id===ty.id?' selected':''}>${esc(t.name)}</option>`;
   const settings=wallSettings([w]);
+  const passages=M.openings.filter(o=>o.wallId===w.id&&o.type==='opening').sort((a,b)=>a.s-b.s);
   insp.innerHTML=`<h4>Wall</h4><div class="sub">${n?`${n} opening${n>1?'s':''} · `:''}Shift-click to select more walls</div>
+  ${passages.map((o,i)=>`<div class="acts"><button class="btn" data-passage="${esc(o.id)}">Passage${passages.length>1?' '+(i+1):''} · ${esc(fmt(o.w))} × ${esc(fmt(o.h))} ›</button></div>`).join('')}
   <div class="f2"><div class="f"><label for="wlen">Length</label><input type="text" id="wlen" value="${esc(fmt(len(w)))}"></div><div class="f"><label for="wht">Plate height</label><input type="text" id="wht" value="${esc(fmt(settings[0].plate))}" placeholder="${esc(fmt(M.wallH))}"></div></div>
   ${wallLimitsHTML(settings)}
   ${w.ht>0?'<div class="acts"><button class="btn" id="wall-height-reset">Reset plate height</button></div>':''}
@@ -11919,6 +11949,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="wted">Edit type</button><button class="btn" id="wtdup">Duplicate type</button></div>
   ${ty.fn==='ext'?`<div class="acts"><button class="btn" id="wtall">Use on all exterior walls</button></div>`:''}
   <div class="acts"><button class="btn" data-go="door">Add door</button><button class="btn" data-go="window">Add window</button><button class="btn" id="del">Delete wall</button></div>`;
+  insp.querySelectorAll('[data-passage]').forEach(button=>button.onclick=()=>{
+   sel={kind:'opening',id:button.dataset.passage};changedSel()
+  });
   bindPorchBrick(w);
   $('#wtype').onchange=e=>{const b=snapshot();w.type=e.target.value;curWallType=w.type;syncType(WT(w.type));commit(b)};
   $('#wted').onclick=()=>{typeEdit=ty.id;renderInsp();applyHL(true)};
@@ -11939,7 +11972,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${dT?`<button class="dtpick" id="dtpick" type="button">${doorThumb({...dT,w:o.w,h:o.h},40,54)}<span><b>${esc(dT.name)}</b><small>${dT.fam==='garage'?garageSizeText(o):`${DFAM[dT.fam]} · ${dT.cat||'Interior'}`}</small></span><em>${DLOPEN?'Done':'Change'}</em></button>${DLOPEN?doorLibHTML(dT.id):''}<div class="f"><label>Standard width</label>${segHTML('dsw',dS.w.map(v=>[v,fmt(v)]),doorStandard(dS.w,o.w),'Custom, '+fmt(o.w))}</div><div class="f"><label>Standard height</label>${segHTML('dsh',dS.h.map(v=>[v,fmt(v)]),doorStandard(dS.h,o.h),'Custom, '+fmt(o.h))}</div>${(()=>{const gr=((DSTY[dT.sty]||{}).rows||[]).find(r=>r.k==='g');if(!gr)return'';const LP=[[1,1],[2,2],[2,3],[3,1],[3,3],[3,5]];
    const cx=o.lgx||gr.gx||1,cy=o.lgy||gr.gy||1;return`<div class="f"><label>Lites</label>${segHTML('dlp',LP.map(([x,y])=>[x+'x'+y,`${x} across × ${y} down`]),cx+'x'+cy,`${cx} across × ${cy} down`)}</div><div class="f"><label for="olgx">Lites across</label><input type="text" id="olgx" inputmode="numeric" value="${o.lgx??''}" placeholder="Auto (${gr.gx||1})"></div><div class="f"><label for="olgy">Lites down</label><input type="text" id="olgy" inputmode="numeric" value="${o.lgy??''}" placeholder="Auto (${gr.gy||1})"></div>`})()}`:''}
   ${o.type==='door'&&dT.fam!=='garage'&&isExtW(W(o.wallId))?recInspHTML(o):''}
-  ${o.type==='opening'?passageControls(o)+`<div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>`:''}
+  ${o.type==='opening'?passageControls(o)+masonryFields(o,WT(W(o.wallId)?.type),false)+`<div class="f"><label>Type</label>${segHTML('ot',[['door','Door'],['window','Window'],['opening','Opening']],o.type)}</div>`:''}
   ${shutterHost(o,W(o.wallId))?`  <div class="f"><label>Shutters</label>${segHTML('osh',SHUT_STY,o.shut||'none')}</div>
   ${!isW&&o.shut&&o.shut!=='none'?entryShutterNote(o,W(o.wallId)):''}`:''}
   ${isW?`<div class="f"><label>Style</label>${segHTML('ost',[['dh','Double hung'],['casement','Casement'],['round','Round']],o.style||'dh')}</div>
@@ -11956,7 +11989,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label for="ogx">Lites across</label><input type="text" id="ogx" inputmode="numeric" value="${o.gx??''}" placeholder="Auto (${L0.gx})"></div>
   ${U.uy>1?'':`<div class="f"><label for="ogy">Lites down</label><input type="text" id="ogy" inputmode="numeric" value="${o.gy??''}" placeholder="Auto (${L0.total})"></div>`}
   <p class="note" style="margin-top:-2px">${(()=>{const n=L0.gx*L0.gy,{sw,sh}=liteSash(o),lw=sw/L0.gx,lh=sh/L0.gy;return(U.ux*U.uy>1?`${U.ux*U.uy} mulled units, ${U.uy>1&&o.uhs?`${fmt(uW)} wide`:`each ${fmt(uW)} × ${fmt(uH)}`} · `:'')+((o.style||'dh')==='dh'?((L=>`${L.gx*L.top} over ${L.gx*L.bot||'clear'} · ${L.gx*(L.top+L.bot)} lites`)(L0)):`per sash ${n} lite${n>1?'s':''}`)+` · lites about ${Math.round(lw*12)}" × ${Math.round(lh*12)}"`})()}. Type 3 6 for 3'-6".</p>`:''}
-  ${masonryFields(o,WT(W(o.wallId)?.type),isW)}
+  ${o.type==='opening'?'':masonryFields(o,WT(W(o.wallId)?.type),isW)}
 
   <div class="acts">${isW?`<button class="btn" id="wdup" title="Duplicate window (${MOD}D)">Duplicate</button>`:''}${o.type==='door'&&dT.fam!=='garage'?`<button class="btn" id="flip">Flip swing</button><button class="btn" id="hinge">Swap hinge</button>`:''}<button class="btn" id="del">Delete</button></div>`;
   if(isW)$('#wdup').onclick=()=>duplicateWindow(o);
@@ -13753,6 +13786,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(o.type==='opening'){
      TAG={kind:'opening',id:o.id};
      const G=passageGeo(o);
+     if(o.header&&o.header!=='none'&&(o.header!=='soldier'||wty?.finish.kind==='brick')){
+      const detail=masonryDetails(o,wty)||{V:Math.min(w.t,.25),hdr:o.header,ty:wty};
+      masonryHead(G.a,G.b,G.apex,wallBox,w.t/2,detail)
+     }
      if(G.rise){
       // Fill the two corners of the rectangular wall cut. Split at the
       // crown so neither polygon touches itself. Keep wall courses aligned.
@@ -13901,6 +13938,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(!GHOSTW&&elev&&WF&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'){const ex=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'||o.type==='opening'){const G=o.R||passageGeo(o);return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(o.dws)return[a,b,z0,1e3];if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
+    const reverseHoles=holes.slice();
+    for(const op of ops)if(op.type==='opening'&&op.header&&op.header!=='none'&&(op.header!=='soldier'||wty.finish.kind==='brick')){
+     const {a,b,apex}=passageGeo(op);
+     holes.push([a-X3,b+X3,apex,apex+(op.header==='cast'?10:8)/12])
+    }
     for(const {s,inward,head} of WF.returns||[]){
      const x=w.a.x+u.x*(s-inward*.012),y=w.a.y+u.y*(s-inward*.012),pts=[];
      const base=(bases.find(r=>s>=r.a&&s<=r.b)||bases[0]).base+WB0;
@@ -13914,7 +13956,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const reverse=WF.reverseD!=null?[[0,L]]:exposed.filter(f=>n[f.axis]*xs*f.sd<0).map(f=>f.span);
     for(const [a,b] of reverse){
      const off=-xs*(w.t/2+.012),pts=[];
-     const hs=hatch2d(wty.finish,a,b,exposed.length?porchDeckZ:bases[0].base,H,holes,CLIP&&!fixedTop?s=>wallRoof(w.a.x+u.x*s+n.x*off,w.a.y+u.y*s+n.y*off)??H:null,WF.axisStart);
+     const hs=hatch2d(wty.finish,a,b,exposed.length?porchDeckZ:bases[0].base,H,reverseHoles,CLIP&&!fixedTop?s=>wallRoof(w.a.x+u.x*s+n.x*off,w.a.y+u.y*s+n.y*off)??H:null,WF.axisStart);
      for(let i=0;i<hs.length;i+=2)pts.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
      const geo=new THREE.BufferGeometry();
      geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
@@ -13940,6 +13982,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     // An attached roof can reach the wall face without supporting the
     // gable behind it. Follow the gable within its bearing footprint,
     // preserving the usual profile for wall runs past the gable.
+    const bearing=WF.reverseD!=null&&!endRoofs?M.roofs.filter(r=>!r.porchOf&&(r.onLv||0)===LI&&
+     crossSides(roofBase(r)).some(k=>Math.abs(u[k[0]])<.001&&Math.abs(w.a[k[0]]-r[k])<=w.t/2+.01)):null;
     const fallback=carried.has(w.id)||eaveReturns.has(w.id)?ruF:fillUnder;
     const profileAt=!endRoofs?fallback:(x,y)=>roofUnder(x,y,H-.05-topOffset,endRoofs,true)??(autoTop(w)?fallback(x,y):null);
     const above=(x,y)=>{const z=profileAt(x,y);return z==null?z:z+topOffset};
@@ -13952,8 +13996,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      // where a wall on the floor above stands on this one, the fill stops at that floor: the upper wall carries on from there
      const UPA=(LVL()[LI+1]&&LVL()[LI+1].walls)||[],UPW=UPA.filter(o=>isExtW(o)&&!borrowedWall(o,LI+1)),upZ=LVL()[LI+1]?lvZ(LI+1)-lvZ(LI):null,/* the wall above hangs down over the floor framing to this floor's plate (see WB0): the fill stops at the plate there, or the two would lie in one plane and flicker */upG=upZ!=null?upZ-(LVL()[LI].h||M.wallH):0,upTop=upG>.01&&upG<4?upZ-upG:upZ,upOn=(x,y)=>UPW.some(o=>{const ou=dir(o),L2=len(o);if(Math.abs(ou.x*u.x+ou.y*u.y)<.98)return false;// only a wall standing along this one, not one that ends against it
       t2=(x-o.a.x)*ou.x+(y-o.a.y)*ou.y;return t2>-o.t/2-.05&&t2<L2+o.t/2+.05&&Math.abs((x-o.a.x)*-ou.y+(y-o.a.y)*ou.x)<o.t/2+.45});
-     /* a value listed twice is a clean step: the first takes the height just before it, the second just after */for(let ci2=0;ci2<cutsS.length;ci2++){const s2=cutsS[ci2],sE=s2+(cutsS[ci2+1]===s2?-1e-4:cutsS[ci2-1]===s2?1e-4:0),px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,ru=above(px,py);let tv=ru!=null&&ru>H+.08?Math.min(ru,H+30):H;if(upZ!=null&&upOn(px,py))tv=Math.min(tv,Math.max(H,upTop));/* across a wall dormer the wall stops at the join: the dormer's face carries on from there */const inWD=WDB.findIndex(f=>f(w.a.x+u.x*sE,w.a.y+u.y*sE));if(inWD>=0)tv=Math.max(H,Math.min(tv,WDZ[inWD]));ss.push(s2);tt.push(tv);
-      /* the inside face runs up to the roof's underside where it is, over the inside face, so the top of the wall never shows as a ledge from the room */let tvI=tv;if(tv>H+.08){const ri=above(px+n.x*io,py+n.y*io);if(ri!=null&&ri>tv&&ri<tv+2)tvI=ri;if(upZ!=null&&upOn(px,py))tvI=Math.min(tvI,Math.max(H,upTop))}ttI.push(tvI)}
+     /* a value listed twice is a clean step: the first takes the height just before it, the second just after */for(let ci2=0;ci2<cutsS.length;ci2++){const s2=cutsS[ci2],sE=s2+(cutsS[ci2+1]===s2?-1e-4:cutsS[ci2-1]===s2?1e-4:0),px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,ru=above(px,py);let tv=ru!=null&&ru>H+.08?Math.min(ru,H+30):H;if(upZ!=null&&upOn(px,py))tv=Math.min(tv,Math.max(H,upTop));/* across a wall dormer the wall stops at the join: the dormer's face carries on from there */const inWD=WDB.findIndex(f=>f(w.a.x+u.x*sE,w.a.y+u.y*sE));if(inWD>=0)tv=Math.max(H,Math.min(tv,WDZ[inWD]));ss.push(s2);
+      // Thick porch veneer can extend downslope past the bearing line.
+      const cap=bearing&&roofUnder(px+n.x*eo,py+n.y*eo,0,bearing);
+      tt.push(cap==null?tv:Math.max(H,Math.min(tv,cap)));
+      /* the inside face runs up to the roof's underside where it is, over the inside face, so the top of the wall never shows as a ledge from the room */let tvI=tv;if(tv>H+.08){const ri=above(px+n.x*io,py+n.y*io);if(ri!=null&&ri>tv&&ri<tv+2)tvI=ri;if(upZ!=null&&upOn(px,py))tvI=Math.min(tvI,Math.max(H,upTop))}const capI=bearing&&roofUnder(px+n.x*io,py+n.y*io,0,bearing);ttI.push(capI==null?tvI:Math.max(H,Math.min(tvI,capI)))}
      for(let i=0;i<ss.length-1;i++){const s0=ss[i],s1=ss[i+1],jump=Math.abs(tt[i]-tt[i+1])>1,t0=jump?Math.min(tt[i],tt[i+1]):tt[i],t1=jump?Math.min(tt[i],tt[i+1]):tt[i+1],t0i=jump?Math.min(ttI[i],ttI[i+1]):ttI[i],t1i=jump?Math.min(ttI[i],ttI[i+1]):ttI[i+1];
       // A window can rise through the plate with a vent above its head.
       // Fill each strip between them, keeping both cuts open.
@@ -14340,7 +14387,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const WALLS_ALL=LVL().flatMap((L,li)=>levelArr(li,'walls').map(w=>({w,z0:lvZ(li),z1:lvZ(li)+(li===curLv?M.wallH:L.h)})));
   /* where an eave runs inside the house (buried under the roof it joins), its tails would hang in the rooms: leave them out there */
   const ROOMS_ALL=LVL().flatMap((L,li)=>levelArr(li,'rooms').filter(r=>!r.porch).map(r=>({r,z0:lvZ(li)})));
-  const tailBuried=(q,s2)=>{const px=q.ax?q.v:s2,py=q.ax?s2:q.v;return ROOMS_ALL.some(({r,z0})=>q.z>=z0&&px>r.x+.1&&px<r.x+r.w-.1&&py>r.y+.1&&py<r.y+r.h-.1)};
+  const tailBuried=(q,s2)=>{
+   // A swept valley carries the eave beyond the bearing footprint over
+   // a lower roof. Its actual surface (tailUnder) decides clearance.
+   const a=q.ax?'y':'x',k=s2<F[a+'0']?a+'0':s2>F[a+'1']?a+'1':null;
+   if(k&&B.extension?.swept&&B.Ts.some(t=>t.side===k&&t.valley))return false;
+   const px=q.ax?q.v:s2,py=q.ax?s2:q.v;return ROOMS_ALL.some(({r,z0})=>q.z>=z0&&px>r.x+.1&&px<r.x+r.w-.1&&py>r.y+.1&&py<r.y+r.h-.1)};
   // An overlapping footprint alone can be a porch a whole story below this eave.
   // Check the actual roof surface against the bottom of the tail at its tip.
   const UNDER=M.roofs.filter(o=>o!==r&&o.id!==r.id);

@@ -104,6 +104,22 @@ const {chromium}=require('playwright')
    return [before,passagePorches().size,[7,5.3,5,4.7,2,.5].map(floor),sides]
   })()`)
   assert.deepEqual(entry,[0,1,Array(6).fill(-.25),[1,1]])
+  // A wall provides a selection target even when looking through the arch.
+  await run("setMode('3d');sel={kind:'wall',id:M.openings[0].wallId};changedSel()")
+  await page.locator('#insp [data-passage]').click()
+  assert.ok(await run("sel.kind==='opening'&&sel.id===M.openings[0].id"))
+  assert.equal(await page.inputValue('#ohdr'),'none')
+  for(const header of ['soldier','stone','cast','cedar','none']){
+   await page.selectOption('#ohdr',header)
+   const result=await run(`(()=>{
+    const o=M.openings[0],w=W(o.wallId)
+    build3dMain();R3.group.updateMatrixWorld(true)
+    const ray=new THREE.Raycaster(new THREE.Vector3(.35,o.h+.25,7),new THREE.Vector3(0,0,-1),0,4)
+    const hit=ray.intersectObjects(MESHES(R3.group),false).some(h=>h.object.userData.tag?.id===o.id)
+    return [JSON.parse(snapshot()).openings[0].header,hit]
+   })()`)
+   assert.deepEqual(result,[header,header!=='none'])
+  }
   // Install both presets in a saved library, then exercise the suggestion.
   await run(`M.wallTypeVersion=1;M.wallTypes=M.wallTypes.filter(t=>!doubleBrick(t));
    sel={kind:'opening',id:M.openings[0].id};changed();changedSel()`)

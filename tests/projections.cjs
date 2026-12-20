@@ -563,6 +563,16 @@ const {chromium}=require('playwright')
    const swap=p=>({x:p.y,y:p.x})
    return test(walls,0,'x')&&test(walls.reverse().map(w=>({...w,a:swap(w.b),b:swap(w.a)})),1,'y')
   })()`))
+  // A partition reaching into the brick return must stop behind the siding.
+  assert.ok(await run(`(()=>{
+   const wall=(id,x,y,X,Y,type)=>({id,a:{x,y},b:{x:X,y:Y},type,t:wtThick(WT(type))})
+   const lap=wall('lap',0,0,12,0,'wt-lap')
+   const inner=wall('inner',-.1,-9,-.1,.75,'wt-int4')
+   const side=wall('side',-.1+(wtThick(WT('wt-brick'))-inner.t)/2,0,.1760416667,10,'wt-brick')
+   const j=wallJoins([lap,inner,side])
+   return j.inner[1].k==='tee'&&Math.abs(j.inner[1].L.y+lap.t/2)<.001&&
+    Math.abs(j.lap[0].L.x-j.side[0].L.x)<.001
+  })()`))
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
