@@ -7607,7 +7607,7 @@ function porchFoundationMeet(q,stems){
  }
  return match
 }
-function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!==0,lv=sw?enterLevel(0):null;
+function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!==0,lv=sw?enterLevel(0):null,passages=passagePorches();
  try{const ew=M.walls.filter(isExtW);if(!ew.length)return null;const R={F,stems:[],girders:[],piers:[],pads:[],steps:[],skirts:[],gpos:[],gAlongY:true,cand:[]};
   let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
   // Split at actual junctions. A rectangular room may span a recessed or
@@ -7660,13 +7660,13 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    const vtop=base+(mas?0:(edit.baseTop??F.baseTop)),vx=own?out+vt:out,vs0=k0?-vx:out,vs1=k1?L+vx:L-out;
    const fc=c,fwid=edit.fwid||F.fw,// footing always centered under the foundation wall; at 24" it leaves room for the veneer
    capH=F.cap==='rowlock'?4/12:F.cap==='cast'?3.5/12:0,proj=F.cap==='cast'?1.5/12:1/12;
-   const cuts=[],deckCuts=[],veneerCuts=vt&&vtop+(mas?0:capH)>Math.min(0,base);for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
-    const shared=recess&&entryDeck(src,recess);
+   const cuts=[],deckCuts=[],veneerCuts=vt&&vtop+(mas?0:capH)>Math.min(0,base);for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o)||passages.has(o.id))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
+    const shared=passages.has(o.id)||recess&&entryDeck(src,recess);
     if((garageDoor(o)&&bot<0||bot<base)&&os+half>0&&os-half<L)deckCuts.push([Math.max(s0,os-half),Math.min(s1,os+half),bot]);
     if(shared)deckCuts.push([os-half,os+half]);
     // Let raised veneer and its cap die into the outer edge of the garage casing.
     const jamb=panelGarage(o)&&!mas?.36-doorJambWidth:0;
-    if(vt&&(shared||(veneerCuts||garageDoor(o))&&bot<vtop)&&os+half>0&&os-half<L)cuts.push([os-half-jamb,os+half+jamb,bot,o.type==='window',recess&&{
+    if(vt&&(shared||(veneerCuts||garageDoor(o))&&bot<vtop)&&os+half>0&&os-half<L)cuts.push([os-half-jamb,os+half+jamb,bot,o.type==='window',passages.has(o.id)?{shared:true,back:-src.t/2,face:src.t/2,reveal:0}:recess&&{
      shared:!!shared,
      back:recess.eb,face:src.t/2,
      reveal:Math.max(0,half-o.w/2-exteriorCasingWidth(dType(o))+doorJambWidth)
@@ -8800,6 +8800,45 @@ function recCuts(floor=false){const out=[];for(const o of M.openings){if(o.type!
  const n={x:-u.y,y:u.x},xs=extSide(w,n),P=(s2,e)=>({x:w.a.x+u.x*s2+n.x*xs*e,y:w.a.y+u.y*s2+n.y*xs*e}),A=P(G.a-G.tr,floor?G.eb-G.tb/2:G.eb-G.tb),B=P(G.b+G.tr,floor?w.t/2:-w.t/2);out.push({x0:Math.min(A.x,B.x),x1:Math.max(A.x,B.x),y0:Math.min(A.y,B.y),y1:Math.max(A.y,B.y)})}return out}
 // An attached porch owns the landing. Match the wall-facing edge, not a nearby side porch.
 const porchDeckZ=-.25;
+// A porch opening with two returns and a door across the back forms an
+// outdoor bay. Recompute from the walls so moving the door wall resizes it.
+function passagePorches(){
+ const entries=new Map(),porches=M.rooms.filter(r=>r.porch);
+ if(!porches.length)return entries;
+ const low=(w,k)=>Math.min(w.a[k],w.b[k]),high=(w,k)=>Math.max(w.a[k],w.b[k]);
+ for(const o of M.openings){
+  if(o.type!=='opening'||o.sill)continue;
+  const w=W(o.wallId);
+  if(!w||WT(w.type)?.fn!=='ext')continue;
+  const hz=Math.abs(w.a.y-w.b.y)<.001,k=hz?'y':'x',j=hz?'x':'y';
+  if(Math.abs(w.a[k]-w.b[k])>.001)continue;
+  const front=w.a[k],mid=w.a[j]+dir(w)[j]*o.s,lo=mid-o.w/2,hi=mid+o.w/2;
+  for(const r of porches){
+   const depth=hz?r.h:r.w,sign=r[k]+depth/2>front?1:-1,edge=r[k]+(sign>0?0:depth);
+   if(Math.abs(edge-front)>w.t/2+.15||mid<r[j]||mid>r[j]+(hz?r.w:r.h))continue;
+   const sides=M.walls.filter(v=>Math.abs(v.a[j]-v.b[j])<.001&&WT(v.type)?.fn==='ext'&&
+    Math.abs((sign>0?high:low)(v,k)-front)<=w.t/2+.05&&low(w,j)-v.t/2<=v.a[j]&&high(w,j)+v.t/2>=v.a[j]);
+   const left=sides.filter(v=>v.a[j]<=lo).sort((a,b)=>b.a[j]-a.a[j])[0];
+   const right=sides.filter(v=>v.a[j]>=hi).sort((a,b)=>a.a[j]-b.a[j])[0];
+   if(!left||!right)continue;
+   const a=left.a[j]+left.t/2,b=right.a[j]-right.t/2;
+   const back=M.walls.find(v=>v!==w&&WT(v.type)?.fn==='ext'&&Math.abs(v.a[k]-v.b[k])<.001&&low(v,j)<=a&&high(v,j)>=b&&
+    (front-v.a[k])*sign>(w.t+v.t)/2&&[left,right].every(s=>Math.abs((sign>0?low:high)(s,k)-v.a[k])<=v.t/2+.05)&&
+    M.openings.some(d=>d.wallId===v.id&&d.type==='door'&&!garageDoor(d)&&Math.abs(v.a[j]+dir(v)[j]*d.s-(a+b)/2)<(b-a)/2));
+   if(!back)continue;
+   const inner=front-sign*w.t/2,rear=back.a[k]+sign*back.t/2;
+   const rect=(l,h,p,q)=>hz?[l,h,Math.min(p,q),Math.max(p,q)]:[Math.min(p,q),Math.max(p,q),l,h];
+   const face=(wall,axis,sd,p,q)=>{
+    const along=axis==='x'?'y':'x',local=t=>(t-wall.a[along])*dir(wall)[along];
+    return {wall,axis,sd,span:[local(p),local(q)].sort((x,y)=>x-y)}
+   };
+   entries.set(o.id,{r,side:k+(sign>0?'0':'1'),rect:rect(lo,hi,edge,inner),bay:rect(a,b,inner,rear),
+    faces:[face(w,k,-sign,a,b),face(back,k,sign,a,b),face(left,j,1,inner,rear),face(right,j,-1,inner,rear)]});
+   break
+  }
+ }
+ return entries
+}
 function entryDeck(w,G){
  const u=dir(w);if(Math.min(Math.abs(u.x),Math.abs(u.y))>.0001)return null;
  const n={x:-u.y,y:u.x},sd=extSide(w,n),hz=Math.abs(u.x)>.99,axis=hz?'y':'x',along=hz?'x':'y',sign=sd*n[axis];
@@ -8816,7 +8855,7 @@ function entryDeck(w,G){
 function porchDeckGeometry(x,y,w,h,entries){
  if(!entries.length)return boxUV(w,.5,h);
  // One outline removes the internal edge in Lines and keeps the same texture origin.
- const [loop]=cuUnion([[x,x+w,y,y+h],...entries.map(e=>e.rect)]);
+ const [loop]=cuUnion([[x,x+w,y,y+h],...entries.flatMap(e=>e.bay?[e.rect,e.bay]:[e.rect])]);
  const shape=new THREE.Shape(loop.map(([a,b])=>new THREE.Vector2(a-x,y+h-b)));
  const geo=new THREE.ExtrudeGeometry(shape,{depth:.5,bevelEnabled:false});
  return geo.translate(-w/2,-h/2,-.25).rotateX(-Math.PI/2)
@@ -12873,7 +12912,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  if(LI===0&&M.fdn?.type==='basement')for(const q of fdItems())if(q.kind==='stair'){
   const points=foundationBand(q,q.t);floorCuts.push(rectOf(points))
  }
- const landings=new Map();
+ const landings=LI===0?passagePorches():new Map(),porchFaces=[];
+ for(const entry of landings.values()){
+  porchFaces.push(...entry.faces);
+  for(const [x0,x1,y0,y1] of [entry.rect,entry.bay])floorCuts.push({x0,x1,y0,y1})
+ }
  for(const o of M.openings)if(o.rec){
   const wall=W(o.wallId),entry=recGeo(o,wall,recH()),deck=entry&&entryDeck(wall,entry);
   if(deck)landings.set(o.id,deck)
@@ -13445,6 +13488,18 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
    runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;
+  const exposed=porchFaces.filter(f=>f.wall===w);
+  if(WF)for(const f of exposed){
+   const key=n[f.axis]*xs*f.sd>0?'runs':'runsB';
+   // Merge existing exterior spans so the elevation draws each course once.
+   const runs=[];
+   for(const [a,b] of [...WF[key],f.span].sort((p,q)=>p[0]-q[0])){
+    const last=runs.at(-1);
+    if(last&&a<=last[1])last[1]=Math.max(last[1],b);
+    else runs.push([a,b])
+   }
+   WF[key]=runs
+  }
   if(higherEaves.has(w.id))for(const step of sweepSteps)if(step.w===w){
    // Use the actual finished endpoint after miters and T joints.
    const {p,k}=step,sign=k[1]==='1'?1:-1;
@@ -13466,6 +13521,16 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   /* in elevation a round window is drawn standing just proud of an uncut wall, so the drawing shows the circle and nothing of the square hole behind it */
   const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(!o.cutOnly&&RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,MS,shp,true)}
   let cur=null;const grp=[];for(const o of ops){if(RNDe(o))continue;const a=o.s-o.w/2,b=o.s+o.w/2,g=grp[grp.length-1];if(g&&a<g.b-1e-3){g.ops.push(o);g.b=Math.max(g.b,b)}else grp.push({a,b,ops:[o]})}
+  // Close the short riser beneath the door and the bottom of each
+  // exposed face, leaving the passage itself clear down to the deck.
+  for(const {span:[a,b]} of exposed){
+   let start=a;
+   for(const op of ops)if(op.type==='opening'&&op.s+op.w/2>a&&op.s-op.w/2<b){
+    if(op.s-op.w/2>start)prism(cut(start,op.s-op.w/2),porchDeckZ,0,m.wall,0);
+    start=Math.max(start,op.s+op.w/2)
+   }
+   if(b>start)prism(cut(start,b),porchDeckZ,0,m.wall,0)
+  }
   const bases=wallBaseRuns(w,LI,floorLayout);
   // A single wall can span the house and the garage. Keep the mitered ends
   // of the original polygon, splitting only at real floor changes.
@@ -13647,6 +13712,15 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(!GHOSTW&&elev&&WF&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'){const ex=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'||o.type==='opening'){const G=o.R||passageGeo(o);return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(o.dws)return[a,b,z0,1e3];if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
+    // Draw the exposed reverse face only inside the outdoor bay.
+    for(const {axis,sd,span:[a,b]} of exposed)if(n[axis]*xs*sd<0){
+     const off=-xs*(w.t/2+.012),pts=[];
+     const hs=hatch2d(wty.finish,a,b,porchDeckZ,H,holes,null,WF.axisStart);
+     for(let i=0;i<hs.length;i+=2)pts.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
+     const geo=new THREE.BufferGeometry();
+     geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+     GT.add(new THREE.LineSegments(geo,m.hatch))
+    }
     const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>bases.flatMap(run=>{const a=Math.max(e0s,r0,run.a===0?-Infinity:run.a),b=Math.min(e1s,r1,run.b===L?Infinity:run.b);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0+run.base,HT,holes,(CLIP||sweepReturns.has(w.id))&&!fixedTop?(q=>{/* Match the wall mesh's bearing footprint and height limits. */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=wallRoof(px,py);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]})),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
     const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
   // exterior walls rise to meet the roof above them (Revit's Attach Top), so porches and catslides close up

@@ -84,6 +84,26 @@ const {chromium}=require('playwright')
    const saved=JSON.parse(snapshot())
    return saved.openings.map(o=>[o.passage,passageGeo(o).rise])
   })()`),[['ellipse',1],['seg',.72]])
+  // The outside landing continues through an open bay up to the actual door.
+  const entry=await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();sel=null;INK=false;LOOK='color'
+   addRoom(-6,0,12,5,'Entry')
+   for(const w of M.walls){w.type='wt-brick';w.t=.92708333}
+   addOpening('opening',0,5,6,{passage:'round'})
+   addOpening('door',0,0,3)
+   const before=passagePorches().size
+   const p=addPorch(-3.5,5,7,4);p.roof='none'
+   changed();build3dMain();R3.group.updateMatrixWorld(true)
+   const meshes=MESHES(R3.group)
+   const floor=y=>new THREE.Raycaster(new THREE.Vector3(0,1,y),new THREE.Vector3(0,-1,0),0,2)
+    .intersectObjects(meshes,false)[0]?.point.y
+   const sides=[-1,1].map(s=>{
+    const hit=new THREE.Raycaster(new THREE.Vector3(0,4,2),new THREE.Vector3(s,0,0)).intersectObjects(meshes,false)[0]
+    return hit?.face.materialIndex
+   })
+   return [before,passagePorches().size,[7,5.3,5,4.7,2,.5].map(floor),sides]
+  })()`)
+  assert.deepEqual(entry,[0,1,Array(6).fill(-.25),[1,1]])
   assert.deepEqual(errors,[])
   console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
  }finally{await browser.close()}
