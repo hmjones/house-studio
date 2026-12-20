@@ -1,0 +1,77 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-8,-6,16,12,'Entry');
+   addRoofRect(-8,-6,8,6,'gable');sel=null;changed();setMode('plan');fit();setTool('opening')`)
+  const choose=async v=>{
+   await page.locator('#passageHead .sxb').click()
+   await page.locator('#passageHead [data-v="'+v+'"]').click()
+   await pause()
+  }
+  const roof=await run('JSON.stringify(M.roofs)')
+  await choose('round')
+  const [x,y]=await run('(()=>{const r=svg.getBoundingClientRect(),p=toS({x:0,y:6});return [r.left+p.x,r.top+p.y]})()')
+  await page.mouse.move(x,y)
+  await page.mouse.click(x,y)
+  await pause()
+  assert.equal(await run('M.openings[0]?.passage'),'round')
+  await run("setTool('select');sel={kind:'opening',id:M.openings[0].id};changedSel()")
+  for(const profile of ['round','seg','ellipse','square']){
+   await choose(profile)
+   if(['seg','ellipse'].includes(profile)){
+    await page.fill('#archRise','1')
+    await page.press('#archRise','Enter')
+    await pause()
+   }
+   const data=await run(`(()=>{
+    const o=M.openings[0],g=passageGeo(o),w=W(o.wallId),u=dir(w)
+    build3dMain();R3.group.updateMatrixWorld(true)
+    const hit=(s,z)=>{
+     const ray=new THREE.Raycaster(new THREE.Vector3(w.a.x+u.x*s,z,8),new THREE.Vector3(0,0,-1),0,4)
+     return ray.intersectObjects(MESHES(R3.group),false).some(h=>h.object.userData.tag?.id===w.id||h.object.userData.tag?.id===o.id)
+    }
+    return [o.passage,g.rise,hit(o.s,o.h-.2),hit(g.a+.06,o.h-.1),hit(o.s,o.h+.2),JSON.stringify(M.roofs)]
+   })()`)
+   assert.deepEqual(data,[profile,profile==='square'?0:profile==='round'?2:1,false,profile!=='square',true,roof])
+   await run("captureElev('front',1/DPI);true")
+  }
+  await run("undo()")
+  assert.equal(await run('M.openings[0].passage'),'ellipse')
+  await run(`sel=null;INK=true;LOOK='line';setMode('3d');setTool('opening');build3dMain();
+   R3.userMoved=true;R3.controls.target.set(8,4,0);R3.persp.position.set(32,4,0);R3.controls.update();render3(true)`)
+  await choose('seg')
+  const pt=await run(`(()=>{
+   const cv=R3.renderer.domElement.getBoundingClientRect(),p=new THREE.Vector3(8,4,0).project(R3.persp)
+   return [cv.left+(1+p.x)*cv.width/2,cv.top+(1-p.y)*cv.height/2]
+  })()`)
+  await page.mouse.move(...pt)
+  await pause()
+  await page.mouse.click(...pt)
+  await pause()
+  assert.deepEqual(await run('[M.openings.length,M.openings[1]?.passage,JSON.stringify(M.roofs)]'),[2,'seg',roof])
+  assert.deepEqual(await run(`(()=>{
+   const saved=JSON.parse(snapshot())
+   return saved.openings.map(o=>[o.passage,passageGeo(o).rise])
+  })()`),[['ellipse',1],['seg',.72]])
+  assert.deepEqual(errors,[])
+  console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
