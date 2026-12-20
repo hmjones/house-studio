@@ -476,7 +476,7 @@ const {chromium}=require('playwright')
    Object.assign(p,{roof:'shed',support:'brackets'})
    sel={kind:'pbracket',id:p.id};changed();changedSel();fit()
   })()`)
-  for(const style of ['arch','twin','cove','curve']){
+  for(const style of await run('bracketStyles.map(([id])=>id)')){
    await page.selectOption('#pbrstyle',style)
    await pause()
    const result=await run(`(()=>{
@@ -487,10 +487,11 @@ const {chromium}=require('playwright')
      if(o.isMesh&&o.userData.tag?.kind==='pbracket'&&o.geometry.attributes.position.array.every(Number.isFinite))meshes++
     })
     return [p.brStyle,layout.length,layout.every(q=>Math.abs(q.at(0).x)>1.5+q.size/2),
-     porchPosts(p).length,exFrame(p).value.pattern,meshes]
+     porchPosts(p).length,exFrame(p).value.pattern,exFrame(p).value.color===exProject('trim').value.color,meshes]
    })()`)
-   assert.deepEqual(result,[style,2,true,0,style==='curve'?'paint':'olive',style==='twin'?8:6])
+   assert.deepEqual(result,[style,2,true,0,'paint',true,({twin:8,classic:18,steel:8})[style]||6])
   }
+  assert.equal(await run("exFrame({...M.rooms.find(r=>r.porch),brFinish:'olive'}).value.pattern"),'olive')
   assert.deepEqual(errors,[])
   console.log('Porch reload, heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}

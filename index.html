@@ -2270,9 +2270,9 @@ function exDeck(p){
  })
 }
 function exFrame(p){
- const list=exteriorOptions('frame'),style=p.brStyle==='steel'?'black':p.brStyle==='timber'?'wood':archedBracket(p.brStyle)?'olive':'paint';
- return exChoice('frame:'+p.id,'frame','These brackets',list.find(x=>x.pattern===style),list.find(x=>x.pattern===p.brFinish),
-  v=>{for(const r of porchGroup(p))r.brFinish=v?.pattern||'auto'},'Bracket style')
+ const list=exteriorOptions('frame');
+ return exChoice('frame:'+p.id,'frame','These brackets',list.find(x=>x.pattern==='paint'),list.find(x=>x.pattern===p.brFinish),
+  v=>{for(const r of porchGroup(p))r.brFinish=v?.pattern||'auto'},'Project trim')
 }
 function exRoof(r){
  const porch=r.porchOf&&exPorch(r.porchOf);
