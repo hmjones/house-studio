@@ -8716,6 +8716,46 @@ function wallJoins(walls){const joined={};
    const lim=4*Math.max(h,ho);if(inn&&out&&Math.hypot(out.x-p.x,out.y-p.y)<lim&&Math.hypot(inn.x-p.x,inn.y-p.y)<lim)res=si>0?{L:inn,R:out,k:'miter'}:{L:out,R:inn,k:'miter'};else res={...sq(Math.max(h,ho)),k:'multi'}}
   else res={...sq(Math.max(...nb.map(o=>o.w.t/2))),k:'multi'};
   (joined[w.id]=joined[w.id]||[])[E.i]=res}
+ // At a four-way junction, two different thicknesses can share a face
+ // without sharing a centerline. Resolve the two tees together so the
+ // wider stem reaches that face and neither stem receives a free end cap.
+ const free=new Map(),tees=[];
+ for(const e of ends){
+  const j=joined[e.w.id][e.i];
+  if(j.k==='free'){
+   if(!free.has(e.w.id))free.set(e.w.id,[]);
+   free.get(e.w.id).push(e)
+  }else if(j.k==='tee'&&j.tw.length===1)tees.push(e)
+ }
+ const pairs=[];
+ for(const e of tees){
+  const joint=joined[e.w.id][e.i];
+  for(const stem of free.get(joint.tw[0])||[]){
+   const dx=e.p.x-stem.p.x,dy=e.p.y-stem.p.y;
+   if(Math.abs(dx*e.v.x+dy*e.v.y)>stem.w.t/2+.001||
+      Math.abs(dx*stem.v.x+dy*stem.v.y)>e.w.t/2+.001||
+      Math.abs(e.v.x*stem.v.x+e.v.y*stem.v.y)>.00001)continue;
+   pairs.push({e,joint,stem})
+  }
+ }
+ for(const {e:a,stem:f} of pairs){
+  for(const {e:b,stem:g,joint:B} of pairs){
+    const wide=f.w,thin=g.w;
+    if(wide.t<=thin.t+.001||a.v.x*b.v.x+a.v.y*b.v.y>-.99999||f.v.x*g.v.x+f.v.y*g.v.y>-.99999)continue;
+    if(Math.abs((f.p.x-g.p.x)*a.v.x+(f.p.y-g.p.y)*a.v.y)>.001)continue;
+    const along=p=>(p.x-a.p.x)*f.v.x+(p.y-a.p.y)*f.v.y;
+    const seam=-a.w.t/2;
+    if(Math.abs(along(b.p)-b.w.t/2-seam)>.001||
+       [f,g].some(e=>joined[e.w.id][e.i].k!=='free'||along(e.p)<seam-.001||along(e.p)>Math.min(a.w.t,b.w.t)+seam+.001))continue;
+    for(const {w,p,i} of [f,g]){
+     const n=nrm(w),at=h=>({x:p.x+f.v.x*(seam-along(p))+n.x*h,y:p.y+f.v.y*(seam-along(p))+n.y*h});
+     joined[w.id][i]={L:at(w.t/2),R:at(-w.t/2),k:'butt'}
+    }
+    const shift=(wide.t-thin.t)/2;
+    for(const q of [B.L,B.R]){q.x+=shift*b.v.x;q.y+=shift*b.v.y}
+    B.tw=[wide.id]
+  }
+ }
  return joined}
 function wallShape(w){return joinedShape(w,joins())}
 // At a stacked eave the return can be a lower wall extending to the gable.

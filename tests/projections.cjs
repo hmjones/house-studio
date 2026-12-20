@@ -545,6 +545,24 @@ const {chromium}=require('playwright')
    return [ok,aligned,attached,blocked]
   })()`)
   assert.deepEqual(shallow,[true,true,true,true])
+  // Two flush wall faces meeting a narrower partition over a wider porch
+  // wall. The centerlines are 2 inches apart and the brick end is inset.
+  assert.ok(await run(`(()=>{
+   const walls=[
+    ['lap',-8,0,0,0,7.125],['brick',.1,2/12,12,2/12,11.125],
+    ['partition',0,-6,0,2/12,6.5],['porch',0,0,0,6,15.75]
+   ].map(([id,x,y,X,Y,t])=>({id,a:{x,y},b:{x:X,y:Y},t:t/12}))
+   const test=(walls,i,axis)=>{
+    const j=wallJoins(walls),cross=axis==='x'?'y':'x'
+    const p=j.porch[i],q=j.partition[1-i]
+    const near=(x,y)=>Math.abs(x-y)<1e-8
+    return p.k==='butt'&&q.k==='butt'&&[p.L,p.R,q.L,q.R].every(v=>near(v[cross],-7.125/24))&&
+     [j.lap[1-i],j.brick[i]].every((end,k)=>end.k==='tee'&&end.tw[0]==='porch'&&
+      [end.L,end.R].every(v=>near(v[axis],(k?1:-1)*15.75/24)))
+   }
+   const swap=p=>({x:p.y,y:p.x})
+   return test(walls,0,'x')&&test(walls.reverse().map(w=>({...w,a:swap(w.b),b:swap(w.a)})),1,'y')
+  })()`))
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
