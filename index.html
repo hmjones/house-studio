@@ -2130,11 +2130,20 @@ const brickVeneerType=size=>({
  layers:[{fn:'finish',mat:'Modular brick veneer',t:3.625},{fn:'air',mat:'Air space',t:1},{fn:'membrane',mat:'Weather barrier',t:0},
   {fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:`2x${size} wood studs @ 16"`,t:size-.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]
 });
+function doubleBrickType(size){
+ const t=brickVeneerType(size);
+ t.id='wt-brick-both'+size;
+ t.name='Exterior · 2x'+size+' · Brick both sides';
+ // Replace the gypsum with a separate mirrored assembly around the studs.
+ t.layers.pop();
+ t.layers.push(...t.layers.slice(0,-1).reverse().map(l=>({...l})));
+ return t
+}
 const DEFAULT_WT=()=>[
  {id:'wt-lap',name:'Exterior · 2x6 · Lap siding',fn:'ext',finish:{kind:'lap',color:'#f3f1ec',exp:5},layers:[{fn:'finish',mat:'Fiber cement lap siding',t:.625},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-bb',name:'Exterior · 2x6 · Board and batten',fn:'ext',finish:{kind:'bb',color:'#f3f1ec',exp:16},layers:[{fn:'finish',mat:'Board and batten',t:1.25},{fn:'air',mat:'Rain screen furring',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-shingle',name:'Exterior · 2x6 · Cedar shingle',fn:'ext',finish:{kind:'shingle',color:'#b89a7a',exp:5},layers:[{fn:'finish',mat:'Cedar shingles',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
- brickVeneerType(6),brickVeneerType(4),
+ brickVeneerType(6),brickVeneerType(4),doubleBrickType(6),doubleBrickType(4),
  {id:'wt-stone',name:'Exterior · 2x6 · Stone veneer',fn:'ext',finish:{kind:'stone',color:'#c9c2b4'},layers:[{fn:'finish',mat:'Natural stone veneer',t:4},{fn:'air',mat:'Air space',t:1},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-stucco',name:'Exterior · 2x6 · Stucco',fn:'ext',finish:{kind:'stucco',color:'#efebe3'},layers:[{fn:'finish',mat:'Three-coat stucco',t:.875},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-int4',name:'Interior · 2x4 partition',fn:'int',finish:{kind:'paint',color:'#f1f2f3'},layers:[{fn:'gypsum',mat:'Gypsum board',t:.5},{fn:'structure',mat:'2x4 wood studs @ 16"',t:3.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
@@ -2149,6 +2158,13 @@ function WTS(){
    types.splice(i<0?types.length:i+1,0,brickVeneerType(4))
   }
   M.wallTypeVersion=1
+ }
+ if(M.wallTypeVersion<2){
+  for(const size of [6,4]){
+   const t=doubleBrickType(size);
+   if(!types.some(v=>v.id===t.id))types.push(t)
+  }
+  M.wallTypeVersion=2
  }
  return types
 }
@@ -2709,6 +2725,7 @@ const veneerIn=t=>{let v=0;for(const l of t.layers){if(l.fn==='sheathing'||l.fn=
 const isMasonry=t=>!!t&&t.fn==='ext'&&(t.finish.kind==='brick'||t.finish.kind==='stone');
 const hdrOf=(o,t)=>o.header||(t&&t.finish.kind==='brick'?'soldier':'stone');
 const sillOf=(o,t)=>t?.finish.kind==='brick'?o.msill||'rowlock':o.msill&&o.msill!=='rowlock'?o.msill:'stone';
+const doubleBrick=t=>isMasonry(t)&&t.finish.kind==='brick'&&t.layers.at(-1)?.fn==='finish'&&/brick/i.test(t.layers.at(-1).mat);
 const masonryDetails=(o,t)=>isMasonry(t)?{V:veneerIn(t)/12,hdr:hdrOf(o,t),sill:sillOf(o,t),ty:t}:null;
 function masonryFields(o,t,isWindow){
  if(!isMasonry(t)||o.type==='opening'||(isWindow&&o.style==='round'))return '';
@@ -8766,13 +8783,32 @@ function passageGeo(o){
  const rise=head==='square'?0:Math.max(0,Math.min(max,head==='round'?r:o.archRise||o.w*(head==='seg'?.18:.3)));
  return {a:c-r,b:c+r,c,head,apex:o.h,rise,spring:o.h-rise,segmentRise:rise,max}
 }
+function porchBrickOption(w,opening){
+ if(curLv!==0||!w||!['wt-brick','wt-brick4'].includes(w.type))return '';
+ const bays=passagePorches();
+ const found=opening?bays.has(opening.id):[...bays.values()].some(e=>e.faces[0].wall===w);
+ if(!found)return '';
+ const t=WT('wt-brick-both'+(w.type==='wt-brick4'?4:6));
+ if(!doubleBrick(t))return '';
+ return '<p class="note" style="color:var(--mut)">Open porch · Add brick to the inside of this wall. Finished thickness '+esc(fmtIn(wtThick(t)*12))+'.</p>'+
+  '<div class="acts"><button class="btn" id="porchBrick" data-type="'+esc(t.id)+'">Use brick on both sides</button></div>'
+}
+function bindPorchBrick(w){
+ const button=$('#porchBrick');
+ if(button)button.onclick=()=>{
+  const t=WT(button.dataset.type),before=snapshot();
+  w.type=t.id;w.t=wtThick(t);commit(before)
+ }
+}
 function passageControls(o){
  const g=passageGeo(o);
  return `<div class="f"><label>Profile</label>${segHTML('passageHead',passageHeads,g.head)}</div>
  ${['seg','ellipse'].includes(g.head)?`<div class="f"><label for="archRise">Arch rise</label><input id="archRise" value="${o.archRise?esc(fmt(g.rise)):''}" placeholder="Auto (${esc(fmt(g.rise))})"></div>`:''}
- ${g.rise?toNote('The arch starts '+esc(fmt(g.spring))+' above the floor.'):''}`
+ ${g.rise?toNote('The arch starts '+esc(fmt(g.spring))+' above the floor.'):''}
+ ${o.wallId?porchBrickOption(W(o.wallId),o):''}`
 }
 function bindPassage(o,placing=false){
+ if(!placing)bindPorchBrick(W(o.wallId));
  (placing?toSeg:bindSeg)('passageHead',v=>{o.passage=v;delete o.archRise});
  const el=$('#archRise');if(!el)return;
  el.onchange=()=>{
@@ -11760,11 +11796,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${isExtW(w)&&LVL()[curLv+1]?`<div class="f"><label>Upstairs</label>${segHTML('wthru',[['own','Own wall above'],['thru','Runs through']],w.thru?'thru':'own')}</div><p class="note wall-thru-note" style="color:var(--mut)">${w.thru?'One wall from this floor up through the next, like a two-storey foyer or a balloon-framed gable. A wall drawn on top of it upstairs is this wall carried up.':'Off: the floor above has its own wall here, so its type, thickness and height can differ.'}</p>`:''}
   ${w.on&&curLv>0?`<p class="note" style="color:var(--mut)">Stands on the wall below and moves with it. Move this one on its own and it stays where you put it.</p>`:''}
   <div class="f"><label for="wtype">Type</label><select id="wtype"><optgroup label="Exterior">${ext.map(opt).join('')}</optgroup><optgroup label="Interior">${int.map(opt).join('')}</optgroup></select></div>
+  ${porchBrickOption(w)}
   ${wtSection(exWallType(ty,w))}
   <p class="note">${fmtIn(wtThick(ty)*12)} thick · ${same} wall${same>1?'s':''} use this type. Editing the type changes all of them.</p>
   <div class="acts"><button class="btn" id="wted">Edit type</button><button class="btn" id="wtdup">Duplicate type</button></div>
   ${ty.fn==='ext'?`<div class="acts"><button class="btn" id="wtall">Use on all exterior walls</button></div>`:''}
   <div class="acts"><button class="btn" data-go="door">Add door</button><button class="btn" data-go="window">Add window</button><button class="btn" id="del">Delete wall</button></div>`;
+  bindPorchBrick(w);
   $('#wtype').onchange=e=>{const b=snapshot();w.type=e.target.value;curWallType=w.type;syncType(WT(w.type));commit(b)};
   $('#wted').onclick=()=>{typeEdit=ty.id;renderInsp();applyHL(true)};
   $('#wtdup').onclick=()=>{const b=snapshot(),c=JSON.parse(JSON.stringify(ty));c.id=uid('wt');c.name=ty.name+' copy';WTS().push(c);w.type=c.id;curWallType=c.id;commit(b);typeEdit=c.id;renderInsp()};
@@ -13281,16 +13319,27 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const dOf=p=>WF?WF.xs*((p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y):0,MV=WF&&WF.cutD!=null;
   const fan=(pl,z,arr,uv)=>{for(let i=1;i<pl.length-1;i++)for(const p of[pl[0],pl[i],pl[i+1]]){arr.push(p.x,z,p.y);if(uv)uv.push((p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y,dOf(p))}};
   if(MV){const P3=poly.map(p=>[p.x,p.y,0]),ax=-WF.xs*WF.n.x,ay=-WF.xs*WF.n.y,c0=WF.xs*(WF.n.x*WF.w.a.x+WF.n.y*WF.w.a.y)+WF.cutD;
-   const out=clipPoly(P3,ax,ay,c0).map(p=>({x:p[0],y:p[1]})),inn=clipPoly(P3,-ax,-ay,-c0).map(p=>({x:p[0],y:p[1]}));
+   const xy=p=>({x:p[0],y:p[1]}),out=clipPoly(P3,ax,ay,c0).map(xy);
+   let core=clipPoly(P3,-ax,-ay,-c0);
+   if(WF.reverseD!=null){
+    const c1=c0-WF.cutD+WF.reverseD,back=clipPoly(core,-ax,-ay,-c1).map(xy);
+    if(back.length>=3)for(const z of [z0,z1])fan(back,z,X,UV);
+    core=clipPoly(core,ax,ay,c1)
+   }
+   const inn=core.map(xy);
    for(const z of[z0,z1]){if(inn.length>=3)fan(inn,z,V);if(out.length>=3)fan(out,z,X,UV)}}
   else for(let i=1;i<k-1;i++)for(const z of[z0,z1])V.push(poly[0].x,z,poly[0].y,poly[i].x,z,poly[i].y,poly[i+1].x,z,poly[i+1].y);
   const sideD=p=>WF?(p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y:0,onA=p=>WF&&Math.abs(sideD(p)-WF.xs*WF.w.t/2)<1e-3,onB=p=>WF&&WF.runsB&&WF.runsB.length&&Math.abs(sideD(p)+WF.xs*WF.w.t/2)<1e-3,onExt=p=>onA(p),us=p=>(p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y;
   for(let i=0;i<k;i++){const p=poly[i],q=poly[(i+1)%k],F=[p.x,z0,p.y,q.x,z0,q.y,q.x,z1,q.y,p.x,z0,p.y,q.x,z1,q.y,p.x,z1,p.y];
    if((onA(p)&&onA(q))||(onB(p)&&onB(q))){const RN=onA(p)?WF.runs:WF.runsB,a=us(p),b=us(q),lo=Math.min(a,b),hi=Math.max(a,b),P=t=>{const f=(t-a)/((b-a)||1);return{x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f}};let cuts=[lo,hi];for(const[r0,r1]of RN)for(const c of[r0,r1])if(c>lo&&c<hi)cuts.push(c);cuts=[...new Set(cuts)].sort((x,y)=>x-y);if(a>b)cuts.reverse();
     for(let i=0;i<cuts.length-1;i++){const c0=cuts[i],c1=cuts[i+1],mid=(c0+c1)/2,p2=P(c0),q2=P(c1),F2=[p2.x,z0,p2.y,q2.x,z0,q2.y,q2.x,z1,q2.y,p2.x,z0,p2.y,q2.x,z1,q2.y,p2.x,z1,p2.y];if(RN.some(([r0,r1])=>mid>r0&&mid<r1)){X.push(...F2);const l=finishU(c0),r=finishU(c1),bot=finishV(z0),top=finishV(z1);UV.push(l,bot,r,bot,r,top,l,bot,r,top,l,top)}else V.push(...F2)}}
-   else if(MV&&Math.max(dOf(p),dOf(q))>WF.cutD+1e-4&&Math.min(dOf(p),dOf(q))<WF.w.t/2-1e-4){// a reveal through the wall: split at the back of the veneer
-    const dp=dOf(p),dq=dOf(q),L2=(t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});let segs=[[0,1]];if((dp-WF.cutD)*(dq-WF.cutD)<0){const t=(WF.cutD-dp)/(dq-dp);segs=[[0,t],[t,1]]}
-    for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=[A.x,z0,A.y,B.x,z0,B.y,B.x,z1,B.y,A.x,z0,A.y,B.x,z1,B.y,A.x,z1,A.y],dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
+   else if(MV&&(WF.reverseD!=null||Math.max(dOf(p),dOf(q))>WF.cutD+1e-4&&Math.min(dOf(p),dOf(q))<WF.w.t/2-1e-4)){// a reveal through the wall: split at the back of the veneer
+    const dp=dOf(p),dq=dOf(q),L2=(t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
+    const breaks=[0,1];
+    for(const depth of [WF.cutD,WF.reverseD])if(depth!=null&&(dp-depth)*(dq-depth)<0)breaks.push((depth-dp)/(dq-dp));
+    breaks.sort((a,b)=>a-b);
+    const segs=breaks.slice(1).map((t,i)=>[breaks[i],t]);
+    for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=[A.x,z0,A.y,B.x,z0,B.y,B.x,z1,B.y,A.x,z0,A.y,B.x,z1,B.y,A.x,z1,A.y],dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD||WF.reverseD!=null&&dm<WF.reverseD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
    else V.push(...F)}
   if(!fixedTop&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
     if(!vertical||q.length<18){for(let j=0;j<q.length;j+=3){const wc=wdCap(q[j],q[j+2]),ru=wc!==undefined?null:wallRoof(q[j],q[j+2]);out.push(q[j],wc!==undefined?Math.min(q[j+1],wc):ru!=null?Math.min(q[j+1],ru-.02):Math.min(q[j+1],H),q[j+2])}continue}
@@ -13489,7 +13538,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
    runs:outRuns(w,n,xs),runsB:outRuns(w,n,-xs).filter(([r0,r1])=>Math.min(r1,len(w))-Math.max(r0,0)>1&&!enclosedAt(w,n,-xs,(r0+r1)/2)),cutD:isMasonry(wty)?w.t/2-veneerIn(wty)/12:null,mat:elev?m.wall:finishTex(wty.finish,elev)}:null;
   const exposed=porchFaces.filter(f=>f.wall===w);
-  if(WF)for(const f of exposed){
+  if(doubleBrick(wty)){
+   // Both skins remain exterior even when room detection encloses one side.
+   WF.runs=WF.runsB=[[-w.t,L+w.t]];
+   WF.reverseD=-w.t/2+veneerIn({layers:[...wty.layers].reverse()})/12
+  }else if(WF)for(const f of exposed){
    const key=n[f.axis]*xs*f.sd>0?'runs':'runsB';
    // Merge existing exterior spans so the elevation draws each course once.
    const runs=[];
@@ -13713,9 +13766,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(ex.length>=2){const mas=isMasonry(wty),holes=ops.filter(o=>!o.gvh).map(o=>{if(o.type==='rhole'||o.type==='opening'){const G=o.R||passageGeo(o);return G.head==='square'?[G.a,G.b,-1,G.apex]:{poly:[[G.a,-1],...archPts(G),[G.b,-1]]}}const a=o.s-o.w/2,b=o.s+o.w/2,z0=openingBottom(o),z1=z0+o.h,hd=mas?hdrOf(o,wty):'',sl=mas?sillOf(o,wty):'';if(o.type==='window'&&o.style==='round'){/* round: the courses stop at the casing ring, not a square */const R=Math.min(o.w,o.h)/2+.36,cx=o.s,cz=o.sill+o.h/2,poly=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;poly.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}return{poly}}if(o.dws)return[a,b,z0,1e3];if(panelGarage(o)&&!mas)return[a-.3,b+.3,z0,z1+.58];if(mas){const tr=hd==='none'?0:.26,sw=o.type!=='window'||sl==='none'?0:sl==='rowlock'?.12:.26;return[a-Math.max(tr,sw),b+Math.max(tr,sw),o.type==='window'?z0-(sl==='none'?0:.36):garageDoor(o)?z0:-1,z1+(hd==='none'?0:hd==='cast'?.94:.69)]}const tr=o.type==='window'?.3:.25;return[a-tr,b+tr,o.type==='window'?z0-.35:garageDoor(o)?z0:-1,z1+(o.type==='window'?.52:.3)]});
     for(const gh of gvHatchHoles(w,LI))holes.push(gh);
     // Draw the exposed reverse face only inside the outdoor bay.
-    for(const {axis,sd,span:[a,b]} of exposed)if(n[axis]*xs*sd<0){
+    const reverse=WF.reverseD!=null?[[0,L]]:exposed.filter(f=>n[f.axis]*xs*f.sd<0).map(f=>f.span);
+    for(const [a,b] of reverse){
      const off=-xs*(w.t/2+.012),pts=[];
-     const hs=hatch2d(wty.finish,a,b,porchDeckZ,H,holes,null,WF.axisStart);
+     const hs=hatch2d(wty.finish,a,b,exposed.length?porchDeckZ:bases[0].base,H,holes,CLIP&&!fixedTop?s=>wallRoof(w.a.x+u.x*s+n.x*off,w.a.y+u.y*s+n.y*off)??H:null,WF.axisStart);
      for(let i=0;i<hs.length;i+=2)pts.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
      const geo=new THREE.BufferGeometry();
      geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));

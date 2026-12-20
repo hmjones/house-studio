@@ -104,6 +104,29 @@ const {chromium}=require('playwright')
    return [before,passagePorches().size,[7,5.3,5,4.7,2,.5].map(floor),sides]
   })()`)
   assert.deepEqual(entry,[0,1,Array(6).fill(-.25),[1,1]])
+  // Install both presets in a saved library, then exercise the suggestion.
+  await run(`M.wallTypeVersion=1;M.wallTypes=M.wallTypes.filter(t=>!doubleBrick(t));
+   sel={kind:'opening',id:M.openings[0].id};changed();changedSel()`)
+  await page.locator('#porchBrick').click()
+  assert.deepEqual(await run(`M.openings.map(o=>W(o.wallId).type)`),['wt-brick-both6','wt-brick'])
+  await run("undo();sel={kind:'wall',id:M.openings[0].wallId};changedSel()")
+  assert.equal(await run('W(sel.id).type'),'wt-brick')
+  await page.selectOption('#wtype','wt-brick4')
+  await page.locator('#porchBrick').click()
+  assert.equal(await run('W(sel.id).type'),'wt-brick-both4')
+  for(const size of [4,6]){
+   await page.selectOption('#wtype','wt-brick-both'+size)
+   const result=await run(`(()=>{
+    const w=W(sel.id),ty=WT(w.type),frame=wallFrame(w)
+    const layers=wallLayersSVG(w,ty,'check',true)
+    build3dMain();R3.group.updateMatrixWorld(true)
+    const ray=new THREE.Raycaster(new THREE.Vector3(0,3,7),new THREE.Vector3(0,0,-1),0,4)
+    const blocked=ray.intersectObjects(MESHES(R3.group),false).some(h=>h.object.userData.tag?.id===w.id)
+    return [w.t*12,Math.round((frame.o+frame.i)*12*10)/10,layers.split('url(#mBrick)').length-1,blocked,
+     JSON.parse(snapshot()).wallTypes.filter(t=>t.id===w.type).length]
+   })()`)
+   assert.deepEqual(result,[size+9.75,size-.5,2,false,1])
+  }
   assert.deepEqual(errors,[])
   console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
  }finally{await browser.close()}
