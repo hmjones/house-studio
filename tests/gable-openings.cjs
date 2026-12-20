@@ -263,9 +263,20 @@ const {chromium}=require('playwright')
    return top>=8.9&&top<10.5
   })()`),'the return stops at the wing roof instead of rising through it')
 
-  // The brick return must close to the edited plates with no roof over the bay.
-  await run(`M.roofs.pop();for(const w of M.walls)if(Math.max(w.a.y,w.b.y)>14.01){w.ht=8;w.type='wt-brick'}
+  // A shallow hip touches the outer brick face below the main plate.
+  // The projection remains at 8 ft, but the infill must continue above it.
+  await run(`Object.assign(M.roofs[1],{type:'hip',join:null,ridge:'x',ends:{y0:'wall'},pitch:3});
+   for(const w of M.walls)if(Math.max(w.a.y,w.b.y)>14.01){w.ht=8;w.type='wt-brick'}
    sel=null;ensureTypes();changed();build3dMain()`)
+  assert.deepEqual(await plates(),[10.5,8])
+  assert.equal(await run('[...projectionInfill(0)].length'),1)
+  for(const x of [-4.01,-3,0,3,4.01]){
+   const [kind,z]=await rayAt(x,10.25)
+   assert.ok(kind==='wall'&&Math.abs(z-14.464)<.002,'outer brick skin stays above the hip at '+x)
+   await faces('y1',x,'gable',true,10.5)
+  }
+  // The brick return must close to the edited plates with no roof over the bay.
+  await run(`M.roofs.pop();changed();build3dMain()`)
   assert.equal(await run('[...projectionInfill(0)].length'),1)
   for(const x of [-3,0,3])await faces('y1',x,'gable',true,10.5)
   assert.ok(await run(`(()=>{

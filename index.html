@@ -1576,7 +1576,7 @@ function wallPlate(w,li=curLv){
 function projectionInfill(li){
  const walls=M.walls.filter(w=>isExtW(w)&&len(w)>.01),spans=new Map();
  const at=(w,p)=>Math.hypot(w.a.x-p.x,w.a.y-p.y)<.01?w.b:Math.hypot(w.b.x-p.x,w.b.y-p.y)<.01?w.a:null;
- function addSpan(ax,sg,ends,z){
+ function addSpan(ax,sg,ends,z,roof){
   if(ends.length!==2||Math.abs(ends[0][ax]-ends[1][ax])>.01)return;
   const q=ax==='x'?'y':'x';
   ends.sort((a,b)=>a[q]-b[q]);
@@ -1590,7 +1590,8 @@ function projectionInfill(li){
   // A real back wall owns its finish and any doors or windows in it.
   if(M.walls.some(w=>Math.abs(w.a[ax]-ends[0][ax])<.01&&Math.abs(w.b[ax]-ends[0][ax])<.01&&
     Math.min(w.a[q],w.b[q])<ends[1][q]-.01&&Math.max(w.a[q],w.b[q])>ends[0][q]+.01))return;
-  spans.set(flanks.map(w=>w.id).join('|'),{ax,q,sg,ends,flanks,plate,z})
+  const key=flanks.map(w=>w.id).join('|');
+  spans.set(key,{ax,q,sg,ends,flanks,plate,z,roof:roof||spans.get(key)?.roof})
  }
  // Also support existing roof-driven projections where just one wall was edited.
  for(const r of M.roofs){
@@ -1598,7 +1599,7 @@ function projectionInfill(li){
   const bearing=roofBearing(r),back=bearing?.back;
   if(!back)continue;
   const ax=back[0],returns=walls.filter(w=>bearing.walls.has(w.id)&&Math.abs(dir(w)[ax])>.99);
-  addSpan(ax,back[1]==='0'?1:-1,returns.flatMap(w=>[w.a,w.b]).filter(p=>Math.abs(p[ax]-r[back])<1),bearing.height)
+  addSpan(ax,back[1]==='0'?1:-1,returns.flatMap(w=>[w.a,w.b]).filter(p=>Math.abs(p[ax]-r[back])<1),bearing.height,r)
  }
  for(const front of walls){
   if(!front.ht&&!front.topOffset)continue;
@@ -4025,7 +4026,7 @@ function postRoofUnder(x,y,min){
  const inside=M.rooms.some(o=>!o.porch&&x>o.x-.45&&x<o.x+o.w+.45&&y>o.y-.45&&y<o.y+o.h+.45);
  return roofUnder(x,y,min,inside?undefined:M.roofs)
 }
-function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0){let best=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf)continue;let x=x0_,y=y0_;
+function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0,exclude){let best=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf||exclude?.has(r))continue;let x=x0_,y=y0_;
  // A wing that terminates at a gable cannot cap the host wall's
  // outside skin. At the exact seam both roofs can contain this point.
  if(!only&&r.join&&inF&&x>=r.x0-.05&&x<=r.x1+.05&&y>=r.y0-.05&&y<=r.y1+.05){
@@ -8663,10 +8664,10 @@ function fillUnder(x,y){
 // An opening on an upper floor that would run up through the roof is left out (the wall stays whole) and flagged, never cut through the roof
 let BLOCKED=new Set(),blockedSeen='';
 // Measure from the requested floor even when another level is being drawn.
-function wallRoofProfile(li){
+function wallRoofProfile(li,exclude){
  const base=lvZ(li)-LVZ;
  return (x,y,min=.5,inF=true)=>{
-  const z=roofUnder(x,y,base+min,undefined,inF,li);
+  const z=roofUnder(x,y,base+min,undefined,inF,li,exclude);
   return z==null?null:z-base
  }
 }
@@ -13530,6 +13531,14 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  }
  // A miter on a return extends a few inches inside the house. Sample
  // its own roof there, so the corner cannot jump up to the main roof.
+ // A short roof's side overhang also touches the main wall just past
+ // each mitre. Keep that roof out of both shoulders' clipping profiles.
+ const infills=[...projectionInfill(LI)],shoulders=new Map();
+ for(const {roof,flanks} of infills)if(roof)for(const w of flanks){
+  if(!shoulders.has(w.id))shoulders.set(w.id,new Set());
+  shoulders.get(w.id).add(roof)
+ }
+ for(const [id,excluded] of shoulders)shoulders.set(id,wallRoofProfile(LI,excluded));
  const ruF=(x,y,min,inF)=>{
   const roofs=passageWalls.get(WF?.w.id);
   if(roofs&&!WF.w.topFixed){
@@ -13550,7 +13559,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const z=top-(wing.th||0)-lvZ(LI);
    if(Number.isFinite(z))return z
   }
-  const z=profile(x,y,min,inF),end=eaveReturns.get(WF?.w.id);
+  const z=(shoulders.get(WF?.w.id)||profile)(x,y,min,inF),end=eaveReturns.get(WF?.w.id);
   if(end){
    const {r,B}=end,q=B.alongX?y:x;
    if(end.seam){
@@ -13597,7 +13606,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    }
    return z==null?z:z+topOffset
   };
-  const prism=(poly,z0,z1,mat,stopAt=Infinity)=>{if(GHOSTW||poly.length<3)return;if(eNow()&&!ATT.has(TAG.id)&&!VLT.has(TAG.id)){if(z1>=H-1e-6&&!upOn(poly))z1=H+4}else if(!fixedTop&&attNow()&&z1>=M.wallH+topOffset-1e-6&&(()=>{const w=M.walls.find(x=>x.id===TAG.id);if(!w)return false;const mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;return passageWalls.has(w.id)||ruF(mx,my)!=null})())z1=M.wallH+40;/* The gable rises past the plate, but the piece below a window stops at its sill. */
+  const prism=(poly,z0,z1,mat,stopAt=Infinity,lockPlate=fixedTop)=>{if(GHOSTW||poly.length<3)return;if(eNow()&&!ATT.has(TAG.id)&&!VLT.has(TAG.id)){if(z1>=H-1e-6&&!upOn(poly))z1=H+4}else if(!lockPlate&&attNow()&&z1>=M.wallH+topOffset-1e-6&&(()=>{const w=M.walls.find(x=>x.id===TAG.id);if(!w)return false;const mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;return passageWalls.has(w.id)||ruF(mx,my)!=null})())z1=M.wallH+40;/* The gable rises past the plate, but the piece below a window stops at its sill. */
   z1=Math.min(z1,stopAt);if(z1-z0<.01)return;/* trimmed to the roof below */const V=[],X=[],UV=[],k=poly.length;
   const dOf=p=>WF?WF.xs*((p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y):0,MV=WF&&WF.cutD!=null;
   const fan=(pl,z,arr,uv)=>{for(let i=1;i<pl.length-1;i++)for(const p of[pl[0],pl[i],pl[i+1]]){arr.push(p.x,z,p.y);if(uv)uv.push((p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y,dOf(p))}};
@@ -13628,7 +13637,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const segs=breaks.slice(1).map((t,i)=>[breaks[i],t]);
     for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=[A.x,z0,A.y,B.x,z0,B.y,B.x,z1,B.y,A.x,z0,A.y,B.x,z1,B.y,A.x,z1,A.y],dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD||WF.reverseD!=null&&dm<WF.reverseD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
    else V.push(...F)}
-  if(!fixedTop&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
+  if(!lockPlate&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
     if(!vertical||q.length<18){for(let j=0;j<q.length;j+=3){const wc=wdCap(q[j],q[j+2]),ru=wc!==undefined?null:wallRoof(q[j],q[j+2]);out.push(q[j],wc!==undefined?Math.min(q[j+1],wc):ru!=null?Math.min(q[j+1],ru-.02):Math.min(q[j+1],H),q[j+2])}continue}
     const x0=q[0],z0=q[2],x1=q[3],z1=q[5],ya=q[1],yb=q[7],L=Math.hypot(x1-x0,z1-z0),N=Math.max(1,Math.ceil(L/.5)),FS=[...Array(N+1).keys()].map(k=>k/N);/* breaks exactly at a wall dormer's sides, so the wall steps down cleanly there */if(L>.01)for(const[px,py]of WDE){const f=((px-x0)*(x1-x0)+(py-z0)*(z1-z0))/(L*L),off=Math.abs((px-x0)*(z1-z0)-(py-z0)*(x1-x0))/L;if(f>0&&f<1&&off<2)FS.push(f)}FS.sort((a,b)=>a-b);for(let k=0;k<FS.length-1;k++){const f0=FS[k],f1=FS[k+1];if(f1-f0<1e-6)continue;const ax=x0+(x1-x0)*f0,az=z0+(z1-z0)*f0,bx=x0+(x1-x0)*f1,bz=z0+(z1-z0)*f1,
      /* Both ends of a segment use its midpoint to choose the side of the cut.
@@ -14205,7 +14214,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}
     if(HPf.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HPf,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}}
   WF=null}TAG=null;H=H0;topOffset=0;fixedTop=false;
- for(const {ax,q,sg,ends,flanks,plate,z} of projectionInfill(LI)){
+ for(const {ax,q,sg,ends,flanks,plate,z} of infills){
   const w=flanks[0],ty=exWallType(WT(w.type),w);
   const u=dir(w),n={x:-u.y,y:u.x},xs=sg*n[ax],d=w.a[ax]+sg*w.t/2;
   const endsAt=(x,i)=>wallShape(x).slice().sort((a,b)=>Math.abs(a[q]-ends[i][q])-Math.abs(b[q]-ends[i][q])).slice(0,2).sort((a,b)=>sg*(b[ax]-a[ax]));
@@ -14217,7 +14226,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   if(xs*u[q]<0)poly.reverse();
   if(LI===0&&plate>H0+.001)raisedWalls.push({poly,z:plate});
   H=plate;
-  prism(poly,z,plate,m.wall,plate);
+  // The lower roof terminates against this face. Letting its underside
+  // clip the infill removes the exterior skin above the roof intersection.
+  prism(poly,z,plate,m.wall,plate,true);
   H=H0;
   if(elev&&ty.finish.kind!=='paint'&&ty.finish.kind!=='stucco'){
    const hs=hatch2d(ty.finish,s0,s1,z,plate,[],null,WF.axisStart),pts=[];
