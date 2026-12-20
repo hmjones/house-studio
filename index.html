@@ -4063,6 +4063,11 @@ function keepWallMoveRidge(r,width,depth){
  const wasX=width>=depth;
  if(wasX!==(r.x1-r.x0>=r.y1-r.y0))r.ridge=wasX?'x':'y'
 }
+// A joined shed can be a short extension of the host slope. Allow its
+// depth to reach the roof tool's 1 ft minimum, keeping the width guard.
+function wallRoofMinimum(r,axis){
+ return r.type==='shed'&&r.join&&r.high?.[0]===axis?1:3
+}
 function resizeWallRoofEdge(r,k,delta,line,lo,hi){
  const width=r.x1-r.x0,depth=r.y1-r.y0;
  followEave(r,k,r[k],delta,line,lo,hi);
@@ -4230,7 +4235,7 @@ function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return
    if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
   for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
    if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
-   const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,Math.abs(r[k]-c)<=t)){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(3,span))return false}}
+   const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,Math.abs(r[k]-c)<=t)){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(wallRoofMinimum(r,k0[0]),span)-1e-8)return false}}
  return true}
 
 /* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
@@ -4256,7 +4261,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
  const movedIds=new Set([id]);
  for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];const within=q0>=lo-t-.1&&q1<=hi+t+.1;
   // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
-  const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,within&&Math.abs(r[k]-c)<=t/2+.1)){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(3,span))return false}
+  const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,within&&Math.abs(r[k]-c)<=t/2+.1)){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(wallRoofMinimum(r,k0[0]),span)-1e-8)return false}
  // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
  const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
  if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
@@ -16418,7 +16423,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
    // full cross-slope width check and the roof tool's 1 ft footprint floor.
    if(b<a){
     const shortRun=shared.has(rect)&&rect.type==='gable'&&rect.join&&roofBase(rect).side?.[0]===axis;
-    if(end[axis]-pos[axis]+b-a<(shortRun?1:roof?3:2))return false
+    if(end[axis]-pos[axis]+b-a<(shortRun?1:roof?wallRoofMinimum(rect,axis):2)-1e-8)return false
    }
    if(roof){
     // Moving a run of walls uses the same eave attachments as a single

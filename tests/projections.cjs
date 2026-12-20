@@ -525,6 +525,26 @@ const {chromium}=require('playwright')
    return [repaired,why,moved,Math.abs(hip.x0-main.x1-.5)<EPS]
   })()`)
   assert.deepEqual(attached,[true,'',true,true])
+  // Align the inside faces of lap and brick walls under a shallow swept shed.
+  const shallow=await run(`(()=>{
+   M=blankModel();curLv=0;sel=null;ensureTypes()
+   const t=wtThick(WT('wt-lap')),b=wtThick(WT('wt-brick'))
+   addWallSeg({x:0,y:2},{x:12,y:2},t,'wt-lap')
+   addWallSeg({x:12,y:2-1/6},{x:24,y:2-1/6},b,'wt-brick')
+   const [left,right]=M.walls
+   const host=addRoofRect(-t/2,-20,24,0,'gable')
+   const shed=Object.assign(addRoofRect(-t/2,0,12+t/2,2+t/2,'shed'),{
+    high:'y0',join:host.id,connectionHost:host.id,connection:'swept',
+    wallLinks:{y1:{ids:[left.id],offset:t/2}}
+   })
+   const gap=()=>right.a.y-b/2-(left.a.y-t/2)
+   const ok=moveSeg(left.id,gap())
+   const aligned=Math.abs(gap())<1e-8&&Math.abs(shed.y1-left.a.y-t/2)<1e-8
+   const attached=shed.join===host.id&&extensionProfile(shed)?.swept
+   const blocked=!moveSeg(left.id,-1.5)
+   return [ok,aligned,attached,blocked]
+  })()`)
+  assert.deepEqual(shallow,[true,true,true,true])
   assert.deepEqual(errors,[])
   console.log('Wall projections passed, including stacked corners, shared slopes and garage valleys.')
  }finally{await browser.close()}
