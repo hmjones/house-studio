@@ -19,8 +19,9 @@ const {chromium}=require('playwright')
   const run=f=>page.evaluate(f=>window.check(f),f)
   const pause=()=>page.waitForTimeout(100)
   page.setDefaultTimeout(4000)
-  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-8,-6,16,12,'Entry');
-   addRoofRect(-8,-6,8,6,'gable');sel=null;changed();setMode('plan');fit();setTool('opening')`)
+  // Both wall midpoints fall between the normal six-inch placement steps.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-8.25,-6.25,16.5,12.5,'Entry');
+   addRoofRect(-8.25,-6.25,8.25,6.25,'gable');sel=null;changed();setMode('plan');fit();setTool('opening')`)
   const choose=async v=>{
    await page.locator('#passageHead .sxb').click()
    await page.locator('#passageHead [data-v="'+v+'"]').click()
@@ -28,11 +29,20 @@ const {chromium}=require('playwright')
   }
   const roof=await run('JSON.stringify(M.roofs)')
   await choose('round')
-  const [x,y]=await run('(()=>{const r=svg.getBoundingClientRect(),p=toS({x:0,y:6});return [r.left+p.x,r.top+p.y]})()')
+  const [x,y]=await run('(()=>{const r=svg.getBoundingClientRect(),p=toS({x:.1,y:6.25});return [p.x+r.left,p.y+r.top]})()')
+  await page.mouse.move(x+90,y)
+  assert.equal(await page.locator('#plan [data-opening-center]').count(),0)
   await page.mouse.move(x,y)
+  assert.equal(await page.locator('#plan [data-opening-center]').count(),1)
   await page.mouse.click(x,y)
   await pause()
   assert.equal(await run('M.openings[0]?.passage'),'round')
+  assert.equal(await run('M.openings[0].s'),8.25)
+  assert.equal(await run(`(()=>{
+   const o=M.openings[0],w=W(o.wallId)
+   const preview=planOpeningAt({w,s:8.25},{...o,id:'ghost'})
+   return !!preview&&!planOpeningGuide(preview)&&Math.abs(preview.s-o.s)>=o.w
+  })()`),true)
   await run("setTool('select');sel={kind:'opening',id:M.openings[0].id};changedSel()")
   for(const profile of ['round','seg','ellipse','square']){
    await choose(profile)
@@ -64,8 +74,11 @@ const {chromium}=require('playwright')
   })()`)
   await page.mouse.move(...pt)
   await pause()
+  assert.equal(await page.locator('#view [data-opening-center]').count(),1)
   await page.mouse.click(...pt)
   await pause()
+  assert.equal(await page.locator('#view [data-opening-center]').count(),0)
+  assert.equal(await run('M.openings[1].s'),6.25)
   assert.deepEqual(await run('[M.openings.length,M.openings[1]?.passage,JSON.stringify(M.roofs)]'),[2,'seg',roof])
   assert.deepEqual(await run(`(()=>{
    const saved=JSON.parse(snapshot())
