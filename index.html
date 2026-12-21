@@ -4551,6 +4551,13 @@ function cuStyle(c){
 function cuHardware(f,S,dir){
  const w=f.b-f.a,h=f.y1-f.y0,door=f.t==='door'||f.t==='glass';
  if(!door&&f.t!=='drawer')return [];
+ // Integrated appliances keep their pulls even in a handleless kitchen.
+ if(f.appliance){
+  const inset=Math.min((S.rail||2.25)/24,w/4,h/4);
+  return [{appliance:true,vertical:door,length:door?2:Math.min(1.5,w-.25),
+   x:door?(f.h==='L'?f.b-inset:f.a+inset):(f.a+f.b)/2,
+   z:door?f.y0+h*.4:f.y1-inset}]
+ }
  const kind=door?S.doorHW:S.drawerHW;
  if(kind==='none'||w<.18||h<.12)return [];
  const length=kind==='knob'?0:Math.min(kind==='bar'?.67:.36,(door?h:w)*.62);
@@ -4567,19 +4574,20 @@ function cuHardware(f,S,dir){
 }
 function cuMetal(G,face,items,mat,add){
  const yaw=-Math.atan2(G.u.y,G.u.x);
- for(const {x,z,length,vertical} of items){
+ for(const {x,z,length,vertical,appliance} of items){
   const part=(geo,s,d,h)=>{const p=cabPt(G,s,d);add(geo,mat,p.x,h,p.y,yaw,true,false)};
   const post=(s,h,r,d)=>part(new THREE.CylinderGeometry(r,r,d,12).rotateX(Math.PI/2),s,face+d/2,h);
   if(!length){
    post(x,z,.021,.074);
    part(new THREE.SphereGeometry(.051,16,10).scale(1,1,.62),x,face+.08,z);
   }else{
+   const reach=appliance?2/12:.09,radius=appliance?.03125:.018;
    for(const sign of [-1,1]){
-    const t=sign*length*.4;post(x+(vertical?0:t),z+(vertical?t:0),.016,.09)
+    const t=sign*length*.4;post(x+(vertical?0:t),z+(vertical?t:0),appliance?.026:.016,reach)
    }
-   const bar=new THREE.CylinderGeometry(.018,.018,length,12);
+   const bar=new THREE.CylinderGeometry(radius,radius,length,12);
    if(!vertical)bar.rotateZ(Math.PI/2);
-   part(bar,x,face+.09,z)
+   part(bar,x,face+reach,z)
   }
  }
 }
@@ -4652,7 +4660,7 @@ const CT={door:['base','Door base',[9,12,15,18,21,24,27,30,33,36],18,'A drawer o
 const CUCATS=[['base','Base'],['upper','Upper'],['tall','Tall'],['shelves','Floating shelves'],['island','Island']];
 const isU=c=>!!c&&c.u===2,cuT=c=>CT[c.t]||CT.door,cuCat=c=>cuT(c)[0];
 const cuLegT=t=>t==='lazy'?2:t==='ucorner'?1:0,cuLeg=c=>cuLegT(c.t),cuCorner=t=>t==='lazy'||t==='ucorner'||t==='blind';
-const cuDT=(t,w)=>cuLegT(t)?w:t==='fridge'?2.5:CT[t][0]==='upper'?1:2,cuD=c=>cuDT(c.t,c.w);
+const cuDT=(t,w,paneled)=>cuLegT(t)?w:t==='fridge'&&!paneled?2.5:CT[t][0]==='upper'?1:2,cuD=c=>cuDT(c.t,c.w,c.paneled);
 const cuLayT=t=>CT[t][0]==='upper'?['wall']:CT[t][0]==='tall'?['wall','floor']:['floor'],cuLay=c=>cuLayT(c.t);
 const cuFill=t=>t==='bfill'||t==='ufill'||t==='tfill';
 function cuG(c){const u={x:c.ux,y:c.uy};return{a:{x:c.x-u.x*c.w/2,y:c.y-u.y*c.w/2},u,n:{x:-u.y,y:u.x}}}
@@ -4713,7 +4721,7 @@ const cuFaceOf=c=>f=>{const nn=f.n,d=(c.x-f.A.x)*nn.x+(c.y-f.A.y)*nn.y;return Ma
 /* where a cabinet of type t and width w goes for the point p (the middle of where you want its box):
    against the nearest wall face in the room, sliding along it, or standing free. o.skip: the cabinet being moved;
    o.lock: keep it on this face; o.free: keep it standing free. Returns its x,y,ux,uy (and side for corners) and ok */
-function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLayT(t),room=roomAtPt(p),skip=o.skip;
+function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),paneled=o.paneled??o.skip?.paneled,Dg=cuDT(t,w,paneled),lay=cuLayT(t),room=roomAtPt(p),skip=o.skip;
  let best=null;
  // The wall faces stay fixed for the duration of one cabinet drag.
  if(room&&!o.free&&o.faceCache&&!o.faceCache.has(room))o.faceCache.set(room,roomFaceRuns(room));
@@ -4748,7 +4756,7 @@ function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLay
  for(const c of frees){const d=Math.hypot(c.x-p.x,c.y-p.y);if(d<nd){nd=d;near=c}}
  if(!ori){if(near&&nd<9){const G=cuG(near),dd=(p.x-near.x)*G.n.x+(p.y-near.y)*G.n.y;ori=dd<-.3?{x:-near.ux,y:-near.uy}:{x:near.ux,y:near.uy}}
   else{let bf=null,bd=1e9;for(const f of roomFaceRuns(room)){const dn=(p.x-f.A.x)*f.n.x+(p.y-f.A.y)*f.n.y,sp=(p.x-f.A.x)*f.u.x+(p.y-f.A.y)*f.u.y;if(dn>0&&dn<bd&&sp>f.a&&sp<f.b){bd=dn;bf=f}}ori=bf?{x:-bf.n.y,y:bf.n.x}:{x:1,y:0}}}
- const n={x:-ori.y,y:ori.x},spec=(x,y)=>({id:'_g',u:2,t,w,x,y,ux:ori.x,uy:ori.y,side:'R'}),body=q=>({x:q.x+n.x*Dg/2,y:q.y+n.y*Dg/2}),cands=[];
+ const n={x:-ori.y,y:ori.x},spec=(x,y)=>({id:'_g',u:2,t,w,paneled,x,y,ux:ori.x,uy:ori.y,side:'R'}),body=q=>({x:q.x+n.x*Dg/2,y:q.y+n.y*Dg/2}),cands=[];
  for(const c of frees){const G=cuG(c),dt=c.ux*ori.x+c.uy*ori.y;
   if(dt>.999)for(const s of[1,-1])cands.push({x:c.x+G.u.x*s*(c.w/2+w/2),y:c.y+G.u.y*s*(c.w/2+w/2)});
   if(dt<-.999)for(const k of[0,(c.w-w)/2,-(c.w-w)/2])cands.push({x:c.x+G.u.x*k,y:c.y+G.u.y*k})}
@@ -4824,7 +4832,7 @@ function cuMoveTo(c,p,snapR,guides,faceCache){const F=c.free?cuFit(c.t,c.w,p,{sk
 function cuAdd(t,w,F,extra={}){const c={id:uid('k'),u:2,t,w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,...(F.side?{side:F.side}:{}),...(F.free?{free:1}:{}),...extra};CABS().push(c);return c}
 /* a copy right beside it, on the side asked */
 function cuCopy(c,dir){const G=cuG(c),b=cuBody(c),p={x:b.x+G.u.x*dir*c.w,y:b.y+G.u.y*dir*c.w},t=cuCorner(c.t)?(cuCat(c)==='upper'?'wall':'door'):c.t,w=cuCorner(c.t)?CT[t][3]/12:c.w;
- const F=c.free?cuFit(t,w,{x:b.x+G.u.x*dir*(c.w/2+w/2),y:b.y+G.u.y*dir*(c.w/2+w/2)},{ori:{x:c.ux,y:c.uy},free:true,snapR:.6}):cuFit(t,w,{x:b.x+G.u.x*dir*(c.w/2+w/2),y:b.y+G.u.y*dir*(c.w/2+w/2)},{lock:cuFaceOf(c),snapR:.6});
+ const F=c.free?cuFit(t,w,{x:b.x+G.u.x*dir*(c.w/2+w/2),y:b.y+G.u.y*dir*(c.w/2+w/2)},{paneled:c.paneled,ori:{x:c.ux,y:c.uy},free:true,snapR:.6}):cuFit(t,w,{x:b.x+G.u.x*dir*(c.w/2+w/2),y:b.y+G.u.y*dir*(c.w/2+w/2)},{paneled:c.paneled,lock:cuFaceOf(c),snapR:.6});
  if(!F||!F.ok)return null;const n=cuAdd(t,w,F,c.ht?{ht:c.ht}:{});if(t==='uopen')n.shelfCount=shelfLayout(c).count;if(t==='fridge'&&c.paneled)n.paneled=true;if(c.details)n.details={...c.details};if(c.drawerCount)n.drawerCount=c.drawerCount;if(c.hinge)n.hinge=c.hinge;if(t==='range')for(const key of ['hood','hoodExtra','hoodZ','hoodFinish'])if(c[key]!=null)n[key]=c[key];if(c.grp&&F.free)n.grp=c.grp;return n}
 
 /* ── union of rectangles in one frame, traced to outline loops (outer anticlockwise, holes clockwise) ── */
@@ -6636,7 +6644,7 @@ function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuSt
     for(let k=1;k<n;k++){const x=a+(b-a)*k/n;sl(x-.006,x+.006,l,r,face,face+.006,body)}
    }
   }
-  cuMetal(G,f.t==='drawer'&&!f.tall?face:D,cuHardware(f,S,dir),metal,add)
+  cuMetal(G,f.t==='drawer'&&!f.tall&&!f.appliance?face:D,cuHardware(f,S,dir),metal,add)
  };
  /* fronts for a module, set out for the construction: full overlay covers the box with 1/8" reveals; inset fronts sit flush inside a face frame; partial overlay lays over the frame and leaves about an inch of it showing */
  const fronts=(G,z,z0,z1,d,dir,layer)=>{const T=z.T||cabTiles(z.kind,z.p,z.q,z0,z1,layer);if(!T.length)return;if(S.cons==='full'){for(const f of T)front(G,{...f,nominal:f.b-f.a,a:f.a+GP/2,b:f.b-GP/2,y0:f.y0+GP/2,y1:f.y1-GP/2},d,dir);return}
@@ -6719,8 +6727,8 @@ function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuSt
    const d=cuD(c),head=6.25;
    if(c.paneled){
     boxW(G,0,w,0,d,.33,head,body);plinth(0,w,0,d-.25);
-    const T=[{t:'drawer',a:0,b:w,y0:.33,y1:2.38},
-     ...['L','R'].map((h,i)=>({t:'door',h,a:i*w/2,b:(i+1)*w/2,y0:2.38,y1:head,upper:true}))];
+    const T=[{t:'drawer',appliance:true,a:0,b:w,y0:.33,y1:2.38},
+     ...['L','R'].map((h,i)=>({t:'door',appliance:true,h,a:i*w/2,b:(i+1)*w/2,y0:2.38,y1:head,upper:true}))];
     fronts(G,{p:0,q:w,T},.33,head,d,-1,'tall')
    }else{
     boxW(G,.02,w-.02,0,d,0,head,steel,true);
@@ -10233,7 +10241,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot,[]),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};furnGhost=null;commit(b);return}
  if(tool==='bath'){placeFix(p);return}
  if(tool==='dormer'){toast('Dormers go on the roof: click a roof face in the 3D view');setMode('3d');return}
- if(tool==='cab'){if(islandDraft)return placeIsland(p,[]);const F=cuFit(CUTOOL.t,CUTOOL.w,p,{guides:[]});if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
+ if(tool==='cab'){if(islandDraft)return placeIsland(p,[]);const F=cuFit(CUTOOL.t,CUTOOL.w,p,{paneled:CUTOOL.paneled,guides:[]});if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
  if(tool==='window'&&e.target.dataset?.gable){
   const o=planGableWindow(e.target.dataset.gable,p);
   if(o)placeFixedOpening(o);else toast('Choose a clear part of the gable with room for this window');
@@ -10330,7 +10338,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='secend'){const sc=SECN(drag.id);if(sc){const o=drag.k==='a'?sc.b:sc.a;sc[drag.k]=secSnap(o,p,e.shiftKey);drag.moved=true;draw()}return}
  if(drag&&drag.type==='secmove'){const sc=SECN(drag.id);if(sc){const dx=Math.round((p.x-drag.p0.x)*4)/4,dy=Math.round((p.y-drag.p0.y)*4)/4;sc.a={x:drag.a0.x+dx,y:drag.a0.y+dy};sc.b={x:drag.b0.x+dx,y:drag.b0.y+dy};drag.moved=true;draw()}return}
  if(drag&&drag.type==='dimmove'){const d=DMN(drag.id);if(d){if(d.ch&&d.dir!=='a'){const v=dimAt(d,p);for(const o of DIMS())if(o.ch===d.ch)o.at=v}else d.at=dimAt(d,p);drag.moved=true;draw()}return}
- if(tool==='cab'){const guides=[];if(islandDraft){cabGhost={guides,island:true,...islandFit(p,guides)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p,{guides});cabGhost=F?{guides,id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
+ if(tool==='cab'){const guides=[];if(islandDraft){cabGhost={guides,island:true,...islandFit(p,guides)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p,{paneled:CUTOOL.paneled,guides});cabGhost=F?{guides,id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
  if(tool==='furn'){const guides=[];furnGhost={id:'ghost',guides,...furnPlace(furnKind,p,furnRot,guides)};draw();return}
  if(tool==='bath'){previewFix(p);return}
  if(tool==='split'){const g=splitAt(p);if(JSON.stringify(g&&[g.w.id,g.s])!==JSON.stringify(splitHover&&[splitHover.w.id,splitHover.s])){splitHover=g;drawPreview()}return}
@@ -19343,7 +19351,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     if(dh.edge){D={type:'dov',id:dm.id,edge:dh.edge,pt:v.clone(),before:snapshot(),x:e.clientX,y:e.clientY,moved:false}}
     else return;
     R3.controls.enabled=false;R3.userMoved=true;canvas.setPointerCapture(e.pointerId);return}}
-  if(tool==='cab'){editLevel(cabinetFloor(h));if(islandDraft){ghost.visible=false;R3.consumed=true;placeIsland({x:h.point.x,y:h.point.z});return}const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(!F||!F.ok){toast(F&&F.why||'Point at a wall or the floor inside a room');R3.consumed=true;return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
+  if(tool==='cab'){editLevel(cabinetFloor(h));if(islandDraft){ghost.visible=false;R3.consumed=true;placeIsland({x:h.point.x,y:h.point.z});return}const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z},CUTOOL);if(!F||!F.ok){toast(F&&F.why||'Point at a wall or the floor inside a room');R3.consumed=true;return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
  },{capture:true});
  canvas.addEventListener('pointermove',e=>{
   if(D){if(!D.moved&&Math.hypot(e.clientX-D.x,e.clientY-D.y)<4)return;D.moved=true;setRay(e);
@@ -19470,7 +19478,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
     bindLevel(cabinetFloor(h));
     if(islandDraft){
    const f=islandFit({x:h.point.x,y:h.point.z});ghost.scale.set(f.W,3,f.D);ghost.position.set(f.x,lvZ(curLv)+1.5,f.y);ghost.rotation.set(0,-Math.atan2(f.uy,f.ux),0);ghost.material.color.set(f.ok?'#2f55d4':'#9a9ca1');ghost.visible=true;cur=f.ok?'copy':'not-allowed'
-  }else{const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z});if(F){const g0={...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side||'R'},[z0,z1]=cuZ(g0),D=cuD(g0),b=cuBody(g0),lz=(LVL()[curLv]||{}).z||0;ghost.scale.set(CUTOOL.w,z1-z0,D);ghost.position.set(b.x,lz+(z0+z1)/2,b.y);ghost.rotation.set(0,-Math.atan2(F.uy,F.ux),0);ghost.material.color.set(F.ok?'#2f55d4':'#9a9ca1');if(g0.t==='uopen'){
+  }else{const F=cuFit(CUTOOL.t,CUTOOL.w,{x:h.point.x,y:h.point.z},CUTOOL);if(F){const g0={...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side||'R'},[z0,z1]=cuZ(g0),D=cuD(g0),b=cuBody(g0),lz=(LVL()[curLv]||{}).z||0;ghost.scale.set(CUTOOL.w,z1-z0,D);ghost.position.set(b.x,lz+(z0+z1)/2,b.y);ghost.rotation.set(0,-Math.atan2(F.uy,F.ux),0);ghost.material.color.set(F.ok?'#2f55d4':'#9a9ca1');if(g0.t==='uopen'){
     const {count,step}=shelfLayout(g0);
     ghost.scale.y=SHELF_THICKNESS;ghost.position.y=lz+z0+SHELF_THICKNESS/2;
     for(let i=1;i<count;i++){

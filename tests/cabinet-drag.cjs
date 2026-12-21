@@ -29,8 +29,8 @@ const {chromium}=require('playwright')
    await pause()
    await page.click('#fridgeFront .sxb')
    await page.click('#fridgeFront [data-v="1"]')
-   await run("const c=cuAdd('fridge',3,cuFit('fridge',3,{x:0,y:-5}),cuPlacement());setTool('select');sel={kind:'cab',id:c.id};changedSel();true")
-   assert.deepEqual(await run('[CB(sel.id).paneled,cuD(CB(sel.id))]'),[true,2.5])
+   await run("const c=cuAdd('fridge',3,cuFit('fridge',3,{x:0,y:-5},CUTOOL),cuPlacement());cuAdd('door',2,cuFit('door',2,{x:c.x+2.5,y:-5}));setTool('select');sel={kind:'cab',id:c.id};changedSel();true")
+   assert.deepEqual(await run('[CB(sel.id).paneled,cuD(CB(sel.id))]'),[true,2])
   }
   await run("setMode('3d');true")
   await pause()
@@ -45,11 +45,13 @@ const {chromium}=require('playwright')
   })()`)
   if(!process.argv[2]){
    const fronts=await run(`(()=>{
-    const boxes=MESHES(R3.group).filter(o=>o.userData.tag?.id===sel.id&&o.geometry.type==='BoxGeometry')
-    return [2,5,7].map(z=>Math.max(...boxes.filter(o=>Math.abs(o.position.y-z)<o.geometry.parameters.height/2).map(o=>o.position.z+o.geometry.parameters.depth/2-CB(sel.id).y)))
+    const meshes=MESHES(R3.group)
+    const front=(id,z)=>Math.max(...meshes.filter(o=>o.userData.tag?.id===id&&o.geometry.type==='BoxGeometry'&&Math.abs(o.position.y-z)<o.geometry.parameters.height/2).map(o=>o.position.z+o.geometry.parameters.depth/2))
+    const pulls=meshes.filter(o=>o.userData.tag?.id===sel.id&&o.geometry.type==='CylinderGeometry'&&o.geometry.parameters.height>1)
+    return {base:front(CUN().find(c=>c.t==='door').id,1),faces:[1,5,7].map(z=>front(sel.id,z)),pulls:pulls.map(o=>o.geometry.parameters.height).sort()}
    })()`)
-   for(const d of fronts)assert.ok(d>2.5)
-   assert.ok(Math.abs(fronts[1]-fronts[2])<.001)
+   for(const d of fronts.faces)assert.ok(Math.abs(d-fronts.base)<.001)
+   assert.deepEqual(fronts.pulls,[1.5,2,2])
   }
   await page.mouse.move(setup.x,setup.y)
   await page.mouse.down()
@@ -70,7 +72,7 @@ const {chromium}=require('playwright')
     await page.click('#fridgeFront [data-v="'+v+'"]')
     await pause()
     assert.equal(await run('CB(sel.id).paneled'),!!v)
-    assert.equal(await run('cuD(CB(sel.id))'),2.5)
+    assert.equal(await run('cuD(CB(sel.id))'),v?2:2.5)
    }
   }
   assert.deepEqual(errors,[])
