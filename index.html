@@ -4716,6 +4716,14 @@ function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLay
   const T=q=>(q.x-f.A.x)*uu.x+(q.y-f.A.y)*uu.y,stops=[pick.a+w/2,pick.b-w/2];
   for(const c2 of CUN()){if(c2===skip||(skip&&c2.id===skip.id)||!cuFaceOf(c2)(f))continue;const e0=T(cuG(c2).a),e1=e0+(c2.ux*uu.x+c2.uy*uu.y)*c2.w;for(const e of[e0,e1])for(const v of[e+w/2,e-w/2])if(v>=pick.a+w/2-1e-6&&v<=pick.b-w/2+1e-6)stops.push(v)}
   let v=pick.v,bs=o.snapR??.5;for(const s of stops){const dd=Math.abs(s-pick.v);if(dd<bs){bs=dd;v=s}}if(v===pick.v)v=Math.max(pick.a+w/2,Math.min(pick.b-w/2,Math.round(v*12)/12));
+  if(o.guides){
+   const centers=[[(ta+tb)/2,ta,tb,'Wall center'],[(pick.a+pick.b)/2,pick.a,pick.b,'Gap center']];
+   for(const [mid,a,b,label] of centers){
+    if(mid<pick.a+w/2-1e-6||mid>pick.b-w/2+1e-6||Math.abs(tp-mid)>centerReach()||bs<Math.abs(tp-mid))continue;
+    const pt=s=>({x:at(s).x+f.n.x*Dg/2,y:at(s).y+f.n.y*Dg/2});
+    o.guides.push({a:pt(a),b:pt(b),c:pt(mid),label});v=mid;break
+   }
+  }
   return out(v,null,true)}
  if(o.lock)return null;
  if(cat==='upper'||cuCorner(t)||!room){const n0={x:0,y:1};return{x:p.x,y:p.y-1,ux:1,uy:0,ok:false,free:1,why:!room?'Cabinets go inside a room':cat==='upper'?'Wall cabinets hang on a wall':'Corner cabinets go into an inside corner'}}
@@ -4731,6 +4739,11 @@ function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLay
  let pick={x:p.x-n.x*Dg/2,y:p.y-n.y*Dg/2},snapped=false,bd=o.snapR??1.25;
  for(const q of cands){const b=body(q),d=Math.hypot(b.x-p.x,b.y-p.y);if(d<bd&&!cuHits(spec(q.x,q.y),skip)){bd=d;pick=q;snapped=true}}
  if(!snapped)pick={x:Math.round(pick.x*12)/12,y:Math.round(pick.y*12)/12};
+ if(!snapped&&o.guides){
+  const c=roomCenterFit(p,body(pick),room,o.guides);
+  const q={x:c.x-n.x*Dg/2,y:c.y-n.y*Dg/2};
+  if(!cuHits(spec(q.x,q.y),skip))pick=q;else o.guides.length=0
+ }
  const ok=!cuHits(spec(pick.x,pick.y),skip)&&!!roomAtPt(body(pick));return{x:pick.x,y:pick.y,ux:ori.x,uy:ori.y,side:'R',ok,free:1,why:ok?'':'It would run into something there'}}
 function cuApply(c,F){c.x=F.x;c.y=F.y;c.ux=F.ux;c.uy=F.uy;if(F.side)c.side=F.side;if(F.free){c.free=1}else{delete c.free;delete c.grp}}
 const cuBody=c=>{const G=cuG(c),D=cuLeg(c)?cuLeg(c):cuD(c);return cabPt(G,c.w/2,D/2)};
@@ -4791,7 +4804,7 @@ function cuStep(c,dir){if(c.free){const G=cuG(c),b=cuBody(c),p={x:b.x+G.u.x*dir*
  const st=cuStops(c);if(!st)return false;const f=st.F.face,uu={x:c.ux,y:c.uy},t0=(c.x-f.A.x)*uu.x+(c.y-f.A.y)*uu.y,nx=dir>0?st.S.find(v=>v>t0+1e-3):[...st.S].reverse().find(v=>v<t0-1e-3);if(nx==null)return false;
  c.x=f.A.x+uu.x*nx;c.y=f.A.y+uu.y*nx;return true}
 /* slide or move a cabinet so its box's middle goes toward p */
-function cuMoveTo(c,p,snapR){const F=c.free?cuFit(c.t,c.w,p,{skip:c,free:true,snapR}):cuFit(c.t,c.w,p,{skip:c,lock:cuFaceOf(c),snapR});if(F&&F.ok){cuApply(c,F);return true}return false}
+function cuMoveTo(c,p,snapR,guides){const F=c.free?cuFit(c.t,c.w,p,{skip:c,free:true,snapR,guides}):cuFit(c.t,c.w,p,{skip:c,lock:cuFaceOf(c),snapR,guides});if(F&&F.ok){cuApply(c,F);return true}return false}
 function cuAdd(t,w,F,extra={}){const c={id:uid('k'),u:2,t,w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,...(F.side?{side:F.side}:{}),...(F.free?{free:1}:{}),...extra};CABS().push(c);return c}
 /* a copy right beside it, on the side asked */
 function cuCopy(c,dir){const G=cuG(c),b=cuBody(c),p={x:b.x+G.u.x*dir*c.w,y:b.y+G.u.y*dir*c.w},t=cuCorner(c.t)?(cuCat(c)==='upper'?'wall':'door'):c.t,w=cuCorner(c.t)?CT[t][3]/12:c.w;
@@ -5816,6 +5829,55 @@ function fixFrame(f){const fd=FIXF[f.rot||0],u={x:-fd.y,y:fd.x};return{f:fd,u,P:
 // half thickness of the wall along a room edge
 function edgeHalf(room,e){const hz=e==='n'||e==='s',v=e==='n'?room.y:e==='s'?room.y+room.h:e==='w'?room.x:room.x+room.w;let h=.1875;
  for(const w of M.walls){const u=dir(w);if(hz?Math.abs(u.y)>.02:Math.abs(u.x)>.02)continue;if(Math.abs((hz?w.a.y:w.a.x)-v)<.05)h=Math.max(h===.1875?0:h,w.t/2)}return h||.1875}
+// Placement guides belong to the preview or drag only. Use the same fit on click.
+const centerReach=()=>Math.min(.25,7/view.s);
+function centerSpan(p,room,axis){
+ const cross=axis==='x'?'y':'x',size=axis==='x'?'w':'h',depth=axis==='x'?'h':'w';
+ // Only the connected part of an L-shaped room at this station counts.
+ const runs=RRECTS(room).filter(r=>p[cross]>=r[cross]&&p[cross]<=r[cross]+r[depth])
+  .map(r=>[r[axis],r[axis]+r[size]]).sort((a,b)=>a[0]-b[0]);
+ let lo,hi;
+ for(const [a,b] of runs){
+  if(lo==null||a>hi+.001){if(lo<=p[axis]&&hi>=p[axis])break;lo=a;hi=b}
+  else hi=Math.max(hi,b)
+ }
+ if(!(lo<=p[axis]&&hi>=p[axis]))return null;
+ let start=lo,end=hi;
+ for(const w of M.walls){
+  if(Math.abs(w.a[axis]-w.b[axis])>.01||p[cross]<Math.min(w.a[cross],w.b[cross])||p[cross]>Math.max(w.a[cross],w.b[cross]))continue;
+  const v=w.a[axis];
+  if(v<lo-.01||v>hi+.01)continue;
+  if(v<p[axis])start=Math.max(start,v+w.t/2);else end=Math.min(end,v-w.t/2)
+ }
+ return start<end?[start,end]:null
+}
+function roomCenterFit(p,q,room,guides){
+ if(!guides||!room)return q;
+ const fit={...q};
+ for(const axis of ['x','y']){
+  const span=centerSpan(p,room,axis);if(!span)continue;
+  const mid=(span[0]+span[1])/2;
+  if(Math.abs(mid-p[axis])<=centerReach())fit[axis]=mid
+ }
+ if(!inRm(room,fit.x,fit.y))return q;
+ for(const axis of ['x','y']){
+  const other=axis==='x'?'y':'x',span=centerSpan(fit,room,axis),line=centerSpan(fit,room,other);
+  if(span&&line&&Math.abs((span[0]+span[1])/2-fit[axis])<1e-5)
+   guides.push({a:{...fit,[other]:line[0]},b:{...fit,[other]:line[1]},c:fit,label:'Room center'})
+ }
+ return fit
+}
+function centerGuideSVG(){
+ const ghost=tool==='cab'?cabGhost:tool==='bath'?fixGhost:tool==='furn'?furnGhost:null;
+ const guides=drag?.guides||ghost?.guides;
+ if(!guides?.length||ghost?.ok===false)return '';
+ const c=toS(guides[0].c),label=guides[0].label;
+ const lines=guides.map(({a,b})=>{
+  const A=toS(a),B=toS(b);
+  return `<path d="M${A.x} ${A.y}L${B.x} ${B.y}" stroke="#315de5" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`
+ }).join('');
+ return `<g pointer-events="none" data-placement-center="${label}">${lines}<g transform="translate(${c.x} ${c.y})"><g class="ks"><circle r="4" fill="white" stroke="#315de5" stroke-width="2"/>${pill(72,-18,label,true)}</g></g></g>`
+}
 function roomAtPt(p){let room=null,ba=1e9;for(const r of M.rooms)if(!r.porch&&inRm(r,p.x,p.y)&&rmArea(r)<ba){ba=rmArea(r);room=r}return room}
 // where a fixture of this kind goes for a pointer at p: against the nearest wall of the room, clear of the corners
 // Read the four wall runs directly when no room label has been created.
@@ -5834,11 +5896,11 @@ function fixtureBay(p){
  if(!n||!e||!s||!w)return null;
  return {x:w.v,y:n.v,w:e.v-w.v,h:s.v-n.v,sides}
 }
-function fixPlace(kind,p,keep){
+function fixPlace(kind,p,keep,guides){
  const D=FIXDEF[kind];if(!D)return null;
  const room=roomAtPt(p)||fixtureBay(p);
  if(!room&&kind!=='freetub')return null;let w=keep&&keep.w||D.w,d=keep&&keep.d||D.d;
- if(kind==='freetub'){const rot=keep?keep.rot||0:(room&&room.w<room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,x:snp(p.x),y:snp(p.y),room:room?.id}}
+ if(kind==='freetub'){const rot=keep?keep.rot||0:(room&&room.w<room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,...roomCenterFit(p,{x:snp(p.x),y:snp(p.y)},room,guides),room:room?.id}}
  const ds={n:p.y-room.y,s:room.y+room.h-p.y,w:p.x-room.x,e:room.x+room.w-p.x};let e='n';for(const k in ds)if(ds[k]<ds[e])e=k;
  const rot={n:0,e:1,s:2,w:3}[e],hz=e==='n'||e==='s',half=k=>room.sides?.[k]?.half??edgeHalf(room,k),h=half(e),lo=hz?room.x:room.y,hi=hz?room.x+room.w:room.y+room.h,hl=half(hz?'w':'n'),hh=half(hz?'e':'s'),a0=lo+hl,a1=hi-hh,span=a1-a0;
  // an alcove tub or a shower runs wall to wall when the room is close to its length
@@ -5847,15 +5909,20 @@ function fixPlace(kind,p,keep){
  w=Math.min(w,span);
  const clr=kind==='toilet'?1.25-w/2:0;let c=(hz?p.x:p.y);c=Math.round(c*4)/4;c=Math.max(a0+w/2+Math.max(0,clr),Math.min(a1-w/2-Math.max(0,clr),c));if(span<=w+.01)c=(a0+a1)/2;
  const back=e==='n'?room.y+h:e==='s'?room.y+room.h-h:e==='w'?room.x+h:room.x+room.w-h,fd=FIXF[rot],cx=hz?c:back+fd.x*d/2,cy=hz?back+fd.y*d/2:c;
+ if(guides&&Math.abs((hz?p.x:p.y)-(a0+a1)/2)<=centerReach()&&span>=w+2*Math.max(0,clr)){
+  const point=v=>hz?{x:v,y:cy}:{x:cx,y:v},mid=point((a0+a1)/2);
+  guides.push({a:point(a0),b:point(a1),c:mid,label:'Wall center'});
+  return{kind,w,d,rot,...mid,room:room.id}
+ }
  return{kind,w,d,rot,x:cx,y:cy,room:room.id}}
 function previewFix(p){
- const next=p&&fixPlace(fixKind,p);
+ const guides=whole3D()?null:[],next=p&&fixPlace(fixKind,p,null,guides);if(next&&guides)next.guides=guides;
  if(JSON.stringify(next)===JSON.stringify(fixGhost))return;
  fixGhost=next;
  if(whole3D())T3.bathPreview?.();else drawPreview()
 }
 function placeFix(p){
- const next=p&&fixPlace(fixKind,p);
+ const next=p&&fixPlace(fixKind,p,null,whole3D()?null:[]);
  if(!next)return toast('Place the fixture inside an enclosed room');
  const b=snapshot(),f=addFix(next);
  fixGhost=null;setTool('select',false);sel={kind:'fix',id:f.id};commit(b)
@@ -6087,8 +6154,8 @@ function hoodSettings(c){
  kitchenField('hoodFinish','Hood finish',Object.keys(hoodFinishes).map(k=>[k,k[0].toUpperCase()+k.slice(1)]),hoodFinish(c)))
 }
 let islandDraft=null;
-function islandFit(p){
- const snp=v=>Math.round(v*12)/12,{length,turn}=islandDraft,x=snp(p.x),y=snp(p.y);
+function islandFit(p,guides){
+ const snp=v=>Math.round(v*12)/12,{length,turn}=islandDraft,{x,y}=roomCenterFit(p,{x:snp(p.x),y:snp(p.y)},roomAtPt(p),guides);
  const room=roomAtPt({x,y});
  const range=turn==='auto'&&CUN().filter(c=>c.t==='range'&&!c.free&&roomAtPt(cuBody(c))===room)
   .sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
@@ -6101,8 +6168,8 @@ function islandFit(p){
  const ok=!!room&&!M.walls.some(w=>len(w)>.05&&quadsHit(poly,wallShape(w)))&&!CUN().some(c=>cuCat(c)!=='upper'&&cuQuads(c).some(q=>quadsHit(poly,q)))&&!cuTops().some(t=>t.loops.some(loop=>quadsHit(poly,loop.map(([a,b])=>cabPt(t.F,a,b)))));
  return {x,y,ux,uy,poly,W,D,G,ok,left,back}
 }
-function placeIsland(p){
- const f=islandFit(p);if(!f.ok){toast('Choose an open spot inside the kitchen');return}
+function placeIsland(p,guides){
+ const f=islandFit(p,guides);if(!f.ok){toast('Choose an open spot inside the kitchen');return}
  const b=snapshot(),gid=uid('cg'),L=islandDraft.length;
  CGRP()[gid]={...islandDraft.settings};
  const widths=({5:[18,24,18],6:[24,24,24],7:[24,36,24],8:[30,36,30],9:[36,36,36]})[L];
@@ -9700,7 +9767,7 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
 /* the stage size, kept up to date without asking the layout engine on every redraw */
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
-function previewSVG(){let o='';if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixGhost,false,true);
+function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixGhost,false,true);
  const draftWall=drag?.type==='wall'&&cursor?wallDraft(cursor):null;
  const marker=draftWall?.b||cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
@@ -9719,7 +9786,7 @@ function previewSVG(){let o='';if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixG
  return o}
 
 function drawPreview(){if(tool==='wall'&&whole3D())return T3.wallPreview?.();const w=svg.querySelector(':scope>#panwrap'),ov=w&&w.querySelector('#ovl');if(!ov||!DRAWN)return draw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;let h='';try{h=previewSVG()}finally{Object.assign(view,live)}
- ov.innerHTML=h;for(const t of ov.querySelectorAll('text')){const x=+t.getAttribute('x')||0,y=(+t.getAttribute('y')||0)-4,g2=document.createElementNS('http://www.w3.org/2000/svg','g');g2.setAttribute('class','ks');g2.style.transformOrigin=`${x}px ${y}px`;const pg=t.closest('g')&&t.closest('g')!==ov?t.closest('g'):t;pg.parentNode.insertBefore(g2,pg);g2.appendChild(pg)}}
+ ov.innerHTML=h;for(const t of ov.querySelectorAll('text')){if(t.closest('.ks'))continue;const x=+t.getAttribute('x')||0,y=(+t.getAttribute('y')||0)-4,g2=document.createElementNS('http://www.w3.org/2000/svg','g');g2.setAttribute('class','ks');g2.style.transformOrigin=`${x}px ${y}px`;const pg=t.closest('g')&&t.closest('g')!==ov?t.closest('g'):t;pg.parentNode.insertBefore(g2,pg);g2.appendChild(pg)}}
 function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;dimSync(FD);const r=STR||(STR=(()=>{const q=stage.getBoundingClientRect();return{left:q.left,top:q.top,width:q.width,height:q.height,x:q.x,y:q.y,right:q.right,bottom:q.bottom}})());let g='';const PR=PRINT;
  // grid
  const s=view.s,step=s>=10?1:s>=4?4:8,fine=step*s,ox=((view.tx%(fine*1))+fine)%fine,oy=((view.ty%fine)+fine)%fine,maj=step*4*s,mx=((view.tx%maj)+maj)%maj,my=((view.ty%maj)+maj)%maj;
@@ -10129,10 +10196,10 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   if(!g){toast(tool==='ilight'?interiorHint():'Click an outside wall to hang a light');return}
   const b=snapshot(),l=addLight(g);sel={kind:'light',id:l.id};lightGhost=null;commit(b);return
  }
- if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};commit(b);furnGhost=null;return}
+ if(tool==='furn'){const g=furnPlace(furnKind,p,furnRot,[]),b=snapshot(),f={id:uid('fu'),...g};FURN().push(f);sel={kind:'furn',id:f.id};furnGhost=null;commit(b);return}
  if(tool==='bath'){placeFix(p);return}
  if(tool==='dormer'){toast('Dormers go on the roof: click a roof face in the 3D view');setMode('3d');return}
- if(tool==='cab'){if(islandDraft)return placeIsland(p);const F=cuFit(CUTOOL.t,CUTOOL.w,p);if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
+ if(tool==='cab'){if(islandDraft)return placeIsland(p,[]);const F=cuFit(CUTOOL.t,CUTOOL.w,p,{guides:[]});if(!F||!F.ok){toast(F&&F.why||'Click inside a room');return}const b=snapshot();const c=cuAdd(CUTOOL.t,CUTOOL.w,F,cuPlacement());sel={kind:'cab',id:c.id};commit(b);cabGhost=null;draw();return}
  if(tool==='window'&&e.target.dataset?.gable){
   const o=planGableWindow(e.target.dataset.gable,p);
   if(o)placeFixedOpening(o);else toast('Choose a clear part of the gable with room for this window');
@@ -10229,8 +10296,8 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='secend'){const sc=SECN(drag.id);if(sc){const o=drag.k==='a'?sc.b:sc.a;sc[drag.k]=secSnap(o,p,e.shiftKey);drag.moved=true;draw()}return}
  if(drag&&drag.type==='secmove'){const sc=SECN(drag.id);if(sc){const dx=Math.round((p.x-drag.p0.x)*4)/4,dy=Math.round((p.y-drag.p0.y)*4)/4;sc.a={x:drag.a0.x+dx,y:drag.a0.y+dy};sc.b={x:drag.b0.x+dx,y:drag.b0.y+dy};drag.moved=true;draw()}return}
  if(drag&&drag.type==='dimmove'){const d=DMN(drag.id);if(d){if(d.ch&&d.dir!=='a'){const v=dimAt(d,p);for(const o of DIMS())if(o.ch===d.ch)o.at=v}else d.at=dimAt(d,p);drag.moved=true;draw()}return}
- if(tool==='cab'){if(islandDraft){cabGhost={island:true,...islandFit(p)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p);cabGhost=F?{id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
- if(tool==='furn'){furnGhost={id:'ghost',...furnPlace(furnKind,p,furnRot)};draw();return}
+ if(tool==='cab'){const guides=[];if(islandDraft){cabGhost={guides,island:true,...islandFit(p,guides)};draw();return}const F=cuFit(CUTOOL.t,CUTOOL.w,p,{guides});cabGhost=F?{guides,id:'ghost',...cuPlacement(),u:2,t:CUTOOL.t,w:CUTOOL.w,x:F.x,y:F.y,ux:F.ux,uy:F.uy,side:F.side,ok:F.ok}:null;draw();return}
+ if(tool==='furn'){const guides=[];furnGhost={id:'ghost',guides,...furnPlace(furnKind,p,furnRot,guides)};draw();return}
  if(tool==='bath'){previewFix(p);return}
  if(tool==='split'){const g=splitAt(p);if(JSON.stringify(g&&[g.w.id,g.s])!==JSON.stringify(splitHover&&[splitHover.w.id,splitHover.s])){splitHover=g;drawPreview()}return}
  if(tool==='ilight'){
@@ -10272,10 +10339,10 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
   const hw=ltDims(l).W/2,L=len(F.w),s=Math.max(hw+.1,Math.min(L-hw-.1,inchSnap(drag.s0+(p.x-drag.start.x)*F.u.x+(p.y-drag.start.y)*F.u.y)));
   if(!interiorLight(l)||wallLightFits(F.w,s,l.z,l))l.s=s;
   $('#hint').innerHTML=`${fmt(l.s)} from the wall end · release to place`;draw();schedule3d()}return}
- if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot);nx=g.x;ny=g.y}f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12;draw()}return}
+ if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;drag.guides=[];if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot,drag.guides);f.x=g.x;f.y=g.y}else{f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12}draw()}return}
  if(drag&&drag.type==='dpart'){const dm=DM(drag.id),G=dm&&dormerGeo(dm);if(!G)return;const ax=drag.op==='s'?{x:G.u.x*drag.sd,y:G.u.y*drag.sd}:{x:G.d.x,y:G.d.y},raw=(p.x-drag.start.x)*ax.x+(p.y-drag.start.y)*ax.y;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const k=Math.round(raw*12)/12;
   if(k!==drag.k){const last=M;M=JSON.parse(drag.before);const msg=dormerPartMove(drag.id,drag.op,drag.sd,k);if(msg==null)M=last;else{drag.k=k;toast(msg)}/* the move is measured from where the drag began, so the axis is read from the dormer as it was */drag.start=drag.start;sel={kind:'dwall',id:drag.sid,dm:drag.id};schedule3d()}draw();return}
- if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot});if(g){Object.assign(f,g);draw();schedule3d()}}return}
+ if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;drag.guides=[];const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot},drag.guides);if(g){Object.assign(f,g);draw();schedule3d()}}return}
  if(drag&&drag.type==='objmove'){const o=drag.get();if(o){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;const pair=sel?.kind==='post'&&dragAlignment(drag,sel,{x:dx,y:dy},e);
    o.x=Math.round((drag.o0.x+dx)*4)/4;o.y=Math.round((drag.o0.y+dy)*4)/4;if(pair)o[pair.s.ax]=drag.o0[pair.s.ax]+pair.delta;draw();schedule3d()}return}
  if(drag&&(drag.type==='cabrot'||drag.type==='cgrot')){const ctr=drag.type==='cabrot'?drag.mid:drag.ctr,a=Math.atan2(p.y-ctr.y,p.x-ctr.x);let th=a-drag.a0;const st=e.shiftKey?Math.PI/180:Math.PI/12;th=Math.round(th/st)*st;if(!drag.moved&&Math.abs(th)<1e-6)return;if(th===drag.th)return;drag.moved=true;
@@ -10283,7 +10350,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
   const dg=Math.round(((drag.th*180/Math.PI)%360+540)%360-180);$('#hint').innerHTML=`Turned ${dg>0?'+':''}${dg}° · release to set · hold Shift for 1°`;draw();schedule3d();return}
  if(drag?.type==='cusize'){const c=CB(drag.id);if(!c)return;cuSize(c,drag.base,(p.x-drag.start.x)*c.ux+(p.y-drag.start.y)*c.uy);drag.moved=c.w!==drag.base.w;$('#hint').textContent=cuIn(c.w)+' wide';draw();schedule3d();return}
  if(drag&&drag.type==='cgmove'){const dx=Math.round((p.x-drag.start.x)*12)/12,dy=Math.round((p.y-drag.start.y)*12)/12;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;if(!cuGrpMove(drag.id,drag.base,dx,dy))cuGrpMove(drag.id,drag.base,drag.d[0],drag.d[1]);else drag.d=[dx,dy];draw();schedule3d();return}
- if(drag&&drag.type==='cabmove'&&isU(CB(drag.id))){const c=CB(drag.id),dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;cuMoveTo(c,{x:drag.o0.x+dx,y:drag.o0.y+dy});draw();schedule3d();return}
+ if(drag&&drag.type==='cabmove'&&isU(CB(drag.id))){const c=CB(drag.id),dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;drag.guides=[];if(!cuMoveTo(c,{x:drag.o0.x+dx,y:drag.o0.y+dy},undefined,drag.guides))drag.guides=[];draw();schedule3d();return}
  if(drag&&drag.type==='cabmove'){const c=CB(drag.id);if(c){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;c.ox=Math.round((drag.o0.x+dx)*2)/2;c.oy=Math.round((drag.o0.y+dy)*2)/2;draw();schedule3d()}return}
  if(drag&&drag.type==='open'){const o=M.openings.find(x=>x.id===drag.id),w=o&&W(o.wallId);if(w){const u=dir(w),at=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
   slideOpening(o,w,guideOpening(drag,o,w,at,e)?.at??Math.round(at*2)/2,drag);draw();schedule3d()}return}
@@ -10310,7 +10377,7 @@ svg.addEventListener('pointerup',e=>{if(!drag)return;
  if(drag.type==='fdMove'||drag.type==='cusize'||drag.type==='end'||drag.type==='open'||drag.type==='cabend'||drag.type==='cabmove'||drag.type==='cgmove'||drag.type==='cabrot'||drag.type==='cgrot'||drag.type==='oend'||drag.type==='dmove'||drag.type==='objmove'||drag.type==='dimmove'||drag.type==='gird'||drag.type==='notemove'||drag.type==='sepmove'||drag.type==='redge'||drag.type==='pedge'||drag.type==='pstep'||drag.type==='pwrap'||drag.type==='fixmove'||drag.type==='dpart'||drag.type==='furnmove'||drag.type==='lightmove'){const b=drag.before,mv=drag.moved!==false;drag=null;if(mv)commit(b);else draw();return}
  if(drag.type==='pan'){const d=drag;drag=d.resume||null;const mv=Math.hypot(view.tx-d.tx,view.ty-d.ty);if(svg.style.transform){svg.style.transform='';viewFast()}if(d.soft&&mv<4){sel=null;changedSel()}return}});
 svg.addEventListener('dblclick',e=>{if(tool==='wall'&&drag)return finishWall();const sg=e.target.closest&&e.target.closest('[data-sec]');if(sg&&SECN(sg.dataset.sec))elevOpen('sec:'+sg.dataset.sec);const ig=e.target.closest&&e.target.closest('[data-iel]');if(ig){const v=IELS().find(x=>x.g===ig.dataset.iel);if(v)elevOpen('sec:'+v.id)}});
-svg.addEventListener('pointerleave',()=>{fdHover=null;cursor=null;ghost=null;cabGhost=null;dormGhost=null;hover=null;if(!drag)draw()});
+svg.addEventListener('pointerleave',()=>{fdHover=null;cursor=null;ghost=null;cabGhost=null;furnGhost=null;dormGhost=null;hover=null;if(!drag)draw()});
 svg.addEventListener('wheel',e=>{e.preventDefault();if(WP&&(e.ctrlKey||e.metaKey||!(Math.abs(e.deltaX)>0||e.shiftKey)))settlePan();const L=local(e);if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*.012),L.x,L.y);else if(Math.abs(e.deltaX)>0||e.shiftKey){wheelPan(-e.deltaX,-e.deltaY)}else zoomAt(Math.exp(-e.deltaY*.0018),L.x,L.y)},{passive:false});
 function finishWall(){
  if(drag?.type!=='wall')return;
@@ -10350,7 +10417,7 @@ document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document
   else if(CLIPB.kind==='furn'){furnKind=c.kind;furnRot=c.rot||0;setTool('furn')}
   else if(CLIPB.kind==='fix'){fixKind=c.kind;setTool('bath')}return}
  const k=e.key.toLowerCase();
- if(k==='r'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&(tool==='furn'||(sel&&sel.kind==='furn'))){e.preventDefault();const dr=e.shiftKey?-90:90;if(tool==='furn'){furnRot=((furnRot+dr)%360+360)%360;if(furnGhost)furnGhost={...furnGhost,...furnPlace(furnKind,furnGhost,furnRot)};renderInsp();draw()}else{const f=FU(sel.id);if(f){const b=snapshot();f.rot=(((f.rot||0)+dr)%360+360)%360;commit(b)}}return}
+ if(k==='r'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&(tool==='furn'||(sel&&sel.kind==='furn'))){e.preventDefault();const dr=e.shiftKey?-90:90;if(tool==='furn'){furnRot=((furnRot+dr)%360+360)%360;if(furnGhost){const guides=[];furnGhost={id:'ghost',guides,...furnPlace(furnKind,cursor||furnGhost,furnRot,guides)}}renderInsp();draw()}else{const f=FU(sel.id);if(f){const b=snapshot();f.rot=(((f.rot||0)+dr)%360+360)%360;commit(b)}}return}
  if(k==='escape'&&fdnView&&(drag?.type==='fdEdit'||drag?.type==='fdMove'||drag?.type==='gird')){
   M=JSON.parse(drag.before);drag=null;changed();return
  }
@@ -16746,10 +16813,13 @@ let furnKind='queen',furnRot=0,furnGhost=null;
 var CLIPB=null,PASTE=null,MOD=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'⌘':'Ctrl+';
 function furnFrame(f){const r=(f.rot||0)*Math.PI/180,c=Math.cos(r),sn=Math.sin(r);return(lx,ly)=>({x:f.x+lx*c-ly*sn,y:f.y+lx*sn+ly*c})}
 function wallFurniture(kind){return kind!=='rug'&&!kind.startsWith('dine')&&kind!=='round4'&&kind!=='coffee'}
-function furnPlace(kind,p,rot){const D=FURNDEF[kind];const r=rot||0,sw=r%180!==0,W=sw?D.d:D.w,H=sw?D.w:D.d;let x=Math.round(p.x*12)/12,y=Math.round(p.y*12)/12;
+function furnPlace(kind,p,rot,guides){const D=FURNDEF[kind];const r=rot||0,sw=r%180!==0,W=sw?D.d:D.w,H=sw?D.w:D.d;let x=Math.round(p.x*12)/12,y=Math.round(p.y*12)/12;
  // against a wall when it is close: the back of the piece goes to the room's edge (half the wall in)
- const rm=roomAtPt(p);if(rm&&wallFurniture(kind)){const back={0:'n',90:'e',180:'s',270:'w'}[((r%360)+360)%360],h=edgeHalf(rm,back),sn=.9;
+ const rm=roomAtPt(p);const center=roomCenterFit(p,{x,y},rm,guides);x=center.x;y=center.y;if(rm&&wallFurniture(kind)){const back={0:'n',90:'e',180:'s',270:'w'}[((r%360)+360)%360],h=edgeHalf(rm,back),sn=.9;
   if(back==='n'&&p.y-(rm.y+h)-H/2<sn)y=rm.y+h+H/2;if(back==='s'&&rm.y+rm.h-h-p.y-H/2<sn)y=rm.y+rm.h-h-H/2;if(back==='w'&&p.x-(rm.x+h)-W/2<sn)x=rm.x+h+W/2;if(back==='e'&&rm.x+rm.w-h-p.x-W/2<sn)x=rm.x+rm.w-h-W/2}
+ if(guides&&(x!==center.x||y!==center.y)){
+  guides.length=0;roomCenterFit({x,y},{x,y},rm,guides)
+ }
  return{kind,x,y,rot:r,w:D.w,d:D.d}}
 // the symbol, in feet, centred, with its back toward -y
 function furnPaths(f){const w=f.w,d=f.d,W2=w/2,D2=d/2,k=f.kind,L=[],C=[],F=[];// L: lines [x1,y1,x2,y2], C: circles [x,y,r], F: filled outline polygons
