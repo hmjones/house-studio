@@ -363,6 +363,37 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.deepEqual(knee,[true,true,true,true,true])
+  // A rear shed joins the house uphill, a gable on one rake and
+  // a hip porch on the other. Both valleys extend past the overhang.
+  const valleys=await run(`(()=>{
+   M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   const host=Object.assign(addRoofRect(-1,0,48,30,'gable'),{ridge:'x',pitch:11});
+   const garage=Object.assign(addRoofRect(-20,-14,0,36,'gable'),{ridge:'y',pitch:14});
+   host.join=garage.id;host.joinSide='x0';
+   const porch=Object.assign(addRoofRect(10,-17,34,0,'hip'),{pitch:4,join:host.id,joinSide:'y1'});
+   const shed=Object.assign(addRoofRect(0,-10,10,0,'shed'),{high:'y1',pitch:3,ov:.5,join:host.id,
+    joins2:[{id:garage.id,side:'x0',leg:true},{id:porch.id,side:'x1',leg:true}]});
+   const roofs=[host,garage,porch,shed];
+   function check(){
+    changed();
+    const finished=roofs.map(r=>roofFaces(r).faces),raw=roofs.map(r=>roofFacesRaw(r).faces);
+    const heights=(faces,x,y)=>faces.flatMap(f=>{
+     if(!inPoly(f,x,y))return [];
+     const p=plane3(...f);return [p.a*x+p.b*y+p.c]
+    });
+    for(const y of [-8.1,-3.42,.45,2.13])for(let x=-4.03;x<21;x+=.17){
+     const expected=Math.max(...raw.flatMap(fs=>heights(fs,x,y)));
+     const actual=finished.map(fs=>heights(fs,x,y));
+     if(Math.abs(Math.max(...actual.flat())-expected)>.001||
+        (actual[3].length&&actual.flat().length!==1))return {x,y,expected,actual}
+    }
+    return true
+   }
+   const first=check();shed.joins2.reverse();shed.ov=1;
+   const second=check();shed.joins2=[];
+   return [first,second,roofBase(shed).E.x0,roofBase(shed).E.x1]
+  })()`)
+  assert.deepEqual(valleys,[true,true,-1,11])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

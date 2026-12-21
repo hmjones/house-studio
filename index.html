@@ -1437,7 +1437,19 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   // A second roof covering the full side of a hip porch replaces that
   // hip. A partial overlap still needs the exposed part of the end slope.
   const across=j.side[0]==='x'?'y':'x',near=oppositeRoofSide(j.side);
-  const valley=!!(r.porchOf&&r.type==='hip'&&T&&!r.__low&&!r.__atEnd&&j.leg&&!j.fit&&!r.wrapL&&T2B&&!ae&&
+  // A shed between sloping roofs needs room to reach both valleys.
+  // Extend the candidate plane only on joined rakes covered by a
+  // neighboring slope. trimTo finds the actual intersection on each.
+  const high=r.high||'y0',low=oppositeRoofSide(high);
+  const sideValley=!!(r.type==='shed'&&T&&side===high&&!r.__low&&!r.__atEnd&&
+   !r.connection&&!r.wrapL&&!r.outline&&j.leg&&!j.fit&&j.side[0]!==high[0]&&
+   !r.ends?.[j.side]&&!r.hipEnds?.includes(j.side)&&!r.clipEnds?.includes(j.side)&&
+   !ae&&(T2B||T2.type==='hip')&&!T2.wrapL&&!T2.outline&&
+   Math.abs(T2[near]-F[j.side])<=r.ov+T2.ov+.01&&
+   (T2[low]-E[low])*(low[1]==='0'?1:-1)<=T2.ov+.01&&
+   (T2.join===T.id||(T2[high]-E[high])*(high[1]==='0'?-1:1)>=-.01)&&
+   Math.abs(RPL(T2)-RPL(r))<1);
+  const valley=sideValley||!!(r.porchOf&&r.type==='hip'&&T&&!r.__low&&!r.__atEnd&&j.leg&&!j.fit&&!r.wrapL&&T2B&&!ae&&
    !r.ends?.[j.side]&&Math.abs(T2[near]-F[j.side])<=r.ov+T2.ov+.01&&
    T2B.E[across+'0']<=F[across+'0']+.01&&T2B.E[across+'1']>=F[across+'1']-.01&&
    Math.abs(RPL(T2)-RPL(r))<1);
@@ -1448,7 +1460,7 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
    const k=j.side,lo=k[1]==='0',ax=k[0],v=ae?gablePlane(T2,T2B,oppositeRoofSide(k)):ax==='x'?tx:ty;
    E[k]=lo?Math.min(E[k],v):Math.max(E[k],v)
   }
-  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg&&!valley,valley,uphill})}
+  if(j.fit&&r.sp&&r.sp[j.side]){const k=j.side,o=r.ov*p/(r.sp[k]/12);E[k]=k.endsWith('0')?F[k]-o:F[k]+o}Ts.push({T:T2,side:j.side,atEnd:uphill&&ae,fit:!!j.fit,leg:!!j.leg&&!valley,valley,sideValley,uphill})}
  /* an edge against a wall: no slope, no overhang, no trim; the roof runs straight into the wall's face there */
  const WSD=r.type==='flat'?[]:['x0','x1','y0','y1'].filter(k=>r.ends&&r.ends[k]==='wall'&&k!==side&&!Ts.some(t=>t.uphill&&t.side===k));
  if(r.type==='gable'&&!r.porchOf&&!T&&!Ts.length){
@@ -2180,6 +2192,11 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
      if(t.T!==r||t.atEnd||t.fit||t.leg||!t.side||!endSides(x.raw.B).includes(t.side))continue;
      F[t.side]=x.raw.B.E[t.side]
     }
+   }
+   // At a three-way join the valley continues past the wall line.
+   // All participants must cut to the same finished shed polygon.
+   if(x.raw.B.Ts.some(t=>t.sideValley))for(const t of x.raw.B.Ts){
+    if(t.sideValley||uphillJoin(x.w,t))F[t.side]=x.raw.B.E[t.side]
    }
    const clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};
    const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
@@ -14067,8 +14084,31 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const segs=breaks.slice(1).map((t,i)=>[breaks[i],t]);
     for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=[A.x,z0,A.y,B.x,z0,B.y,B.x,z1,B.y,A.x,z0,A.y,B.x,z1,B.y,A.x,z1,A.y],dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD||WF.reverseD!=null&&dm<WF.reverseD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
    else V.push(...F)}
-  if(!lockPlate&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
-    if(!vertical||q.length<18){for(let j=0;j<q.length;j+=3){const wc=wdCap(q[j],q[j+2]),ru=wc!==undefined?null:wallRoof(q[j],q[j+2]);out.push(q[j],wc!==undefined?Math.min(q[j+1],wc):ru!=null?Math.min(q[j+1],ru-.02):Math.min(q[j+1],H),q[j+2])}continue}
+  if(!lockPlate&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];
+   // A long cap triangle can bridge a valley even when both ends
+   // are below the roof. Split where the span crosses a lower slope.
+   const capAt=(x,y,h)=>{
+    const wc=wdCap(x,y),ru=wc===undefined?wallRoof(x,y):null;
+    return Math.min(h,wc!==undefined?wc:ru!=null?ru-.02:H)
+   };
+   function capTriangle(a,b,c,h,depth=0){
+    const v=[a,b,c];
+    if(depth<10&&h>H+.01)for(let j=0;j<3;j++){
+     const p=v[j],q=v[(j+1)%3],r=v[(j+2)%3];
+     if(Math.hypot(p[0]-q[0],p[2]-q[2])<.5||Math.max(p[1],q[1])<=H)continue;
+     const x=(p[0]+q[0])/2,y=(p[2]+q[2])/2,z=capAt(x,y,h);
+     if(z>=(p[1]+q[1])/2-.1)continue;
+     const mid=[x,z,y];
+     capTriangle(p,mid,r,h,depth+1);capTriangle(mid,q,r,h,depth+1);return
+    }
+    out.push(...a,...b,...c)
+   }
+   for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
+    if(!vertical||q.length<18){
+     const point=j=>[q[j],capAt(q[j],q[j+2],q[j+1]),q[j+2]];
+     for(let j=0;j<q.length;j+=9)capTriangle(point(j),point(j+3),point(j+6),q[j+1]);
+     continue
+    }
     const x0=q[0],z0=q[2],x1=q[3],z1=q[5],ya=q[1],yb=q[7],L=Math.hypot(x1-x0,z1-z0),N=Math.max(1,Math.ceil(L/.5)),FS=[...Array(N+1).keys()].map(k=>k/N);/* breaks exactly at a wall dormer's sides, so the wall steps down cleanly there */if(L>.01)for(const[px,py]of WDE){const f=((px-x0)*(x1-x0)+(py-z0)*(z1-z0))/(L*L),off=Math.abs((px-x0)*(z1-z0)-(py-z0)*(x1-x0))/L;if(f>0&&f<1&&off<2)FS.push(f)}FS.sort((a,b)=>a-b);for(let k=0;k<FS.length-1;k++){const f0=FS[k],f1=FS[k+1];if(f1-f0<1e-6)continue;const ax=x0+(x1-x0)*f0,az=z0+(z1-z0)*f0,bx=x0+(x1-x0)*f1,bz=z0+(z1-z0)*f1,
      /* Both ends of a segment use its midpoint to choose the side of the cut.
         Adjacent segments can then step vertically at the exact same position. */
