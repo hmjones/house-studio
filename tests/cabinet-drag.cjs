@@ -1,0 +1,79 @@
+// Run from the repository root with Node and Playwright on the module path.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {chromium}=require('playwright')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+  const page=await browser.newPage({viewport:{width:1520,height:972}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const html=fs.readFileSync('index.html','utf8').replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')
+    .replace('R3.updHandle=()=>','window.dragState=()=>({targets,kind:D?.type,preview:D?.preview?.children.length,builds:BUILDN});R3.updHandle=()=>')
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname
+   if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   return route.abort()
+  })
+  await page.goto('http://localhost:5173/')
+  const run=f=>page.evaluate(f=>window.check(f),f)
+  const pause=()=>page.waitForTimeout(100)
+  page.setDefaultTimeout(4000)
+
+  if(process.argv[2]){
+   await page.evaluate(model=>{window.fixture=model},JSON.parse(fs.readFileSync(process.argv[2],'utf8')).model)
+   await run("M=window.fixture;curLv=0;ensureTypes();setTool('select');sel={kind:'cab',id:CUN().find(c=>c.t==='trash').id};true")
+  }else{
+   await run("M=blankModel();curLv=0;ensureTypes();addRoom(-8,-6,16,12,'Kitchen');sel=null;changed();setMode('plan');fit();CUTOOL={t:'fridge',w:3};setTool('cab')")
+   await pause()
+   await page.click('#fridgeFront .sxb')
+   await page.click('#fridgeFront [data-v="1"]')
+   await run("const c=cuAdd('fridge',3,cuFit('fridge',3,{x:0,y:-5}),cuPlacement());setTool('select');sel={kind:'cab',id:c.id};changedSel();true")
+   assert.deepEqual(await run('[CB(sel.id).paneled,cuD(CB(sel.id))]'),[true,2.5])
+  }
+  await run("setMode('3d');true")
+  await pause()
+  const setup=await run(`(()=>{
+   const c=CB(sel.id),z=cuZ(c)[1]
+   R3.userMoved=true
+   R3.controls.target.set(c.x,z*.65,c.y+1)
+   R3.persp.position.set(c.x,z+3,c.y+11)
+   R3.controls.update();render3(true)
+   const r=R3.renderer.domElement.getBoundingClientRect(),g=dragState().targets.find(t=>t.i===0)
+   return {x:r.left+g.x,y:r.top+g.y,start:c.x,builds:BUILDN}
+  })()`)
+  if(!process.argv[2]){
+   const fronts=await run(`(()=>{
+    const boxes=MESHES(R3.group).filter(o=>o.userData.tag?.id===sel.id&&o.geometry.type==='BoxGeometry')
+    return [2,5,7].map(z=>Math.max(...boxes.filter(o=>Math.abs(o.position.y-z)<o.geometry.parameters.height/2).map(o=>o.position.z+o.geometry.parameters.depth/2-CB(sel.id).y)))
+   })()`)
+   for(const d of fronts)assert.ok(d>2.5)
+   assert.ok(Math.abs(fronts[1]-fronts[2])<.001)
+  }
+  await page.mouse.move(setup.x,setup.y)
+  await page.mouse.down()
+  await page.mouse.move(setup.x-(process.argv[2]?28:80),setup.y,{steps:5})
+  await pause()
+  const state=await run('({...dragState(),x:CB(sel.id).x})')
+  console.log('Full builds during drag:',state.builds-setup.builds)
+  assert.equal(state.kind,'cuslide')
+  assert.ok(state.preview>0)
+  assert.equal(state.builds,setup.builds)
+  assert.notEqual(state.x,setup.start)
+  await page.mouse.up()
+  await pause()
+  assert.equal(await run('CB(sel.id).x'),state.x)
+  if(!process.argv[2]){
+   for(const v of [0,1]){
+    await page.click('#fridgeFront .sxb')
+    await page.click('#fridgeFront [data-v="'+v+'"]')
+    await pause()
+    assert.equal(await run('CB(sel.id).paneled'),!!v)
+    assert.equal(await run('cuD(CB(sel.id))'),2.5)
+   }
+  }
+  assert.deepEqual(errors,[])
+  console.log('3D cabinet drag passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
