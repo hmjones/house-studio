@@ -8628,20 +8628,58 @@ function roofEdgesHTML(r,B){B=B||roofBase(r);const nm={y0:'Back',y1:'Front',x0:'
   const isEnd=es.includes(k),opts=r.type==='shed'?[['open',k===(r.high||'y0')?'High side':'Open'],['wall','Against wall']]:isEnd?(sw?[['gable','Gable'],['wall','Against wall']]:[['hip','Hip'],['gable','Gable'],['wall','Against wall']]):[['eave','Eave'],['wall','Against wall']],
    v=isW?'wall':r.type==='shed'?'open':isEnd?endStyle(r,k):'eave';h+=`<div class="f"><label>${nm[k]}</label>${segHTML('rend-'+k,opts,v)}</div>`}
  return h+`<p class="note">Against wall: the roof runs straight into that wall with no slope, overhang or trim on that edge. New roofs set this on their own where an edge meets a taller wall. Drag the blue handles on the plan to move any edge; they snap to wall faces.</p>`}
+function bearingLevels(r){
+ return LVL().map((l,i)=>({name:l.name,i})).filter(l=>l.i>0&&l.i>=(r.onLv||0)&&LVL()[l.i]!==M.attic)
+}
+function roofBearingHTML(r){
+ if(r.type!=='gable'||r.porchOf)return '';
+ if(!splitPlateGable(r))return '<div class="note">Floor bearing is available on straight gable roofs without hipped ends.</div>';
+ const sides=crossSides(roofBase(r)),levels=bearingLevels(r);
+ const mode=s=>r.plateLevels?.[s]!=null||r.plateHeights?.[s]!=null?'mixed':r.floorPlates?.[s]?.level??'wall';
+ const value=mode(sides[0])===mode(sides[1])?mode(sides[0]):'mixed';
+ const p=r.floorPlates?.[sides[0]],same=typeof value==='number'&&p.inches===r.floorPlates[sides[1]].inches;
+ return `<div class="f"><label for="roofBearing">Bearing</label><select id="roofBearing">
+  ${value==='mixed'?'<option selected disabled>By slope</option>':''}
+  <option value="wall"${value==='wall'?' selected':''}>Wall top plates</option>
+  ${levels.map(l=>`<option value="${l.i}"${value===l.i?' selected':''}>${esc(l.name)} floor system</option>`).join('')}
+  ${levels.length?'':'<option disabled>Floor system · Add a level</option>'}
+  <option value="details">Edit each slope…</option></select></div>
+  ${same?bearingSummary(value,p.inches):''}
+  <div class="note">${levels.length?'Applies to both slopes. Edit each slope for individual plate thicknesses.':'Add an upper level to use its floor system for bearing.'}</div>`
+}
+function bindRoofBearing(r,B){
+ const el=$('#roofBearing');if(!el)return;
+ el.onchange=()=>{
+  if(el.value==='details'){
+   el.selectedIndex=[...el.options].findIndex(o=>o.defaultSelected);
+   [...insp.querySelectorAll('.prop-tabs button')].find(b=>b.textContent==='Details')?.click();
+   insp.querySelector('[id^="rbear-"],[id^="rplate-"],[id^="rheight-"]')?.focus();
+   return
+  }
+  const b=snapshot(),sides=crossSides(B);
+  for(const s of sides){
+   if(r.plateLevels)delete r.plateLevels[s];
+   const p=el.value==='wall'?null:{level:+el.value,inches:r.floorPlates?.[s]?.inches??SINGLE_PLATE_IN};
+   setPlateHeight(r,s,null);setFloorPlate(r,s,p)
+  }
+  if(r.plateLevels&&!Object.keys(r.plateLevels).length)delete r.plateLevels;
+  commit(b)
+ }
+}
 function roofSidesHTML(r){if(r.type==='shed')return roofEdgesHTML(r);if(r.type!=='gable'&&r.type!=='hip')return'';const B=roofBase(r),nm={y0:'Back',y1:'Front',x0:'Left',x1:'Right'},T=r.join&&RF(r.join),matched=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false,sw=!!sweepOf(r);
  const cs=crossSides(B),es=endSides(B),pv=s=>+(sideP(r,s,B)*12).toFixed(2),lo=B.alongX?B.F.y0:B.F.x0,hi=B.alongX?B.F.y1:B.F.x1,pa=sideP(r,cs[0],B),pb=sideP(r,cs[1],B),oa=plateOff(r,cs[0]),ob=plateOff(r,cs[1]),rg=Math.max(0,Math.min(hi-lo,(ob-oa+pb*(hi-lo))/(pa+pb)));
  let h=`<div class="sec">Slopes</div>`;
  for(const {s} of roofPlanes(r,B)){h+=`<div class="f"><label for="rsp-${s}">${nm[s]} slope</label><input type="text" id="rsp-${s}" value="${pv(s)}/12"${matched||sw?' disabled':''}></div>`;
   if(splitPlateGable(r)&&cs.includes(s)&&r.plateLevels?.[s]==null){
    const height=RPL(r)+plateOff(r,s)-lvZ(r.onLv||0),auto=r.plateHeights?.[s]==null;
-   const p=r.floorPlates?.[s],levels=LVL().map((l,i)=>i>0&&i>=(r.onLv||0)?
-    `<option value="${i}"${p?.level===i?' selected':''}>${esc(l.name)} floor system</option>`:'').join('');
+   const p=r.floorPlates?.[s],levels=bearingLevels(r).map(({i,name})=>
+    `<option value="${i}"${p?.level===i?' selected':''}>${esc(name)} floor system</option>`).join('');
    if(levels)h+=`<div class="f"><label for="rbear-${s}">${nm[s]} bearing</label><select id="rbear-${s}"><option value="wall">Wall top plate</option><option value="custom"${!auto?' selected':''}>Custom height</option>${levels}</select></div>`;
    if(p&&floorPlateZ(r,s)!=null){
     const custom=p.custom||![0,1.5,3].includes(p.inches);
     h+=`<div class="f"><label for="rseat-${s}">Bearing plate</label><select id="rseat-${s}">${[[0,'No plate'],[1.5,'Single · 1½″'],[3,'Double · 3″'],['custom','Custom']].map(([v,label])=>`<option value="${v}"${v===(custom?'custom':p.inches)?' selected':''}>${label}</option>`).join('')}</select></div>
      ${custom?`<div class="f"><label for="roff-${s}">Offset (in)</label><input type="number" min="0" step="any" id="roff-${s}" value="${p.inches}"></div>`:''}
-     <p class="note">Bearing elevation ${fmtF(floorPlateZ(r,s))} · ${+(floorDepthIn(p.level)+p.inches).toFixed(3)}″ including floor and plate</p>`
+     ${bearingSummary(p.level,p.inches)}`
    }else
    h+=`<div class="f"><label for="rheight-${s}">${nm[s]} plate height</label><input id="rheight-${s}" type="text" value="${esc(fmt(height))}"></div>
     <label class="dormer-flush"><input id="rfollow-${s}" type="checkbox" ${auto?'checked':''}>Follow wall height</label>`
@@ -8668,7 +8706,7 @@ function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz
   // beneath this roof. Prefer the outermost wall still under the end.
   if(near!=null&&(near-f)*sg>=0&&(under==null||(f-under)*sg>0))under=f;
   if(best==null||(f-best)*sg>0)best=f}return aligned??under??best}
-function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1']){const el=$('#rsp-'+s);if(el)el.onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.sp={...(r.sp||{})};delete r.sp[s];if(Math.abs(v-(porchHip(r)?sideP(r,s,B)*12:r.pitch))>1e-6)r.sp[s]=v;if(!Object.keys(r.sp).length)delete r.sp;if(porchHip(r))r.__sig=porchSig(r);commit(b)};
+function bindRoofSides(r){const B=roofBase(r);bindRoofBearing(r,B);for(const s of['x0','x1','y0','y1']){const el=$('#rsp-'+s);if(el)el.onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.sp={...(r.sp||{})};delete r.sp[s];if(Math.abs(v-(porchHip(r)?sideP(r,s,B)*12:r.pitch))>1e-6)r.sp[s]=v;if(!Object.keys(r.sp).length)delete r.sp;if(porchHip(r))r.__sig=porchSig(r);commit(b)};
   const bearing=$('#rbear-'+s),seat=$('#rseat-'+s),offset=$('#roff-'+s);
   const height=$('#rheight-'+s),follow=$('#rfollow-'+s);
   if(height||bearing){
@@ -12357,8 +12395,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub">${fmt(r.x1-r.x0)} × ${fmt(r.y1-r.y0)} over the walls</div>
   ${!PRW&&!r.wrapL?`<div class="acts"><button class="btn" id="editFootprint">Edit footprint</button></div>`:''}
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
-  ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Sits on</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
+  ${LVL().length>1&&!r.porchOf?`<div class="f"><label>Roof level</label>${segHTML('ronlv',LVL().map((L,i)=>[i,`${esc(L.name.replace('Level ','L'))} walls`]),Math.min(r.onLv||0,LVL().length-1))}</div><p class="note" style="margin-top:-2px">Its eaves rest on the top of ${esc(LVL()[Math.min(r.onLv||0,LVL().length-1)].name)}'s walls, ${fmt(lvH(Math.min(r.onLv||0,LVL().length-1)))} above that floor.</p>`:''}
   <div class="f"><label>Type</label>${segHTML('rt',PRW?[['hip','Hip'],['shed','Shed'],['flat','Flat']]:[['gable','Gable'],['hip','Hip'],['shed','Shed'],['flat','Flat']],PRW?PRW.roof:r.type)}</div>${r.type==='shed'&&!PRW?`<div class="f"><label>High side</label>${segHTML('rhs',[['y0','Back'],['y1','Front'],['x0','Left'],['x1','Right']],r.high||'y0')}</div>`:''}${r.porchOf?`<p class="note">${r.edited?'Your edits to this porch roof are kept.':'This roof follows its porch until you change it.'} Delete it to leave the porch open.</p>${r.edited?'<div class="acts"><button class="btn" id="refit">Fit to the porch again</button></div>':''}`:''}
+  ${roofBearingHTML(r)}
   ${extensionHTML(r)}
   ${r.type!=='flat'&&!T?`<div class="f"><label>Ridge</label>${segHTML('rr',[['auto','Auto'],['x','Side to side'],['y','Front to back']],r.ridge||'auto')}</div>`:''}
   ${r.type!=='flat'&&!(r.connection&&extensionProfile(r)?.active)?(()=>{const B0=roofBase(r),mt=r.__atEnd&&r.type==='gable'&&r.matchPitch!==false;return mt?`<div class="f"><label>Pitch</label><span class="val">${r.__pitch}/12, matching ${esc((RF(r.join)||{}).name||'the roof')}</span></div><div class="acts"><button class="btn" id="rpfree">Set its own pitch</button></div>`:`<div class="f"><label for="rpi">${(r.type==='gable'||r.type==='hip')&&!r.porchOf?'Main pitch':'Pitch'}</label><input type="text" id="rpi" value="${r.pitch}/12"></div>${r.__atEnd&&r.type==='gable'?`<div class="acts"><button class="btn" id="rpmatch">Match ${esc((RF(r.join)||{}).name||'the roof')}</button></div>`:''}`})():''}
@@ -15531,13 +15570,37 @@ function changeStack(i,remove){
  sel=null;commit(b)
 }
 function floorDepthIn(i){return LVL()[i]?.deckIn??12}
+function bearingSummary(i,plate,label=''){
+ const floor=floorDepthIn(i),inch=n=>+(n.toFixed(3))+'″';
+ return `<div class="note bearing-summary">${label?esc(label)+'<br>':''}${inch(floor)} floor + ${inch(plate)} plate = <strong>${inch(floor+plate)} total</strong><br>Rafter bearing at ${fmtF(lvZ(i)+plate/12)}</div>`
+}
+function levelBearingsHTML(i){
+ const names={x0:'Left',x1:'Right',y0:'Back',y1:'Front'},rows=[];
+ for(const [index,r] of M.roofs.entries()){
+  if(!r.floorPlates||!splitPlateGable(r))continue;
+  const byThickness=new Map();
+  for(const s of crossSides(roofBase(r))){
+   const p=r.floorPlates[s];
+   if(p?.level!==i)continue;
+   if(!byThickness.has(p.inches))byThickness.set(p.inches,[]);
+   byThickness.get(p.inches).push(names[s])
+  }
+  for(const [plate,sides] of byThickness){
+   const name=r.name||'Roof '+(index+1);
+   rows.push(bearingSummary(i,plate,name+' · '+sides.join(' & ')))
+  }
+ }
+ return rows.join('')||bearingSummary(i,SINGLE_PLATE_IN,'Example with a single plate · No roof linked')
+}
 function floorDepthHTML(i){
  const depth=floorDepthIn(i);
  return `<div class="f"><label for="floorDepth">Floor system</label><select id="floorDepth">
- ${[[12.5,'12½″ · 14″ with single plate'],[10.25,'9½″ joist + ¾″'],[12.625,'11⅞″ joist + ¾″'],[14.75,'14″ joist + ¾″'],[16.75,'16″ joist + ¾″']].map(([v,label])=>`<option value="${v}"${depth===v?' selected':''}>${label}</option>`).join('')}
+ ${[[12.5,'12½″ including subfloor'],[10.25,'9½″ joist + ¾″'],[12.625,'11⅞″ joist + ¾″'],[14.75,'14″ joist + ¾″'],[16.75,'16″ joist + ¾″']].map(([v,label])=>`<option value="${v}"${depth===v?' selected':''}>${label}</option>`).join('')}
  <option value="custom"${![12.5,10.25,12.625,14.75,16.75].includes(depth)?' selected':''}>Custom</option></select></div>
- <div class="f"><label for="deckIn">Depth (in)</label><input id="deckIn" type="number" min="0" step="any" value="${depth}"></div>
- <p class="note">Includes subfloor. Top of subfloor at ${fmtF(lvZ(i))}. Changing depth moves this level and all levels above it.</p>`
+ <div class="f"><label for="deckIn">Floor only (in)</label><input id="deckIn" type="number" min="0" step="any" value="${depth}"></div>
+ <div class="note">Floor depth includes the subfloor and excludes the bearing plate. Top of subfloor at ${fmtF(lvZ(i))}.</div>
+ ${levelBearingsHTML(i)}
+ <div class="note">Changing depth moves this level and all levels above it.</div>`
 }
 function bindFloorDepth(i){
  const menu=$('#floorDepth'),field=$('#deckIn');
