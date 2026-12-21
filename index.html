@@ -8341,6 +8341,90 @@ function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dorm
   /* the dormer opens into the room: the wall it meets is cut away between the side walls */
   if(hit){const ti=W2-tS,hp=rect(-ti,ti,qIn,qEnd),cs=[];for(const w of M.walls){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-hit.q)>.05)continue;const t0=(w.a.x-dm.x)*G.u.x+(w.a.y-dm.y)*G.u.y,t1=(w.b.x-dm.x)*G.u.x+(w.b.y-dm.y)*G.u.y;if(Math.min(t0,t1)<ti-.05&&Math.max(t0,t1)>-ti+.05)cs.push({id:w.id,poly:hp})}
    if(cs.length)out.push({hole:true,dm,cuts:cs,poly:hp,ti,qIn,qEnd,P})}}return out}
+// Slice the finished underside at the level ceiling, independently of
+// the plan's cutting plane. Work in model coordinates for sheets too.
+function ceilingBreaks(){
+ const z=lvZ(curLv)+lvH(curLv),lines=[],points=M.walls.flatMap(w=>[w.a,w.b]);
+ const rooms=M.rooms.filter(r=>!r.porch).flatMap(r=>RRECTS(r).map(q=>({
+  x0:q.x,x1:q.x+q.w,y0:q.y,y1:q.y+q.h,vault:r.ceil==='vault'
+ })));
+ // Knee walls often precede room detection. Limit the unfinished plan
+ // to the current level's walls so other attic roofs don't appear.
+ if(!rooms.length&&points.length){
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  rooms.push({x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)})
+ }
+ if(!rooms.length)return lines;
+ function add(a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+  if(L<.02)return;
+  const at=t=>({x:a[0]+dx*t,y:a[1]+dy*t}),ranges=[];
+  for(const box of rooms){
+   let lo=0,hi=1;
+   for(const [axis,start,d] of [['x',a[0],dx],['y',a[1],dy]]){
+    const l=box[axis+'0']-start,h=box[axis+'1']-start;
+    if(Math.abs(d)<1e-8){if(l>=-.001||h<=.001)hi=-1;continue}
+    lo=Math.max(lo,Math.min(l/d,h/d));hi=Math.min(hi,Math.max(l/d,h/d))
+   }
+   if(hi>lo)ranges.push({lo,hi,vault:box.vault})
+  }
+  const stops=[...new Set(ranges.flatMap(r=>[r.lo,r.hi]))].sort((a,b)=>a-b);
+  for(let i=1;i<stops.length;i++){
+   const l=stops[i-1],h=stops[i],mid=(l+h)/2,cover=ranges.filter(r=>r.lo<mid&&mid<r.hi);
+   if((h-l)*L>.02&&cover.length&&!cover.some(r=>r.vault))lines.push([at(l),at(h)])
+  }
+ }
+ // Join subdivisions created by roof clipping before dashing. Restarting
+ // the pattern on every short strip makes a curved roof read as solid.
+ const runs=new Map();
+ function slice(f,h){
+  const hits=[];
+  for(let i=0;i<f.length;i++){
+   const a=f[i],b=f[(i+1)%f.length];
+   if((a[2]<h)===(b[2]<h))continue;
+   const t=(h-a[2])/(b[2]-a[2]);
+   hits.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])])
+  }
+  if(hits.length>2)hits.sort((a,b)=>Math.abs(a[0]-b[0])>.00001?a[0]-b[0]:a[1]-b[1]);
+  for(let i=1;i<hits.length;i+=2){
+   const a=hits[i-1],b=hits[i],k=Math.abs(a[0]-b[0])<1e-6?0:1;
+   if(Math.abs(a[k]-b[k])>1e-6){add(a,b);continue}
+   const key=k+':'+a[k].toFixed(5);
+   if(!runs.has(key))runs.set(key,{k,v:a[k],spans:[]});
+   runs.get(key).spans.push([Math.min(a[1-k],b[1-k]),Math.max(a[1-k],b[1-k])])
+  }
+ }
+ for(const r of M.roofs){
+  if(r.porchOf||(r.onLv||0)>curLv||RPL(r)>=z-.001)continue;
+  const faces=dormerHoleFaces(r,roofFaces(r).faces,false);
+  for(const f of faces)if(!f.inner)slice(f,z+(r.th||.75));
+  for(const dm of DORS()){
+   if(dm.roof!==r.id||dm.type!=='shed')continue;
+   const G=dormerGeo(dm);if(!G)continue;
+   const c=dormerCeiling(dm,G),{tF}=dormerT(dm);
+   if(c.flat||c.top(tF)>=z||c.top(c.cut)<=z)continue;
+   const q=tF+(z-c.top(tF))/G.pd,{TIN}=dormerInside(dm,G);
+   add(G.toW(-TIN[-1],q,z),G.toW(TIN[1],q,z))
+  }
+ }
+ for(const {k,v,spans} of runs.values()){
+  const pt=t=>k?[t,v]:[v,t];
+  let [lo,hi]=spans.sort((a,b)=>a[0]-b[0])[0];
+  for(const [a,b] of spans.slice(1)){
+   if(a>hi+.001){add(pt(lo),pt(hi));lo=a}
+   hi=Math.max(hi,b)
+  }
+  add(pt(lo),pt(hi))
+ }
+ return lines
+}
+function ceilingBreakSVG(){
+ if(!M.roofs.length)return '';
+ const lines=withPlanRoofs(ceilingBreaks);
+ if(!lines.length)return '';
+ const d=lines.map(pair=>'M'+pair.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')).join('');
+ return `<path data-ceiling-breaks="" pointer-events="none" fill="none" stroke="${PRINT?'#444':'#767b85'}" stroke-width="1" stroke-dasharray="7 4" d="${d}"/>`
+}
 function dormerPlanSVG(){let g='<defs><marker id="darr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2f55d4"/></marker></defs>';const PT=q=>q.map(p=>{const S=toS(p);return N(S.x)+','+N(S.y)}).join(' ');
  for(const dm of DORS()){const G=dormerGeo(dm);if(!G||!planShows('dgroup',dm.id))continue;
   if(!cutsDormer(G,planCutZ())){
@@ -9271,7 +9355,7 @@ const planCutZ=()=>lvZ(curLv)+planCut();
 function drawingOptions(key){
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
-  roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,
+  roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
   levels:true,slopes:true,shadows:false,...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
@@ -9508,6 +9592,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  const visiblePorch=r=>!r.porch||planShows('room',r.id);
  // rooms
  if(toFloor)for(const rm0 of M.rooms.filter(visiblePorch))for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${on?'rgba(47,85,212,.08)':'#ffffff'}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
+ if(range.ceilingBreaks)g+=ceilingBreakSVG();
  /* room separation lines: dashed, plan only */
  if(toFloor&&!PR)for(const q of SEPS()){if(!planShows('sep',q.id))continue;const on=itemSelected('sep',q.id),A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
  /* headroom under the roof up here: under 5' hatched (not floor area), 5' to 7' tinted */
@@ -11799,6 +11884,7 @@ function viewSection(key){
  if(level){
   fields+=menu('roomTag','Room tags',[['size','Name & size'],['area','Name & area'],['name','Name only'],['off','Off']]);
   fields+=toggle('showTags','Door & window tags');
+  fields+=toggle('ceilingBreaks','Sloped ceiling lines');
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');

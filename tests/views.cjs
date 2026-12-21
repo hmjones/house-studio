@@ -274,6 +274,27 @@ const {chromium}=require('playwright')
   await run('undo()')
   assert.equal(await run('M.walls.length'),4)
   assert.equal(await run('M.walls[0].ht=7;copiedShell(1)'),false)
+  // The underside of a 12:12 roof reaches an 8 ft ceiling 8 ft
+  // uphill of its plate. The cut plane must not change those lines.
+  await run(`M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   addRoom(-12,-14,24,28,'Garage');
+   Object.assign(addRoofRect(-12,-14,12,14,'gable'),{onLv:0,ridge:'y',pitch:12,th:.75});
+   changed();addLevel();switchLevel(1);M.wallH=8;
+   addRoom(-10,-12,20,24,'Bonus');changed();fit();draw()`)
+  const breaks=await run('withPlanRoofs(ceilingBreaks)')
+  assert.equal(breaks.length,2)
+  const x=await run('12-(lvZ(1)+8-RPL(M.roofs[0]))')
+  for(const [a,b] of breaks){
+   assert.ok(Math.abs(Math.abs(a.x)-x)<.001&&a.x===b.x)
+   assert.equal(Math.abs(a.y-b.y),24)
+  }
+  assert.ok(await run("capturePlan(1,false,()=>[.25]).g.includes('data-ceiling-breaks')"))
+  await run("setDrawingOption(planKey(),'cutHeight',5)")
+  assert.deepEqual(await run('withPlanRoofs(ceilingBreaks)'),breaks)
+  await run("setDrawingOption(planKey(),'ceilingBreaks',false);draw()")
+  assert.equal(await page.locator('[data-ceiling-breaks]').count(),0)
+  assert.equal(await run("M.rooms[0].ceil='vault';withPlanRoofs(ceilingBreaks).length"),0)
+  assert.equal(await run("switchLevel(0);withPlanRoofs(ceilingBreaks).length"),0)
   console.log('View settings, sheets, elevations, level deletion, attic preservation and undo passed')
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
