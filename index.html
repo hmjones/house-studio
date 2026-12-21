@@ -8348,17 +8348,12 @@ function collectDormerPieces(){const out=[];for(const dm of DORS()){const G=dorm
 // Slice the finished underside at the level ceiling, independently of
 // the plan's cutting plane. Work in model coordinates for sheets too.
 function ceilingBreaks(){
- const z=lvZ(curLv)+lvH(curLv),lines=[],points=M.walls.flatMap(w=>[w.a,w.b]);
+ const z=lvZ(curLv)+lvH(curLv),lines=[];
  const rooms=M.rooms.filter(r=>!r.porch).flatMap(r=>RRECTS(r).map(q=>({
   x0:q.x,x1:q.x+q.w,y0:q.y,y1:q.y+q.h,vault:r.ceil==='vault'
  })));
- // Knee walls often precede room detection. Limit the unfinished plan
- // to the current level's walls so other attic roofs don't appear.
- if(!rooms.length&&points.length){
-  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
-  rooms.push({x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)})
- }
- if(!rooms.length)return lines;
+ // Knee walls alone do not define a flat ceiling.
+ if(!rooms.some(r=>!r.vault))return lines;
  function add(a,b){
   const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
   if(L<.02)return;

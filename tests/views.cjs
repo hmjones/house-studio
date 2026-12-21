@@ -281,6 +281,9 @@ const {chromium}=require('playwright')
    Object.assign(addRoofRect(-12,-14,12,14,'gable'),{onLv:0,ridge:'y',pitch:12,th:.75});
    changed();addLevel();switchLevel(1);M.wallH=8;
    addRoom(-10,-12,20,24,'Bonus');changed();fit();draw()`)
+  assert.deepEqual(await run(`(()=>{const rooms=M.rooms;M.rooms=[];
+   try{return withPlanRoofs(ceilingBreaks)}finally{M.rooms=rooms}
+  })()`),[],'Knee walls alone should not create a ceiling')
   const breaks=await run('withPlanRoofs(ceilingBreaks)')
   assert.equal(breaks.length,2)
   const x=await run('12-(lvZ(1)+8-RPL(M.roofs[0]))')
