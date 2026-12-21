@@ -187,7 +187,7 @@ const {chromium}=require('playwright')
 
   // The garage has a 12' plate on Level 1. A copied shed dormer's head is
   // 5' above Level 2, but its 6' window cuts into the brick below that floor.
-  await run(`M=blankModel();curLv=0;M.wallH=10;ensureTypes();addLevel();switchLevel(0);
+  const setupGarage=()=>run(`M=blankModel();curLv=0;M.wallH=10;ensureTypes();addLevel();switchLevel(0);
    addRoom(-10,-14,20,28,'Garage');
    for(const w of M.walls)Object.assign(w,{type:'wt-brick',ht:12});
    ensureTypes();addOpening('door',-10,-6,9,{dt:'garage-paneled',h:8,sill:-2.5});
@@ -197,6 +197,7 @@ const {chromium}=require('playwright')
     const dm=addDormer({roof:r.id,x:r.x0,y:-6,wall:true,type:'shed',pitch:6,h:6,curb:-2.75,gx:3,gy:4});
     sel={kind:'dwin',id:dm.id};changed();changedSel()
    }`)
+  await setupGarage()
   const garageWindow=async expected=>{
    assert.ok(Math.abs(await head()-expected)<.001,'garage head height '+expected)
    const result=await run(`(()=>{
@@ -443,6 +444,40 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,[true,true,3,true])
   }
+  await setupGarage()
+  await run('switchLevel(1)')
+  // Continue either dormer cheek with a thinner knee wall at the plan cut.
+  const knee=await run(`(()=>{
+   const auto=WALLAUTO,old=curWallType;
+   WALLAUTO=false;curWallType='wt-int4';
+   const t=wtThick(WT(curWallType)),checks=[];
+   for(const pc of dormerPieces().filter(pc=>pc.sd)){
+    const a=pc.w.b,b={x:a.x+2,y:a.y},line=a.y-pc.out.y*(pc.w.t-t)/2;
+    for(const reverse of [false,true]){
+     drag={type:'wall',pts:[reverse?b:a],text:''};
+     const wall=wallDraft(reverse?a:b);
+     checks.push(Math.abs(wall.a.y-line)<1e-6&&Math.abs(wall.b.y-line)<1e-6)
+    }
+   }
+   drag=null;
+   const pc=dormerPieces().find(p=>p.sd===1),a=pc.w.b,b={x:a.x+2,y:a.y};
+   addWallSeg(a,b,t,curWallType);
+   const w=M.walls.at(-1);
+   addWallSeg(b,{x:b.x,y:b.y+2},t,curWallType);
+   WALLAUTO=auto;curWallType=old;
+   sel={kind:'wall',id:w.id};changed();changedSel();renderInsp();
+   return {checks,line:a.y-pc.out.y*(pc.w.t-t)/2,id:w.id}
+  })()`)
+  assert.deepEqual(knee.checks,[true,true,true,true])
+  assert.ok(await page.locator('.wall-measure').isVisible())
+  assert.match(await page.locator('.wall-measure').innerText(),/3'-3".*5'-3"/)
+  const cornerBefore=await run('M.walls.at(-1).a.y')
+  await page.click('#alignDormer')
+  assert.ok(Math.abs(await run('M.walls.at(-1).a.y')-knee.line)<1e-6)
+  assert.ok(await run(`Math.abs(M.walls.find(w=>w.id==='${knee.id}').a.y-(${knee.line}))<1e-6`))
+  assert.equal(await page.locator('#alignDormer').count(),0)
+  await run('undo()')
+  assert.equal(await run('M.walls.at(-1).a.y'),cornerBefore)
   assert.deepEqual(errors,[])
   console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}

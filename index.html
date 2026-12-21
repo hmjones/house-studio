@@ -596,6 +596,8 @@ html.dark #cutbar.drag .cbh,html.dark #cutbar:hover .cbh{background:#43464c}
 #insp :is(.eyeb,.sec){font-size:14px;font-weight:600;color:var(--ink);border-top:1px solid var(--line);padding-top:17px;margin:17px 0 12px}
 #insp .f{margin-bottom:10px;gap:8px}
 #insp .f2{gap:10px;margin-bottom:11px}
+#insp .wall-measure{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:0 0 14px;color:var(--mut)}
+#insp .wall-measure strong{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 #insp .wall-limit{grid-template-columns:1.35fr 1fr}
 #insp .f2 .f{margin:0;gap:5px}
 #insp .f2 .f>label{font-size:12px}
@@ -9717,6 +9719,23 @@ function wallTip(q){
 // At a corner keep the face opposite the return continuous. The signed
 // thickness difference works for both wider and narrower partitions.
 // Use the same endpoints for plan, 3D, typed lengths and placement.
+// A dormer cheek ends at the plan cut. Continue its room face even
+// when the new partition uses thinner framing or a different finish.
+function dormerContinuation(w){
+ if(!DORS().length||WT(w.type)?.fn!=='int')return null;
+ const along=Math.abs(w.a.x-w.b.x)>Math.abs(w.a.y-w.b.y)?'x':'y',across=along==='x'?'y':'x';
+ let match=null;
+ for(const pc of dormerPieces()){
+  if(!pc.sd||!pc.out||Math.abs(pc.out[across])<.9999)continue;
+  const end=pc.w.b,sign=Math.sign(end[along]-pc.w.a[along]);
+  const start=sign*(w.b[along]-w.a[along])>0?w.a:w.b;
+  if(Math.abs(start[along]-end[along])>.01||Math.abs(start[across]-end[across])>pc.w.t/2+EPS)continue;
+  const line=end[across]-pc.out[across]*(pc.w.t-w.t)/2;
+  if(match&&Math.abs(match.line-line)>EPS)return null;
+  match={line,across,start}
+ }
+ return match
+}
 function wallDraft(q){
  const a=drag.pts[0],b=wallTip(q);
  if(!b)return null;
@@ -9726,7 +9745,8 @@ function wallDraft(q){
  const along=Math.abs(a.x-b.x)>Math.abs(a.y-b.y)?'x':'y',across=along==='x'?'y':'x';
  const span=Math.abs(a[along]-b[along]);
  if(Math.abs(a[across]-b[across])>Math.min(.4,span*.08))return draft;
- let line=null,startsAtCorner=false;
+ const cheek=dormerContinuation(draft);
+ let line=cheek?.line??null,startsAtCorner=cheek?.start===a;
  for(const [point,other] of [[a,b],[b,a]]){
   const sign=Math.sign(other[along]-point[along]);
   for(const w of M.walls){
@@ -11977,6 +11997,23 @@ function wallSettings(walls,levels=walls.map(()=>curLv)){
   return {w,li,rooms,plate:wallPlate(w,li),runs:wallBaseRuns(w,li,rooms)}
  })
 }
+function wallHeightReadout({w,li,runs}){
+ const u=dir(w),plate=wallHeight(w,li),profile=li>0&&!w.topFixed?wallRoofProfile(li):null;
+ let low=Infinity,high=-Infinity;
+ for(const run of runs){
+  const count=profile?Math.max(2,Math.ceil((run.b-run.a)*2)):1;
+  for(let i=0;i<=count;i++){
+   const s=run.a+(run.b-run.a)*i/count;
+   const z=profile?.(w.a.x+s*u.x,w.a.y+s*u.y);
+   const top=z==null?plate:Math.min(plate,z+(w.topOffset||0));
+   const h=Math.max(0,top-run.base);
+   low=Math.min(low,h);high=Math.max(high,h)
+  }
+ }
+ if(!Number.isFinite(low))return '';
+ const value=fmt(low)===fmt(high)?fmt(low):fmt(low)+' – '+fmt(high);
+ return `<div class="wall-measure" title="From wall base to top along the wall centerline"><span>Wall height</span><strong>${esc(value)}</strong></div>`
+}
 function wallLimitsHTML(items){
  const common=get=>{const first=get(items[0]);return items.every(x=>get(x)===first)?first:null};
  const mode=common(({w})=>w.baseMode||'floor'),custom=mode==='custom',li=common(x=>x.li);
@@ -12167,8 +12204,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const ty=WT(w.type)||WTS()[0],ext=WTS().filter(t=>t.fn==='ext'),int=WTS().filter(t=>t.fn==='int'),same=M.walls.filter(x=>x.type===ty.id).length;
   const opt=t=>`<option value="${t.id}"${t.id===ty.id?' selected':''}>${esc(t.name)}</option>`;
   const settings=wallSettings([w]);
+  const cheek=dormerContinuation(w);
+  const adjust=cheek&&Math.abs(w.a[cheek.across]-w.b[cheek.across])<EPS?cheek.line-w.a[cheek.across]:0;
   const passages=M.openings.filter(o=>o.wallId===w.id&&o.type==='opening').sort((a,b)=>a.s-b.s);
   insp.innerHTML=`<h4>Wall</h4><div class="sub">${n?`${n} opening${n>1?'s':''} · `:''}Shift-click to select more walls</div>
+  ${withPlanRoofs(()=>wallHeightReadout(settings[0]))}
+  ${Math.abs(adjust)>EPS?'<div class="acts"><button class="btn" id="alignDormer">Align to dormer</button></div>':''}
   ${passages.map((o,i)=>`<div class="acts"><button class="btn" data-passage="${esc(o.id)}">Passage${passages.length>1?' '+(i+1):''} · ${esc(fmt(o.w))} × ${esc(fmt(o.h))} ›</button></div>`).join('')}
   <div class="f2"><div class="f"><label for="wlen">Length</label><input type="text" id="wlen" value="${esc(fmt(len(w)))}"></div><div class="f"><label for="wht">Plate height</label><input type="text" id="wht" value="${esc(fmt(settings[0].plate))}" placeholder="${esc(fmt(M.wallH))}"></div></div>
   ${wallLimitsHTML(settings)}
@@ -12189,6 +12230,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="wted">Edit type</button><button class="btn" id="wtdup">Duplicate type</button></div>
   ${ty.fn==='ext'?`<div class="acts"><button class="btn" id="wtall">Use on all exterior walls</button></div>`:''}
   <div class="acts"><button class="btn" data-go="door">Add door</button><button class="btn" data-go="window">Add window</button><button class="btn" id="del">Delete wall</button></div>`;
+  const alignDormer=$('#alignDormer');
+  if(alignDormer)alignDormer.onclick=()=>{
+   const before=snapshot(),why=moveItems([sel],cheek.across==='x'?adjust:0,cheek.across==='y'?adjust:0);
+   if(why){M=JSON.parse(before);changedSel();toast(why);return}
+   commit(before)
+  };
   insp.querySelectorAll('[data-passage]').forEach(button=>button.onclick=()=>{
    sel={kind:'opening',id:button.dataset.passage};changedSel()
   });
