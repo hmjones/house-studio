@@ -1625,6 +1625,22 @@ function wallHeight(w,li=curLv){return wallPlate(w,li)+(w?.topOffset||0)}
 function splitPlateGable(r){
  return r.type==='gable'&&!r.porchOf&&!sweepOf(r)&&!Object.values(r.ends||{}).includes('hip')
 }
+// A floor reference follows the top of the subfloor in world coordinates.
+const DEFAULT_DECK_IN=12.5, SINGLE_PLATE_IN=1.5;
+function floorPlateZ(r,s){
+ const p=r.floorPlates?.[s];
+ if(!p||!LVL()[p.level]||!splitPlateGable(r))return null;
+ return lvZ(p.level)+p.inches/12
+}
+function setFloorPlate(r,s,p){
+ if(p){
+  setPlateHeight(r,s,null);
+  r.floorPlates={...r.floorPlates,[s]:p}
+ }else if(r.floorPlates){
+  delete r.floorPlates[s];
+  if(!Object.keys(r.floorPlates).length)delete r.floorPlates
+ }
+}
 function lowerPlate(r,s){
  const i=r.plateLevels?.[s];
  if(!Number.isInteger(i)||i<0||i>=Math.min(r.onLv||0,LVL().length-1)||!splitPlateGable(r))return null;
@@ -1652,7 +1668,7 @@ function retainLastPlate(w){
  for(const r of M.roofs){
   if(!splitPlateGable(r)||(r.onLv||0)!==curLv)continue;
   for(const s of crossSides(roofBase(r))){
-   if(r.plateHeights?.[s]!=null||r.plateLevels?.[s]!=null)continue;
+   if(r.plateHeights?.[s]!=null||r.plateLevels?.[s]!=null||r.floorPlates?.[s])continue;
    const E=eaveWalls(r,s);
    if(E.ws.length!==1||E.ws[0].w!==w)continue;
    const h=RPL(r)+plateOff(r,s)-lvZ(curLv);
@@ -1671,9 +1687,13 @@ function plateRaw(r,s){
  return Math.max(0,Math.min(...E.ws.map(o=>o.h))-E.lh)
 }
 function plateOff(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.type==='shed'))return 0;const lower=r.plateLevels?lowerPlate(r,s):null;if(lower!=null)return lower-RPL(r);
- if(r.plateHeights?.[s]!=null&&splitPlateGable(r)){
+ if((r.plateHeights?.[s]!=null||r.floorPlates?.[s])&&splitPlateGable(r)){
   const alongX=r.ridge==='x'||(r.ridge!=='y'&&r.x1-r.x0>=r.y1-r.y0);
-  if(crossSides({alongX}).includes(s))return lvZ(r.onLv||0)+r.plateHeights[s]-RPL(r)
+  if(crossSides({alongX}).includes(s)){
+   const z=floorPlateZ(r,s);
+   if(z!=null)return z-RPL(r);
+   if(r.plateHeights?.[s]!=null)return lvZ(r.onLv||0)+r.plateHeights[s]-RPL(r)
+  }
  }
  const o=plateRaw(r,s);if(o<.01||r.type==='shed')return o;
  /* a hipped end can't rest on walls of two heights: with hips, the roof only lifts when every wall under it is raised alike */
@@ -8614,10 +8634,19 @@ function roofSidesHTML(r){if(r.type==='shed')return roofEdgesHTML(r);if(r.type!=
  for(const {s} of roofPlanes(r,B)){h+=`<div class="f"><label for="rsp-${s}">${nm[s]} slope</label><input type="text" id="rsp-${s}" value="${pv(s)}/12"${matched||sw?' disabled':''}></div>`;
   if(splitPlateGable(r)&&cs.includes(s)&&r.plateLevels?.[s]==null){
    const height=RPL(r)+plateOff(r,s)-lvZ(r.onLv||0),auto=r.plateHeights?.[s]==null;
+   const p=r.floorPlates?.[s],levels=LVL().map((l,i)=>i>0&&i>=(r.onLv||0)?
+    `<option value="${i}"${p?.level===i?' selected':''}>${esc(l.name)} floor system</option>`:'').join('');
+   if(levels)h+=`<div class="f"><label for="rbear-${s}">${nm[s]} bearing</label><select id="rbear-${s}"><option value="wall">Wall top plate</option><option value="custom"${!auto?' selected':''}>Custom height</option>${levels}</select></div>`;
+   if(p&&floorPlateZ(r,s)!=null){
+    const custom=p.custom||![0,1.5,3].includes(p.inches);
+    h+=`<div class="f"><label for="rseat-${s}">Bearing plate</label><select id="rseat-${s}">${[[0,'No plate'],[1.5,'Single · 1½″'],[3,'Double · 3″'],['custom','Custom']].map(([v,label])=>`<option value="${v}"${v===(custom?'custom':p.inches)?' selected':''}>${label}</option>`).join('')}</select></div>
+     ${custom?`<div class="f"><label for="roff-${s}">Offset (in)</label><input type="number" min="0" step="any" id="roff-${s}" value="${p.inches}"></div>`:''}
+     <p class="note">Bearing elevation ${fmtF(floorPlateZ(r,s))} · ${+(floorDepthIn(p.level)+p.inches).toFixed(3)}″ including floor and plate</p>`
+   }else
    h+=`<div class="f"><label for="rheight-${s}">${nm[s]} plate height</label><input id="rheight-${s}" type="text" value="${esc(fmt(height))}"></div>
     <label class="dormer-flush"><input id="rfollow-${s}" type="checkbox" ${auto?'checked':''}>Follow wall height</label>`
   }
-  if(splitPlateGable(r)&&r.onLv>0&&!matched&&cs.includes(s)&&cs.every(k=>k!==B.side&&!B.wsides.includes(k))){
+  if(splitPlateGable(r)&&!r.floorPlates?.[s]&&r.onLv>0&&!matched&&cs.includes(s)&&cs.every(k=>k!==B.side&&!B.wsides.includes(k))){
    const opts=LVL().slice(0,r.onLv).map((l,i)=>`<option value="${i}"${r.plateLevels?.[s]===i?' selected':''}>${esc(l.name)}</option>`).join('');
    h+=`<div class="f"><label for="rplate-${s}">${nm[s]} plate</label><select id="rplate-${s}" title="Adjust this slope to keep the ridge in place"><option value="">Follow roof</option>${opts}</select></div>`
   }
@@ -8640,20 +8669,33 @@ function endWallLine(r,k,near){const hz=k[0]==='y',sg=k.endsWith('1')?1:-1,c0=hz
   if(near!=null&&(near-f)*sg>=0&&(under==null||(f-under)*sg>0))under=f;
   if(best==null||(f-best)*sg>0)best=f}return aligned??under??best}
 function bindRoofSides(r){const B=roofBase(r);for(const s of['x0','x1','y0','y1']){const el=$('#rsp-'+s);if(el)el.onchange=e=>{const v=parseFloat(String(e.target.value).split('/')[0]);if(!(v>=1&&v<=24)){toast('Type a pitch from 1/12 to 24/12');return renderInsp()}const b=snapshot();r.sp={...(r.sp||{})};delete r.sp[s];if(Math.abs(v-(porchHip(r)?sideP(r,s,B)*12:r.pitch))>1e-6)r.sp[s]=v;if(!Object.keys(r.sp).length)delete r.sp;if(porchHip(r))r.__sig=porchSig(r);commit(b)};
+  const bearing=$('#rbear-'+s),seat=$('#rseat-'+s),offset=$('#roff-'+s);
   const height=$('#rheight-'+s),follow=$('#rfollow-'+s);
-  if(height&&follow){
-   const update=h=>{
+  if(height||bearing){
+   const update=(h,p=null)=>{
     if(h!=null){
      const other=crossSides(B).find(k=>k!==s),span=Math.abs(B.F[s]-B.F[other]);
      const diff=h+lvZ(r.onLv||0)-RPL(r)-plateOff(r,other);
-     if(!(h>0&&diff<span*sideP(r,other,B)&&-diff<span*sideP(r,s,B))){
+     if(!((p?h>=0:h>0)&&diff<span*sideP(r,other,B)&&-diff<span*sideP(r,s,B))){
       toast('Choose a positive plate height that keeps the ridge between the eaves.');return renderInsp()
      }
     }
-    const b=snapshot();setPlateHeight(r,s,h);commit(b)
+    const b=snapshot();setFloorPlate(r,s,p);if(!p)setPlateHeight(r,s,h);commit(b)
    };
-   height.onchange=()=>update(parseLen(height.value)??NaN);
-   follow.onchange=()=>update(follow.checked?null:RPL(r)+plateOff(r,s)-lvZ(r.onLv||0))
+   const current=()=>RPL(r)+plateOff(r,s)-lvZ(r.onLv||0);
+   const floor=p=>update(lvZ(p.level)+p.inches/12-lvZ(r.onLv||0),p);
+   if(bearing)bearing.onchange=()=>{
+    if(bearing.value==='wall')return update(null);
+    if(bearing.value==='custom')return update(current());
+    floor({level:+bearing.value,inches:r.floorPlates?.[s]?.inches??SINGLE_PLATE_IN})
+   };
+   if(seat)seat.onchange=()=>floor({...r.floorPlates[s],custom:seat.value==='custom',inches:seat.value==='custom'?r.floorPlates[s].inches:+seat.value});
+   if(offset)offset.onchange=()=>{
+    if(!(offset.valueAsNumber>=0))return renderInsp();
+    floor({...r.floorPlates[s],inches:offset.valueAsNumber})
+   };
+   if(height)height.onchange=()=>update(parseLen(height.value)??NaN);
+   if(follow)follow.onchange=()=>update(follow.checked?null:current())
   }
   const level=$('#rplate-'+s);
   if(level)level.onchange=()=>{
@@ -12082,7 +12124,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   insp.innerHTML=`${isPlan?`<div class="eye">Floor plan</div><h4>${esc(LVL()[curLv].name)}</h4>${viewSection(planKey())}<h5 class="drawing-heading">Level</h5>`:`<h4>${esc(M.name)}</h4>`}
   <div class="sub">${isPlan?'':esc(LVL()[curLv].name)+' · '}${b?`${fmt(b.x1-b.x0)} × ${fmt(b.y1-b.y0)} footprint`:'Nothing drawn yet'}</div>
   <div class="stats"><div><b>${Math.round(area).toLocaleString()}</b><span>sq ft</span></div><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
-  <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>`;
+  <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>${isPlan&&curLv>0?floorDepthHTML(curLv):''}`;
+  bindFloorDepth(curLv);
   if($('#whin'))$('#whin').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=20)){toast("Walls run 1' to 20'");return renderInsp()}const b=snapshot();M.wallH=v;commit(b)};return}
  if(groupSelected()){
   const tags=sel.items.filter(t=>t.kind==='wall'),walls=tags.map(itemObject);
@@ -12116,7 +12159,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${(()=>{const bearing=M.roofs.map(roofBearing).find(b=>b?.walls.has(w.id));
    if(bearing)return `<p class="note">The roof follows the wall height at ${esc(fmt(bearing.height))}.</p>`;
    const WE=w.ht>0&&w.ht>M.wallH+.01?wallEave(w):null;if(!WE)return'';const nm={y0:'back',y1:'front',x0:'left',x1:'right'}[WE.k],r=WE.r;
-   if(r.plateHeights?.[WE.k]!=null)return `<p class="note">The ${nm} plate height is set in Roof details.</p>`;
+   if(r.floorPlates?.[WE.k]||r.plateHeights?.[WE.k]!=null)return `<p class="note">The ${nm} plate height is set in Roof details.</p>`;
    const hipBlock=WE.E.raised>=.8&&plateOff(r,WE.k)<.01&&r.type!=='shed';if(hipBlock)return`<p class="note" style="color:var(--mut)">The ${esc(r.name)} stays put: its hipped ends can't rest on walls of two heights. Raise the end walls too, or make the ends gables.</p><div class="acts"><button class="btn" id="wgab">Make the ends gables</button></div>`;
    if(WE.E.raised>=.8||partialPlate(r,WE.k,WE.E))return r.type==='shed'?`<p class="note" style="color:var(--mut)">The ${esc(r.name)}'s eave rests on this wall and rose with it.</p>`:`<div class="f"><label>${esc(r.name)}</label>${segHTML('wkr',[['pitch','Keep pitch'],['ridge','Keep ridge']],r.kr&&r.kr[WE.k]?'ridge':'pitch')}</div><p class="note" style="margin-top:-2px;color:var(--mut)">Its ${nm} eave rests on this wall and rose with it.</p>`;
    return`<p class="note" style="color:var(--mut)">This wall covers only part of the ${esc(r.name)}'s ${nm} eave, so the roof stays put and the wall stands through it.</p><div class="acts"><button class="btn" id="weave">Raise the whole ${nm} eave to ${esc(fmt(w.ht))}</button></div>`})()}
@@ -13263,9 +13306,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
- if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI);
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=boxUV(q.x1-q.x0,1,q.y1-q.y0);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-.5,c.y,0,true)}
-  else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
+ if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI),deck=floorDepthIn(LI)/12;
+  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=boxUV(q.x1-q.x0,deck,q.y1-q.y0);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
+  else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:deck,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
   /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
  {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
   const beam=(P0,P1,w,h,mat,edges='trim')=>{const dx=P1[0]-P0[0],dy=P1[1]-P0[1],dz=P1[2]-P0[2],hl=Math.hypot(dx,dz),Lg=Math.hypot(hl,dy);if(Lg<.01)return;const g=new THREE.BoxGeometry(Lg,h,w);g.rotateZ(Math.atan2(dy,hl));g.rotateY(-Math.atan2(dz,dx));g.translate((P0[0]+P1[0])/2,(P0[1]+P1[1])/2,(P0[2]+P1[2])/2);add(g,mat,0,0,0,0,true,edges)};
@@ -15420,10 +15463,15 @@ function deleteTopLevel(i,keep){
    if(cut?.k==='miter'&&joinsAfter[w.id]?.[end]?.k==='free')
     miters.push({id:w.id,end,p:{...p},t:w.t,u:dir(w),cut})
   }
-  M.attic={name:'Attic',miters,planName:l.name,z:l.z,h:l.h,stk:4,walls,
+  M.attic={name:'Attic',miters,planName:l.name,z:l.z,h:l.h,deckIn:l.deckIn,stk:4,walls,
    rooms:l.rooms.filter(r=>r.porch),openings:l.openings.filter(outside),
    lights:(l.lights||[]).filter(outside),gvents:l.gvents||[],cabs:[],dims:[],notes:[],fix:[],furn:[],seps:[]}
  }else{
+  for(const r of M.roofs)for(const [s,p] of Object.entries(r.floorPlates||{})){
+   if(p.level!==i)continue;
+   setFloorPlate(r,s,null);
+   if(r.onLv!==i)setPlateHeight(r,s,l.z+p.inches/12-lvZ(r.onLv||0))
+  }
   for(const r of M.roofs)if(r.onLv===i){
    r.onLv=i-1;delete r.plateLevels;delete r.plateHeights
   }
@@ -15482,13 +15530,49 @@ function changeStack(i,remove){
  else stackLevel(i);
  sel=null;commit(b)
 }
+function floorDepthIn(i){return LVL()[i]?.deckIn??12}
+function floorDepthHTML(i){
+ const depth=floorDepthIn(i);
+ return `<div class="f"><label for="floorDepth">Floor system</label><select id="floorDepth">
+ ${[[12.5,'12½″ · 14″ with single plate'],[10.25,'9½″ joist + ¾″'],[12.625,'11⅞″ joist + ¾″'],[14.75,'14″ joist + ¾″'],[16.75,'16″ joist + ¾″']].map(([v,label])=>`<option value="${v}"${depth===v?' selected':''}>${label}</option>`).join('')}
+ <option value="custom"${![12.5,10.25,12.625,14.75,16.75].includes(depth)?' selected':''}>Custom</option></select></div>
+ <div class="f"><label for="deckIn">Depth (in)</label><input id="deckIn" type="number" min="0" step="any" value="${depth}"></div>
+ <p class="note">Includes subfloor. Top of subfloor at ${fmtF(lvZ(i))}. Changing depth moves this level and all levels above it.</p>`
+}
+function bindFloorDepth(i){
+ const menu=$('#floorDepth'),field=$('#deckIn');
+ if(!menu)return;
+ const change=v=>{
+  if(!(v>0&&Number.isFinite(v))){toast('Enter a positive depth in inches');return renderInsp()}
+  const b=snapshot(),dz=(v-floorDepthIn(i))/12;
+  // A change to just one bearing must still leave a ridge within the span.
+  for(const r of M.roofs){
+   if(!r.floorPlates||!splitPlateGable(r)||(r.onLv||0)>=i)continue;
+   const B=roofBase(r),[a,c]=crossSides(B),span=Math.abs(B.F[a]-B.F[c]);
+   const gain=s=>r.floorPlates[s]?.level>=i?dz:0;
+   if(gain(a)===gain(c))continue;
+   const diff=plateOff(r,a)+gain(a)-plateOff(r,c)-gain(c);
+   if(diff>=span*sideP(r,c,B)||-diff>=span*sideP(r,a,B)){
+    toast('That floor depth would push the ridge beyond the eaves.');return renderInsp()
+   }
+  }
+  LVL()[i].deckIn=v;
+  for(const l of LVL().slice(i))l.z+=dz;
+  commit(b)
+ };
+ menu.onchange=()=>menu.value==='custom'?field.select():change(+menu.value);
+ field.onchange=()=>change(field.valueAsNumber)
+}
 function addLevel(){const b=snapshot();stashActive();
  if(M.attic){
   const shell=M.attic;delete M.attic;
   delete shell.miters;shell.name=shell.planName||'Level '+(planLevels().length+1);delete shell.planName;
   planLevels().push(shell);recordChange(b);switchLevel(planLevels().length-1);return
  }
- const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+1;LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const roofed=roofedLevel(top),n=roofed?0:stackLevel(top+1);
+ const top=LVL().length-1,roofed=roofedLevel(top),deckIn=roofed?DEFAULT_DECK_IN:12;
+ const z=lvZ(top)+LVL()[top].h+deckIn/12;
+ LVL().push({name:'Level '+(top+2),z,h:8,deckIn,walls:[],openings:[],rooms:[],cabs:[]});
+ const n=roofed?0:stackLevel(top+1);
  commit(b);switchLevel(top+1);
  if(roofed)return toast(`Level ${top+2} added under the existing roof. Right-click the level in the project browser to copy exterior walls.`);
  toast(n?`Level ${top+2} added at ${fmt(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
