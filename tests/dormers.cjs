@@ -393,6 +393,20 @@ const {chromium}=require('playwright')
   }
   await setHead("32'")
   assert.ok(await head()<32&&await run('!!dormerOK(DORS()[0])'),'still limited by roof geometry')
+  // On a narrow garage, the default gable dormer only fits near the eave.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9.5,-19,19,38,'Garage');
+   Object.assign(addRoofRect(-9.5,-19,9.5,19,'gable'),{ridge:'y',pitch:14});
+   changed();addLevel();setTool('dormer')`)
+  for(const sign of [-1,1]){
+   const result=await run(`(()=>{
+    const x=4*${sign},y=3,hit=roofFaceAt(x,y),target=dormerTarget(hit,x,y);
+    const dm=placeDormerCandidate(target);dormerToHead(dm);
+    const ok=!!dormerOK(dm),other=placeDormerCandidate(target);
+    const blocked=!dormerOK(other);DORS().pop();
+    return [ok,dm.x*${sign}>4,dm.y,blocked]
+   })()`)
+   assert.deepEqual(result,[true,true,3,true])
+  }
   assert.deepEqual(errors,[])
   console.log('Dormer placement, head height, masonry windows, brick wall types, eaves, part edits, undo and save passed')
  }finally{await browser.close()}

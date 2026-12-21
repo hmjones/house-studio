@@ -6729,7 +6729,7 @@ function duplicateDormer(source){
 function dormerTarget(hit,x,y){
  const target={roof:hit.r.id,x:Math.round(x*2)/2,y:Math.round(y*2)/2};
  const src=PASTE?.type==='dormer'&&PASTE.source;
- if(!src)return target;
+ if(!src)return {...target,face:roofFaceSide(hit.f)};
  const {a,b}=hit.pl,axis=Math.abs(a)>Math.abs(b)?'x':'y';
  if(src.wall){
   const d=axis==='x'?{x:-Math.sign(a),y:0}:{x:0,y:-Math.sign(b)};
@@ -6739,8 +6739,27 @@ function dormerTarget(hit,x,y){
  }
  return target
 }
-function placeDormerCandidate({roof,x,y}){
- if(PASTE?.type!=='dormer')return addDormer({roof,x,y});
+function placeDormerCandidate({roof,x,y,face}){
+ if(PASTE?.type!=='dormer'){
+  const dm=addDormer({roof,x,y});
+  // A click high on a short run can put the dormer's ridge beyond the
+  // crest. Slide only along this slope, never sideways or across a valley.
+  if(face)withPlanRoofs(()=>{
+   const axis=face[0],start=dm[axis],down=face[1]==='0'?-1:1;
+   const sameSide=()=>{const hit=roofFaceAt(dm.x,dm.y);return hit?.r.id===roof&&roofFaceSide(hit.f)===face};
+   if(sameSide()&&dormerGeo(dm))return;
+   const directions=[down,-down];
+   for(let step=.5;step<=30&&directions.length;step+=.5){
+    for(const dir of [...directions]){
+     dm[axis]=start+step*dir;
+     if(!sameSide()){directions.splice(directions.indexOf(dir),1);continue}
+     if(dormerOK(dm))return
+    }
+   }
+   dm[axis]=start
+  });
+  return dm
+ }
  const dm={...JSON.parse(JSON.stringify(PASTE.source)),id:uid('m'),roof,x,y};
  DORS().push(dm);return dm
 }
@@ -18716,7 +18735,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    }finally{bindLevel(previous)}
   }
   if(tool==='dormer'){let nd=null;if(tg&&tg.kind==='roof'){const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(hf&&Math.hypot(hf.pl.a,hf.pl.b)>=.15)nd=dormerTarget(hf,h.point.x,h.point.z)}
-   if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
+   if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y,nd.face])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y,DG.face])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
   if(tool==='select'&&tg&&groupHas(tg))cur='move';
