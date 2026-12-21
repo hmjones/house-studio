@@ -65,6 +65,25 @@ const {chromium}=require('playwright')
   assert.equal(await run('M.rooms[0].name'),'Gallery')
   await run("M.rooms=[];M.openings[1].type='window';changed();runAct('detect')")
   assert.equal(await run("M.rooms[0].name"),'Room 1')
+  // Upper room bounded by a generated gable and a gap between knee
+  // walls at a dormer. Neither should require a room separator.
+  await load()
+  await run(`M.wallH=10;addRoom(-12,-14,24,28,'Garage');
+   {const r=Object.assign(addRoofRect(-12,-14,12,14,'gable'),{onLv:0,ridge:'y',pitch:12,th:.75});
+    addDormer({roof:r.id,x:-11,y:0,type:'shed',pitch:3,h:5,curb:.5,dw:6})}
+   changed();addLevel();switchLevel(1);M.wallH=8;M.walls=[];
+   {const dm=DORS()[0],g=dormerGeo(dm),y=gablePlanPieces().find(pc=>pc.w.a.y>10).w.a.y;
+    const edge=(g.W-dormerT(dm).tS)/2;
+    for(const [x1,y1,x2,y2] of [[-7,-10,7,-10],[7,-10,7,y],[-7,-10,-7,-edge],[-7,edge,-7,y]]){
+     addWallSeg({x:x1,y:y1},{x:x2,y:y2},.375,'wt-int4')
+    }}
+   changed();fit();roomClick({x:-9,y:0})`)
+  assert.deepEqual(await run('[M.rooms.length,M.walls.length,SEPS().length,M.rooms[0]?.w]'),[1,4,0,14])
+  assert.ok(await run('dormerAreas()[M.rooms[0].id]>0'))
+  await run("undo();setDrawingOption(planKey(),'cutHeight',7);runAct('detect')")
+  assert.deepEqual(await run('[M.rooms.length,M.walls.length,SEPS().length]'),[1,4,0])
+  assert.equal(await run("detectRooms({x:0,y:0})"),'has')
+  assert.equal(await run("M.rooms=[];M.walls.pop();changed();detectRooms({x:0,y:0})"),null)
   assert.deepEqual(errors,[])
   console.log('Room detection, label settings, overrides and repeated detection passed')
  }finally{await browser.close()}

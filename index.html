@@ -923,6 +923,43 @@ function addWallSeg(a,b,t,type){
    the open cells around the click are flooded, and if the flood never leaks outside the walls the space is turned into rectangles
    whose sides sit on the wall centerlines (rooms here are rectangles; an L-shaped space becomes two rooms side by side) ── */
 function SEPS(){return M.seps||(M.seps=[])}
+// Generated gable ends close upper rooms just like drawn walls. A dormer
+// alcove already contributes its own floor area, so trace its mouth only
+// where the two knee walls actually meet the opposite cheeks.
+function roomBoundaries(seed){
+ const walls=[...M.walls,...SEPS().map(q=>({a:q.a,b:q.b,t:.1}))];
+ if(!curLv||!M.roofs.length||!walls.length)return walls;
+ return withPlanRoofs(()=>{
+  // Room topology must not change with the view's cut height or visibility.
+  for(const pc of gablePlanPieces(4))walls.push(pc.w);
+  for(const dm of DORS()){
+   const g=dormerGeo(dm);
+   if(!g||dormerLevel(g)!==curLv||!cutsDormer(g))continue;
+   const back=dormerBackQs(dm,g,M.walls)[0];
+   if(!back||back.s.size!==2)continue;
+   const half=g.W/2-dormerT(dm).tS/2;
+   const ends=back.iv.flat();
+   const near=t=>ends.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a);
+   const at=t=>{const [x,y]=g.toW(near(t),back.q,0);return {x,y}};
+   walls.push({a:at(-half),b:at(half),t:back.w.t});
+   // A click in the alcove belongs to the room just inside its opening.
+   if(seed){
+    const x=seed.x-dm.x,y=seed.y-dm.y,q=-x*g.d.x-y*g.d.y;
+    const {tS,tF}=dormerT(dm);
+    if(q>=tF&&q<=back.q&&Math.abs(x*g.u.x+y*g.u.y)<g.W/2-tS){
+     const [px,py]=g.toW(0,back.q+back.w.t/2+.4,0);
+     seed.x=px;seed.y=py
+    }
+   }
+  }
+  return walls
+ })
+}
+function roomGrid(boundaries=roomBoundaries()){
+ const grid=wallGrid(boundaries);
+ if(grid)grid.boundaries=boundaries;
+ return grid
+}
 function wallGrid(wsIn){const ws=wsIn||[...M.walls,...SEPS().map(q=>({a:q.a,b:q.b,t:.1}))];if(!ws.length)return null;const R=.25;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const w of ws)for(const q of[w.a,w.b]){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x);y1=Math.max(y1,q.y)}
  x0-=2;y0-=2;x1+=2;y1+=2;const nx=Math.ceil((x1-x0)/R),ny=Math.ceil((y1-y0)/R);if(nx*ny>4e6)return null;const B=new Uint8Array(nx*ny);
  for(const w of ws){const r2=w.t/2+R*.75,ax=w.a.x,ay=w.a.y,dx=w.b.x-ax,dy=w.b.y-ay,L2=dx*dx+dy*dy||1e-9;const i0=Math.max(0,Math.floor((Math.min(w.a.x,w.b.x)-r2-x0)/R)),i1=Math.min(nx-1,Math.ceil((Math.max(w.a.x,w.b.x)+r2-x0)/R)),j0=Math.max(0,Math.floor((Math.min(w.a.y,w.b.y)-r2-y0)/R)),j1=Math.min(ny-1,Math.ceil((Math.max(w.a.y,w.b.y)+r2-y0)/R));
@@ -947,8 +984,8 @@ function cellsToRects(G,cells,keepRoomEdges=false){const{R,x0,y0,nx}=G,on=new Se
  }
  /* the grid leaves thin slivers along wall ends and corners: fold away anything under a foot across */
  return rects.filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1)}
-function snapRectToWalls(r){const o={...r},tol=w=>w.t/2+.75;
- const ed=(k,v,lo,hi,vert)=>{let best=null,bd=1e9,overlaps=false;for(const w of[...M.walls,...SEPS().map(q=>({a:q.a,b:q.b,t:0}))]){const wv=Math.abs(w.a.x-w.b.x)<EPS,wh=Math.abs(w.a.y-w.b.y)<EPS;if(vert?!wv:!wh)continue;const c=vert?w.a.x:w.a.y,d=Math.abs(c-v);if(d>tol(w))continue;
+function snapRectToWalls(r,boundaries){const o={...r},tol=w=>w.t/2+.75;
+ const ed=(k,v,lo,hi,vert)=>{let best=null,bd=1e9,overlaps=false;for(const w of boundaries){const wv=Math.abs(w.a.x-w.b.x)<EPS,wh=Math.abs(w.a.y-w.b.y)<EPS;if(vert?!wv:!wh)continue;const c=vert?w.a.x:w.a.y,d=Math.abs(c-v);if(d>tol(w))continue;
    const a=Math.min(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x),b=Math.max(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x);
    if(b+w.t<lo-.5||a-w.t>hi+.5)continue;
    // A nearby wall ending around the corner is only a fallback. Prefer
@@ -957,7 +994,7 @@ function snapRectToWalls(r){const o={...r},tol=w=>w.t/2+.75;
    if(overlaps&&!spans||spans===overlaps&&d>=bd)continue;
    overlaps=spans;bd=d;best=c}return best==null?Math.round(v*4)/4:best};
  o.x0=ed('x0',r.x0,r.y0,r.y1,true);o.x1=ed('x1',r.x1,r.y0,r.y1,true);o.y0=ed('y0',r.y0,r.x0,r.x1,false);o.y1=ed('y1',r.y1,r.x0,r.x1,false);return o}
-function roomsForCells(G,cells){let rs=cellsToRects(G,cells,true).map(snapRectToWalls).filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1);
+function roomsForCells(G,cells){let rs=cellsToRects(G,cells,true).map(r=>snapRectToWalls(r,G.boundaries)).filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1);
  /* a space that is really one rectangle with a jog in the grid comes out as one */
  rs.sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));const keep=[];for(const r of rs){if(keep.some(k=>r.x0>=k.x0-.05&&r.x1<=k.x1+.05&&r.y0>=k.y0-.05&&r.y1<=k.y1+.05))continue;keep.push(r)}return keep}
 function roomShape(rs){
@@ -1017,8 +1054,12 @@ function repairSlabFits(){
   if(missing.length)refitRooms(missing)
  }finally{if(swap)exitLevel(swap)}
 }
-function refitRooms(repair=null){const sig=JSON.stringify([curLv,M.walls.map(w=>[w.a.x,w.a.y,w.b.x,w.b.y,w.t]),SEPS().map(q=>[q.a.x,q.a.y,q.b.x,q.b.y])]);if(!repair){if(sig===RFSIG)return;RFSIG=sig}
- const rooms=repair||M.rooms.filter(r=>!r.porch);if(!rooms.length||!M.walls.length)return;const G=wallGrid();if(!G)return;let clash=null;
+function refitRooms(repair=null){
+ const rooms=repair||M.rooms.filter(r=>!r.porch);if(!rooms.length||!M.walls.length)return;
+ const boundaries=roomBoundaries();
+ const sig=JSON.stringify([curLv,boundaries.map(w=>[w.a.x,w.a.y,w.b.x,w.b.y,w.t])]);
+ if(!repair){if(sig===RFSIG)return;RFSIG=sig}
+ const G=roomGrid(boundaries);if(!G)return;let clash=null;
  const cellOf=q=>{const i=Math.floor((q.x-G.x0)/G.R),j=Math.floor((q.y-G.y0)/G.R);return i<0||j<0||i>=G.nx||j>=G.ny?-1:i+j*G.nx};
  const ar=q=>(q.x1-q.x0)*(q.y1-q.y0),ov=(a,b)=>{const ox=Math.min(a.x1,b.x+b.w)-Math.max(a.x0,b.x),oy=Math.min(a.y1,b.y+b.h)-Math.max(a.y0,b.y);return ox>0&&oy>0?ox*oy:0};
  for(const r of rooms.sort((a,b)=>rmArea(b)-rmArea(a))){if(!r.seed&&RFCHK.has(r))continue;RFCHK.add(r);
@@ -1043,7 +1084,7 @@ const NETA=()=>(M.areaMode||'net')==='net';
 function rmAreaM(r){return NETA()&&!r.porch?netRects(r).reduce((t,q)=>t+q.w*q.h,0):rmArea(r)}
 function rmSize(r){if(!NETA()||r.porch)return{w:r.w,h:r.h};const q=netRects(r)[0];return{w:q.w,h:q.h}}
 /* every closed-off space with no room in it yet (seed null), or just the one around a point */
-function detectRooms(seed){const G=wallGrid();if(!G)return[];const seen=new Uint8Array(G.nx*G.ny),made=[];
+function detectRooms(seed,boundaries){const G=roomGrid(boundaries);if(!G)return[];const seen=new Uint8Array(G.nx*G.ny),made=[];
  const one=(i,j)=>{const f=floodCells(G,i,j,seen),rs=roomCells(G,f);if(!rs.length)return null;
   /* a space that already has a room over most of it is left alone */const area=rs.reduce((t,r)=>t+(r.x1-r.x0)*(r.y1-r.y0),0);let cov=0;for(const r of rs)for(const q of M.rooms.flatMap(x=>x.porch?[]:RRECTS(x))){const ox=Math.min(r.x1,q.x+q.w)-Math.max(r.x0,q.x),oy=Math.min(r.y1,q.y+q.h)-Math.max(r.y0,q.y);if(ox>0&&oy>0)cov+=ox*oy}if(cov>area*.5)return 'has';return rs};
  if(seed){const i=Math.floor((seed.x-G.x0)/G.R),j=Math.floor((seed.y-G.y0)/G.R);if(i<0||j<0||i>=G.nx||j>=G.ny||G.B[i+j*G.nx])return null;return one(i,j)}
@@ -1052,9 +1093,12 @@ function detectRooms(seed){const G=wallGrid();if(!G)return[];const seen=new Uint
 function sepLine(a,b,prev){let A={x:a.x,y:a.y},B={x:b.x,y:b.y};const dx=B.x-A.x,dy=B.y-A.y;if(Math.abs(dy)<Math.abs(dx)*.2)B.y=A.y;else if(Math.abs(dx)<Math.abs(dy)*.2)B.x=A.x;const L=Math.hypot(B.x-A.x,B.y-A.y);if(L<1)return null;
  const ux=(B.x-A.x)/L,uy=(B.y-A.y)/L,reach=(P,sg)=>{if(wallAt(P,.05+((wallAt(P,2)||{}).w||{t:0}).t/2))return P;for(let d=.05;d<=2;d+=.05){const Q={x:P.x+ux*sg*d,y:P.y+uy*sg*d},h=wallAt(Q,2);if(h&&Math.hypot(h.w.a.x+dir(h.w).x*h.s-Q.x,h.w.a.y+dir(h.w).y*h.s-Q.y)<=h.w.t/2)return{x:Math.round(Q.x*96)/96,y:Math.round(Q.y*96)/96}}return P};
  A=reach(A,-1);B=reach(B,1);return prev?{a:A,b:B}:{id:uid('sp'),a:A,b:B}}
-function roomClick(p){const ex=roomAtPt(p);if(ex){sel={kind:'room',id:ex.id};changedSel();toast(`That is already ${ex.name}`);return draw()}
+function roomClick(p){
+ p={...p};
+ const boundaries=roomBoundaries(p);
+ const ex=roomAtPt(p);if(ex){sel={kind:'room',id:ex.id};changedSel();toast(`That is already ${ex.name}`);return draw()}
  if(!M.walls.length){toast('Draw walls around a space first, then click inside it');return draw()}
- const rs=detectRooms(p);if(rs==null||rs==='has'){toast(rs==='has'?'That space already has a room':'Those walls do not close off a space there. Close the gap with a wall, or drag a separation line across it');return draw()}
+ const rs=detectRooms(p,boundaries);if(rs==null||rs==='has'){toast(rs==='has'?'That space already has a room':'Those walls do not close off a space there. Close the gap with a wall, or drag a separation line across it');return draw()}
  const b=snapshot(),made=makeRooms(rs);made[0].seed={x:p.x,y:p.y};made[0].fit=fitSig(rs);sel={kind:'room',id:made[0].id};commit(b)}
 /* ── split wall: one click breaks a wall in two at that point; openings and lights stay where they are, on whichever piece they sit ── */
 let splitHover=null;
@@ -7258,8 +7302,8 @@ function gableWindowAt(w,station,z){
  return {li:owner,win:o}
 }
 // Cut the generated gable at the same 4' plane as the dormer walls.
-function gablePlanPieces(){
- const pieces=[],cut=planCut();
+function gablePlanPieces(cut=planCut()){
+ const pieces=[];
  const ids=new Set(M.openings.filter(o=>o.wallId?.startsWith('gable:')).map(o=>o.wallId));
  // A roof end can cut the floor above its bearing level, with or without
  // a window. Keep the lower-level overlay entirely independent of this cut.
