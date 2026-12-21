@@ -293,6 +293,20 @@ const {chromium}=require('playwright')
   assert.deepEqual(await run('withPlanRoofs(ceilingBreaks)'),breaks)
   await run("setDrawingOption(planKey(),'ceilingBreaks',false);draw()")
   assert.equal(await page.locator('[data-ceiling-breaks]').count(),0)
+  // The lower dormer ceiling has a separate break from the room ceiling.
+  const flat=await run(`(()=>{
+   const r=M.roofs[0],dm=addDormer({roof:r.id,x:-11,y:0,type:'shed',pitch:3,h:5,curb:.5,ceil:'flat'});
+   dm.ceil='flat';changed();
+   const g=dormerGeo(dm),c=dormerCeiling(dm,g);
+   const x=dm.x+c.cut,lines=withPlanRoofs(ceilingBreaks);
+   dm.ceil='roof';changed();
+   const sloped=withPlanRoofs(ceilingBreaks);
+   M.dormers=[];changed();
+   return {x,lines,sloped}
+  })()`)
+  const across=(lines,x)=>lines.some(([a,b])=>Math.abs(a.x-x)<.001&&Math.abs(b.x-x)<.001&&a.y*b.y<0)
+  assert.ok(flat.x< -x&&across(flat.lines,flat.x)&&across(flat.lines,-x),JSON.stringify(flat))
+  assert.ok(!across(flat.sloped,flat.x))
   assert.equal(await run("M.rooms[0].ceil='vault';withPlanRoofs(ceilingBreaks).length"),0)
   assert.equal(await run("switchLevel(0);withPlanRoofs(ceilingBreaks).length"),0)
   console.log('View settings, sheets, elevations, level deletion, attic preservation and undo passed')

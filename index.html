@@ -6835,6 +6835,10 @@ function dormerCeiling(dm,G){
  }
  return {flat,end,cut,top,host}
 }
+function dormerCeilingSides(dm,G,shortCheeks,TIN){
+ const half=G.W/2-dormerT(dm).tS;
+ return shortCheeks?[-half,half]:[-TIN[-1]+.004,TIN[1]-.004]
+}
 function dormerHoleFaces(r,faces,wallOnly,onCut){
  const parent=r.connection==='swept'&&roofFaces(r).B.extension?.swept?r.join:null;
  const ds=DORS().filter(d=>!d.__g&&(d.roof===r.id||(parent&&d.roof===parent&&!d.wall))&&(!wallOnly||d.wall));if(!ds.length)return faces;
@@ -8399,12 +8403,17 @@ function ceilingBreaks(){
   const faces=dormerHoleFaces(r,roofFaces(r).faces,false);
   for(const f of faces)if(!f.inner)slice(f,z+(r.th||.75));
   for(const dm of DORS()){
-   if(dm.roof!==r.id||dm.type!=='shed')continue;
-   const G=dormerGeo(dm);if(!G)continue;
+   if(dm.roof!==r.id)continue;
+   const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv)continue;
    const c=dormerCeiling(dm,G),{tF}=dormerT(dm);
-   if(c.flat||c.top(tF)>=z||c.top(c.cut)<=z)continue;
-   const q=tF+(z-c.top(tF))/G.pd,{TIN}=dormerInside(dm,G);
-   add(G.toW(-TIN[-1],q,z),G.toW(TIN[1],q,z))
+   // A flat dormer ends at its own ceiling height. A short stretch of
+   // sloped ceiling may remain before the room reaches full height.
+   if(c.cut<=tF+.01||c.top(tF)<=lvZ(curLv))continue;
+   if(!c.flat&&(dm.type!=='shed'||c.top(tF)>=z||c.top(c.cut)<=z))continue;
+   const q=c.flat?c.cut:tF+(z-c.top(tF))/G.pd;
+   const short=G.wall||Math.min(RPL(r),G.hP-G.th)>lvZ(curLv)+4;
+   const [left,right]=dormerCeilingSides(dm,G,short,dormerInside(dm,G).TIN);
+   add(G.toW(left,q,c.top(q)),G.toW(right,q,c.top(q)))
   }
  }
  for(const {k,v,spans} of runs.values()){
@@ -15356,7 +15365,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // shed, differing roof thicknesses can leave a small vertical return.
   if(!elev&&(ceiling.flat||dm.type==='shed')){
    const {cut,top,host}=ceiling;
-   const left=CHS?-W/2+tS:-TIN[-1]+.004,right=CHS?W/2-tS:TIN[1]-.004;
+   const [left,right]=dormerCeilingSides(dm,G3,CHS,TIN);
    if(cut>tF+.01){
     TAG={kind:'dormer',id:dm.id,dm:dm.id};
     const T=[],U=[];
