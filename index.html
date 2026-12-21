@@ -13606,7 +13606,7 @@ function settleColor(){
  const redraw=!!R3.fullRatio;
  colorFrame(false);
  if(!liveColor())return;
- if(redraw)R3.renderer.render(R3.scene,R3.persp);
+ if(R3.daylight?.refine(BUILDN)||redraw)R3.renderer.render(R3.scene,R3.persp);
  colorContacts()
 }
 function colorLighting(on){
@@ -13620,6 +13620,14 @@ function colorLighting(on){
  sun.shadow.bias=on?-.00046:-.0006;
  sun.shadow.normalBias=on?.044:0;
  sun.shadow.radius=on?2.8:4
+ if(!on||exteriorLab||view3.cut||EVcap)return;
+ if(R3.daylight)R3.daylight.prepare(buildingBounds(),lastTop,BUILDN);
+ else if(!R3.daylightLoad){
+  R3.daylightLoad=import('./exterior.mjs').then(mod=>mod.editorDaylight(R3,colorSurface,surfaceNoise)).then(light=>{
+   R3.daylight=light;
+   if(liveColor()){colorLighting(true);render3()}
+  }).catch(err=>console.warn('Using basic lighting',err))
+ }
 }
 const MAT={};const mmatC=(elev,col='#cfcac1')=>MAT['mc'+col+(elev?1:0)]||(MAT['mc'+col+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.9}));
 function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return MAT[k];const S=c=>elev?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:c,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
@@ -15781,7 +15789,7 @@ function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandl
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- const color=liveColor();colorFrame(color&&camOnly===true);
+ const color=liveColor();R3.daylight?.enable(color&&!solo);colorFrame(color&&camOnly===true);
  try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color)R3.refine=setTimeout(settleColor,190)}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}

@@ -12,6 +12,7 @@ const {chromium}=require('playwright')
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
+   if(path==='/exterior.mjs')return route.fulfill({path:'.'+path,contentType:'text/javascript'})
    if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
    return route.abort()
   })
@@ -26,11 +27,13 @@ const {chromium}=require('playwright')
   await page.waitForTimeout(350)
   const colors=await run("JSON.stringify(WTS().map(t=>t.finish))")
   await page.locator('#lookbtn').click()
+  await page.waitForFunction(()=>window.check('!!R3.daylight'))
   await settled()
   assert.equal(await run("liveColor()&&R3.ground.visible&&R3.m===mats(false)&&R3.m!==mats(true)"),true)
-  assert.equal(await run("R3.m.roof.customProgramCacheKey()"),'house-cedar')
+  assert.equal(await run("R3.scene.background.isColor&&R3.scene.background.equals(new THREE.Color(BG3D()))&&R3.sun.intensity>5&&!R3.daylight.refine(BUILDN)"),true)
+  assert.match(await run("R3.m.roof.customProgramCacheKey()"),/^house-cedar-garden/)
   assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-glazing')
-  assert.equal(await run("R3.m.entry.customProgramCacheKey()"),'house-oak')
+  assert.match(await run("R3.m.entry.customProgramCacheKey()"),/^house-oak-garden/)
   assert.equal(await run("JSON.stringify(WTS().map(t=>t.finish))"),colors)
   // Cursor and grip feedback live outside the WebGL canvas. They must never
   // discard the settled lighting or restart its timer, even on entry and exit.
