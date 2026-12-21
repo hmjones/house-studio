@@ -2239,8 +2239,13 @@ function doubleBrickType(size){
  t.layers.push(...t.layers.slice(0,-1).reverse().map(l=>({...l})));
  return t
 }
+const lapSidingType=size=>({
+ id:size===4?'wt-lap4':'wt-lap',name:`Exterior · 2x${size} · Lap siding`,fn:'ext',finish:{kind:'lap',color:'#f3f1ec',exp:5},
+ layers:[{fn:'finish',mat:'Fiber cement lap siding',t:.625},{fn:'membrane',mat:'Weather barrier',t:0},
+  {fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:`2x${size} wood studs @ 16"`,t:size-.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]
+});
 const DEFAULT_WT=()=>[
- {id:'wt-lap',name:'Exterior · 2x6 · Lap siding',fn:'ext',finish:{kind:'lap',color:'#f3f1ec',exp:5},layers:[{fn:'finish',mat:'Fiber cement lap siding',t:.625},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
+ lapSidingType(6),lapSidingType(4),
  {id:'wt-bb',name:'Exterior · 2x6 · Board and batten',fn:'ext',finish:{kind:'bb',color:'#f3f1ec',exp:16},layers:[{fn:'finish',mat:'Board and batten',t:1.25},{fn:'air',mat:'Rain screen furring',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  {id:'wt-shingle',name:'Exterior · 2x6 · Cedar shingle',fn:'ext',finish:{kind:'shingle',color:'#b89a7a',exp:5},layers:[{fn:'finish',mat:'Cedar shingles',t:.75},{fn:'membrane',mat:'Weather barrier',t:0},{fn:'sheathing',mat:'OSB sheathing',t:.5},{fn:'structure',mat:'2x6 wood studs @ 16"',t:5.5},{fn:'gypsum',mat:'Gypsum board',t:.5}]},
  brickVeneerType(6),brickVeneerType(4),doubleBrickType(6),doubleBrickType(4),
@@ -2265,6 +2270,13 @@ function WTS(){
    if(!types.some(v=>v.id===t.id))types.push(t)
   }
   M.wallTypeVersion=2
+ }
+ if(M.wallTypeVersion<3){
+  if(!types.some(t=>t.id==='wt-lap4')){
+   const i=types.findIndex(t=>t.id==='wt-lap');
+   types.splice(i<0?types.length:i+1,0,lapSidingType(4))
+  }
+  M.wallTypeVersion=3
  }
  return types
 }
@@ -6567,8 +6579,8 @@ function lites0(o){const{sw,sh}=liteSash(o),W=Math.max(.2,sw),H=Math.max(.2,sh);
    Cheeks run back up the slope until the top plate meets the main roof. The dormer roof
    (shed, gable or hip) is built as planes and trimmed where it dips under the main roof. */
 const DORS=()=>M.dormers||(M.dormers=[]);
-/* a dormer's walls have wall types like any wall: the front wall (fwt) and the two side walls (swt). Until one is picked they read as the
-   house's own siding at a 4" thickness, which is what dormers were sized by before */
+// New dormers store their side type explicitly. Older dormers without
+// a side type keep the original 2x6 depth and window clearances.
 const houseExtType=()=>{const w=M.walls.find(x=>{const t=WT(x.type);return t&&t.fn==='ext'});return WT(w&&w.type)||WT('wt-lap')};
 /* A flush dormer meets the wall directly below its face. */
 const DORMER_HOST=new WeakMap();
@@ -6738,7 +6750,7 @@ function setTheme(dark,save){document.documentElement.classList.toggle('dark',!!
  if(save)try{localStorage.setItem('hs-theme',dark?'dark':'light')}catch(e){}
  try{if(typeof R3!=='undefined'&&R3&&R3.scene&&!(typeof elev!=='undefined'&&elev)){R3.scene.background=new THREE.Color(BG3D());R3.ground&&R3.ground.material.color.set(GND3D());if(typeof inkApply==='function')inkApply();render3()}}catch(e){}}
 {const b=document.getElementById('themebtn');if(b){b.onclick=()=>setTheme(!isDark(),true);setTheme(isDark(),false)}}
-function addDormer(o){const host=o.roof&&M.roofs.find(r=>r.id===o.roof);/* exposed tails match the roof it sits on */const dm={id:uid('m'),type:'gable',pitch:12,w:3,h:4,style:'casement',...(host&&host.tails&&host.tails!=='none'?{tails:host.tails}:{}),...o};DORS().push(dm);return dm}
+function addDormer(o){const host=o.roof&&M.roofs.find(r=>r.id===o.roof);/* exposed tails match the roof it sits on */const dm={id:uid('m'),type:'gable',pitch:12,w:3,h:4,style:'casement',swt:WT('wt-lap4')?.id||'wt-lap',...(host&&host.tails&&host.tails!=='none'?{tails:host.tails}:{}),...o};DORS().push(dm);return dm}
 function selectedDormer(tag){
  return tag&&(tag.kind==='dgroup'||isDormerPart(tag))?DM(tag.dm||tag.id.split(':')[0]):null
 }

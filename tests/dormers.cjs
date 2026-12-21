@@ -246,6 +246,17 @@ const {chromium}=require('playwright')
   await run('PID=newPID();saveNow();openProject(PID)')
   await garageWindow(7)
 
+  // Saved libraries gain the thinner assembly without resizing old cheeks.
+  assert.deepEqual(await run(`(()=>{
+   const dm=DORS()[0],legacy={...dm};delete legacy.swt;
+   M.wallTypes=WTS().filter(t=>t.id!=='wt-lap4');M.wallTypeVersion=2;
+   const t=WT('wt-lap4'),d=dormerT(dm);
+   return [d.fty.id,d.sty.id,d.tS*12,t.layers.find(l=>l.fn==='structure').t,
+    dormerT(legacy).tS*12,dormerT({...dm,swt:'wt-brick'}).sty.id,
+    t.finish!==WT('wt-lap').finish,WTS().filter(v=>v.id===t.id).length]
+  })()`),['wt-lap','wt-lap4',5.125,3.5,7.125,'wt-brick',true,1])
+  await select();await part('Left wall')
+  assert.equal(await page.inputValue('#dwt'),'wt-lap4')
   // New and previously saved libraries get independent 2x4 and 2x6 veneer
   // types. Do not reset an edited type or re-add a type deleted by the user.
   assert.deepEqual(await run(`[wtThick(WT('wt-brick4'))*12,veneerIn(WT('wt-brick4')),
