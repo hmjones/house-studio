@@ -793,6 +793,23 @@ const {chromium}=require('playwright')
   assert.equal(await run('M.roofs[0].floorPlates'),undefined)
   assert.equal(await run('Math.round(M.roofs[0].plateHeights.y1*12)'),134)
   await run("sel={kind:'roof',id:M.roofs[0].id};changedSel();renderInsp()")
+  const field=page.locator('#bearingOffset')
+  assert.equal(await field.getAttribute('placeholder'),'0″ / 14″')
+  await run("setPlateHeight(M.roofs[0],'y0',134/12);changed();renderInsp()")
+  assert.equal(await field.inputValue(),'14')
+  await run(`addLevel();for(const s of ['y0','y1'])setFloorPlate(M.roofs[0],s,{level:1,inches:1.5});
+   stashActive();M=JSON.parse(snapshot());sel={kind:'roof',id:M.roofs[0].id};changed();renderInsp()`)
+  assert.equal(await field.inputValue(),'14')
+  assert.deepEqual(await bearings(),[132.5,134,134])
+  assert.ok(await page.locator('#bearingNote').evaluate(el=>{
+   const next=el.nextElementSibling
+   return next.getBoundingClientRect().top-el.getBoundingClientRect().bottom>=12
+  }),'bearing note needs space before the next control')
+  await setOffset(16)
+  assert.deepEqual(await bearings(),[132.5,136,136])
+  await run('undo()')
+  assert.equal(await run('M.roofs[0].floorPlates.y0.level'),1)
+  assert.deepEqual(await bearings(),[132.5,134,134])
   assert.deepEqual(errors,[])
   console.log('3D gable windows and vents, roof clearance, split wall finishes, masonry alignment, normals and independent plates passed')
  }finally{await browser.close()}

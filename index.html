@@ -403,6 +403,7 @@ html:not(.dark) .seg,html:not(.dark) .vmode{background:var(--soft)}
 .insp .seg{padding:2px;gap:1px;flex-wrap:wrap;border-radius:14px}
 .insp .seg button{height:24px;padding:0 8px;font-size:11.5px}
 .insp .note{font-size:11.5px;line-height:1.45;margin-top:6px}
+.insp .note.bearing-note{margin:8px 0 16px}
 .insp .acts{margin-top:8px;gap:6px}.insp .acts .btn{height:28px;padding:0 11px;font-size:12px}.insp .acts .btn.btn-sm{height:24px;padding:0 10px;font-size:11.5px;font-weight:450}
 .insp .stats{margin:2px 0 10px}.insp .stats div{padding:6px 0}.insp .stats b{font-size:13px}.insp .stats span{font-size:12px}
 @media(max-width:720px){.ribbonbar{padding:2px 6px}.ribbonbar .dock .tool{min-width:50px;height:44px}}
@@ -8628,23 +8629,39 @@ function roofEdgesHTML(r,B){B=B||roofBase(r);const nm={y0:'Back',y1:'Front',x0:'
   const isEnd=es.includes(k),opts=r.type==='shed'?[['open',k===(r.high||'y0')?'High side':'Open'],['wall','Against wall']]:isEnd?(sw?[['gable','Gable'],['wall','Against wall']]:[['hip','Hip'],['gable','Gable'],['wall','Against wall']]):[['eave','Eave'],['wall','Against wall']],
    v=isW?'wall':r.type==='shed'?'open':isEnd?endStyle(r,k):'eave';h+=`<div class="f"><label>${nm[k]}</label>${segHTML('rend-'+k,opts,v)}</div>`}
  return h+`<p class="note">Against wall: the roof runs straight into that wall with no slope, overhang or trim on that edge. New roofs set this on their own where an edge meets a taller wall. Drag the blue handles on the plan to move any edge; they snap to wall faces.</p>`}
+// Older projects store absolute plate heights or links to the floor above.
+// Measure those against the same wall datum a new offset would use.
+function bearingSettings(r,B){
+ const sides=r.type==='shed'?[oppositeRoofSide(r.high||'y0')]:crossSides(B);
+ const saved=splitPlateGable(r)&&sides.some(s=>r.plateHeights?.[s]!=null||floorPlateZ(r,s)!=null);
+ const wall=saved?{...r,floorPlates:null,plateHeights:null}:r;
+ const base=roofPlateBase(r)-lvZ(r.onLv||0);
+ const plates=sides.map(s=>base+plateOff(wall,s));
+ const heights=sides.map(s=>base+plateOff(r,s)+(r.bearingOffsetIn||0)/12);
+ const offsets=heights.map((z,i)=>+((z-plates[i])*12).toFixed(6));
+ return {sides,saved,plates,heights,offsets}
+}
 function roofBearingHTML(r){
  if(r.porchOf||!['gable','hip','shed'].includes(r.type))return '';
- const sides=r.type==='shed'?[oppositeRoofSide(r.high||'y0')]:crossSides(roofBase(r));
- const heights=[...new Set(sides.map(s=>fmt(RPL(r)+plateOff(r,s)-lvZ(r.onLv||0))))];
- const linked=sides.some(s=>floorPlateZ(r,s)!=null);
- return `<div class="f"><label for="bearingOffset">Bearing offset</label><input type="number" step="any" id="bearingOffset" value="${r.bearingOffsetIn??0}"></div>
-  <div class="note">${linked?'Inches from the linked bearing.': 'Inches above the wall plate, including any added floor and plate.'} Bearing height ${esc(heights.join(' / '))}</div>`
+ const {saved,heights,offsets}=bearingSettings(r,roofBase(r));
+ const mixed=offsets.some(v=>v!==offsets[0]);
+ const hint=mixed?'Entering a value sets both slopes.':saved?'Editing replaces the saved plate settings.':'';
+ const height=[...new Set(heights.map(z=>fmt(z)))].join(' / ');
+ return `<div class="f"><label for="bearingOffset">Bearing offset</label><input type="number" step="any" id="bearingOffset" aria-describedby="bearingNote" value="${mixed?'':offsets[0]}" placeholder="${offsets.join('″ / ')}″"></div>
+  <div id="bearingNote" class="note bearing-note">Inches above plate · Bearing ${esc(height)}${hint?'<br>'+hint:''}</div>`
 }
 function bindRoofBearing(r,B){
  const field=$('#bearingOffset');if(!field)return;
  field.onchange=()=>{
   const v=field.valueAsNumber;
-  const sides=r.type==='shed'?[oppositeRoofSide(r.high||'y0')]:crossSides(B);
-  if(!Number.isFinite(v)||sides.some(s=>roofPlateBase(r)+plateOff(r,s)+v/12<=lvZ(r.onLv||0))){
+  const {plates,saved,sides}=bearingSettings(r,B);
+  if(!Number.isFinite(v)||plates.some(z=>z+v/12<=0)){
    toast('Enter an offset that keeps the bearing above the floor');return renderInsp()
   }
   const b=snapshot();
+  if(saved)for(const s of sides){
+   setFloorPlate(r,s,null);setPlateHeight(r,s,null)
+  }
   if(v===0)delete r.bearingOffsetIn;else r.bearingOffsetIn=v;
   commit(b)
  }
