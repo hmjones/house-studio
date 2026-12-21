@@ -6721,7 +6721,7 @@ function selectedDormer(tag){
 }
 function duplicateDormer(source){
  if(!source)return;
- DG=null;setTool('dormer');
+ DG=null;clearDormerGhost();setTool('dormer');
  PASTE={type:'dormer',source:JSON.parse(JSON.stringify(source))};
  setHint();schedule3d()
 }
@@ -9626,7 +9626,7 @@ function setTool(t,refresh=true){
   if(!fdToolList(FDN().type).includes(k)){toast('Choose a floor plan to use this tool');return}
   t='fd-'+k
  }
- if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;schedule3d()}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','roof','pan','post','chim','stair','dim','text','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Draw rooms and roofs on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
+ if(t!=='cab')islandDraft=null;T3.cancelPorch?.();endAlignment();if(t==='fireplace'){fixKind='fireplace';t='bath'}if(t!=='roof'&&typeof RPICK!=='undefined'){RPICK.clear();RPH=null}if(typeof DG!=='undefined'&&DG&&t!=='dormer'){DG=null;clearDormerGhost();render3(true)}if(PASTE&&(PASTE.type!==t||t==='dormer'||t==='window'))PASTE=null;if(window.SV&&SV.kind==='elev'&&!['select','pan',...MKT,...ELEVT].includes(t))elevLeave();if(window.EV){EV.draft=null;EV.hover=null}if(fdnView&&!t.startsWith('fd-')&&!['select','pan','leader','cloud','dim'].includes(t)){fdnView=false;sel=null;requestAnimationFrame(()=>{renderLevels();renderInsp()})}T3.clearPreview?.();dormGhost=null;dimD=null;dimSnap=null;if(['lot','drive','room','roof','pan','post','chim','stair','dim','text','leader','cloud','section','ielev','furn'].includes(t)&&$('#app').classList.contains('m-3d')){setMode('plan');toast('Draw rooms and roofs on the plan')}const vis=document.querySelector('#ribbon .pane:not([hidden])');if(!(vis&&vis.querySelector(`.tool[data-tool="${t}"]`))){const tb=document.querySelector(`#ribbon .tool[data-tool="${t}"]`),pn=tb&&tb.closest('.pane');if(pn)showTab(pn.dataset.pane)}if(t==='dormer'){elevLeave();setMode('3d')}const was=tool;/* picking a tool lets go of what was selected, so the panel shows that tool's options */if(t!=='select'&&t!=='pan'&&sel){sel=null;requestAnimationFrame(()=>{renderInsp();schedule3d()})}tool=t;if(!sel&&refresh)requestAnimationFrame(renderInsp);fixGhost=null;drag=null;ghost=null;cabGhost=null;joinFrom=null;if((was==='cab'||was==='bath')!==(t==='cab'||t==='bath'))schedule3d();document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));fdRibbon();setHint();svg.style.cursor=t==='select'?'default':'crosshair';if(refresh)draw()}
 document.querySelector('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(b&&b.dataset.tool)setTool(b.dataset.tool)});
 
 /* ------------------------------------------------------------------ pointer */
@@ -13160,12 +13160,49 @@ function merge3d(){const G=R3.group;G.updateMatrixWorld(true);const inv=new THRE
  const m=R3.m;if(m)for(const k of['sel','selRoof','selGlass','linkRoof']){const q=m[k];if(q&&q.polygonOffsetFactor!==-2){q.polygonOffset=true;q.polygonOffsetFactor=-2;q.polygonOffsetUnits=-2;q.needsUpdate=true}}}
 let ROOFC=null,EVcap=0,BUILDN=0;/* while the dormer tool is over a roof, the dormer is built into the model for real, at that spot, and shown see-through in blue (grey where it will not fit) */
 let DG=null;const DGMAT={ok:new THREE.MeshBasicMaterial({color:'#2f55d4',transparent:true,opacity:.45,depthWrite:false}),no:new THREE.MeshBasicMaterial({color:'#8f9298',transparent:true,opacity:.4,depthWrite:false})};
-let DGH=null;
-function dgPaint(){if(!DGH||!R3)return;const{id,mat}=DGH;R3.group.traverse(o=>{const t=o.userData&&o.userData.tag;if(!t||(t.id!==id&&t.dm!==id&&String(t.id).split(':')[0]!==id))return;if(o.isMesh){o.material=mat;o.userData.base=mat;o.castShadow=false;o.raycast=()=>{}}else if(o.isLineSegments)o.visible=false})}
-function build3d(){if(!(DG&&tool==='dormer'&&R3&&view3.mode==='3d'))return build3dMain();const dm=placeDormerCandidate(DG);dm.__g=1;let ok=false;try{if(!PASTE)dormerToHead(dm);ok=dormerOK(dm)}catch(e){}DG.ok=!!ok;
- DGH={id:dm.id,mat:ok?DGMAT.ok:DGMAT.no};try{build3dMain();dgPaint()}finally{M.dormers=DORS().filter(x=>x!==dm);DGH=null}
- render3()}
-function build3dMain(){BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){dgPaint();merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
+// Only the candidate changes on hover. Keep it outside the pickable house
+// and reuse the same geometry builder as a committed dormer.
+let dormerGhost=null,dormerRAF=0;
+function clearDormerGhost(){
+ cancelAnimationFrame(dormerRAF);dormerRAF=0;
+ if(!dormerGhost)return;
+ dormerGhost.removeFromParent();
+ dormerGhost.traverse(o=>o.geometry?.dispose());
+ dormerGhost=null
+}
+function previewDormer(){
+ clearDormerGhost();
+ if(!R3||view3.mode!=='3d')return;
+ if(DG&&tool==='dormer'&&R3.makeDormer&&!view3.cut)withPlanRoofs(()=>{
+  const list=DORS(),size=list.length;
+  try{
+   const dm=placeDormerCandidate(DG);
+   if(!PASTE)dormerToHead(dm);
+   const valid=dormerOK(dm),geo=valid||dormerGeo(dm);
+   DG.ok=!!valid;
+   if(!geo)return;
+   const group=dormerGhost=new THREE.Group();
+   R3.makeDormer(dm,geo,group);
+   group.traverse(o=>{
+    if(o.isMesh){
+     o.material=valid?DGMAT.ok:DGMAT.no;
+     o.castShadow=o.receiveShadow=false;
+     o.raycast=()=>{}
+    }else if(o.isLineSegments)o.visible=false
+   });
+   R3.scene.add(group)
+  }finally{list.length=size}
+ });
+ render3(true)
+}
+function queueDormerPreview(){
+ if(!dormerRAF)dormerRAF=requestAnimationFrame(previewDormer)
+}
+function build3d(){
+ build3dMain();
+ if(DG&&tool==='dormer'&&view3.mode==='3d')previewDormer()
+}
+function build3dMain(){if(!EVcap)clearDormerGhost();BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
 function interiorCutaway(){
  return ['cab','bath','furn','ilight'].includes(tool)||['cab','cabgrp','fix','furn'].includes(sel?.kind)||interiorSelected()
 }
@@ -14925,7 +14962,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     }
     if(elev&&gt2&&gt2.fn==='ext'&&gt2.finish.kind!=='paint'&&gt2.finish.kind!=='stucco'){const peak=under(mid),hs=ghole.skip?[]:hatch2d(gt2.finish,Math.min(...qs),Math.max(...qs),H,peak,ghole.map(g=>g.run?g.run.cells.map(c=>[c[0],c[1],c[2],c[3]]):[g]).flat().concat(ventHatches.get(TAG.id)||[],windowHatches,wallHatches),q=>Math.max(H,under(q))),HP=joints;
      for(let i=0;i<hs.length;i+=2){const z=hs[i+1],o2=ev+sgn*.012;HP.push(...(e.ax==='x'?[o2,z,hs[i]]:[hs[i],z,o2]))}const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}TAG={kind:'roof',id:roofOwner(r),rid:r.id}}}
- for(const dm of (cutaway&&!elev?[]:DORS())){const G3=dormerGeo(dm);if(!G3)continue;TAG={kind:'dormer',id:dm.id,dm:dm.id};const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
+ const drawDormer=(dm,G3,preview=false)=>{TAG={kind:'dormer',id:dm.id,dm:dm.id};const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
   // exposed tails on a dormer work as on any roof: the slab stops at the dormer's walls, tails and barge rafters carry the deck past them
   const DT=dm.tails&&dm.tails!=='none'?(()=>{const A=toW(-W/2,0,0),B2=toW(W/2,0,0),Fd={...E},fk=d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0',lat=fk[0]==='x'?1:0;Fd[fk]=A[fk[0]==='x'?0:1];const bk=fk[0]+(fk[1]==='0'?'1':'0'),qb=Math.max(.5,(zt-.85-hP)/G3.m);/* the main roof's slope (m here is the material set) */Fd[bk]=toW(0,qb,0)[fk[0]==='x'?0:1];// tails and boards stop where they would dip into the main roof
    Fd[lat?'y0':'x0']=Math.min(A[lat],B2[lat]);Fd[lat?'y1':'x1']=Math.max(A[lat],B2[lat]);
@@ -14933,7 +14970,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const{V,L:LN,TE}=DT?tailSlab(DT.Bd,faces,DT.runs,DT.rakes,th*.7):slab(faces,th*.7,E);
   if(DT)tailMesh(buildTails(dm,DT.Bd,faces,DT.runs,DT.rakes,th*.7));
   if(V.length){roofSkin(V,faces,E,exDormer(dm).value,sweptHip(dm));GT.add(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
-  for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl});for(const p of f)top=Math.max(top,p[2])}ALLE.push(...TE);
+  if(!preview){for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl});for(const p of f)top=Math.max(top,p[2])}ALLE.push(...TE)}
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};
   const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),
    mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(exWallType(DTY.sty).finish,false),
@@ -15065,7 +15102,15 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   for(const sd of[-1,1]){const t=sd*W/2;seg(P3(t,-.005,hP),P3(t,-.005,ztw));for(let i=1;i<breaks.length;i++)seg(P3(t,breaks[i-1],hostZ(breaks[i-1])),P3(t,breaks[i],hostZ(breaks[i])))}
   if(dm.type!=='gable')seg(P3(-W/2,-.005,ztw),P3(W/2,-.005,ztw));// the wall's top edge is under the roof, not on top of it
   for(const[a,b]of[[[wa,z0w],[wb,z0w]],[[wb,z0w],[wb,z1w]],[[wb,z1w],[wa,z1w]],[[wa,z1w],[wa,z0w]]])seg(P3(a[0],-.005,a[1]),P3(b[0],-.005,b[1]));
-  lines(E3)}
+  if(!preview)lines(E3)};
+ if(!cutaway||elev)for(const dm of DORS()){
+  const geo=dormerGeo(dm);if(geo)drawDormer(dm,geo)
+ }
+ if(!elev&&!EVcap)R3.makeDormer=(dm,geo,group)=>{
+  const prev=GT,tag=TAG;
+  GT=group;
+  try{drawDormer(dm,geo,true)}finally{GT=prev;TAG=tag}
+ };
  TAG=null;
  {const inP=(f,x,y)=>{let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
   const topAt=(x,y)=>{let best=null;for(const F of ALLF)if(inP(F.f,x,y)){const h=F.pl.a*x+F.pl.b*y+F.pl.c;if(!best||h>best.h+1e-6)best={h,pl:F.pl}}return best};
@@ -18584,10 +18629,10 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    placeFixedOpening(pl?.[tool],pl?.li);return
   }
   if((tool==='door'||tool==='window'||tool==='opening')&&(tg.kind==='wall'||tg.kind==='opening'||tg.kind==='gable')&&T3.place){const pl=T3.place;guide.replaceChildren();if(pl.li!==curLv)editLevel(pl.li);const b=snapshot(),n0=M.openings.length;if(PASTE&&PASTE.type===tool){const{id,wallId,s:_s,...pp}=PASTE;addOpening(tool,pl.x,pl.y,pp.w,{...pp,...(pl.ex?{h:pl.ex.h,sill:pl.ex.sill}:{})})}else if(pl.ex)addOpening(tool,pl.x,pl.y,pl.ex.w,{h:pl.ex.h,sill:pl.ex.sill,...(tool==='opening'?passageExtra():{})});else addOpening(tool,pl.x,pl.y);const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(o){sel={kind:'opening',id:o.id};clampO(o)}const wasPaste=!!PASTE;PASTE=null;commit(b);if(wasPaste)toast(`Pasted · ${MOD}V again for another`);ghost.visible=false;R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
-  if(tool==='dormer'){if(tg.kind!=='roof'){toast('Click a sloped roof face');R3.consumed=true;return}const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(!hf||Math.hypot(hf.pl.a,hf.pl.b)<.15){toast('Click a sloped roof face');R3.consumed=true;return}
+  if(tool==='dormer'){if(tg.kind!=='roof'){toast('Click a sloped roof face');R3.consumed=true;return}const hf=withPlanRoofs(()=>roofFaceAt(h.point.x,h.point.z,tg.id));if(!hf||Math.hypot(hf.pl.a,hf.pl.b)<.15){toast('Click a sloped roof face');R3.consumed=true;return}
    const b=snapshot(),copy=PASTE?.type==='dormer';DG=null;
-   const dm=placeDormerCandidate(dormerTarget(hf,h.point.x,h.point.z));if(!copy)dormerToHead(dm);
-   if(!dormerOK(dm)){DORS().pop();toast('A dormer needs clear roof: keep it off hips, valleys, edges and other dormers');R3.consumed=true;return}sel={kind:copy?'dgroup':'dormer',id:dm.id};if(copy)setTool('select');commit(b);toast(copy?'Dormer duplicated':'Dormer added');R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
+   const dm=placeDormerCandidate(dormerTarget(hf,h.point.x,h.point.z));
+   if(!withPlanRoofs(()=>{if(!copy)dormerToHead(dm);return dormerOK(dm)})){DORS().pop();clearDormerGhost();render3(true);toast('A dormer needs clear roof: keep it off hips, valleys, edges and other dormers');R3.consumed=true;return}clearDormerGhost();sel={kind:copy?'dgroup':'dormer',id:dm.id};if(copy)setTool('select');commit(b);toast(copy?'Dormer duplicated':'Dormer added');R3.consumed=true;R3.controls.enabled=false;setTimeout(()=>R3.controls.enabled=true,0);return}
   if(tool==='select'&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h,tol=.4;let edge=null;
     if(Math.abs(Math.abs(t)-dm.w/2)<tol&&v.y>z0-tol&&v.y<z1+tol)edge='w';else if(Math.abs(v.y-z1)<tol&&Math.abs(t)<dm.w/2+tol)edge='h';
     if(edge){D={type:'dedge',id:dm.id,edge,nrm:new THREE.Vector3(G.d.x,0,G.d.y),pt:v.clone(),before:snapshot(),x:e.clientX,y:e.clientY,moved:false};R3.controls.enabled=false;R3.userMoved=true;canvas.setPointerCapture(e.pointerId);return}}}
@@ -18734,8 +18779,8 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    ghost.visible=true;cur=F.ok?'copy':'not-allowed'}}
    }finally{bindLevel(previous)}
   }
-  if(tool==='dormer'){let nd=null;if(tg&&tg.kind==='roof'){const hf=roofFaceAt(h.point.x,h.point.z,tg.id);if(hf&&Math.hypot(hf.pl.a,hf.pl.b)>=.15)nd=dormerTarget(hf,h.point.x,h.point.z)}
-   if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y,nd.face])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y,DG.face])){DG=nd;live()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
+  if(tool==='dormer'){let nd=null;if(tg&&tg.kind==='roof'){const hf=withPlanRoofs(()=>roofFaceAt(h.point.x,h.point.z,tg.id));if(hf&&Math.hypot(hf.pl.a,hf.pl.b)>=.15)nd=dormerTarget(hf,h.point.x,h.point.z)}
+   if(JSON.stringify(nd&&[nd.roof,nd.x,nd.y,nd.face])!==JSON.stringify(DG&&[DG.roof,DG.x,DG.y,DG.face])){DG=nd;queueDormerPreview()}cur=DG?(DG.ok===false?'not-allowed':'copy'):'default'}
   if(tool==='select'&&tg&&(tg.kind==='dwin'||tg.kind==='dormer')&&sel&&sel.kind==='dwin'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const v=h.point,t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo,z0=G.hP+G.curb,z1=z0+dm.h;if(Math.abs(Math.abs(t)-dm.w/2)<.4&&v.y>z0-.4&&v.y<z1+.4)cur='ew-resize';else if(Math.abs(v.y-z1)<.4&&Math.abs(t)<dm.w/2+.4)cur='ns-resize'}}
   if(tool==='select'&&tg&&tg.kind==='dormer'&&sel&&sel.kind==='dormer'&&sel.id===tg.id){const dm=DM(tg.id),G=dm&&dormerGeo(dm);if(G){const dh=dormerHit(dm,G,h.point);cur=dh.edge==='f'?'ns-resize':dh.edge==='s'?'ew-resize':'move'}}
   if(tool==='select'&&tg&&groupHas(tg))cur='move';
@@ -18745,7 +18790,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  const end=e=>{if(!D)return;if(D.type==='cuslide'){const c=CB(D.id);if(c){const dir=(D.moved?Math.sign(D.k):D.side)*((D.ax.x*c.ux+D.ax.y*c.uy)>0?1:-1);if(D.axis===0&&!D.moved){if(cuStep(c,dir))D.moved=true;else toast('That is as far as it goes')}else if(D.axis===1&&!D.moved){const G=cuG(c),bb=cuBody(c);if(cuMoveTo(c,{x:bb.x+G.n.x*D.side*.25,y:bb.y+G.n.y*D.side*.25},.4))D.moved=true}else if(D.moved&&D.axis===0&&!c.free){const st=cuStops(c);if(st){const f=st.F.face,uu={x:c.ux,y:c.uy},t0=(c.x-f.A.x)*uu.x+(c.y-f.A.y)*uu.y,nx=dir>0?st.S.find(v=>v>=t0-1e-6):[...st.S].reverse().find(v=>v<=t0+1e-6);if(nx!=null&&Math.abs(nx-t0)<1){c.x=f.A.x+uu.x*nx;c.y=f.A.y+uu.y*nx}}}live()}}
   const b=D.before,mv=D.moved,hd=D.hnd;D=null;hot=null;gripField(null);if(hd){canvas.style.cursor='grab';R3.consumed=true}R3.controls.enabled=true;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}if(mv){R3.consumed=true;commit(b)}else render3(true)};
  canvas.addEventListener('pointerup',end,{capture:true});canvas.addEventListener('pointercancel',end,{capture:true});
- canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;live()}if(!D){setHot(null);clearPreview()}});
+ canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;queueDormerPreview()}if(!D){setHot(null);clearPreview()}});
  T3.ghost=ghost}
 
 // ── Embedding API for a host app (ArchRender): load a project, read it back, and take over saving ──

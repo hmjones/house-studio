@@ -397,6 +397,17 @@ const {chromium}=require('playwright')
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9.5,-19,19,38,'Garage');
    Object.assign(addRoofRect(-9.5,-19,9.5,19,'gable'),{ridge:'y',pitch:14});
    changed();addLevel();setTool('dormer')`)
+  // Hovering builds the detailed dormer alone and leaves the host pickable.
+  await run('build3dMain()')
+  assert.deepEqual(await run(`(()=>{
+   const builds=BUILDN,model=snapshot(),scene=R3.group.children.slice();
+   for(const y of [0,1,2]){
+    DG=dormerTarget(roofFaceAt(-4,y),-4,y);previewDormer();
+    if(!DG.ok||!dormerGhost?.children.some(m=>m.isMesh&&m.userData.tag?.kind==='dwin'))return false
+   }
+   const last=dormerGhost;DG=null;previewDormer();
+   return [BUILDN-builds,snapshot()===model,scene.every((o,i)=>R3.group.children[i]===o),!last.parent]
+  })()`),[0,true,true,true])
   for(const sign of [-1,1]){
    const result=await run(`(()=>{
     const x=4*${sign},y=3,hit=roofFaceAt(x,y),target=dormerTarget(hit,x,y);
