@@ -14919,7 +14919,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),
    mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(exWallType(DTY.sty).finish,false),
    /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=elev?m.wall:finishTex({kind:'paint',color:'#f1f2f3'},false),inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
-   FZ=lvZ(dormerLevel(G3)),qW=dormerReach(dm,G3,levelArr(dormerLevel(G3),'walls'),dormerLevel(G3)),qE=Math.max(tF+.3,Math.min(D,qW+.2)),qFl=Math.max(tF+.3,qW+.4),
+   // An empty plan is a drawing datum, not a new dormer floor.
+   planLv=dormerLevel(G3),floorLv=planLv>dormerHostLevel(G3)&&!levelArr(planLv,'walls').length&&!levelArr(planLv,'rooms').length?dormerHostLevel(G3):planLv,
+   FZ=lvZ(floorLv),qW=dormerReach(dm,G3,levelArr(floorLv,'walls'),floorLv),qE=Math.max(tF+.3,Math.min(D,qW+.2)),qFl=Math.max(tF+.3,qW+.4),
    /* each inside face lines up with the end of the room's wall where that wall stops just short of it, so the wall turns the corner into the dormer with no notch */
    {TIN,QE}=dormerInside(dm,G3,qW,qE);/* the side walls run through the room wall's thickness, covering the ends of its opening; the floor runs on into the room's own floor *//* back to the room's wall, the way the plan shows it */
   const dbox=(s0,s1,z0,z1,mat,thk,off=0,edges=false)=>{const l=s1-s0,hh=z1-z0;if(l<.01||hh<.01)return;const c=toW((s0+s1)/2,tF/2-off,0);add(boxUV(l,hh,thk,s0,z0),mat,c[0],z0+hh/2,c[1],-Math.atan2(u.y,u.x),true,edges?'trim':false)};
@@ -15375,13 +15377,37 @@ function askDeleteLevel(i){
  };
  document.body.append(d);d.showModal()
 }
+// Stacking full-height walls would punch through the existing roof.
+const roofedLevel=i=>M.roofs.some(r=>!r.porchOf&&(r.onLv??0)===i);
+function copiedShell(i){
+ if(i<1||i!==LVL().length-1||M.roofs.some(r=>r.onLv===i))return false;
+ // Gable windows follow the level datum automatically and belong to the roof.
+ if(levelArr(i,'openings').some(o=>!o.wallId?.startsWith('gable:')))return false;
+ if(LKEYS.some(k=>k!=='walls'&&k!=='openings'&&levelArr(i,k).length))return false;
+ const walls=levelArr(i,'walls'),below=levelArr(i-1,'walls');
+ return walls.length>0&&walls.every(w=>{
+  const src=below.find(v=>v.id===w.on?.id);
+  return src&&w.type===src.type&&w.t===src.t&&Object.keys(w).every(k=>['id','a','b','t','type','on'].includes(k))
+   &&['a','b'].every(k=>Math.hypot(w[k].x-src[k].x,w[k].y-src[k].y)<.001)
+ })
+}
+function changeStack(i,remove){
+ if(remove?!copiedShell(i):levelArr(i,'walls').length)return;
+ const b=snapshot();stashActive();
+ if(remove)levelArr(i,'walls').splice(0);
+ else stackLevel(i);
+ sel=null;commit(b)
+}
 function addLevel(){const b=snapshot();stashActive();
  if(M.attic){
   const shell=M.attic;delete M.attic;
   delete shell.miters;shell.name=shell.planName||'Level '+(planLevels().length+1);delete shell.planName;
   planLevels().push(shell);recordChange(b);switchLevel(planLevels().length-1);return
  }
- const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+1;LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const n=stackLevel(LVL().length-1);commit(b);switchLevel(LVL().length-1);toast(n?`Level ${top+2} added at ${fmt(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
+ const top=LVL().length-1,z=lvZ(top)+LVL()[top].h+1;LVL().push({name:'Level '+(top+2),z,h:8,walls:[],openings:[],rooms:[],cabs:[]});const roofed=roofedLevel(top),n=roofed?0:stackLevel(top+1);
+ commit(b);switchLevel(top+1);
+ if(roofed)return toast(`Level ${top+2} added under the existing roof. Right-click the level in the project browser to copy exterior walls.`);
+ toast(n?`Level ${top+2} added at ${fmt(z)}, with its outside walls set on the ones below. Delete or move any you don't need`:`Level ${top+2} added at ${fmt(z)}. Lower floors show in grey to trace over`)}
 // build helpers: swap a level in for drawing, then put things back
 function enterLevel(i){if(i===curLv){LVZ=lvZ(i);return{i,z:LVZ}}stashActive();SWP={wallH:M.wallH,arr:LKEYS.map(k=>M[k])};const L=LVL()[i];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;LVZ=L.z||0;ensureTypes();return{i,z:LVZ}}
 function exitLevel(e){LVZ=0;if(!SWP)return;LKEYS.forEach((k,j)=>{LVL()[e.i][k]=M[k];M[k]=SWP.arr[j]});M.wallH=SWP.wallH;SWP=null}
@@ -16133,6 +16159,10 @@ function pbMount(){const el=$('#pb');if(!el||el.dataset.on)return;el.dataset.on=
   else if(k.startsWith('lv:')){
    e.preventDefault();const li=+k.slice(3),l=planLevels()[li];if(!l)return;
    const actions=[{label:'Open',fn:()=>pbGo(k)},{label:'Rename',fn:()=>pbRename(i,l.name,v=>{const b=snapshot();l.name=v;commit(b)})}];
+   if(li>0&&li===LVL().length-1){
+    if(copiedShell(li))actions.push({label:'Remove copied exterior walls',fn:()=>changeStack(li,true)});
+    else if(!levelArr(li,'walls').length&&levelArr(li-1,'walls').some(isExtW))actions.push({label:'Copy exterior walls from below',fn:()=>changeStack(li,false)})
+   }
    if(li>0&&li===LVL().length-1)actions.push('-',{label:'Delete level',danger:true,fn:()=>askDeleteLevel(li)});
    ctxMenu(e.clientX,e.clientY,actions)
   }}}

@@ -259,6 +259,21 @@ const {chromium}=require('playwright')
   assert.equal(await geometry(),original)
   await run('M=JSON.parse(snapshot());changed();draw()')
   assert.equal(await run('planCut()'),Math.ceil(top)+2)
+  // A roofed floor should not sprout full-height walls through its roof.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-16,-12,32,24,'House');
+   addRoofRect(-16,-12,16,12,'gable');changed();addLevel();renderPB()`)
+  assert.deepEqual(await run('[curLv,M.walls.length,M.roofs[0].onLv??0]'),[1,0,0])
+  const stackAction=async label=>{
+   await page.locator('#pb [data-k="lv:1"]').click({button:'right'})
+   await page.locator('#ctx').getByText(label,{exact:true}).click()
+  }
+  await stackAction('Copy exterior walls from below')
+  assert.equal(await run('M.walls.length'),4)
+  await stackAction('Remove copied exterior walls')
+  assert.deepEqual(await run('[M.walls.length,levelArr(0,"walls").length]'),[0,4])
+  await run('undo()')
+  assert.equal(await run('M.walls.length'),4)
+  assert.equal(await run('M.walls[0].ht=7;copiedShell(1)'),false)
   console.log('View settings, sheets, elevations, level deletion, attic preservation and undo passed')
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
