@@ -13209,6 +13209,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
 
 /* ------------------------------------------------------------------ 3D */
+const exteriorLab=new URLSearchParams(location.search).has('exterior');
+if(exteriorLab)window.addEventListener('keydown',e=>e.stopPropagation(),true);
 let R3=null;const view3={mode:'3d',cut:false,footings:false};
 function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<div class="nogl">The 3D view could not load here.</div>');return}
  const canvas=$('#gl');let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})}catch(e){$('#view').insertAdjacentHTML('beforeend','<div class="nogl">3D needs WebGL, which this browser has turned off.</div>');return}
@@ -13221,7 +13223,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
  const group=new THREE.Group();scene.add(group);
  const ground=scene.userData.ground=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000),new THREE.MeshStandardMaterial({color:GND3D(),roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.02;ground.receiveShadow=true;scene.add(ground);
  const ray=new THREE.Raycaster();let down=null;canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
- canvas.addEventListener('pointerup',e=>{if(R3&&R3.consumed){R3.consumed=false;down=null;return}if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;down=null;const r=canvas.getBoundingClientRect();
+ canvas.addEventListener('pointerup',e=>{if(exteriorLab)return;if(R3&&R3.consumed){R3.consumed=false;down=null;return}if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;down=null;const r=canvas.getBoundingClientRect();
   ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},view3.mode==='3d'?persp:ortho);
   const hit=ray.intersectObjects(MESHES(group),false).find(h=>h.object.userData.tag&&belowCut(h));
   if(placingLight()){T3.placeLight(hit,ray);return}
@@ -13245,7 +13247,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
   renderer.setSize(width,height,false);persp.aspect=width/height;persp.updateProjectionMatrix();
   return true
  };
- new ResizeObserver(()=>{if(!hidden3d()&&R3.resize())build3d()}).observe(canvas)}
+ new ResizeObserver(()=>{if(!hidden3d()&&R3.resize()){if(exteriorLab)render3(true);else build3d()}}).observe(canvas)}
 // Color view. All distances are in model feet. Bake the fine grain once, so it
 // filters down to a quiet surface at a distance and stays put while orbiting.
 // Color textures are shared by all roofs with this finish. Material identity
@@ -19513,6 +19515,34 @@ window.HouseStudio={version:1,
  newProject(fromSample){newProject(!!fromSample)},
  onSave(fn){HOST.save=typeof fn==='function'?fn:null},
  schedule(){const S=schedule();return{doors:S.doors.map(({ids,...g})=>g),windows:S.wins.map(({ids,...g})=>g)}}};
+if(exteriorLab){
+ // Separate read-only session. Never adopt an editor project ID or run cloud sync.
+ const lab=document.createElement('main');lab.id='exterior';document.body.append(lab);
+ lab.append($('#gl'));$('#app').classList.remove('m-plan');
+ const css=document.createElement('link');css.rel='stylesheet';css.href='exterior.css';document.head.append(css);
+ INK=false;LOOK='color';init3d();
+ const fail=err=>{console.error(err);lab.append('Could not load exterior preview. Check WebGL and refresh.')};
+ import('./exterior.mjs').then(({start})=>{
+  if(!R3)throw Error('WebGL unavailable');
+  const st=loadStore(),saved=st.projects?.[st.current];
+  return start({lab,R3,noise:surfaceNoise,surface:colorSurface,render:render3,settle:settleColor,
+   initial:()=>{if(saved)return JSON.parse(saved.data);sample();return M},
+   load(model){
+    M=structuredClone(model);sel=null;curLv=0;RCD=new WeakMap();restoreActiveLevel();ensureTypes();
+    mergeOverlappingWalls();stackMigrate();cuMigrate();roofWallMigrate();syncWallLinks();syncGableWindows();
+    R3.userMoved=true;R3.resize();build3d();
+    const lamps=[];
+    for(let i=0;i<LVL().length;i++){
+     const lv=enterLevel(i);
+     try{for(const l of LIGHTS())if(!interiorLight(l)){
+      const f=lightFrame(l,i);if(f)lamps.push([f.c.x+f.o.x*.9,lv.z+f.z,f.c.y+f.o.y*.9])
+     }}finally{exitLevel(lv)}
+    }
+    return {bounds:buildingBounds(),top:lastTop,lamps}
+   }
+  })
+ }).catch(fail)
+}else{
 init3d();init3dTools();{const st=loadStore(),p=st.current&&st.projects[st.current];if(p){try{M=JSON.parse(p.data);PID=st.current}catch(e){sample();PID=uid('prj')}}else{sample();PID=uid('prj')}
 // setTool draws immediately. Porch cleanup must see the correct level
 // before that first draw, or it removes the saved roofs on Level 1.
@@ -19755,6 +19785,7 @@ mount();
 (async()=>{try{const f=window.claude&&await claude.use('sample');AI.fn=f||null}catch(e){AI.fn=null}if(!AI.fn)AI.el.style.display='none'})();
 window.HSAI={apply,snapshotForAI,rules,AI};
 })();
+}
 }
 </script>
 </body>
