@@ -521,6 +521,25 @@ html.dark #sheets .shpage,html.dark .shv .shsvg{background:#fff}
 /* Lines follows the app's theme, like the plans and elevations: dark lines on white in light mode, light lines on dark in dark mode */
 html.dark #view.ink #gl{filter:invert(.91) hue-rotate(180deg)}
 #inkbtn[disabled],#lookbtn[disabled]{opacity:.4;pointer-events:none}
+.mh .seg #sunbtn[hidden],#sunPanel[hidden]{display:none}
+.mh .seg #sunbtn{padding:0 7px;display:grid;place-items:center}
+#sunbtn[aria-expanded=true]{color:#b65a09;background:#ffebc7}
+#sunPanel{position:absolute;right:0;top:calc(100% + 10px);width:min(334px,100%);padding:14px;border-radius:19px;background:rgba(255,255,255,.91);color:#292824;backdrop-filter:blur(18px);box-shadow:0 8px 32px #18191421,0 0 0 1px #14141410;user-select:none}
+html.dark #sunPanel{background:rgba(34,36,40,.94);color:#fafafa}
+#sunPanel header,.sunValues,#sunPanel footer{display:flex;justify-content:space-between;align-items:center}
+#sunPanel header{font-size:14px;font-weight:600;margin:0 3px 11px}
+#sunPanel button{border:none;color:inherit;font:inherit;font-weight:500;cursor:pointer;font-size:12px;background:transparent;padding:0}
+#sunPanel header button{opacity:.7}
+.sunSky{position:relative;height:140px;border-radius:12px;touch-action:none;cursor:crosshair;overflow:hidden;color:#35342e;background:linear-gradient(#80b4e1,#e9f1fa 79%,#e1e6e9 79%)}
+.sunSky:before{content:"";position:absolute;inset:0;background:linear-gradient(#626f9a,#ffba8a 62%,#ffe4ab 79%,#eac793 79%);opacity:var(--warm)}
+.sunSky svg{position:absolute;inset:0}
+.sunSky i{position:absolute;left:var(--sx);top:var(--sy);transform:translate(-50%,-50%);width:21px;height:21px;border:2px solid white;border-radius:50%;background:#fff5b7;box-shadow:0 0 9px #fff,0 0 22px 6px #ffde82,0 0 52px 14px #ffde8288;cursor:grab}
+.sunSky:active{cursor:grabbing}
+.sunValues{font-size:12px;font-variant-numeric:tabular-nums;margin:10px 3px 14px;opacity:.8}
+#sunPanel footer{gap:4px;flex-wrap:wrap}
+#sunPanel footer button{flex:auto;border-radius:9px;padding:8px 5px;background:#8881;white-space:nowrap}
+#sunPanel footer button:hover{background:#8883}
+#sunPanel footer button[aria-pressed=true]{background:#ffdfac;color:#683c0e}
 
 /* ---------------------------------------------------------------- quieter active states: a soft blue tint instead of a solid black block */
 .tool[aria-pressed=true],.dock .tool[aria-pressed=true],.lvtag button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--chip);color:var(--acc);box-shadow:inset 0 0 0 1px rgba(47,85,212,.16)}
@@ -13597,7 +13616,7 @@ function colorFrame(moving){
  // Keep the CSS viewport and all pick coordinates fixed on high-DPI displays.
  if(moving){
   const size=r.getSize(new THREE.Vector2()),ratio=r.getPixelRatio();
-  const limit=Math.sqrt(1350000/(size.x*size.y));
+  const limit=Math.sqrt((R3.sunMoving?570000:1350000)/(size.x*size.y));
   if(limit<ratio*.9&&!R3.fullRatio){R3.fullRatio=ratio;r.setPixelRatio(limit)}
  }else if(R3.fullRatio){r.setPixelRatio(R3.fullRatio);R3.fullRatio=0}
 }
@@ -13623,7 +13642,9 @@ function colorLighting(on){
  if(!on||exteriorLab||view3.cut||EVcap)return;
  if(R3.daylight)R3.daylight.prepare(buildingBounds(),lastTop,BUILDN);
  else if(!R3.daylightLoad){
-  R3.daylightLoad=import('./exterior.mjs').then(mod=>mod.editorDaylight(R3,colorSurface,surfaceNoise)).then(light=>{
+  R3.daylightLoad=import('./exterior.mjs').then(mod=>mod.editorDaylight(R3,colorSurface,surfaceNoise,{
+   model:()=>M,live:liveColor,render:render3,save:saveSoon
+  })).then(light=>{
    R3.daylight=light;
    if(liveColor()){colorLighting(true);render3()}
   }).catch(err=>console.warn('Using basic lighting',err))

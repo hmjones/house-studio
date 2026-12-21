@@ -24,6 +24,7 @@ const panorama=`
 `;
 // Project the same broken sunlight across the walls, roof and lawn.
 const canopy=`
+ uniform vec2 sunDrift;
  varying vec3 gardenPos;
  float treeRand(vec2 q){vec3 a=fract(q.xyx*vec3(.1031,.11369,.13787));a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);}
  float canopyNoise(vec2 p){
@@ -32,7 +33,7 @@ const canopy=`
   return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
  }
  float underTrees(){
-  vec2 p= gardenPos.xz-gardenPos.y*vec2(1.55,1.25);
+  vec2 p= gardenPos.xz-gardenPos.y*sunDrift;
   float n=canopyNoise(p*.07)*.58+canopyNoise(p*.22)*.26+canopyNoise(p*.57)*.11+canopyNoise(p*1.2)*.05;
   float tree=smoothstep(26.,55.,length(p*vec2(.8,1.)));
   return mix(1.,.07,smoothstep(.52,.68,n+.20*tree));
@@ -49,7 +50,7 @@ function skyVisibility(T,renderer,scene,sky){
   const y=(i+.55)/9,r=Math.sqrt(1-y*y),a=i*2.39996;
   return new T.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)
  });
- const uniforms={dayOn:{value:true},skyReady:{value:!!sky},shadeAtlas:{value:atlas.depthTexture},rays:{value:directions},skyMatrix:{value:transforms}};
+ const uniforms={sunDrift:{value:new T.Vector2(1.55,1.25)},dayOn:{value:true},skyReady:{value:!!sky},shadeAtlas:{value:atlas.depthTexture},rays:{value:directions},skyMatrix:{value:transforms}};
  function bake(center,size){
   const camera=new T.OrthographicCamera(-size/2,size/2,size/2,-size/2,.1,2*size);
   const prev=renderer.getRenderTarget(),old=scene.overrideMaterial,shadows=renderer.shadowMap.enabled;
@@ -253,13 +254,25 @@ function glazing(R3,surface,noise,uniforms){
 
 }
 // Only the glass samples the panorama in the editor. Keep its own ground and sky.
-export async function editorDaylight(R3,surface,noise){
+export async function editorDaylight(R3,surface,noise,editor){
  const T=window.THREE,loader=new T.TextureLoader();
  const [map,field]=await Promise.all(['meadow','evening'].map(name=>loader.loadAsync('./vendor/'+name+'.webp')));
  map.wrapS=field.wrapS=T.RepeatWrapping;
  const bake=skyVisibility(T,R3.renderer,R3.scene,null);
  const focus=new T.Vector3();
  let generation=-1,size,glass;
+ const panel=sunPanel(editor,R3,(az,alt)=>{
+  const a=az*Math.PI/180,h=alt*Math.PI/180;
+  const {sun,hemi}=R3;
+  const warm=Math.min(1,alt/26.6),high=Math.max(0,(alt-26.6)/55);
+  const x=Math.sin(a),z=Math.cos(a),run=Math.cos(h)*size*2;
+  sun.position.set(focus.x+x*run,focus.y+Math.sin(h)*size*2,focus.z+z*run);
+  sun.color.setRGB(1,.37+.343*warm+.21*high,.13+.28*warm+.41*high);
+  sun.intensity=2.7+3.5*warm-1.15*high;
+  hemi.intensity=1.08+.54*warm+.22*high;
+  bake.uniforms.sunDrift.value.set(x,z).multiplyScalar(1/Math.tan(h));
+  R3.shDirty=true
+ });
  return {
   prepare(bounds,top,build){
    if(!bounds)return;
@@ -270,7 +283,7 @@ export async function editorDaylight(R3,surface,noise){
    const {x0,x1,y0,y1}=bounds,base=R3.ground.position.y;
    size=Math.max(12,Math.hypot(x1-x0,y1-y0,top-base));
    focus.set((x0+x1)/2,(top+base)/2,(y0+y1)/2);
-   daylight(R3,focus,size);
+   daylight(R3,focus,size);panel.sync();
    if(generation===build)return;
    generation=build;bake.uniforms.skyReady.value=false;
    dapple(R3.ground.material,bake,true);
@@ -279,11 +292,120 @@ export async function editorDaylight(R3,surface,noise){
     for(const m of [].concat(o.userData.base||o.material))if(m&&m!==glass)dapple(m,bake)
    })
   },
-  enable(on){bake.uniforms.dayOn.value=on},
+  enable(on){bake.uniforms.dayOn.value=on;panel.visible(on)},
   refine(build){
    if(build!==generation||bake.uniforms.skyReady.value)return false;
    bake.bake(focus,size*1.04);bake.uniforms.skyReady.value=true;
    return true
   }
  }
+}
+function sunPanel(editor,R3,light){
+ const presets=[['Morning',-59,24],['Midday',12,68],['Golden hour',56,14],['Evening',83,6]];
+ const initial=[Math.atan2(1.55,1.25)*180/Math.PI,Math.atan2(1,Math.hypot(1.55,1.25))*180/Math.PI];
+ const color=document.querySelector('#lookbtn');
+ const button=document.createElement('button');
+ button.id='sunbtn';button.title='Sun position';button.hidden=true;
+ button.setAttribute('aria-label',button.title);button.setAttribute('aria-expanded','false');
+ button.setAttribute('aria-controls','sunPanel');
+ button.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg>';
+ color.after(button);
+ const box=document.createElement('section');
+ box.id='sunPanel';box.hidden=true;box.setAttribute('aria-label','Sun position');
+ box.innerHTML=`<header>Sun position<button title="Restore default sunlight">Reset</button></header>
+  <div class="sunSky" tabindex="0" role="group" aria-label="Drag or use arrow keys to change sun direction and height">
+   <svg viewBox="0 0 300 140" preserveAspectRatio="none" width="100%" height="100%">
+    <path d="M0 111H300 M75 108v6m75-6v6m75-6v6" stroke="#fff" opacity=".7"/>
+    <path class="arc" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="3 4"/>
+    <g fill="currentColor" text-anchor="middle" font-size="10"><text x="19" y="130">Back</text><text x="83" y="130">Left</text><text x="150" y="130">Front</text><text x="217" y="130">Right</text><text x="281" y="130">Back</text></g>
+   </svg><i></i>
+  </div>
+  <div class="sunValues"><span></span><span></span></div>
+  <footer>${presets.map(([name])=>'<button>'+name+'</button>').join('')}</footer>`;
+ color.closest('.mh').append(box);
+ const sky=box.querySelector('.sunSky'),arc=sky.querySelector('.arc'),values=box.querySelectorAll('span'),choices=[...box.querySelectorAll('footer button')];
+ let az,alt,frame=0,drag=null,owner;
+ const clamp=(x,l,r)=>Math.max(l,Math.min(r,x));
+ function paint(){
+  light(az,alt);
+  const x=16+(az+180)*268/360,y=101-(alt-4)*85/78;
+  sky.style.setProperty('--sx',x/3+'%');sky.style.setProperty('--sy',y/1.4+'%');
+  sky.style.setProperty('--warm',clamp(1-alt/55,0,1));
+  arc.setAttribute('d','M'+(x-170)+' 111 Q'+x+' '+(2*y-111)+' '+(x+170)+' 111');
+  values[0].textContent='Direction '+Math.round((az+360)%360)%360+'°';
+  values[1].textContent='Height '+Math.round(alt)+'°';
+  choices.forEach((b,i)=>b.setAttribute('aria-pressed',az===presets[i][1]&&alt===presets[i][2]))
+ }
+ function sync(){
+  owner=editor.model();
+  const p=owner.sunPosition;
+  [az,alt]=Number.isFinite(p?.azimuth)&&Number.isFinite(p?.altitude)?[clamp(p.azimuth,-180,180),clamp(p.altitude,4,82)]:initial;
+  paint()
+ }
+ function stop(){
+  cancelAnimationFrame(frame);frame=0;drag=null;R3.sunMoving=false
+ }
+ function valid(){return owner===editor.model()&&editor.live()}
+ function finish(){
+  stop();
+  if(!valid())return;
+  owner.sunPosition={azimuth:az,altitude:alt};
+  paint();editor.render(true);editor.save()
+ }
+ function open(on){
+  box.hidden=!on;button.setAttribute('aria-expanded',String(on));
+  if(on){sync();sky.focus({preventScroll:true})}
+ }
+ button.onclick=()=>open(box.hidden);
+ document.addEventListener('pointerdown',e=>{
+  if(!box.hidden&&!box.contains(e.target)&&!button.contains(e.target))open(false)
+ },true);
+ box.addEventListener('keydown',e=>{
+  e.stopPropagation();
+  if(e.key==='Escape'){open(false);button.focus()}
+ });
+ sky.onkeydown=e=>{
+  const step=e.shiftKey?10:1;
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();stop();
+  az=clamp(az+(e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0),-180,180);
+  alt=clamp(alt+(e.key==='ArrowDown'?-step:e.key==='ArrowUp'?step:0),4,82);finish()
+ };
+ function preview(){
+  frame=0;if(!valid()){stop();return}
+  R3.sunMoving=true;paint();editor.render(true)
+ }
+ function move(e){
+  if(e.pointerId!==drag)return;
+  const r=sky.getBoundingClientRect();
+  az=clamp(((e.clientX-r.left)/r.width*300-16)*360/268-180,-180,180);
+  alt=clamp(4+(101-(e.clientY-r.top)/r.height*140)*78/85,4,82);
+  if(!frame)frame=requestAnimationFrame(preview)
+ }
+ sky.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary)return;
+  stop();drag=e.pointerId;sky.setPointerCapture(drag);move(e)
+ };
+ sky.onpointermove=move;
+ sky.onpointerup=e=>{if(e.pointerId===drag){move(e);finish()}};
+ sky.onlostpointercapture=e=>{if(e.pointerId===drag)finish()};
+ function animate(a,h){
+  stop();
+  const from=az,start=alt,delta=((a-from+540)%360)-180,t0=performance.now();
+  function tick(now){
+   if(!valid()){stop();return}
+   const t=clamp((now-t0)/460,0,1),k=t*t*(3-2*t);
+   if(t===1){az=a;alt=h;finish();return}
+   az=(from+delta*k+540)%360-180;alt=start+(h-start)*k;
+   preview();frame=requestAnimationFrame(tick)
+  }
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){az=a;alt=h;finish()}
+  else frame=requestAnimationFrame(tick)
+ }
+ choices.forEach((b,i)=>b.onclick=()=>animate(presets[i][1],presets[i][2]));
+ box.querySelector('header button').onclick=()=>animate(...initial);
+ return {sync,visible(on){
+  button.hidden=!on;
+  if(!on){stop();open(false)}
+ }}
 }
