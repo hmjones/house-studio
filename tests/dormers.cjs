@@ -393,6 +393,31 @@ const {chromium}=require('playwright')
   }
   await setHead("32'")
   assert.ok(await head()<32&&await run('!!dormerOK(DORS()[0])'),'still limited by roof geometry')
+  // Width is limited by the host face and nearby dormers, not eight feet.
+  await run("DORS()[0].curb=.5;changed();changedSel()")
+  for(const width of [10,40]){
+   await page.fill('#dww',width+"'")
+   await page.press('#dww','Enter')
+   assert.equal((await dormer()).w,10)
+  }
+  await run(`setMode('3d');setTool('select');sel={kind:'dgroup',id:DORS()[0].id};changedSel();
+   build3dMain();R3.userMoved=true;R3.controls.target.set(14,15,0);
+   R3.persp.position.set(49,36,0);R3.controls.update();render3(true)`)
+  await page.waitForTimeout(350)
+  const grip=await page.locator('.model-grips circle').first().boundingBox()
+  const px=grip.x+grip.width/2,py=grip.y+grip.height/2
+  await page.mouse.move(px,py)
+  await page.mouse.down()
+  const beforeMove=await run('BUILDN')
+  await page.mouse.move(px+80,py,{steps:4})
+  await page.waitForTimeout(100)
+  assert.notEqual((await dormer()).y,0)
+  assert.equal(await run('BUILDN'),beforeMove,'no house rebuild during drag')
+  await page.mouse.up()
+  await page.waitForTimeout(300)
+  assert.equal(await run('BUILDN'),beforeMove+1,'rebuild the cut once on release')
+  await run('undo()')
+  assert.equal((await dormer()).y,0)
   // On a narrow garage, the default gable dormer only fits near the eave.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9.5,-19,19,38,'Garage');
    Object.assign(addRoofRect(-9.5,-19,9.5,19,'gable'),{ridge:'y',pitch:14});

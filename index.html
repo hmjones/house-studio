@@ -6768,7 +6768,7 @@ function placeDormerCandidate({roof,x,y,face}){
 function dormerInside(dm,G,qW,qE){const{tS,tF}=dormerT(dm),ti=G.W/2-tS,TIN={'-1':ti,'1':ti},QE={'-1':qE,'1':qE};const lv=dormerLevel(G);if(qW==null)qW=dormerReach(dm,G,levelArr(lv,'walls'),lv);
  for(const w of levelArr(lv,'walls')){const wu=dir(w);if(Math.abs(wu.x*G.d.x+wu.y*G.d.y)>.05)continue;const qw=-((w.a.x-dm.x)*G.d.x+(w.a.y-dm.y)*G.d.y);if(Math.abs(qw-qW)>.3)continue;
   for(const pt of[w.a,w.b]){const t=(pt.x-dm.x)*G.u.x+(pt.y-dm.y)*G.u.y,sd=t<0?-1:1,gap=Math.abs(t)-ti;if(gap>-.2&&gap<=.9&&Math.abs(gap)>.005){TIN[sd]=Math.abs(t);if(qE!=null)QE[sd]=Math.max(tF+.3,Math.min(G.D,qw+w.t/2))}/* the side wall's inside face runs on across the room wall's cut end, so wall and dormer read as one surface */}}return{TIN,QE}}
-function dormerHoleFaces(r,faces,wallOnly){
+function dormerHoleFaces(r,faces,wallOnly,onCut){
  const parent=r.connection==='swept'&&roofFaces(r).B.extension?.swept?r.join:null;
  const ds=DORS().filter(d=>!d.__g&&(d.roof===r.id||(parent&&d.roof===parent&&!d.wall))&&(!wallOnly||d.wall));if(!ds.length)return faces;
  const clip=(P,g)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],fa=g(a),fb=g(b);if(fa<=1e-9)o.push(a);if((fa<-1e-9&&fb>1e-9)||(fa>1e-9&&fb<-1e-9)){const t=fa/(fa-fb);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t])}}return o};
@@ -6780,7 +6780,9 @@ function dormerHoleFaces(r,faces,wallOnly){
   // entire roof creates a false horizontal line beside a wall dormer.
   const order=wallOnly?[1,3,0,2]:[0,1,2,3];
   const next=[];for(const f of out){let rest=f;for(const i of order){if(rest.length<3)break;const a=Q[i],b=Q[(i+1)%4],ex=b[0]-a[0],ey=b[1]-a[1],side=p=>ex*(p[1]-a[1])-ey*(p[0]-a[0]);/* positive = inside */
-    const o=clip(rest,p=>side(p));if(o.length>=3&&Math.abs(area(o))>1e-4)next.push(o);rest=clip(rest,p=>-side(p))}}out=next}}return out}
+    const o=clip(rest,p=>side(p));if(o.length>=3&&Math.abs(area(o))>1e-4)next.push(o);rest=clip(rest,p=>-side(p))}
+   if(onCut&&rest.length>=3&&Math.abs(area(rest))>1e-4)onCut(dm.id,rest)
+  }out=next}}return out}
 function dormerFootprint(G){const{W,D,toW}=G;return[toW(-W/2,0,0),toW(W/2,0,0),toW(W/2,D,0),toW(-W/2,D,0)].map(p=>({x:p[0],y:p[1]}))}
 
 /* ------------------------------------------------------------------ view state */
@@ -12252,7 +12254,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn dark" id="dsdall">Select whole dormer</button></div>`;
   const safe=f=>v=>{const k=JSON.stringify(dm);f(v);if(!dormerOK(dm)){Object.assign(dm,JSON.parse(k));toast('No room on this roof face for that size')}};
   bindSeg('dst',v=>{dm.style=v});
-  $('#dww').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1.5&&v<=8)){toast("Width must be between 1'-6\" and 8'");return renderInsp()}const b=snapshot(),old=dm.w;dm.w=v;if(!dormerOK(dm)){dm.w=old;toast('No room on this roof face for that size');return renderInsp()}commit(b)};
+  $('#dww').onchange=e=>{const v=parseLen(e.target.value);if(!Number.isFinite(v)||v<1.5){toast("Width must be at least 1'-6\"");return renderInsp()}const b=snapshot(),old=dm.w;dm.w=v;if(!dormerOK(dm)){dm.w=old;toast('No room on this roof face for that size');return renderInsp()}commit(b)};
   const dcnt=(id,k,max,auto)=>{const el=$('#'+id);el.onchange=e=>{const t=e.target.value.trim().toLowerCase(),b=snapshot();if(auto&&(t===''||t==='auto')){delete dm[k];return commit(b)}const v=parseInt(t,10);if(!(v>=1&&v<=max)){toast(`Enter a whole number from 1 to ${max}${auto?', or leave it blank for auto':''}`);return renderInsp()}dm[k]=v;if(!auto&&v===1)delete dm[k];commit(b)}};
   if($('#dsa'))dcnt('dsa','sashes',4,false);dcnt('dux','ux',4,false);dcnt('dgx','gx',8,true);dcnt('dgy','gy',6,true);
   $('#dwh').onchange=e=>{
@@ -14807,8 +14809,14 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(folds)add(folds,metal?coveringMaterial(m,cover,'rib'):skin,0,0,0).userData.roofFolds=true
   }
  }
- const ALLF=[],ALLE=[];
- for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roofWallClip(r,F01,B),faces=dormerHoleFaces(r,F00,elev),TR=r.tails&&r.tails!=='none'?eaveRuns(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
+ // Keep the exact cut surfaces to temporarily close the old opening during a drag.
+ const ALLF=[],ALLE=[],dormerCuts=new Map();
+ for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roofWallClip(r,F01,B),faces=dormerHoleFaces(r,F00,elev,elev?null:(id,face)=>{
+    if(!dormerCuts.has(id))dormerCuts.set(id,new Map());
+    const cuts=dormerCuts.get(id);
+    if(!cuts.has(r))cuts.set(r,[]);
+    cuts.get(r).push(face)
+   }),TR=r.tails&&r.tails!=='none'?eaveRuns(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
    return tailSlab(B,faces,TR,rakeEdges(r),r.th)})():slab(faces,r.th,B.E);if(!V.length)continue;for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl})}ALLE.push(...TE);
   const finish=exRoof(r).value;
   // Give matching continuations one Lines finish, keeping the roof IDs
@@ -15106,6 +15114,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  if(!cutaway||elev)for(const dm of DORS()){
   const geo=dormerGeo(dm);if(geo)drawDormer(dm,geo)
  }
+ if(!elev&&!EVcap)R3.closeDormerCut=(id,group)=>{
+  const prev=GT,tag=TAG;
+  GT=group;
+  try{
+   for(const [r,faces] of dormerCuts.get(id)||[]){
+    TAG={kind:'roof',id:roofOwner(r),rid:r.id};
+    const {B}=roofFaces(r);
+    roofSkin(slab(faces,r.th,B.E).V,faces,B.E,exRoof(r).value,sweptHip(r)||B.extension?.swept)
+   }
+  }finally{GT=prev;TAG=tag}
+ };
  if(!elev&&!EVcap)R3.makeDormer=(dm,geo,group)=>{
   const prev=GT,tag=TAG;
   GT=group;
@@ -15212,7 +15231,8 @@ function inkApply(){if(!R3)return;const on=INK&&view3.mode==='3d';$('#view').cla
  if(view3.mode==='3d')R3.sun.castShadow=!on;
  if(on){R3.ground.visible=false;R3.sun.intensity=.55*Math.PI;R3.scene.background=new THREE.Color('#ffffff');R3.hemi.intensity=1.15*Math.PI}
  /* every surface gets the number of its material, so the line pass can tell one finish from another */
- if(on){const ids=R3.inkIds||(R3.inkIds=new Map());R3.group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.inkRoof||tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}render3()}
+ if(on)inkSurfaces(R3.group);render3()}
+function inkSurfaces(group){const ids=R3.inkIds||(R3.inkIds=new Map());group.traverse(o=>{if(!o.isMesh)return;const b=o.userData.base||o.material,idOf=mm=>{const tg=o.userData.tag,mk=inkKey(mm)+(tg&&tg.kind==='roof'?'|'+(tg.inkRoof||tg.rid||tg.id):'');/* each roof its own surface, so where two roofs meet (a hip at a wrap's corner, a valley) there is a line even at low pitch */let id=ids.get(mk);if(id==null){id=ids.size+1;ids.set(mk,id)}/* wall finishes and roof surfaces get the flag that lets flush slivers and cracks between pieces disappear */return mk.startsWith('f|')||(o.userData.tag&&o.userData.tag.kind==='roof')||(R3.m&&mm===R3.m.floor)?-id:id};/* floors join seamlessly too */o.userData.inkId=Array.isArray(b)?b.map(idOf):idOf(b);if(!o.userData.inkHook){o.userData.inkHook=true;o.onBeforeRender=inkHook}})}
 /* two pieces with the same finish get the same number even when they are separate material objects: colour plus the pattern's picture */
 function inkKey(mm){if(!mm)return'none';/* in Lines everything is one gray, so a finish is its pattern alone: lap at 5" is lap at 5" whatever its colour */if(mm.userData&&mm.userData.fk)return mm.userData.fk;const t=mm.map;let ts='';if(t&&t.image){t.userData=t.userData||{};if(t.userData.inkSig==null){let h=0;try{const u=t.image.toDataURL?t.image.toDataURL():String(t.image.src||t.uuid);for(let i=0;i<u.length;i+=7)h=(h*31+u.charCodeAt(i))|0}catch(e){h=t.uuid}t.userData.inkSig=h}ts=t.userData.inkSig}return(mm.color?mm.color.getHexString():'')+'|'+ts}
 function inkHook(r,sc,c,g,mat,grp){if(!mat||!mat.uniforms)return;const U=mat.uniforms,gi=grp&&grp.materialIndex!=null?grp.materialIndex:0,II=this.userData.inkId;
@@ -18141,6 +18161,59 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  window.addEventListener('blur',T3.cancelPorch);
  R3.controls.addEventListener('change',()=>{if(!draft)T3.cancelPorch()});
  function openingNear(wid,pt){for(const o of M.openings){if(o.wallId!==wid)continue;const oh=openingHit(o,pt);if(!oh)continue;const t=.35,z0=openingBottom(o);if(oh.s>o.s-o.w/2-t&&oh.s<o.s+o.w/2+t&&oh.z>z0-t&&oh.z<z0+o.h+t)return o}return null}
+ // Dormer gestures update one preview group. The saved roof cut, tails
+ // and wall openings are recalculated together when the edit is committed.
+ function endDormerPreview(d){
+  cancelAnimationFrame(d.frame);
+  for(const group of [d.preview,d.patch])if(group){
+   group.removeFromParent();group.traverse(o=>o.geometry?.dispose())
+  }
+  for(const o of d.hidden||[])o.visible=true
+ }
+ // Re-evaluate each grip from its starting dimensions. Keep the last
+ // valid position if the next step would collide or cross a roof edge.
+ function editDormerGrip(d,edit){
+  const list=DORS(),i=list.findIndex(dm=>dm.id===d.id);
+  if(i<0)return;
+  const previous=list[i];
+  d.startDormer??={...previous};
+  const dm=list[i]={...d.startDormer};
+  const result=edit(dm);
+  if(!result)list[i]=previous;
+  return result
+ }
+ function liveDormer(d){
+  if(d.frame)return;
+  d.frame=requestAnimationFrame(()=>{
+   d.frame=0;
+   if(D!==d)return;
+   withPlanRoofs(()=>{
+    const dm=DM(d.id),geo=dm&&dormerGeo(dm);
+    if(!geo)return;
+    if(!d.preview){
+     d.hidden=[];
+     R3.group.traverse(o=>{
+      if(o.visible&&o.userData.tag?.dm===dm.id){d.hidden.push(o);o.visible=false}
+     });
+     d.preview=new THREE.Group();d.patch=new THREE.Group();
+     R3.closeDormerCut(dm.id,d.patch);
+     if(INK)inkSurfaces(d.patch);
+     R3.scene.add(d.patch,d.preview)
+    }
+    d.preview.traverse(o=>o.geometry?.dispose());d.preview.clear();
+    R3.makeDormer(dm,geo,d.preview);
+    d.preview.traverse(o=>{
+     if(o.isLineSegments)o.visible=false;
+     if(!o.isMesh)return;
+     const tag=o.userData.tag,m=R3.m;
+     if(sel?.kind==='dgroup'||(sel?.kind===tag?.kind&&sel?.id===tag.id))
+      o.material=o.userData.roofSkin?m.selRoof:o.material===m.glass?m.selGlass:m.sel
+    });
+    if(INK)inkSurfaces(d.preview);
+    render3(true)
+   })
+  })
+ }
  let D=null,raf=0;const live=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;build3d();draw()})};
  // Screen-space controls use the same world anchors and drag planes as the model.
  const ARM=new THREE.MeshBasicMaterial({color:'#2f55d4',toneMapped:false,depthTest:false,depthWrite:false});
@@ -18675,7 +18748,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  if(D.type==='cusize'){const v=onPlane(D.nrm,D.pt),c=CB(D.id);if(!v||!c)return;cuSize(c,D.base,(v.x-D.v0.x)*c.ux+(v.z-D.v0.z)*c.uy);live();return}
  if(D.type==='cuslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const c=CB(D.id);if(!c)return;const k=(v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y;D.k=k;cuMoveTo(c,{x:D.b0.x+D.ax.x*k,y:D.b0.y+D.ax.y*k},.35);sel={kind:'cab',id:c.id};live();return}
  if(D.type==='cgslide'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12,dx=D.ax.x*k,dy=D.ax.y*k;if(!cuGrpMove(D.gid,D.base,dx,dy))cuGrpMove(D.gid,D.base,D.d[0],D.d[1]);else D.d=[dx,dy];sel={kind:'cabgrp',id:D.gid};live();return}
- if(D.type==='dpart'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12;if(k===D.k)return;const last=M;M=JSON.parse(D.before);const msg=dormerPartMove(D.id,D.op,D.sd,k);if(msg==null){M=last;return}D.k=k;sel=D.skind==='dwall'?{kind:'dwall',id:D.sid,dm:D.id}:{kind:D.skind,id:D.sid};D.msg=msg;live();return}
+ if(D.type==='dpart'){const v=onPlane(D.nrm,D.pt);if(!v)return;const k=Math.round(((v.x-D.v0.x)*D.ax.x+(v.z-D.v0.z)*D.ax.y)*12)/12;if(k===D.k)return;const msg=editDormerGrip(D,()=>dormerPartMove(D.id,D.op,D.sd,k));if(!msg)return;D.k=k;sel=D.skind==='dwall'?{kind:'dwall',id:D.sid,dm:D.id}:{kind:D.skind,id:D.sid};D.msg=msg;liveDormer(D);return}
  if(D.type==='extension'){
   const r=RF(D.id),p=r&&extensionProfile(r);if(!p)return;
   const dy=e.clientY-D.y;
@@ -18695,12 +18768,12 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   // A lateral drag must preserve the exact setback, including fractional inches.
   dm.x=D.ax&&!D.ax.x?D.x0:Math.round((D.x0+dx)*2)/2;
   dm.y=D.ax&&!D.ax.y?D.y0:Math.round((D.y0+dy)*2)/2}
-  if(dm.x===ox&&dm.y===oy)return;if(!dormerOK(dm)){dm.x=ox;dm.y=oy;return}live();return}
-  if(D.type==='dov'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;M=JSON.parse(D.before);const dm=DM(D.id),G=dm&&dormerGeo(dm);if(!G)return;const t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y,q=-((v.x-dm.x)*G.d.x+(v.z-dm.y)*G.d.y),k=D.edge==='f'?'ovf':'ovs';
-   dm[k]=Math.max(0,Math.min(3,Math.round((D.edge==='f'?-q:Math.abs(t)-G.W/2)*12)/12));if(!dormerOK(DM(D.id)))M=JSON.parse(D.before);sel={kind:'dormer',id:D.id};live();const d2=DM(D.id);toast(`${D.edge==='f'?'Front':'Side'} overhang ${fmt(d2[k]??.75)}`);return}
- if(D.type==='dedge'){const v=onPlane(D.nrm,D.pt);if(!v)return;M=JSON.parse(D.before);const dm=DM(D.id),G=dm&&dormerGeo(dm);if(!G)return;
-    if(D.edge==='w'){const t=Math.abs((v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo);dm.w=Math.max(1.5,Math.min(8,Math.round(t*2*4)/4))}else{const z0=G.hP+G.curb;dm.h=Math.max(1.5,Math.min(7,Math.round((v.y-z0)*4)/4))}
-    if(!dormerOK(DM(D.id)))M=JSON.parse(D.before);sel={kind:'dwin',id:D.id};live();toast(D.edge==='w'?`Window width ${fmt(dm.w)}`:`Window height ${fmt(dm.h)}`);return}
+  if(dm.x===ox&&dm.y===oy)return;if(!dormerOK(dm)){dm.x=ox;dm.y=oy;return}liveDormer(D);return}
+  if(D.type==='dov'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;const k=editDormerGrip(D,dm=>{const G=dormerGeo(dm);if(!G)return;const t=(v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y,q=-((v.x-dm.x)*G.d.x+(v.z-dm.y)*G.d.y),k=D.edge==='f'?'ovf':'ovs';
+   dm[k]=Math.max(0,Math.min(3,Math.round((D.edge==='f'?-q:Math.abs(t)-G.W/2)*12)/12));return dormerOK(dm)&&k});if(!k)return;sel={kind:'dormer',id:D.id};liveDormer(D);const d2=DM(D.id);toast(`${D.edge==='f'?'Front':'Side'} overhang ${fmt(d2[k]??.75)}`);return}
+ if(D.type==='dedge'){const v=onPlane(D.nrm,D.pt);if(!v)return;const updated=editDormerGrip(D,dm=>{const G=dormerGeo(dm);if(!G)return;
+    if(D.edge==='w'){const t=Math.abs((v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo);dm.w=Math.max(1.5,Math.round(t*2*4)/4)}else{const z0=G.hP+G.curb;dm.h=Math.max(1.5,Math.min(7,Math.round((v.y-z0)*4)/4))}
+    return dormerOK(dm)&&dm});if(!updated)return;sel={kind:'dwin',id:D.id};liveDormer(D);toast(D.edge==='w'?`Window width ${fmt(updated.w)}`:`Window height ${fmt(updated.h)}`);return}
    if(D.type==='wpush'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;const raw=(v.x-D.pt.x)*D.n.x+(v.z-D.pt.z)*D.n.y;let d=Math.round(raw*2)/2;for(const o of D.lines)if(Math.abs(raw-o)<.6){d=o;break}
     d=guideWall(D,D.n,raw,e)??d;
     if(d!==D.d){M=JSON.parse(D.before);if(D.whole?moveWall(D.id,d):moveSeg(D.id,d))D.d=d;else M=JSON.parse(D.before),D.whole?moveWall(D.id,D.d):moveSeg(D.id,D.d);sel={kind:'wall',id:D.id};live()}return}
@@ -18788,7 +18861,9 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
   if(hadPreview||ghost.visible||fixturePreview.visible)render3(true)
  },{capture:true});
  const end=e=>{if(!D)return;if(D.type==='cuslide'){const c=CB(D.id);if(c){const dir=(D.moved?Math.sign(D.k):D.side)*((D.ax.x*c.ux+D.ax.y*c.uy)>0?1:-1);if(D.axis===0&&!D.moved){if(cuStep(c,dir))D.moved=true;else toast('That is as far as it goes')}else if(D.axis===1&&!D.moved){const G=cuG(c),bb=cuBody(c);if(cuMoveTo(c,{x:bb.x+G.n.x*D.side*.25,y:bb.y+G.n.y*D.side*.25},.4))D.moved=true}else if(D.moved&&D.axis===0&&!c.free){const st=cuStops(c);if(st){const f=st.F.face,uu={x:c.ux,y:c.uy},t0=(c.x-f.A.x)*uu.x+(c.y-f.A.y)*uu.y,nx=dir>0?st.S.find(v=>v>=t0-1e-6):[...st.S].reverse().find(v=>v<=t0+1e-6);if(nx!=null&&Math.abs(nx-t0)<1){c.x=f.A.x+uu.x*nx;c.y=f.A.y+uu.y*nx}}}live()}}
-  const b=D.before,mv=D.moved,hd=D.hnd;D=null;hot=null;gripField(null);if(hd){canvas.style.cursor='grab';R3.consumed=true}R3.controls.enabled=true;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}if(mv){R3.consumed=true;commit(b)}else render3(true)};
+  const b=D.before,mv=D.moved,hd=D.hnd;
+  if(D.preview||D.frame){endDormerPreview(D);if(snapshot()===b)render3(true)}
+  D=null;hot=null;gripField(null);if(hd){canvas.style.cursor='grab';R3.consumed=true}R3.controls.enabled=true;try{canvas.releasePointerCapture(e.pointerId)}catch(_){}if(mv){R3.consumed=true;commit(b)}else render3(true)};
  canvas.addEventListener('pointerup',end,{capture:true});canvas.addEventListener('pointercancel',end,{capture:true});
  canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;queueDormerPreview()}if(!D){setHot(null);clearPreview()}});
  T3.ghost=ghost}
