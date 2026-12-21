@@ -460,7 +460,7 @@ const {chromium}=require('playwright')
     }
    }
    drag=null;
-   const pc=dormerPieces().find(p=>p.sd===1),a=pc.w.b,b={x:a.x+2,y:a.y};
+   const pc=dormerPieces().find(p=>p.sd===1),a={x:pc.w.b.x-t/2,y:pc.w.b.y},b={x:a.x+1,y:a.y};
    addWallSeg(a,b,t,curWallType);
    const w=M.walls.at(-1);
    addWallSeg(b,{x:b.x,y:b.y+2},t,curWallType);
@@ -470,7 +470,7 @@ const {chromium}=require('playwright')
   })()`)
   assert.deepEqual(knee.checks,[true,true,true,true])
   assert.ok(await page.locator('.wall-measure').isVisible())
-  assert.match(await page.locator('.wall-measure').innerText(),/3'-3".*5'-3"/)
+  assert.match(await page.locator('.wall-measure').innerText(),/3'-1".*4'-1"/)
   const cornerBefore=await run('M.walls.at(-1).a.y')
   await page.click('#alignDormer')
   assert.ok(Math.abs(await run('M.walls.at(-1).a.y')-knee.line)<1e-6)

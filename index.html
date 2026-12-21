@@ -9729,7 +9729,11 @@ function dormerContinuation(w){
   if(!pc.sd||!pc.out||Math.abs(pc.out[across])<.9999)continue;
   const end=pc.w.b,sign=Math.sign(end[along]-pc.w.a[along]);
   const start=sign*(w.b[along]-w.a[along])>0?w.a:w.b;
-  if(Math.abs(start[along]-end[along])>.01||Math.abs(start[across]-end[across])>pc.w.t/2+EPS)continue;
+  // The drawn cheek can extend past the joint by half a partition,
+  // and its cut position can shift slightly as the roof changes.
+  const gap=sign*(start[along]-end[along]),far=start===w.a?w.b:w.a;
+  if(gap< -w.t-EPS||gap>.01||sign*(far[along]-end[along])<=0)continue;
+  if(Math.abs(start[across]-end[across])>pc.w.t/2+EPS)continue;
   const line=end[across]-pc.out[across]*(pc.w.t-w.t)/2;
   if(match&&Math.abs(match.line-line)>EPS)return null;
   match={line,across,start}
