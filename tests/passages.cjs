@@ -28,6 +28,8 @@ const {chromium}=require('playwright')
    await pause()
   }
   const roof=await run('JSON.stringify(M.roofs)')
+  await pause()
+  assert.equal(await page.locator('#tow [data-v="'+32/12+'"]').count(),1)
   await choose('round')
   const [x,y]=await run('(()=>{const r=svg.getBoundingClientRect(),p=toS({x:.1,y:6.25});return [p.x+r.left,p.y+r.top]})()')
   await page.mouse.move(x+90,y)
@@ -44,6 +46,22 @@ const {chromium}=require('playwright')
    return !!preview&&!planOpeningGuide(preview)&&Math.abs(preview.s-o.s)>=o.w
   })()`),true)
   await run("setTool('select');sel={kind:'opening',id:M.openings[0].id};changedSel()")
+  for(const k of [0,1]){
+   const handle=await page.locator('[data-oend="'+k+'"]').boundingBox()
+   const [dx,fixed]=await run(`(()=>{const o=M.openings[0],sign=${k?1:-1}
+    return [dir(W(o.wallId)).x*sign*(32/12-o.w)*view.s,o.s-sign*o.w/2]})()`)
+   await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2)
+   await page.mouse.down()
+   await page.mouse.move(handle.x+handle.width/2+dx,handle.y+handle.height/2,{steps:5})
+   await page.mouse.up()
+   await pause()
+   const [width,center]=await run('[M.openings[0].w,M.openings[0].s]')
+   assert.ok(Math.abs(width-32/12)<1e-6,'dragged width '+width)
+   assert.ok(Math.abs(center-(k?1:-1)*width/2-fixed)<1e-6)
+   await page.locator('#passageWidth .sxb').click()
+   await page.locator('#passageWidth [data-v="4"]').click()
+   await pause()
+  }
   for(const profile of ['round','seg','ellipse','square']){
    await choose(profile)
    if(['seg','ellipse'].includes(profile)){
@@ -220,6 +238,43 @@ const {chromium}=require('playwright')
    changed();build3dMain()
    return [blocked,widths]
   })()`),[0,[29,29]])
+  // Compare actual baseboard ends with both sides of a cased passage
+  // and door. Door jambs inset the legs from the rough opening.
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();M.wallH=10;addRoom(-10,-12,20,12,'Living');addRoom(-10,0,20,12,'Dining');
+   {const w=M.walls.find(w=>w.a.y===0&&w.b.y===0);w.type='wt-int4';w.t=.375;
+    M.openings=[{id:'pass',wallId:w.id,type:'opening',s:6,w:5,h:7,passage:'square'},{id:'door',wallId:w.id,type:'door',s:15,w:3,h:7,side:1,hinge:0}]}
+    changed();setMode('3d');build3dMain();`)
+  for(const [style,profile] of [['craftsman','square'],['flat','round'],['colonial','seg'],['victorian','ellipse'],['none','square']]){
+   const result=await run(`(()=>{
+    M.trim={casing:'${style}',cw:3.5};M.openings[0].passage='${profile}';changed();build3dMain();
+    R3.group.updateMatrixWorld(true);const boxes=[];R3.group.traverse(o=>{
+    if(!o.isMesh||o.userData.merged)return;
+    const tag=o.userData.tag;if(!['room','opening'].includes(tag?.kind))return;
+    const b=new THREE.Box3().setFromObject(o);
+    if(b.min.y<-.01||b.max.z>1||b.min.z< -1)return;
+    boxes.push([tag.kind==='room'?'base':tag.id,...b.min.toArray(),...b.max.toArray()])
+   });
+    return [-1,1].map(side=>{
+     const face=boxes.filter(b=>side*(b[3]+b[6])>0);
+     const base=face.filter(b=>b[0]==='base').sort((a,b)=>a[1]-b[1]);
+     const ends=[base[0][4],base[1][1],base[1][4],base[2][1]];
+     const trim=['pass','door'].flatMap(id=>{
+      const legs=face.filter(b=>b[0]===id&&b[2]<.01&&Math.abs(b[3]+b[6])>.4);
+      return legs.length?[Math.min(...legs.map(b=>b[1])),Math.max(...legs.map(b=>b[4]))]:[]
+     });
+     return {ends,trim}
+    })
+   })()`)
+   for(const {ends,trim} of result){
+    if(style==='none'){
+     assert.deepEqual(trim,[])
+     assert.deepEqual(ends,[-6.5,-1.5,3.5,6.5])
+    }else{
+     assert.equal(trim.length,4)
+     assert.ok(ends.every((x,i)=>Math.abs(x-trim[i])<1e-5),style+' '+JSON.stringify(result))
+    }
+   }
+  }
   assert.deepEqual(errors,[])
   console.log('Passage placement, profiles, clear openings, elevation, roof preservation and undo passed')
  }finally{await browser.close()}
