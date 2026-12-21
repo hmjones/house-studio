@@ -380,6 +380,19 @@ const {chromium}=require('playwright')
   })()`),[-2.5,-1,-1.5,2,-2,-2,-2])
   await run("M.rooms[0].slabOffset=-2;changed()")
   assert.equal(await run('foundationPart(fdnCalc(),sel.id).vtop'),-.5)
+  // The midpoint is against the house even after the porch extends
+  // beyond the corner. Only the exposed part needs a return.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,0,22,12,'Living');
+   addRoom(-10,-10,10,10,'Wing');addPorch(0,-16,12,16);
+   M.fdn={face:'brick'};changed()`)
+  const returns=depth=>run(`(()=>{
+   const p=M.rooms.find(r=>r.porch);p.h=${depth};p.y=-p.h;changed();
+   const fd=fdnCalc(),side=fd.skirts.filter(q=>q.o.x===-1);
+   return side.map(q=>[q.w.a.y,q.w.b.y,q.cap1>q.cap0,q.vs1>q.vs0,q.footRing.length])
+  })()`)
+  assert.deepEqual(await returns(16),[[-16,-10,true,true,4]])
+  assert.deepEqual(await returns(24),[[-24,-10,true,true,4]])
+  assert.deepEqual(await returns(8),[])
   console.log('Foundation joins, wall layers, default and per-wall ledges, porch corners, selections, linked supports, drag, nudge, reset and undo passed')
   assert.deepEqual(errors,[])
  }finally{await browser.close()}

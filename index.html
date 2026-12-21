@@ -7889,6 +7889,44 @@ function porchFoundationMeet(q,stems){
  }
  return match
 }
+// Partition each edge where contact with the house or a wrap leg changes.
+// Keep endpoints on wall centerlines so joinFoundationRuns can finish the
+// wall, veneer and footing separately at the adjoining foundation.
+function porchFoundationEdges(r,edges,stems){
+ const out=[];
+ for(const [a,b,o] of edges){
+  const axis=o.x?'y':'x',cross=o.x?'x':'y',v=a[cross],probe=v+o[cross]*.6;
+  const marks=[a[axis],b[axis]],point=t=>({...a,[axis]:t});
+  const split=t=>{if(t>a[axis]+.001&&t<b[axis]-.001)marks.push(t)};
+  const facing=stems.filter(s=>s.o.x*o.x+s.o.y*o.y<-.99999);
+  for(const s of facing){
+   if(Math.abs(v-s.w.a[cross])>s.w.t/2+.75)continue;
+   split(s.w.a[axis]);split(s.w.b[axis])
+  }
+  for(const other of M.rooms){
+   if(other===r)continue;
+   for(const rect of RRECTS(other)){
+    if(probe<=rect[cross]||probe>=rect[cross]+(o.x?rect.w:rect.h))continue;
+    split(rect[axis]);split(rect[axis]+(o.x?rect.h:rect.w))
+   }
+  }
+  marks.sort((a,b)=>a-b);
+  let count=0,last=null;
+  for(let i=1;i<marks.length;i++){
+   const lo=marks[i-1],hi=marks[i];
+   if(hi-lo<.001)continue;
+   const m=point((lo+hi)/2),x=m.x+o.x*.6,y=m.y+o.y*.6;
+   const covered=inRoom(x,y)||M.rooms.some(p=>p!==r&&p.porch&&inRm(p,x,y))||facing.some(s=>{
+    const dx=m.x-s.w.a.x,dy=m.y-s.w.a.y,t=dx*s.u.x+dy*s.u.y;
+    return t>=0&&t<=len(s.w)&&Math.abs(dx*s.o.x+dy*s.o.y-s.w.t/2)<.4
+   });
+   if(covered){last=null;continue}
+   if(last)last[1]=point(hi);
+   else{last=[point(lo),point(hi),o,count++];out.push(last)}
+  }
+ }
+ return out
+}
 function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!==0,lv=sw?enterLevel(0):null,passages=passagePorches();
  try{const ew=M.walls.filter(isExtW);if(!ew.length)return null;const R={F,stems:[],girders:[],piers:[],pads:[],steps:[],skirts:[],gpos:[],gAlongY:true,cand:[]};
   let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
@@ -7991,14 +8029,8 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
     }})}
   for(const r of M.rooms){if(!r.porch)continue;
    const E=[[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:0,y:-1}],[{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:1,y:0}],[{x:r.x,y:r.y+r.h},{x:r.x+r.w,y:r.y+r.h},{x:0,y:1}],[{x:r.x,y:r.y},{x:r.x,y:r.y+r.h},{x:-1,y:0}]];
-   const outE=E.filter(([a,b,o])=>{const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},qx=m.x+o.x*.6,qy=m.y+o.y*.6;return!inRoom(qx,qy)&&!R.stems.some(s=>{
-    // A wall can be present even when the user has not drawn a room.
-    if(s.o.x*o.x+s.o.y*o.y>-.99999)return false;
-    const dx=m.x-s.w.a.x,dy=m.y-s.w.a.y,t=dx*s.u.x+dy*s.u.y;
-    return t>=0&&t<=len(s.w)&&Math.abs(dx*s.o.x+dy*s.o.y-s.w.t/2)<.4
-   })&&!M.rooms.some(o2=>o2.porch&&o2!==r&&qx>o2.x&&qx<o2.x+o2.w&&qy>o2.y&&qy<o2.y+o2.h)});
-   for(const[a,b,o]of outE){
-    const id="skirt:"+r.id+":"+o.x+":"+o.y,edit=F.parts?.[id]||{},porchId=r.wrapOf||r.id;
+   for(const [a,b,o,part] of porchFoundationEdges(r,E,R.stems)){
+    const id="skirt:"+r.id+":"+o.x+":"+o.y+(part?":"+part:""),edit=F.parts?.[id]||{},porchId=r.wrapOf||r.id;
     // Merge wrap legs on their common deck edge before offsetting the layers.
     const near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<.05;
     const j=R.skirts.find(q=>q.porchId===porchId&&q.o.x===o.x&&q.o.y===o.y&&(near(q.w.b,a)||near(q.w.a,b)));
@@ -8012,6 +8044,7 @@ function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!=
    q.proj=meet?.s.proj??1/12;
    const {w,o,t,vt}=q,u=dir(w),out=q.shift-vt,c=out-t/2,L=len(w);
    for(const step of R.steps)if(q.rooms.includes(step.rid)&&step.o.x===o.x&&step.o.y===o.y){
+    if(step.mid<w.a[step.ax]-.01||step.mid>w.b[step.ax]+.01)continue;
     step.edge+=o[step.cross]*q.shift;
     for(const end of step.ends)if(end.back){
      end.back+=q.shift;end.limit+=q.shift
@@ -9360,6 +9393,22 @@ function entryDeck(w,G){
   return {r,side:axis+(sign>0?'0':'1'),rect:hz?[lo,hi,start,end]:[start,end,lo,hi]}
  }
  return null
+}
+// A partial masonry cap only takes deck space along the exposed span.
+// Extend the deck to the house everywhere else, using the same union
+// as recessed entry landings so no seam appears at the transition.
+function porchDeckReturns(r,skirts,entries,i0,i1,j0,j1){
+ for(const [k,inset] of [['x0',i0],['x1',i1],['y0',j0],['y1',j1]]){
+  if(inset<=.001)continue;
+  const vertical=k[0]==='x',axis=vertical?'y':'x',sign=k[1]==='0'?-1:1;
+  const runs=skirts.filter(q=>q.rooms.includes(r.id)&&q.o[k[0]]===sign);
+  if(!runs.length)continue;
+  let gaps=[vertical?[r.y+j0,r.y+r.h-j1]:[r.x+i0,r.x+r.w-i1]];
+  for(const q of runs)gaps=subtract(gaps,q.w.a[axis],q.w.b[axis]);
+  const edge=r[k[0]]+(sign>0?(vertical?r.w:r.h):0),inner=edge-sign*inset;
+  const lo=Math.min(edge,inner),hi=Math.max(edge,inner);
+  for(const [a,b] of gaps)if(b-a>.001)entries.push({rect:vertical?[lo,hi,a,b]:[a,b,lo,hi]})
+ }
 }
 function porchDeckGeometry(x,y,w,h,entries){
  if(!entries.length)return boxUV(w,.5,h);
@@ -13626,7 +13675,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     return q?(q.vt?8/12-q.proj:0)-q.shift:0
    }
    if(!ins)return 0;
-   const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&deck&&floorMat(deck))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else{
+   const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');
+   if(LI===0&&foundation)porchDeckReturns(r,foundation.skirts,entries,i0,i1,j0,j1);
+   add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&deck&&floorMat(deck))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else{
    const floor=roomFloor(r,LI),mat=(!elev&&floor.finish&&floorMat(floor.finish,r.h>r.w,floor.type==='slab'))||m.floor;
    // Keep the slab continuous to the threshold when it meets the garage door.
    const cuts=floorCuts.filter(c=>c.threshold==null||floor.top>c.threshold+.001);
