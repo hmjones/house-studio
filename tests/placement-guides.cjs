@@ -62,6 +62,25 @@ const {chromium}=require('playwright')
   await hover(.04,-5)
   assert.equal(await guide.getAttribute('data-placement-center'),'Wall center')
   assert.equal(await run('fixGhost.x'),0)
+  // An offset 36" sink under a 30" sill used to leave a 3.35" gap to a 15" pullout.
+  await reset('cab')
+  const gaps=await run(`(()=>{
+   const sink=cuAdd('sink',3,cuFit('sink',3,{x:0,y:-5}))
+   const face=cuFit('sink',3,cuBody(sink),{skip:sink}).face
+   const w=face.w
+   M.openings.push({id:'low',type:'window',wallId:w.id,s:len(w)/2+.109375*dir(w).x,w:3,h:5,sill:2.5})
+   const target=sink.x+2.125,p={x:target,y:-5}
+   const preview=cuFit('trash',1.25,p,{guides:[]})
+   const trash=cuAdd('trash',1.25,cuFit('trash',1.25,{x:target+.3,y:-5}))
+   trash.x=target+.279375
+   if(!cuMoveTo(trash,{x:target-.1,y:-5},undefined,[]))throw Error('Drag failed')
+   const blocked=lay=>cuBlocks(face,{x:1,y:0},lay,2,trash).some(([a,b])=>a<=target-.55-face.A.x&&b>=target-.55-face.A.x)
+   const upper=blocked(['wall']),tall=blocked(['floor','wall'])
+   M.openings[0].type='door'
+   return [preview.x-target,trash.x-target,upper,tall,blocked(['floor'])]
+  })()`)
+  assert.ok(gaps.slice(0,2).every(gap=>Math.abs(gap)<1e-8))
+  assert.deepEqual(gaps.slice(2),[true,true,true])
   assert.deepEqual(errors,[])
   console.log('Plan placement guides passed')
  }finally{await browser.close()}

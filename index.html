@@ -4693,7 +4693,20 @@ function cuBlocks(f,uu,lay,Dg,skip){const O=f.A,nn=f.n,T=p=>(p.x-O.x)*uu.x+(p.y-
   if(hi>lo+1e-4)out.push([lo,hi])}
  for(const o of M.openings){if(o.wallId!==f.w.id)continue;const g=openingGeo(o);if(!g)continue;
   if(o.type==='window'){const s0=o.sill||0,s1=s0+o.h;if(!lay.includes('wall')&&s0>=2.95)continue;if(!lay.includes('floor')&&s1<=4.5)continue}
-  const t=T(g.c),hw=o.w/2+.17;out.push([t-hw,t+hw])}
+  const t=T(g.c),hw=o.w/2+.17;
+  // A base already under a low window establishes a continuous counter.
+  // Release only short remnants beside it, never the space for a tall or upper unit.
+  let left=t-hw,right=t+hw;
+  if(o.type==='window'&&!lay.includes('wall')){
+   for(const c of CUN()){
+    if(c.id===skip?.id||c.free||cuCat(c)!=='base'||cuFill(c.t)||c.t==='range'||!cuFaceOf(c)(f)||c.ux*uu.x+c.uy*uu.y<.999)continue;
+    const a=T(c)-c.w/2,b=a+c.w;
+    if(a>t||b<t)continue;
+    if(a-left<=.5)left=Math.max(left,a);
+    if(right-b<=.5)right=Math.min(right,b)
+   }
+  }
+  if(right>left)out.push([left,right])}
  return out}
 const cuFaceOf=c=>f=>{const nn=f.n,d=(c.x-f.A.x)*nn.x+(c.y-f.A.y)*nn.y;return Math.abs(d)<.06&&Math.abs(nn.x*-c.uy+nn.y*c.ux)>.999};
 /* where a cabinet of type t and width w goes for the point p (the middle of where you want its box):
@@ -4715,7 +4728,7 @@ function cuFit(t,w,p,o={}){const cat=CT[t][0],L=cuLegT(t),Dg=cuDT(t,w),lay=cuLay
   /* stops: the ends of the free stretch, and lining up with the edges of cabinets above or below on this wall */
   const T=q=>(q.x-f.A.x)*uu.x+(q.y-f.A.y)*uu.y,stops=[pick.a+w/2,pick.b-w/2];
   for(const c2 of CUN()){if(c2===skip||(skip&&c2.id===skip.id)||!cuFaceOf(c2)(f))continue;const e0=T(cuG(c2).a),e1=e0+(c2.ux*uu.x+c2.uy*uu.y)*c2.w;for(const e of[e0,e1])for(const v of[e+w/2,e-w/2])if(v>=pick.a+w/2-1e-6&&v<=pick.b-w/2+1e-6)stops.push(v)}
-  let v=pick.v,bs=o.snapR??.5;for(const s of stops){const dd=Math.abs(s-pick.v);if(dd<bs){bs=dd;v=s}}if(v===pick.v)v=Math.max(pick.a+w/2,Math.min(pick.b-w/2,Math.round(v*12)/12));
+  let v=pick.v,bs=o.snapR??.5,atStop=false;for(const s of stops){const dd=Math.abs(s-pick.v);if(dd<bs){bs=dd;v=s;atStop=true}}if(!atStop)v=Math.max(pick.a+w/2,Math.min(pick.b-w/2,Math.round(v*12)/12));
   if(o.guides){
    const centers=[[(ta+tb)/2,ta,tb,'Wall center'],[(pick.a+pick.b)/2,pick.a,pick.b,'Gap center']];
    for(const [mid,a,b,label] of centers){
