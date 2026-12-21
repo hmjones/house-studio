@@ -4088,7 +4088,7 @@ function postRoofUnder(x,y,min){
  const inside=M.rooms.some(o=>!o.porch&&x>o.x-.45&&x<o.x+o.w+.45&&y>o.y-.45&&y<o.y+o.h+.45);
  return roofUnder(x,y,min,inside?undefined:M.roofs)
 }
-function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0,exclude){let best=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf||exclude?.has(r))continue;let x=x0_,y=y0_;
+function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0,exclude){let best=null,joined=null;min+=LVZ;for(const r of only||M.roofs){if(!only&&r.porchOf||exclude?.has(r))continue;let x=x0_,y=y0_;
  // A wing that terminates at a gable cannot cap the host wall's
  // outside skin. At the exact seam both roofs can contain this point.
  if(!only&&r.join&&inF&&x>=r.x0-.05&&x<=r.x1+.05&&y>=r.y0-.05&&y<=r.y1+.05){
@@ -4113,7 +4113,22 @@ function roofUnder(x0_,y0_,min=M.wallH-.05,only,inF,wallLevel=0,exclude){let bes
    }
   }
  }
- if(inF&&!(r.connection&&roofFaces(r).B.extension)&&!(x>=Math.min(r.x0,r.x1)-.05&&x<=Math.max(r.x0,r.x1)+.05&&y>=Math.min(r.y0,r.y1)-.05&&y<=Math.max(r.y0,r.y1)+.05))continue;/* a wall trims only to roofs it stands under, not the hidden tie-in of a bay or wing roof reaching in over it */for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u>=min&&(best==null||u<best))best=u}}return best==null?null:best-LVZ}
+ // At a valley the host face is cut away. An upstairs partition can
+ // then sit under a joined face beyond its original footprint. Use that
+ // face only inside its host, and only when no direct roof covers it.
+ const inside=t=>x>=t.x0-.05&&x<=t.x1+.05&&y>=t.y0-.05&&y<=t.y1+.05;
+ const tie=inF&&!inside(r)&&!(r.connection&&roofFaces(r).B.extension);
+ if(tie){
+  if(!wallLevel||only)continue;
+  const hostAt=id=>{const t=id&&RF(id);return t&&!t.porchOf&&!exclude?.has(t)&&inside(t)};
+  if(!hostAt(r.join)&&!r.joins2?.some(j=>hostAt(j.id)))continue
+ }
+ for(const f of roofFaces(r).faces){if(f.inner)continue;/* a wrap's fill-in behind the house wall line meets the other roof leg only: walls and the rest don't stop under it */let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const u=pl.a*x+pl.b*y+pl.c-(r.th||.75);if(u<min)continue;
+  if(tie)joined=Math.min(joined??Infinity,u);
+  else if(best==null||u<best)best=u
+ }}
+ const z=best??joined;return z==null?null:z-LVZ
+}
 // a chimney's stack above its shoulders: narrower, starting at the shoulder height (the plate by default)
 function chimStack(c){if(!c.shd||c.shd==='none')return null;const sw=Math.min(c.sw||Math.max(1.5,c.w*.62),c.w-.25),z=c.sh||M.wallH;return{sw,z,steps:c.shd==='two'?2:1}}
 // the chimney's face profile, bottom to top, as [half width, height]; a drawn shape when there is one, else the shoulders preset

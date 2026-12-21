@@ -338,6 +338,31 @@ const {chromium}=require('playwright')
    return checks
   })()`)
   assert.deepEqual(hips,Array(32).fill(true))
+  // The crossing gable continues past its footprint into the host's cut.
+  // The knee wall must stay under both planes as it crosses the valley.
+  const knee=await run(`(()=>{
+   M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   const host=Object.assign(addRoofRect(-37,-27,-16,30,'gable'),{ridge:'y',pitch:14,ov:1,th:.75,bearingOffsetIn:14});
+   const wing=Object.assign(addRoofRect(-17,-14,30,15,'gable'),{ridge:'x',pitch:11,ov:1,th:.75,join:host.id});
+   changed();addLevel();switchLevel(1);
+   addWallSeg({x:-19,y:5.5},{x:-19,y:16.5},.375,'wt-int4');
+   changed();build3dMain();R3.group.updateMatrixWorld(true);
+   return withPlanRoofs(()=>{
+    const roofAt=wallRoofProfile(1),z=roofUnder(-19,8,0,[wing]);
+    let count=0,excess=-Infinity;
+    R3.group.traverse(o=>{
+     if(!o.isMesh||o.userData.tag?.id!==M.walls.at(-1).id)return;
+     const a=o.geometry.attributes.position;
+     for(let i=0;i<a.count;i++){
+      const p=new THREE.Vector3().fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);
+      const cap=roofUnder(p.x,p.z,0,[host,wing]);
+      if(cap!=null){count++;excess=Math.max(excess,p.y-cap-LVZ)}
+     }
+    });
+    return [z!=null,roofUnder(-19,8,0,[host])==null,Math.abs(roofAt(-19,8)+lvZ(1)-LVZ-z)<.001,count>0,excess<.001]
+   })
+  })()`)
+  assert.deepEqual(knee,[true,true,true,true,true])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}
