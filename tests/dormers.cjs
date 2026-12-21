@@ -455,6 +455,31 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,[true,true,3,true])
   }
+  // The opening should reach the finished ceiling, including the uphill
+  // portion beyond the window head when following the shed roof.
+  await setupGarage()
+  for(const mode of ['roof','flat']){
+   const result=await run(`(()=>{
+    const dm=DORS()[0],r=M.roofs.find(r=>r.id===dm.roof);
+    Object.assign(dm,{ceil:'${mode}',pitch:3,h:4,curb:.25,tails:''});
+    changed();setMode('3d');sel=null;build3dMain();R3.group.updateMatrixWorld(true);
+    const g=dormerGeo(dm),{tF,tS}=dormerT(dm),cuts=[];
+    dormerHoleFaces(r,roofFaces(r).faces,false,(_,f)=>cuts.push(...f.map(([x,y])=>
+     -(x-dm.x)*g.d.x-(y-dm.y)*g.d.y)));
+    const depth=Math.max(...cuts),z=g.zt-g.th*.7-.01;
+    const expected=dm.ceil==='flat'?(z+g.pd*tF+g.th-g.hP)/g.m:(g.zt-g.hP)/(g.m-g.pd);
+    const errors=[];
+    for(const q of [tF+.4,expected-.05])for(const t of [0,g.W/2-tS-.05]){
+     const [x,y]=g.toW(t,q,0);
+     const ray=new THREE.Raycaster(new THREE.Vector3(x,g.hP+1,y),new THREE.Vector3(0,1,0));
+     const hit=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh);
+     errors.push(hit?.point.y-(z+g.pd*(dm.ceil==='flat'?tF:q)))
+    }
+    return {depth,expected,errors}
+   })()`)
+   assert.ok(Math.abs(result.depth-result.expected)<.001,mode+' opening '+JSON.stringify(result))
+   assert.ok(result.errors.every(e=>Math.abs(e)<.002),mode+' ceiling '+JSON.stringify(result))
+  }
   await setupGarage()
   await run('switchLevel(1)')
   // Continue either dormer cheek with a thinner knee wall at the plan cut.
