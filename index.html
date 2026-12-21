@@ -15084,6 +15084,15 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       const uv=g3.attributes.uv;
       for(let i=0;i<uv.count;i++)uv.setX(i,-uv.getX(i))
      }
+     // ExtrudeGeometry groups both caps together, low coordinate first.
+     // Only the outward cap gets the veneer on a single-sided assembly.
+     if(!doubleBrick(gt2)){
+      const [caps,sides]=g3.groups,half=caps.count/2;
+      g3.clearGroups();
+      g3.addGroup(caps.start,half,sgn<0?0:1);
+      g3.addGroup(caps.start+half,half,sgn>0?0:1);
+      g3.addGroup(sides.start,sides.count,1)
+     }
      add(trimGableToWalls(g3,cuts),[gableMat,m.wall],0,0,0)}
     else{
      // Wind each gable outward. Double-sided materials still use the

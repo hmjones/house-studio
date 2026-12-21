@@ -167,6 +167,17 @@ const {chromium}=require('playwright')
   assert.ok(await run(`(()=>{let found=false;R3.group.traverse(m=>{
    if(m.isMesh&&m.userData.tag?.id===GV()[0].id)found=true
   });return found})()`),'the vent was built and can be picked')
+  // Cutting the vent extrudes both gable faces. Only the street side
+  // should match the exterior veneer, even when seen in cutaway.
+  await faces('y1',7)
+  assert.ok(await run(`(()=>{
+   const inside=y=>{
+    const ray=new THREE.Raycaster(new THREE.Vector3(7,y,12),new THREE.Vector3(0,0,1))
+    const {object,face}=ray.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.visible)
+    return Array.isArray(object.material)?object.material[face.materialIndex]:object.material
+   }
+   return inside(8.9)===inside(9.1)&&!inside(9.1).map
+  })()`),'gable interior keeps the painted wall finish below')
   await run('M.roofs[0].ridgeAt=1;build3dMain()')
   assert.ok(Math.abs(await center()-1)<1e-6,'the vent follows a ridge edit')
   await run('delete M.roofs[0].ridgeAt;undo();build3dMain()')
