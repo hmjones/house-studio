@@ -3331,7 +3331,7 @@ function bathSurface(key,grout){
    piece(i*w,j*h,w,h,key==='cabana'&&(i+j)%2?'#9c8975':base)
  }
  const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.25,.25);tex.anisotropy=8;tex.colorSpace=THREE.SRGBColorSpace;
- return FLT[id]=new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:.006,roughness:stone?.48:.29,side:THREE.DoubleSide})
+ return FLT[id]=polished(new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:.006,side:THREE.DoubleSide}),key==='limestone'?.43:stone?.31:.18)
 }
 function showerFinish(f){
  const s=M.interior;
@@ -3669,6 +3669,7 @@ const FLT={};function floorMat(k,rot,slab=false){
  // camera angles. Share the finish map without changing decks or footings.
  if(slab){
   const mat=floorMat(k,rot).clone();mat.polygonOffset=false;
+  if(mat.userData.polish)polished(mat,mat.roughness);
   return FLT[key]=mat
  }
  const col=F[0];let tw=4,th=8,PX=96;
@@ -3682,7 +3683,9 @@ const FLT={};function floorMat(k,rot,slab=false){
  else if(k==='marble'||k==='checker'){const t=PX;for(let x=0;x<W;x+=t)for(let y=0;y<Hh;y+=t){const odd=((x/t)+(y/t))%2===1;c.fillStyle=k==='checker'&&odd?'#2b2c2e':sh(col,.97+rnd()*.05);c.fillRect(x,y,t,t);if(k==='marble'){c.strokeStyle='rgba(120,120,120,.25)';c.beginPath();c.moveTo(x+rnd()*t,y);c.bezierCurveTo(x+rnd()*t,y+t*.3,x+rnd()*t,y+t*.6,x+rnd()*t,y+t);c.stroke()}}c.strokeStyle='rgba(0,0,0,.2)';for(let x=0;x<=W;x+=t){c.beginPath();c.moveTo(x,0);c.lineTo(x,Hh);c.stroke()}for(let y=0;y<=Hh;y+=t){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}}
  else{for(let i=0;i<W*Hh/40;i++){c.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?0:255},${rnd()<.5?0:255},.035)`;c.fillRect(rnd()*W,rnd()*Hh,2,2)}}
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);if(rot){tx.rotation=Math.PI/2}tx.anisotropy=4;if(THREE.SRGBColorSpace)tx.colorSpace=THREE.SRGBColorSpace;
- return FLT[key]=new THREE.MeshStandardMaterial({map:tx,roughness:k==='white'?.49:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})}
+ const mat=new THREE.MeshStandardMaterial({map:tx,roughness:k==='white'?.49:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+ const gloss={tile:.22,slate:.48,marble:.18,checker:.26};
+ return FLT[key]=gloss[k]?polished(mat,gloss[k]):mat}
 // Section silhouettes use the same profiles as the 3D sweeps.
 function trimSettings(room){
  sxClose();
@@ -6855,9 +6858,11 @@ function fix3d(f,ctx){
  const finish=(color,roughness,metalness=0)=>{
   if(!m||m!==MAT.color)return mc(color);
   const key='bath'+color+roughness+':'+metalness;
-  return m[key]??=new THREE.MeshStandardMaterial({color,roughness,metalness,side:THREE.DoubleSide})
+  if(m[key])return m[key];
+  const mat=new THREE.MeshStandardMaterial({color,roughness,metalness,side:THREE.DoubleSide});
+  return m[key]=metalness||color==='#bbc5c5'?mat:polished(mat,roughness)
  };
- const por=finish('#faf9f4',.22),chrome=finish('#cca36a',.27,.53),dark=mc('#645a4d'),top=finish('#f3eee4',.32);
+ const por=finish('#faf9f4',.135),chrome=finish('#cca36a',.27,.53),dark=mc('#645a4d'),top=finish('#f3eee4',.19);
  const box=(s0,s1,d0,d1,z0,z1,mat)=>{
   const c=P((s0+s1)/2,(d0+d1)/2);
   add(boxUV(s1-s0,z1-z0,d1-d0),mat,c.x,(z0+z1)/2,c.y,ry,true,'trim')
@@ -6959,7 +6964,7 @@ function fix3d(f,ctx){
  else if(['tub','tiletub','tubshower','tileshower','shower'].includes(f.kind)){
   const shower=f.kind==='tileshower'||f.kind==='shower',insert=f.kind==='tubshower';
   const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:9);
-  const grout=mc(M.interior?.grout||'#a6a49d'),tile=mc(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3'),metal=chrome;
+  const grout=mc(M.interior?.grout||'#a6a49d'),tile=finish(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3',.2),metal=chrome;
   const pattern=showerFinish(f),wall=pattern&&BATH_TILE[pattern]&&!ctx.elev?bathSurface(pattern,M.interior?.grout):null;
   const pan=ctx.elev?por:bathSurface(BATH_TILE[f.panTile]?f.panTile:'mosaic');
   if(shower){
@@ -7231,7 +7236,7 @@ function cabinetFrontBuilder({boxW,body,metal,add,S,steel,dark,glassM}){
  };
  return front
 }
-function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuStyle(c),body=cabinetMaterial(S.finish,m,mc),top=mc((TOPS[gs?.counter||M.cabTop||'marble']||TOPS.marble)[0]),steel=mc('#b9bdc2'),dark=mc('#2b2e32'),plaster=mc('#ecebe6'),metal=mc(HW_COL[S.metal]||HW_COL.brass),glassM=c.t==='glass'?(m.cabGlass??=new THREE.MeshStandardMaterial({color:'#879ba4',transparent:true,opacity:.24,roughness:.13,depthWrite:false})):m.glass;
+function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuStyle(c),body=cabinetMaterial(S.finish,m,mc),top=countertopMaterial(gs?.counter||M.cabTop,m,mc),steel=mc('#b9bdc2'),dark=mc('#2b2e32'),plaster=mc('#ecebe6'),metal=mc(HW_COL[S.metal]||HW_COL.brass),glassM=c.t==='glass'?(m.cabGlass??=new THREE.MeshStandardMaterial({color:'#879ba4',transparent:true,opacity:.24,roughness:.13,depthWrite:false})):m.glass;
  const boxW=(G,p,q,d0,d1,z0,z1,mat,edges)=>{const L=q-p,D=d1-d0,hh=z1-z0;if(L<.005||D<.005||hh<.005)return;const c0=cabPt(G,(p+q)/2,(d0+d1)/2);add(new THREE.BoxGeometry(L,hh,D),mat,c0.x,z0+hh/2,c0.y,-Math.atan2(G.u.y,G.u.x),true,edges?'trim':false)};
  const FT=.0625,GP=.0104,FW=.125;/* 3/4" fronts, 1/8" reveals, 1 1/2" face frame, 2 1/4" shaker rails */
  const front=cabinetFrontBuilder({boxW,body,metal,add,S,steel,dark,glassM});
@@ -14407,6 +14412,95 @@ function roomEaveFaces(r,faces){
  }
  return faces
 }
+// One local reflection probe for the occupied room. Reproject onto the room
+// bounds so the same capture works as the eye moves between fixtures.
+const roomSpec={
+ hsRoomMap:{value:null},hsRoomReady:{value:false},
+ hsRoomMin:{value:new THREE.Vector3()},hsRoomMax:{value:new THREE.Vector3()},
+ hsProbe:{value:new THREE.Vector3()}
+};
+function polished(mat,roughness,weight=1){
+ mat.roughness=roughness;
+ mat.userData.polish=weight;
+ colorSurface(mat,'polished',`
+  uniform samplerCube hsRoomMap;
+  uniform bool hsRoomReady;
+  uniform float hsPolish;
+  uniform vec3 hsRoomMin,hsRoomMax,hsProbe;
+ `,'',`
+  if(hsRoomReady){
+   vec3 eyeDir=normalize(cameraPosition-hsP);
+   vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
+   vec3 reflected=reflect(-eyeDir,nWorld);
+   vec3 origin=clamp(hsP,hsRoomMin+.01,hsRoomMax-.01);
+   vec3 edge=mix(hsRoomMin,hsRoomMax,step(vec3(0.),reflected));
+   vec3 dist=abs(edge-origin)/max(abs(reflected),vec3(.0001));
+   float path=min(min(dist.x,dist.y),dist.z);
+   vec3 sampleDir=origin+reflected*path-hsProbe;
+   float blur=clamp(roughnessFactor*9.-1.,0.,5.);
+   vec3 room=textureLod(hsRoomMap,sampleDir,blur).rgb;
+   float grazing=pow(1.-clamp(dot(nWorld,eyeDir),0.,1.),4.);
+   float fade=1.-smoothstep(.15,1.,length(origin-hsP));
+   float glaze=(.17+.68*grazing)*(1.-roughnessFactor)*hsPolish;
+   outgoingLight=mix(outgoingLight,room,clamp(glaze*fade,0.,.68));
+  }
+ `,{...roomSpec,hsPolish:{value:weight}});
+ return mat
+}
+function countertopMaterial(key,m,mc){
+ if(!Object.hasOwn(TOPS,key))key='marble';
+ const color=TOPS[key][0];
+ if(!m||m!==MAT.color)return mc(color);
+ const rough={marble:.19,quartz:.16,granite:.17,soap:.38,concrete:.55,butcher:.42};
+ return m['counter'+key]??=polished(new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide}),rough[key]??.32)
+}
+function updateRoomProbe(zone,capture=false){
+ const U=roomSpec;
+ U.hsRoomReady.value=false;
+ if(!zone||!R3.daylight)return false;
+ const {renderer,scene,sun}=R3;
+ let probe=R3.roomProbe;
+ if(probe&&probe.zone===zone&&probe.build===BUILDN&&probe.sun.equals(sun.position)){
+  U.hsRoomReady.value=true;return false
+ }
+ if(!capture||R3.sunMoving)return false;
+ // Skip the six views in rooms with no glossy surfaces.
+ const bounds=new THREE.Box3(new THREE.Vector3(zone.q.x,zone.base-.2,zone.q.y),
+  new THREE.Vector3(zone.q.x+zone.q.w,zone.top,zone.q.y+zone.q.h));
+ let glossy=false;
+ const box=new THREE.Box3();
+ R3.group.traverse(o=>{
+  if(glossy||!o.isMesh||!o.userData.base?.userData?.polish)return;
+  if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+  glossy=box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).intersectsBox(bounds)
+ });
+ if(!glossy)return false;
+ if(!probe){
+  const target=new THREE.WebGLCubeRenderTarget(128,{
+   type:renderer.extensions.has('EXT_color_buffer_float')?THREE.HalfFloatType:THREE.UnsignedByteType,
+   generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
+  });
+  probe=R3.roomProbe={camera:new THREE.CubeCamera(.075,90,target),sun:new THREE.Vector3()}
+ }
+ const {q,base,top,x,y}=zone;
+ U.hsRoomMin.value.set(q.x,base,q.y);U.hsRoomMax.value.set(q.x+q.w,top,q.y+q.h);
+ U.hsProbe.value.set(x,base+Math.min(4.5,(top-base)*.6),y);
+ probe.camera.position.copy(U.hsProbe.value);
+ // Unbind before rendering into this texture. Do not bake selection overlays.
+ U.hsRoomMap.value=null;
+ const restore=[];
+ scene.traverseVisible(o=>{
+  if(o.userData.overlay||o.isSprite){restore.push(()=>o.visible=true);o.visible=false}
+  else if(o.isMesh&&o.userData.base&&o.material!==o.userData.base){
+   const current=o.material;restore.push(()=>o.material=current);o.material=o.userData.base
+  }
+ });
+ try{probe.camera.update(renderer,scene)}
+ finally{for(const reset of restore)reset()}
+ probe.zone=zone;probe.build=BUILDN;probe.sun.copy(sun.position);
+ U.hsRoomMap.value=probe.camera.renderTarget.texture;U.hsRoomReady.value=true;
+ return true
+}
 function indoorView(){
  const {x,y,z}=R3.persp.position;
  return R3.zones?.find(({q,base,top,windows})=>y>base-.1&&y<top&&
@@ -14430,7 +14524,8 @@ function settleColor(){
  const redraw=!!R3.fullRatio;
  colorFrame(false);
  if(!liveColor())return;
- if(R3.daylight?.refine(BUILDN)||redraw){
+ const refined=R3.daylight?.refine(BUILDN);
+ if(updateRoomProbe(indoorView(),true)||refined||redraw){
   R3.renderer.render(R3.scene,R3.persp);
   colorContacts()
  }
@@ -15831,7 +15926,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    for(const c of units){TAG={kind:'cab',id:c.id,li:LI};cab3d(c,{add,lines,m,H,mc})}
    /* counters over the base cabinets that stand together, island tops with their legs and end panels, and crowns along the wall cabinets */
    {
-    for(const T of cuTops()){const gs=T.grp&&CGRP()[T.grp],body=cabinetMaterial(cabinetFinish(gs),m,mc),top=mc((TOPS[gs?.counter]||TOPS[M.cabTop]||TOPS.marble)[0]);TAG=T.grp?{kind:'cabgrp',id:T.grp,li:LI}:{kind:'ctop',id:T.set[0].id,li:LI};for(const g of cuExtrude(T.F,T.loops,2.875,3))add(g,top,0,0,0,0,true,'trim');
+    for(const T of cuTops()){const gs=T.grp&&CGRP()[T.grp],body=cabinetMaterial(cabinetFinish(gs),m,mc),top=countertopMaterial(gs?.counter||M.cabTop,m,mc);TAG=T.grp?{kind:'cabgrp',id:T.grp,li:LI}:{kind:'ctop',id:T.set[0].id,li:LI};for(const g of cuExtrude(T.F,T.loops,2.875,3))add(g,top,0,0,0,0,true,'trim');
      const sq=(x,y,r)=>[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]];
      if(gs)islandDetail(T,gs,body,top,add);
      for(const[x,y]of T.legs){if(gs&&gs.leg==='turned'){for(const g of cuExtrude(T.F,[sq(x,y,.146)],2.46,2.875))add(g,body,0,0,0,0,true,'trim');
@@ -16720,7 +16815,7 @@ function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandl
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- const color=liveColor();R3.daylight?.enable(color&&!solo,color&&indoorView());colorFrame(color&&camOnly===true);
+ const color=liveColor(),zone=color&&!solo&&indoorView();R3.daylight?.enable(color&&!solo,zone);updateRoomProbe(zone);colorFrame(color&&camOnly===true);
  try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color){colorContacts();R3.refine=setTimeout(settleColor,190)}}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}

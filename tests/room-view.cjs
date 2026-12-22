@@ -165,6 +165,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  await page.click('.trim-settings .ex-apply')
  assert.deepEqual((await run(trimValues))[0],['kb217',7.5,.875,3.5,1.0625,'kb340',2.625])
  assert.deepEqual(await run('[TRIM(M.rooms[0]).ch,TRIM(M.rooms[0]).casing]'),[2.5,'kb145'])
+ await page.click('[aria-label="Close trim"]')
+ await run(`sel=null;M=blankModel();curLv=0;ensureTypes();addRoom(-5,-5,10,10,'Bath');
+  M.fix=['toilet','vanity','tub'].map((kind,i)=>({...FIXDEF[kind],kind,id:'fixture'+i,x:0,y:3-i*3,rot:0}));
+  LOOK='color';INK=false;changed();visitRoom(M.rooms[0])`)
+ await page.waitForFunction(()=>window.check('roomSpec.hsRoomReady.value&&!R3.refine'))
+ assert.ok(await run(`M.fix.every(f=>MESHES(R3.group).some(o=>o.userData.tag?.id===f.id&&o.userData.base?.userData?.polish))`))
+ assert.ok(await run(`floorMat('pearl').roughness<floorMat('limestone').roughness&&
+  countertopMaterial('quartz',MAT.color).roughness<countertopMaterial('concrete',MAT.color).roughness`))
+ assert.ok(await run(`(()=>{const z=indoorView(),probe=roomSpec.hsRoomMap.value;
+  R3.persp.position.x+=.1;render3(true);
+  return !updateRoomProbe(z,true)&&probe===roomSpec.hsRoomMap.value&&roomSpec.hsRoomReady.value&&
+   R3.renderer.getContext().getError()===0})()`))
  assert.deepEqual(errors,[])
  console.log('Room view passed')
  }finally{await browser.close()}
