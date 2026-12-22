@@ -52,10 +52,23 @@ const {chromium}=require('playwright')
   assert.equal(ghost.kind,'tileshower')
   await page.mouse.click(x,y)
   assert.deepEqual(await run('FIX().map(({id,...f})=>f)'),[ghost])
-  for(const kind of kinds){
+  await run("sel={kind:'fix',id:FIX()[0].id};changedSel()")
+  const materials=()=>page.locator('#insp .prop-tabs').getByText('Materials').click()
+  await materials()
+  await page.click('[data-tile-field="wallTile"] [data-tile="seaGlass"]')
+  await page.click('[data-tile-field="panTile"] [data-tile="linen"]')
+  const finishes=" [roomFinish(M.rooms[0]),showerFinish(FIX()[0]),FIX()[0].panTile,showerFinish({})]"
+  assert.deepEqual(await run(finishes),['limestone','seaGlass','linen','pearl'])
+  await run("sel={kind:'room',id:M.rooms[0].id};changedSel()")
+  await materials()
+  await page.click('[data-tile-field="floor"] [data-tile="cabana"]')
+  assert.deepEqual(await run(finishes),['cabana','seaGlass','linen','pearl'])
+  await run('undo()')
+  assert.deepEqual(await run(finishes),['limestone','seaGlass','linen','pearl'])
+  for(const kind of [...kinds,'toilet','vanity','tub','shower']){
    const count=await run(`(()=>{
     let n=0;
-    const f=fixPlace('${kind}',{x:0,y:-7})
+    const f={...FIXDEF['${kind}'],kind:'${kind}',x:0,y:-7,rot:1}
     fix3d(f,{mc:()=>null,add:g=>{
      if(!g.attributes.position.array.every(Number.isFinite))throw Error('Invalid mesh')
      n++;g.dispose()
@@ -65,7 +78,7 @@ const {chromium}=require('playwright')
    assert(count>=5,kind)
   }
   const tiles=await run(`(()=>{
-   const f=fixPlace('tileshower',{x:0,y:-7});
+   const f={...FIX()[0]};delete f.wallTile;
    return ['medium','large'].map(tileSize=>{
     M.interior={tileSize,shower:'#889911',grout:'#334455'};
     let tile=0,grout=0;
