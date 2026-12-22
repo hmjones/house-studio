@@ -12,7 +12,7 @@ const {chromium}=require('playwright')
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
-   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   if(/^\/(?:vendor|src)\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
    return route.abort()
   })
   await page.goto('http://localhost:5173/')
@@ -56,7 +56,7 @@ const {chromium}=require('playwright')
   for(const type of ['hip','gable','shed','flat']){
    const a=await run(`(()=>{
     const r={...M.roofs[0],type:'${type}',outline:[[0,0],[.5,0],[.5,.25],[1,.25],[1,1],[0,1]]}
-    const {B,faces}=roofFaces0(r),E=B.E
+    const {B,faces}=joinedRoofFaces(r),E=B.E
     const slabData=slab(faces,r.th,E)
     if(!slabData.V.every(Number.isFinite))throw Error('invalid roof mesh')
     return faces.reduce((s,f)=>s+parea(f),0)/((E.x1-E.x0)*(E.y1-E.y0))

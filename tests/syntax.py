@@ -1,7 +1,16 @@
-"""Pulls the inline scripts out of index.html and checks them with node --check."""
-import os,re,subprocess,sys,tempfile
-HERE=os.path.dirname(os.path.abspath(__file__))
-s=open(os.path.join(HERE,'..','index.html')).read()
-js='\n'.join(re.findall(r'<script(?![^>]*src)[^>]*>(.*?)</script>',s,re.S))
-f=tempfile.NamedTemporaryFile('w',suffix='.js',delete=False);f.write(js);f.close()
-r=subprocess.run(['node','--check',f.name]);os.unlink(f.name);print('OK' if r.returncode==0 else 'SYNTAX ERROR');sys.exit(r.returncode)
+"""Check editor scripts together in page order, including shared declarations."""
+from pathlib import Path
+import re
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+html = (root / 'index.html').read_text(encoding='utf8')
+scripts = []
+for attrs, body in re.findall(r'<script([^>]*)>(.*?)</script>', html, re.S):
+    src = re.search(r'src="([^"]+)"', attrs)
+    if not src:
+        scripts.append(body)
+    elif src[1].startswith('src/'):
+        scripts.append((root / src[1]).read_text(encoding='utf8'))
+subprocess.run(['node', '--check'], input='\n;\n'.join(scripts).encode(), check=True)
+print('OK')

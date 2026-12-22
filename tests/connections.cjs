@@ -12,7 +12,7 @@ const {chromium}=require('playwright')
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
-   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   if(/^\/(?:vendor|src)\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
    return route.abort()
   })
   await page.goto('http://localhost:5173/')
@@ -46,15 +46,15 @@ const {chromium}=require('playwright')
   // invalidate them even before the next 3D rebuild.
   assert.deepEqual(await run(`(()=>{
    const dm=DORS()[0],host=M.roofs[0],pitch=host.pitch
-   const first=dormerGeo(dm),original=roofFaces0
+   const first=dormerGeo(dm),original=joinedRoofFaces
    let calls=0
    try{
-    roofFaces0=r=>{calls++;return original(r)}
+    joinedRoofFaces=r=>{calls++;return original(r)}
     const second=dormerGeo(dm),hits=calls
     host.pitch=pitch+1
     const edited=dormerGeo(dm)
     return [hits,second.hP===first.hP,calls>hits,edited.hP!==first.hP]
-   }finally{host.pitch=pitch;roofFaces0=original}
+   }finally{host.pitch=pitch;joinedRoofFaces=original}
   })()`),[0,true,true,true])
   const breakLine=()=>run(`(()=>{
    const d=captureElev('front',1/DPI),p=roofFaces(M.roofs[1]).B.extension;

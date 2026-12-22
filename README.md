@@ -2,11 +2,16 @@
 
 A browser-based residential design tool inside ArchRender: plans, elevations, sections, 3D and sheets, built to work like Revit but simpler.
 
-The whole app is `index.html` (three.js r187 and a few helpers in `vendor/`). There is no build step: open `index.html` in a browser, or publish it as is.
+There is no build step. Open `index.html` in a browser or serve the project directory. Keep `src/`, `vendor/` and the exterior assets beside the page.
 
 ## Layout
 
-- `index.html`: the app
+- `index.html` holds the editor, project state, and the wiring for the scripts below. The factories receive model and level accessors so they follow undo, project switches and level changes.
+- `src/wall-moves.js` handles wall links, movement, room boundaries and attached objects.
+- `src/roof-joins.js` clips shared roof planes at the rake.
+- `src/foundation.js` computes supports, footprint, porch returns and footing geometry.
+- `src/interior-materials.js` generates tile and oak textures. `src/tile-editor.js` handles their tile controls.
+- `src/scene-batching.js` combines meshes and lines while keeping the original geometry available for selection.
 - `vendor/`: three.js and the PDF/SVG helpers it loads
 - `WORKLOG.md`: running notes on what changed and why
 - `tests/`: browser checks driven by Playwright
@@ -14,7 +19,8 @@ The whole app is `index.html` (three.js r187 and a few helpers in `vendor/`). Th
   - `materials.cjs` and `material-library.cjs`: exterior finishes, project copies, browser storage and simulated account requests
   - `materials-db.cjs`: isolated migration and access checks using PGlite and fictional accounts
   - `make_dbg.py`: builds `tests/out/dbg.html`, the app with hooks the checks use. Run it after every change to `index.html`.
-  - `syntax.py`: checks the inline scripts with `node --check`
+  - `syntax.py` checks inline and local editor scripts together with `node --check`.
+  - `roof-pulls.cjs` checks incremental wall moves and hip joins. Pass a local house file with a hip continuing a gable slope to test a wall move and undo on that project too.
   - `evx.py MODEL VIEW...`: elevation snapshots (views: front, rear, left, right); set `SETUP` to JS run after the model loads
   - `ov.py`, `shot.py`, `cs.py`, `geoj.py`: plan and 3D snapshots and geometry dumps
   - `tm2.py`, `prof.py`: build timing and a CPU profile on the Cambridge model

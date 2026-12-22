@@ -9,8 +9,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  page.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(-700));errors.push(m.text())}})
  await page.route('**/*',r=>{
   const p=new URL(r.request().url()).pathname
-  if(p==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('index.html','utf8').replace('init3d();\n const fail','init3d();window.stats=()=>[BUILDN,R3.renderer.info.render.calls];\n const fail')})
-  if(/^\/(vendor\/[\w.-]+|exterior\.(css|mjs))$/.test(p))return r.fulfill({path:'.'+p,contentType:p.endsWith('mjs')?'text/javascript':undefined})
+  if(p==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('index.html','utf8').replace(/init3d\(\);\s+const fail/,'init3d();window.stats=()=>[BUILDN,R3.renderer.info.render.calls];\n const fail')})
+  if(/^\/((?:vendor|src)\/[\w.-]+|exterior\.(css|mjs))$/.test(p))return r.fulfill({path:'.'+p,contentType:p.endsWith('mjs')?'text/javascript':undefined})
   return r.fulfill({status:204})
  })
  if(process.argv[2]){

@@ -13,7 +13,7 @@ const {chromium}=require('playwright')
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
-   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   if(/^\/(?:vendor|src)\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
    return route.abort()
   })
   await page.goto('http://localhost:5173/')
@@ -74,6 +74,13 @@ const {chromium}=require('playwright')
     assert.equal(await run('CB(sel.id).paneled'),!!v)
     assert.equal(await run('cuD(CB(sel.id))'),v?2:2.5)
    }
+   await page.waitForFunction(()=>window.check('!t3'))
+   const builds=await run("BUILDN")
+   await run("sel={kind:'cab',id:CUN().find(c=>c.id!==sel.id).id};changedSel()")
+   await pause()
+   assert.equal(await run('BUILDN'),builds,'switching cabinets rebuilt the scene')
+   await run("sel=null;setTool('select');changedSel()")
+   await page.waitForFunction(()=>window.check('R3.cutawayLevel===null'))
   }
   assert.deepEqual(errors,[])
   console.log('3D cabinet drag passed')

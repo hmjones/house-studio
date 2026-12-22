@@ -820,6 +820,12 @@ html.dark #insp{background:var(--panel)}
 <script>if(AR.on){try{AR.sb=supabase.createClient(AR.url,AR.key);AR.sb.auth.getSession().then(({data})=>{const ss=data&&data.session;if(!ss){location.replace('/auth?redirect='+encodeURIComponent(location.pathname+location.search));return}AR.user=ss.user;/* admin only until launch: anyone else goes back to the app */return AR.sb.from('user_roles').select('role').eq('user_id',ss.user.id).eq('role','admin').maybeSingle().then(({data:ad,error})=>{if(error||!ad){location.replace('/');return}AR.ok=true;if(AR.boot)AR.boot()})}).catch(()=>location.replace('/'))}catch(e){document.documentElement.classList.remove('argate')}}</script>
 <script src="vendor/three.r187.min.js"></script>
 <script src="vendor/polygon-clipping.umd.min.js"></script>
+<script src="src/scene-batching.js"></script>
+<script src="src/tile-editor.js"></script>
+<script src="src/interior-materials.js"></script>
+<script src="src/foundation.js"></script>
+<script src="src/roof-joins.js"></script>
+<script src="src/wall-moves.js"></script>
 <script>/* three.js r187 with its controls, exporter and SVG renderer bundled in. The app works in sRGB numbers itself, as it did on r147, so automatic colour management stays off */THREE.ColorManagement.enabled=false</script>
 <script>
 const architectHost='https://app.archrender.ai';
@@ -1404,73 +1410,6 @@ function restoreWingTails(r){
 // Wall IDs identify the support. The signed centerline offset keeps
 // intentional overhangs independent of veneer thickness. Reconcile on
 // edits/load, never while rendering a view or borrowing another level.
-function syncWallLinks(){
- const levels=LVL();
- for(let i=0;i<levels.length;i++){
-  const walls=levelArr(i,'walls').filter(isExtW);
-  function bind(obj,box,porch){
-   const links={};
-   for(const k of ['x0','x1','y0','y1']){
-    const a=k[0],b=a==='x'?'y':'x',v=box[k],prev=obj.wallLinks?.[k];
-    const hits=[];
-    for(const w of walls){
-     if(Math.abs(w.b[a]-w.a[a])>EPS)continue;
-     const overlap=Math.min(box[b+'1'],Math.max(w.a[b],w.b[b]))-Math.max(box[b+'0'],Math.min(w.a[b],w.b[b]));
-     if(overlap<=(porch?Math.min(w.t/2,.5):.5))continue;
-     const offset=v-w.a[a],kept=prev?.ids.includes(w.id)&&Math.abs(offset-prev.offset)<EPS;
-     if(!kept&&Math.abs(offset)>w.t/2+(porch ? .35 : .6))continue;
-     if(!kept&&Math.abs(offset)>=(box[a+'1']-box[a+'0'])/2)continue;
-     hits.push({w,offset,kept,overlap,dist:Math.abs(offset-(k[1]==='1'?1:-1)*w.t/2)})
-    }
-    if(!hits.length)continue;
-    const best=hits.sort((p,q)=>Number(!!q.kept)-Number(!!p.kept)||p.dist-q.dist||q.overlap-p.overlap)[0];
-    // A split keeps the original ID on only one half. Include the new
-    // collinear sections, dropping deleted or no longer overlapping ones.
-    const ids=hits.filter(h=>Math.abs(h.offset-best.offset)<EPS).map(h=>h.w.id).sort();
-    links[k]={ids,offset:best.offset}
-   }
-   if(Object.keys(links).length)obj.wallLinks=links;else delete obj.wallLinks
-  }
-  for(const r of M.roofs)if(!r.porchOf&&(r.onLv||0)===i)bind(r,r,false);
-  // An addition can replace the wall below a gable with a partition or
-  // open space. Its two return walls still meet the ends of the exterior
-  // wall sections carrying the gable. Reuse that face and its movement IDs.
-  for(const r of M.roofs){
-   const k=singleRoofWall(r);
-   if(!k||(r.onLv||0)!==i||r.outline||r.wallLinks?.[k])continue;
-   const a=k[0],b=a==='x'?'y':'x',outer=oppositeRoofSide(k),sign=k[1]==='0'?1:-1;
-   const corners=[0,1].map(end=>{
-    const ids=r.wallLinks?.[b+end]?.ids;
-    const points=walls.filter(w=>ids?.includes(w.id)).flatMap(w=>[w.a,w.b]);
-    return points.sort((p,q)=>sign*(p[a]-q[a]))[0]
-   });
-   if(corners.some(p=>!p)||Math.abs(corners[0][a]-corners[1][a])>EPS)continue;
-   for(const host of M.roofs){
-    if(host===r||host.porchOf||(host.onLv||0)!==i||host.type!=='gable')continue;
-    const link=host.wallLinks?.[outer];
-    if(!link||sign*(r[outer]-host[outer])<1||sign*(host[outer]-host[k])<=0)continue;
-    const supports=walls.filter(w=>link.ids.includes(w.id));
-    // A centerline footprint can intentionally tuck a bay under the
-    // gable. Only repair an edge at a confirmed exterior finish face.
-    if(!supports.every(w=>Math.abs(link.offset-sign*w.t/2)<EPS))continue;
-    if(!corners.every(p=>supports.some(w=>[w.a,w.b].some(q=>Math.hypot(q.x-p.x,q.y-p.y)<EPS))))continue;
-    r[k]=host[outer];
-    r.wallLinks[k]={ids:[...link.ids],offset:link.offset};
-    break
-   }
-  }
-  for(const p of levelArr(i,'rooms'))if(p.porch)bind(p,porchBounds(p),true)
- }
-}
-// Do not let a newly drawn parallel wall capture a linked edge.
-function followsRun(r,k,ids,near){
- if((r.onLv||0)!==curLv||!r.wallLinks?.[k])return near;
- return linkedRun(r,k,ids)
-}
-function linkedRun(r,k,ids){
- const link=r.wallLinks?.[k];
- return link&&link.ids.every(id=>ids.has(id))
-}
 function roofWallMigrate(){
  for(const r of M.roofs||[]){
   if(!r.wck){try{roofAutoWalls(r)}catch(e){r.wck=1}}
@@ -1480,9 +1419,6 @@ function roofWallMigrate(){
 }
 function addRoofRect(x0,y0,x1,y1,type){const r={id:uid('f'),onLv:roofBearLv(x0,y0,x1,y1),name:'Roof '+(M.roofs.reduce((m,q)=>Math.max(m,+(q.name.match(/\d+$/)||[0])[0]),0)+1),x0,y0,x1,y1,type:type||'gable',pitch:10,ov:1,th:.75,ridge:'auto',join:null};M.roofs.push(r);return r}
 const RF=id=>M.roofs.find(r=>r.id===id);
-function plane3(p,q,r){const ux=q[0]-p[0],uy=q[1]-p[1],uh=q[2]-p[2],vx=r[0]-p[0],vy=r[1]-p[1],vh=r[2]-p[2],nx=uy*vh-uh*vy,ny=uh*vx-ux*vh,nh=ux*vy-uy*vx;if(Math.abs(nh)<1e-9)return null;const A=-nx/nh,B=-ny/nh;return{a:A,b:B,c:p[2]-A*p[0]-B*p[1]}}
-function clipPoly(P,a,b,c){const o=[];for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],fp=a*p[0]+b*p[1]+c,fq=a*q[0]+b*q[1]+c;if(fp<=1e-9)o.push(p);if((fp<-1e-9&&fq>1e-9)||(fp>1e-9&&fq<-1e-9)){const t=fp/(fp-fq);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return o}
-const parea=P=>{if(!P||P.length<3)return 0;let s=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];s+=p[0]*q[1]-q[0]*p[1]}return Math.abs(s/2)};
 const RAWG=new Set();
 // A detached gable still ends at the face of an upstairs wall. Check
 // the bearing span (including split walls), not the projecting rake.
@@ -2251,23 +2187,7 @@ function roofEnvelope(r){const B=roofBase(r);
   o.push([[E.x1,E.y0,ye],[E.x1,E.y1,ye],[xm,rb,yr],[xm,ra,yr]],[[E.x0,E.y1,ye],[E.x0,E.y0,ye],[xm,ra,yr],[xm,rb,yr]]);
   if(ra>E.y0+1e-6)o.push([[E.x1,E.y0,ye],[E.x0,E.y0,ye],[xm,ra,yr]]);if(rb<E.y1-1e-6)o.push([[E.x0,E.y1,ye],[E.x1,E.y1,ye],[xm,rb,yr]])}
  return{B,faces:o.map(f=>f.filter((p,i)=>{const q=f[(i+f.length-1)%f.length];return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])>1e-6})).filter(f=>f.length>=3)}}
-function roofFaces(r){if(ROOFC){const k=r.id+'|'+LVZ;let v=ROOFC.get(k);if(!v){v=roofFaces0(r);ROOFC.set(k,v)}return v}return roofFaces0(r)}
-function roofFaces0(r){const v=roofFaces00(r),rc=r.__rakeCut;if(!rc||r.type!=='gable')return v;
- /* the part of a slope lying in the big roof's own plane, between the wall and the rake edge, is the big roof's: leave it out so the two do not overlap */
- const top=(x,y)=>Math.min(...rc.pls.map(q=>q.a*x+q.b*y+q.c)),a=rc.k[0]==='x'?1:0,b=rc.k[0]==='y'?1:0,sg=rc.k[1]==='0'?1:-1;
- const cl=(P,g)=>{const o=[];for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],fp=g(p),fq=g(q);if(fp<=1e-9)o.push(p);if((fp<-1e-9&&fq>1e-9)||(fp>1e-9&&fq<-1e-9)){const t=fp/(fp-fq);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return o},
-  pos=q=>a?q[0]:q[1],out=q=>sg*(rc.rake-pos(q))-.04,/* the wing's slope tucks a hair under the big roof's edge, so no crack can open along the joint */inn=q=>-out(q),soff=rc.th-.02;
- const faces=[];for(const f of v.faces){const co=f.every(q=>Math.abs(q[2]-top(q[0],q[1]))<.03);
-  // Coplanar slopes share a single edge. The tuck is only for the slope
-  // below the rake, where it prevents a daylight gap under the overhang.
-  const shared=co&&f.every(q=>Math.abs(q[2]-top(q[0],q[1]))<1e-5);
-  const o=cl(f.map(q=>[...q]),shared?q=>sg*(rc.rake-pos(q)):out);
-  if(o.length>=3){
-   faces.push(o);
-   if(shared&&o.some(q=>Math.abs(rc.rake-pos(q))<1e-5))v.B.continues=v.B.T
-  }
-  if(!co){let i=cl(f.map(q=>[...q]),inn);for(const pl of rc.pls)if(i.length>=3)i=cl(i,q=>q[2]-(pl.a*q[0]+pl.b*q[1]+pl.c-soff));if(i.length>=3)faces.push(i)}}
- return{...v,faces}}
+function roofFaces(r){if(ROOFC){const k=r.id+'|'+LVZ;let v=ROOFC.get(k);if(!v){v=joinedRoofFaces(r);ROOFC.set(k,v)}return v}return joinedRoofFaces(r)}
 // A gable deliberately joined across an open passage must reach the
 // receiving wall below the eave and cut a valley above it. Keep the two
 // bearing footprints separate so room, plate and opening heights stay put.
@@ -2293,7 +2213,8 @@ function valleyTrimEdge(r,t){
  const edge=t.side[0]+(t.side[1]==='0'?'1':'0');
  return Math.abs(r[t.side]-t.T[edge])<.01&&upperWallAcrossEnd(r,t.side)?edge:null
 }
-function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd&&!(raw.B.extension&&t.T===raw.B.T));/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
+function joinedRoofFaces(r){return trimRoofJoin(r,intersectRoofFaces(r))}
+function intersectRoofFaces(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd&&!(raw.B.extension&&t.T===raw.B.T));/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
  const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
@@ -2325,7 +2246,7 @@ function roofFaces00(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).f
     if(t.sideValley||uphillJoin(x.w,t))F[t.side]=x.raw.B.E[t.side]
    }
    const clip=f=>{let q=f.map(p=>[...p]);for(const[a,b,c]of[[-1,0,F.x0],[1,0,-F.x1],[0,-1,F.y0],[0,1,-F.y1]])if(q.length>=3)q=clipPoly(q,a,b,c);return q};
-   const wing=roofFaces0(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
+   const wing=joinedRoofFaces(x.w),faces=passage?roofWallClip(x.w,wing.faces,wing.B):wing.faces;
    x.raw={B:x.raw.B,faces:faces.map(clip).filter(f=>f.length>=3)}
   }}finally{TUB.delete(r.id)}
  if((!tl.length&&!wings.length)||r.type==='flat')return raw;let faces=raw.faces;for(const t of tl){
@@ -3304,92 +3225,6 @@ function bathroomFloor(r){
  return !r.porch&&(/\b(bath(room)?s?|powder|ensuite|wc)\b/i.test(r.name||'')||
   (r.w&&r.h&&(M.fix||[]).some(f=>['toilet','tub','tiletub','freetub','shower','tileshower','tubshower'].includes(f.kind)&&inRm(r,f.x,f.y))))
 }
-const tileLayouts={
- square:{stack:'Grid',running:'Running bond',diamond:'Diagonal',check:'Checkerboard'},
- rectangle:{stack:'Stacked',vertical:'Vertical stack',running:'Running bond',herring:'Herringbone',basket:'Basketweave',check:'Checkerboard'},
- hex:{stack:'Honeycomb',check:'Alternating rows'}
-};
-const tileSizes={square:['2','4','6','8','12','24'],rectangle:['2x6','3x6','3x8','4x12','6x12','12x24'],hex:['2','4','6','8']};
-const tileLooks={
- limestone:['rectangle','4x12','herring'],pearl:['square','4','stack'],mosaic:['square','2','stack'],
- seaGlass:['square','4','stack'],linen:['rectangle','3x8','running'],cabana:['square','12','check'],
- tile:['rectangle','12x24','stack'],marble:['square','12','stack'],checker:['square','12','check'],slate:['rectangle','12x24','stack']
-};
-function tileRecipe(key,overrides){
- const [shape,size,pattern]=tileLooks[key]||tileLooks.pearl;
- const d={shape,size,pattern,color:FLOOR_FIN[key]?.[0]||'#f1eadc',second:key==='checker'?'#2b2c2e':'#9c8975',
-  grout:key==='seaGlass'?'#d1d3c9':'#c2b9ac',...overrides};
- if(!Object.hasOwn(tileSizes,d.shape))d.shape=shape;
- if(!tileSizes[d.shape].includes(d.size))d.size=d.shape==='rectangle'?'4x12':'4';
- if(!Object.hasOwn(tileLayouts[d.shape],d.pattern))d.pattern='stack';
- if(d.size==='3x8'&&['herring','basket'].includes(d.pattern))d.size='3x6';
- return d
-}
-// The repeat is an integral number of pattern units, measured in inches.
-// Wrap edge pieces with the same seeded shading on both sides of the seam.
-function paintTile(cv,d){
- const [a,b=a]=d.size.split('x').map(Number),pat=d.pattern,hex=d.shape==='hex';
- const w=pat==='vertical'?a:b,h=pat==='vertical'?b:a;
- const interlock=pat==='herring'||pat==='basket',diag=pat==='diamond';
- const step=hex?a*Math.sqrt(3)/2:diag?a/Math.SQRT2:h;
- const pitch=diag?step:w;
- const nx=2*Math.max(1,Math.round(24/pitch)),ny=interlock?nx:2*Math.max(1,Math.round(24/step));
- const W=pitch*nx,H=step*ny;
- const c=cv.getContext('2d');c.setTransform(cv.width/W,0,0,cv.height/H,0,0);
- c.fillStyle=d.grout;c.fillRect(0,0,W,H);
- let seed=17;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
- function piece(x,y,l,t,alt=false){
-  const state=seed;
-  for(const dx of x+l>W+.0001?[0,-W]:[0])for(const dy of y+t>H+.0001?[0,-H]:[0]){
-   seed=state;
-   c.save();c.translate(x+dx+l/2,y+dy+t/2);c.beginPath();
-   if(hex||diag){
-    const sides=hex?6:4,r=hex?(a-.125)/Math.sqrt(3):(a-.125)/Math.SQRT2;
-    for(let i=0;i<sides;i++)c.lineTo(Math.sin(i*2*Math.PI/sides)*r,Math.cos(i*2*Math.PI/sides)*r);
-    c.closePath()
-   }else c.rect(-l/2+.0625,-t/2+.0625,l-.125,t-.125);
-   c.fillStyle=alt?d.second:d.color;c.fill();c.clip();
-   c.fillStyle='rgba(61,46,26,'+rnd()*.082+')';c.fillRect(-l/2,-t/2,l,t);
-   for(let i=0;i<7;i++){
-    const x=(rnd()-.5)*l,y=(rnd()-.5)*t,r=.6+rnd()*Math.min(l,t)*.75,g=c.createRadialGradient(x,y,0,x,y,r);
-    g.addColorStop(0,i%3?'rgba(255,255,255,.12)':'rgba(80,62,49,.045)');g.addColorStop(1,'rgba(255,255,255,0)');
-    c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
-   }
-   c.strokeStyle='rgba(255,255,255,.36)';c.lineWidth=.09;c.stroke();c.restore()
-  }
- }
- if(pat==='herring'){
-  const ratio=b/a,n=nx*ratio;
-  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
-   const s=(i+j)%(2*ratio);
-   if(s===0)piece(i*a,j*a,b,a);
-   if(s===ratio)piece(i*a,j*a,a,b)
-  }
- }else for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
-  if(pat==='basket'){
-   for(let k=0;k<b;k+=a)if((i+j)%2)piece(i*b+k,j*b,a,b);else piece(i*b,j*b+k,b,a)
-  }else if(diag){if((i+j)%2===0)piece(i*pitch,j*step,pitch*2,step*2)}
-  else piece((i+((hex||pat==='running')&&j%2?.5:0))*w,j*step,w,hex?2*a/Math.sqrt(3):h,pat==='check'&&!!((hex?j:i+j)%2))
- }
- return [W,H]
-}
-const tileMaterials=new WeakMap();
-function tileMaterial(owner,field,key,design){
- let slots=tileMaterials.get(owner);
- if(!slots)tileMaterials.set(owner,slots={});
- const d=tileRecipe(key,design),sig=key+JSON.stringify(d);
- let mat=slots[field];
- if(mat?.userData.tileSignature===sig)return mat;
- if(!mat){
-  const cv=document.createElement('canvas');cv.width=cv.height=768;
-  const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=8;tex.colorSpace=THREE.SRGBColorSpace;
-  mat=slots[field]=polished(new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:.006,side:THREE.DoubleSide}),.2)
- }
- const [w,h]=paintTile(mat.map.image,d);
- mat.roughness=key==='limestone'||key==='slate'?.43:['mosaic','cabana'].includes(key)?.31:.18;
- mat.map.repeat.set(12/w,12/h);mat.map.needsUpdate=true;mat.userData.tileSignature=sig;
- return mat
-}
 function floorTileSettings(r){
  return r.floorDesign||((!r.floor||r.floor==='ceramic')&&M.interior?.floorDesign)||null
 }
@@ -3402,112 +3237,6 @@ function showerFinish(f){
 }
 function showerSettings(f,field){
  return f[field+'Design']||(!f[field]&&M.interior?.[field+'Design'])||(field==='wallTile'&&M.interior?.grout?{grout:M.interior.grout}:null)
-}
-
-function tileEditor(title,field,owner,projectEdit=null){
- const project=!!projectEdit,isFloor=field==='floor',isWall=field==='wallTile',prop=field+'Design';
- const root=document.createElement('div');root.className='tile-gallery';root.dataset.tileField=field;
- const name=document.createElement('div');name.className='trim-label';name.textContent=title;root.append(name);
- const preview=document.createElement('canvas');preview.width=384;preview.height=104;root.append(preview);
- const rows=document.createElement('div');rows.className='tile-fields';root.append(rows);
- const getKey=()=>isFloor?(project?M.interior?.tile||'tile':roomFloor(owner).finish):isWall?showerFinish(owner):owner.panTile||M.interior?.panTile||'mosaic';
- let key=getKey(),custom=project?M.interior?.[prop]:owner[prop]||((isFloor?floorTileSettings(owner):showerSettings(owner,field)));
- if(!key&&isWall){
-  const s=M.interior||{};
-  custom={color:s.shower||'#ebe9e3',grout:s.grout||'#a6a49d',shape:s.tileSize==='square'?'square':'rectangle',size:s.tileSize==='large'?'12x24':s.tileSize==='square'?'12':'6x12'}
- }
- if(!Object.hasOwn(tileLooks,key))key=isFloor?'limestone':'pearl';
- let d=tileRecipe(key,custom),legacyBefore=null;
- const reset=exButton('Reset',()=>{
-  const before=snapshot();
-  if(project){
-   const s=M.interior||{};delete s[prop];delete s[isFloor?'tile':field];
-   if(isWall){delete s.shower;delete s.tileSize;delete s.grout}
-   projectEdit(before);root.replaceWith(tileEditor(title,field,{},projectEdit))
-  }else{delete owner[prop];delete owner[field];commit(before)}
- });
- if(project||owner[prop]||owner[field])name.append(reset);
- function store(){
-  const obj=project?(M.interior??={}):owner;
-  obj[isFloor&&project?'tile':field]=key;
-  obj[prop]={...d}
- }
- function apply(){
-  const before=legacyBefore||snapshot();legacyBefore=null;store();
-  if(project)projectEdit(before);else commit(before)
- }
- function swatch(){
-  const mat=tileMaterial(owner,field,key,d);
-  const tex=mat.map,c=preview.getContext('2d'),scale=preview.width/36;
-  const w=scale*12/tex.repeat.x,h=scale*12/tex.repeat.y;
-  for(let x=0;x<preview.width;x+=w)for(let y=0;y<preview.height;y+=h)c.drawImage(tex.image,x,y,w,h);
-  return mat
- }
- function redraw(){
-  rows.replaceChildren();
-  const fieldRow=(label,id,input)=>{
-   const l=document.createElement('label');l.textContent=label;input.dataset.param=id;
-   l.append(input);rows.append(l)
-  };
-  function select(label,id,options,value){
-   const input=document.createElement('select');
-   for(const [k,v] of Object.entries(options))input.add(new Option(v,k));
-   input.value=value;
-   input.onchange=()=>{
-    const v=input.value;
-    if(id==='look'){key=v;d=tileRecipe(key)}
-    else d=tileRecipe(key,{...d,[id]:v});
-    redraw();apply()
-   };
-   fieldRow(label,id,input)
-  }
-  const looks=Object.fromEntries(Object.keys(tileLooks).map(k=>[k,FLOOR_FIN[k][1]]));
-  select('Starting tile','look',looks,key);
-  select('Shape','shape',{square:'Square',rectangle:'Rectangle',hex:'Hexagon'},d.shape);
-  select('Pattern','pattern',tileLayouts[d.shape],d.pattern);
-  const sizes=tileSizes[d.shape].filter(s=>s!=='3x8'||!['basket','herring'].includes(d.pattern));
-  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('″ × ')+'″'])),d.size);
-  function color(label,id){
-   const input=document.createElement('input');input.type='color';input.value=d[id];
-   let frame;
-   input.oninput=()=>{
-    d[id]=input.value;
-    if(frame)return;
-    frame=requestAnimationFrame(()=>{
-     frame=0;if(!root.isConnected)return;
-     const sample=swatch();
-     // Older surrounds use separate boxes for grout and tile. Switch those
-     // meshes once at the start of the drag, preserving the original for undo.
-     if(isWall&&!showerFinish(owner)){
-      legacyBefore=snapshot();store();schedule3d()
-     }
-     if(project){
-      // Paint once and copy to linked surfaces. Leave the model untouched
-      // until change so a color drag costs one undo step and one rebuild.
-      LVL().forEach((level,i)=>{
-       const model=i===curLv?M:level;
-       for(const item of (isFloor?model.rooms:model.fix)||[]){
-        if(item[prop]||(item[field]&&!(isFloor&&item.floor==='ceramic')))continue;
-        const target=tileMaterials.get(item)?.[field];
-        if(!target)continue;
-        const ctx=target.map.image.getContext('2d');
-        ctx.resetTransform();ctx.drawImage(sample.map.image,0,0);
-        target.map.repeat.copy(sample.map.repeat);target.map.needsUpdate=true;
-        delete target.userData.tileSignature
-       }
-      })
-     }
-     if(R3&&!hidden3d())render3(true)
-    })
-   };
-   input.onchange=()=>{cancelAnimationFrame(frame);frame=0;d[id]=input.value;swatch();apply()};
-   fieldRow(label,id,input)
-  }
-  color('Tile color','color');color('Grout color','grout');
-  if(d.pattern==='check')color('Second tile','second');
-  swatch()
- }
- redraw();return root
 }
 
 function roomFinish(r,slab=false){
@@ -3790,34 +3519,6 @@ function floorBox(x,y,w,h,depth,finish,room){
   for(let i=8;i<12;i++)uv.setXY(i,x+w/2+pos.getX(i),-y-h/2-pos.getZ(i))
  }else if(room)for(let i=8;i<12;i++)uv.setXY(i,uv.getX(i)+x-room.x,uv.getY(i)+room.y+room.h-y-h);
  return geo
-}
-// Wrap each board's grain and staggered end joint together across the tile.
-function oakBoards(c,W,H,rnd,cabinet=false){
- const image=c.createImageData(W,H),data=image.data,pw=64;
- for(let x=0;x<W;x+=pw){
-  let start=Math.floor(rnd()*H),remaining=H;
-  for(let count=cabinet?1:2+(rnd()<.45?1:0);count;count--){
-   const len=count===1?remaining:Math.round(remaining/count+(rnd()-.5)*210);
-   const shade=(rnd()-.5)*17,tint=(rnd()-.5)*6,phase=rnd()*6.28,kx=12+rnd()*40,ky=len*rnd(),knot=rnd()<.32;
-   const crown=rnd()<.55,center=rnd()*pw,drift=rnd()*10-5;
-   for(let j=0;j<len;j++){
-    const row=((start+j)%H)*W+x,v=j/len,dy=(j-ky)*.46;
-    const wave=drift*v+2*Math.sin(j*.011+phase)+.43*Math.sin(j*.049+phase);
-    for(let i=0;i<pw;i++){
-     const dx=i-kx,r2=dx*dx+dy*dy,u=i+wave+(knot?dx*55/(r2+16):0);
-     const ring=crown?Math.sqrt((u-center)**2+18+v*470):u;
-     const band=Math.sin(1.24*ring+.8*Math.sin(.67*u+phase)+.15*Math.sin(j*.07));
-     const grain=band*3-24*Math.max(0,band-.62)+2*Math.sin(2.9*u+phase)+3*Math.sin(.26*ring);
-     const figure=cabinet?grain*1.85+5*Math.sin(.43*ring+phase):grain;
-     const tone=shade+figure+(rnd()-.5)*11-(knot?58/(1+r2*.12):0)-(cabinet?0:i===0||j===0?23:i===1||j===1?-6:0);
-     const a=4*(row+i);
-     data[a]=222+tone;data[a+1]=204+tone+tint*.45;data[a+2]=186+tone+tint;data[a+3]=255
-    }
-   }
-   start+=len;remaining-=len
-  }
- }
- c.putImageData(image,0,0)
 }
 const FLT={};function floorMat(k,rot,slab=false){
  if(BATH_TILE[k])return tileMaterial(BATH_TILE[k],'floor',k);
@@ -4530,7 +4231,7 @@ function fitPorchPitch(rm,rf){if(rf.type==='flat'||rf.sp||!(rf.pitch>0))return;
  const back=porchHipWalls.get(rf);
  if(host&&back&&rf.joinSide&&rf.joinSide[0]!==back.k[0])host=null;
  if(!host&&hs){const ip={y0:[rm.x+rm.w/2,rm.y-1.5],y1:[rm.x+rm.w/2,rm.y+rm.h+1.5],x0:[rm.x-1.5,rm.y+rm.h/2],x1:[rm.x+rm.w+1.5,rm.y+rm.h/2]}[hs];host=M.roofs.find(r=>!r.porchOf&&r!==rf&&ip[0]>=r.x0-.5&&ip[0]<=r.x1+.5&&ip[1]>=r.y0-.5&&ip[1]<=r.y1+.5)}
- if(!host)return;const top=(r,box)=>{let z=-1e9;try{for(let f of (box?roofFaces0(r):roofFacesRaw(r)).faces){if(f.inner)continue;/* the roof as built: where it runs up onto the house roof it stops where it meets it, so that is how high it goes */for(const q of f)z=Math.max(z,q[2])}}catch(_){}return z},BX=[rm.x-.1,rm.y-.1,rm.x+rm.w+.1,rm.y+rm.h+.1],lim=top(host)-1;if(!(lim>-1e8))return;
+ if(!host)return;const top=(r,box)=>{let z=-1e9;try{for(let f of (box?joinedRoofFaces(r):roofFacesRaw(r)).faces){if(f.inner)continue;/* the roof as built: where it runs up onto the house roof it stops where it meets it, so that is how high it goes */for(const q of f)z=Math.max(z,q[2])}}catch(_){}return z},BX=[rm.x-.1,rm.y-.1,rm.x+rm.w+.1,rm.y+rm.h+.1],lim=top(host)-1;if(!(lim>-1e8))return;
  const want=rf.__fit!=null&&Math.abs(rf.pitch-rf.__fit)>1e-6?rf.pitch:(rf.pitchWant??rf.pitch);rf.pitch=want;
  if(top(rf,BX)>lim){let lo=1,hi=want;rf.pitch=lo;if(top(rf,BX)<=lim){for(let i=0;i<24;i++){const m=(lo+hi)/2;rf.pitch=m;if(top(rf,BX)>lim)hi=m;else lo=m}rf.pitch=Math.max(1,Math.floor(lo*4)/4)}}
  if(rf.pitch<want-1e-6)rf.pitchWant=want;else delete rf.pitchWant;rf.__fit=rf.pitch}
@@ -4890,220 +4591,6 @@ const SAMPLE_V=3;function sample(){M={sampleV:SAMPLE_V,name:'Cambridge',walls:[]
  for(const o of[['door',15,30,2.67,{side:1}],['door',15,39,2.5,{side:1}],['door',19,27,2.5,{side:-1}],['opening',19,24,4],['door',23,21,2.67,{side:-1}],['window',34,27.5,3,{style:'casement',gx:2,gy:3,h:4,sill:2.5}]])addOpening(o[0],o[1],o[2],o[3],o[4]||{});
  M.levels[1]={...M.levels[1],walls:M.walls,openings:M.openings,rooms:M.rooms,cabs:M.cabs,h:8};for(const k of LKEYS)M[k]=L1[k];M.wallH=9;
  STAIRS().push({id:uid('s'),lv:0,x:17,y:40.5,w:3.5,dir:'n'});M.fdn={type:'crawl',ffh:2.5,face:'brick'}}
-
-/* drag a wall: it slides perpendicular, the collinear run moves with it, and everything attached follows */
-// Auto chooses an initial ridge. Resizing through a square footprint
-// should not turn an existing gable and its dormers through 90 degrees.
-function keepWallMoveRidge(r,width,depth){
- if(r.type!=='gable'||r.porchOf||r.join||r.ridge==='x'||r.ridge==='y')return;
- const wasX=width>=depth;
- if(wasX!==(r.x1-r.x0>=r.y1-r.y0))r.ridge=wasX?'x':'y'
-}
-// A joined shed can be a short extension of the host slope. Allow its
-// depth to reach the roof tool's 1 ft minimum, keeping the width guard.
-function wallRoofMinimum(r,axis){
- return r.type==='shed'&&r.join&&r.high?.[0]===axis?1:3
-}
-function resizeWallRoofEdge(r,k,delta,line,lo,hi){
- const width=r.x1-r.x0,depth=r.y1-r.y0;
- followEave(r,k,r[k],delta,line,lo,hi);
- r[k]+=delta;
- keepWallMoveRidge(r,width,depth)
-}
-// An eave resize carries flush dormers only on that side. An upper
-// bearing wall can be drawn manually, without a stacking link.
-function followEave(r,k,old,delta,line,lo,hi){
- if(!delta||r.porchOf)return;
- const axis=k[0],along=axis==='x'?'y':'x',li=r.onLv||0;
- for(const dm of M.dormers||[]){
-  if(!dm.wall||dm.roof!==r.id)continue;
-  const link=r.wallLinks?.[k],sign=k[1]==='1'?1:-1;
-  const flush=link&&levelArr(li,'walls').some(w=>link.ids.includes(w.id)&&
-   Math.abs(dm[axis]-(old-link.offset+sign*w.t/2))<.01);
-  if(flush||Math.abs(dm[axis]-old)<.1)dm[axis]+=delta
- }
- if(li!==curLv+1||line==null)return;
- const walls=levelArr(li,'walls'),aligned=p=>Math.abs(p[axis]-line)<.01&&p[along]>=lo-.01&&p[along]<=hi+.01;
- const hosts=walls.filter(w=>isExtW(w)&&aligned(w.a)&&aligned(w.b)&&
-  Math.min(Math.max(w.a[along],w.b[along]),r[along+'1'])-Math.max(Math.min(w.a[along],w.b[along]),r[along+'0'])>.1);
- // A generated gable has no upper end wall in the plan. Its old span
- // still carries the ends of the eave walls and abutting partitions.
- const B=(r.type==='gable'||r.type==='hip')&&endStyle(r,k)==='gable'?roofBase(r):null;
- const gable=B&&endSides(B).includes(k)&&!joinedSide(B,k);
- if(!hosts.length&&!gable)return;
- const touches=p=>aligned(p)&&((gable&&p[along]>=B.F[along+'0']-.01&&p[along]<=B.F[along+'1']+.01)||
-  hosts.some(w=>p[along]>=Math.min(w.a[along],w.b[along])-.01&&p[along]<=Math.max(w.a[along],w.b[along])+.01));
- // Resolve all endpoints before moving either end of a shared corner.
- const changes=walls.map(w=>({w,a:touches(w.a),b:touches(w.b)}));
- shiftUpperEnds(li,axis,delta,changes.filter(({w,a,b})=>a!==b||a&&hosts.includes(w)))
-}
-function shiftUpperEnds(li,axis,delta,changes){
- for(const {w,a,b} of changes){
-  if(a!==b&&Math.abs(w.a[axis]-w.b[axis])<.01)continue;
-  const u=dir(w);
-  if(a)w.a={...w.a,[axis]:w.a[axis]+delta};
-  if(b)w.b={...w.b,[axis]:w.b[axis]+delta};
-  if(w.on){
-   const below=levelArr(li-1,'walls').find(o=>o.id===w.on.id);
-   if(below&&['a','b'].every(e=>Math.hypot(w[e].x-below[e].x,w[e].y-below[e].y)<.01)){
-    w.on.a={...below.a};w.on.b={...below.b}
-   }
-  }
-  if(a===b)continue;
-  const v=dir(w);
-  for(const o of [...levelArr(li,'openings'),...levelArr(li,'lights')]){
-   if(o.wallId!==w.id||!Number.isFinite(o.s))continue;
-   const s=o.s*(u.x*v.x+u.y*v.y)-(a?delta*v[axis]:0),h=(o.w||0)/2;
-   o.s=Math.max(h,Math.min(len(w)-h,s))
-  }
- }
-}
-// An attached bay interrupts a room edge. Its two shoulders still form one
-// facade. Only group a complete rectangular return with its own abutting roof.
-function wallBay(w){
- if(!w||!isExtW(w))return;
- const axis=Math.abs(w.a.y-w.b.y)<EPS?'y':Math.abs(w.a.x-w.b.x)<EPS?'x':null;
- if(!axis)return;
- const along=axis==='y'?'x':'y',size=axis==='y'?'h':'w',width=axis==='y'?'w':'h',line=w.a[axis];
- const near=(a,b)=>Math.abs(a-b)<.01;
- for(const room of M.rooms)for(const bay of room.ext||[]){
-  const low=bay[along],high=low+bay[width];
-  if(room.porch||low<=room[along]+EPS||high>=room[along]+room[width]-EPS)continue;
-  const positive=near(line,room[axis]+room[size])&&near(line,bay[axis]);
-  if(!positive&&!(near(line,room[axis])&&near(line,bay[axis]+bay[size])))continue;
-  const far=line+(positive?1:-1)*bay[size];
-  const edge=(a,b,c,d)=>M.walls.find(x=>isExtW(x)&&[x.a,x.b].some((p,i)=>{
-   const q=i?x.a:x.b;
-   return near(p[along],a)&&near(p[axis],b)&&near(q[along],c)&&near(q[axis],d)
-  }));
-  const left=edge(room[along],line,low,line),right=edge(high,line,room[along]+room[width],line);
-  if(!left||!right||(w!==left&&w!==right))continue;
-  const parts=[edge(low,line,low,far),edge(low,far,high,far),edge(high,far,high,line)];
-  if(!parts.every(Boolean))continue;
-  const base=axis+(positive?'0':'1'),tip=axis+(positive?'1':'0');
-  const roof=M.roofs.find(r=>!r.porchOf&&(r.onLv||0)===curLv&&r.ends?.[base]==='wall'&&
-   Math.abs(r[base]-line)<=w.t/2+.1&&Math.abs(r[tip]-far)<=parts[1].t/2+.1&&
-   Math.abs(r[along+'0']-low)<=parts[0].t/2+.1&&Math.abs(r[along+'1']-high)<=parts[2].t/2+.1);
-  if(roof)return {left,right,parts,bay,roof}
- }
-}
-// Match against the original wall faces, before translation. The back
-// midpoint owns the attachment even when a long item spans several splits.
-function carryWallItems(runs,carried,li=curLv){
- if(!runs.length)return;
- const move=(item,back,n)=>{
-  for(const {w,x,y} of runs){
-   const u=dir(w);
-   if(Math.abs(n.x*u.x+n.y*u.y)>EPS)continue;
-   const dx=back.x-w.a.x,dy=back.y-w.a.y,s=dx*u.x+dy*u.y;
-   if(s<-EPS||s>len(w)+EPS||Math.abs(dx*n.x+dy*n.y-w.t/2)>.001)continue;
-   item.x+=x;item.y+=y;carried?.add(item.id);return
-  }
- };
- for(const f of levelArr(li,'fix')){
-  if(f.kind==='freetub')continue;
-  const {P,f:n}=fixFrame(f);move(f,P(0,0),n)
- }
- for(const c of levelArr(li,'cabs')){
-  if(!isU(c)||c.free||c.grp)continue;
-  move(c,c,cuG(c).n)
- }
- for(const f of levelArr(li,'furn')){
-  if(!wallFurniture(f.kind))continue;
-  const n=FIXF[(((f.rot||0)/90)%4+4)%4];
-  if(n)move(f,{x:f.x-n.x*f.d/2,y:f.y-n.y*f.d/2},n)
- }
-}
-function carryWallAttachments(runs,roofs,carried){
- carryWallItems(runs,carried);
- carryPorches(runs,roofs)
-}
-// A porch travels as a unit even when the wall was split or more
-// than one side of a wrap was selected.
-function carryPorches(runs,roofs=new Set()){
- if(!runs.length)return;
- for(const main of M.rooms){
-  if(!main.porch||main.wrapOf)continue;
-  const group=porchGroup(main);
-  let dx=0,dy=0;
-  for(const {w,x,y} of runs){
-   const axis=Math.abs(w.a.x-w.b.x)<EPS?'x':Math.abs(w.a.y-w.b.y)<EPS?'y':null;
-   if(!axis)continue;
-   const along=axis==='x'?'y':'x',lo=Math.min(w.a[along],w.b[along]),hi=Math.max(w.a[along],w.b[along]);
-   const meets=r=>{
-    const overlap=Math.min(hi,pHi(r,along))-Math.max(lo,pLo(r,along));
-    if(overlap<=Math.min(w.t/2,.5))return false; // corner contact only
-    return [pLo(r,axis),pHi(r,axis)].some((edge,i)=>{
-     const link=r.wallLinks?.[axis+i];
-     return link?link.ids.includes(w.id):Math.abs(edge-w.a[axis])<w.t/2+.35
-    })
-   };
-   if(group.some(meets)){dx=x||dx;dy=y||dy}
-  }
-  if(!dx&&!dy)continue;
-  for(const r of group){
-   r.x+=dx;r.y+=dy;
-   if(r.seed){r.seed.x+=dx;r.seed.y+=dy}
-   if(r.wrapWall!=null)r.wrapWall+=r.wrapAt[0]==='x'?dx:dy;
-   if(r.noPost)r.noPost=r.noPost.map(([x,y])=>[x+dx,y+dy]);
-   for(const roof of M.roofs)if(roof.porchOf===r.id){
-    if(!roofs.has(roof.id)){translateRoof(roof,dx,dy);roofs.add(roof.id)}
-    roof.__sig=porchSig(roof)
-   }
-  }
- }
-}
-function moveWall(id,d,projection=wallBay(W(id))){const w=W(id);if(!w||!d)return true;const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
- const chain=new Set(projection?[projection.left,projection.right]:[w]);let grew=true;while(grew){grew=false;for(const x of M.walls){if(chain.has(x)||!par(x)||!onLine(x.a)||!onLine(x.b))continue;if([...chain].some(c=>[c.a,c.b].some(p=>[x.a,x.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<EPS)))){chain.add(x);grew=true}}}
- const C=[...chain],sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y;let lo=1e9,hi=-1e9;for(const c of C)for(const p of[c.a,c.b]){lo=Math.min(lo,sOf(p));hi=Math.max(hi,sOf(p))}
- const hits=p=>onLine(p)&&sOf(p)>=lo-EPS&&sOf(p)<=hi+EPS,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d});
- if(projection)for(const part of projection.parts)chain.add(part);
- const movedIds=new Set([...chain].map(w=>w.id));
- carryWallAttachments([...chain].map(w=>({w,x:n.x*d,y:n.y*d})));
- const keep=M.openings.filter(o=>!chain.has(W(o.wallId))).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean);
- for(const x of M.walls){if(chain.has(x)){x.a=sh(x.a);x.b=sh(x.b);continue}for(const k of['a','b'])if(hits(x[k]))x[k]=sh(x[k])}
- {const gone=new Set(M.walls.filter(x=>!chain.has(x)&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
- for(const{o,c}of keep){const x=W(o.wallId);if(!x)continue;const v=dir(x);o.s=(c.x-x.a.x)*v.x+(c.y-x.a.y)*v.y;clampO(o)}
- const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;
- if(ax){const c=ax==='h'?A0.y:A0.x,ext=C.flatMap(q=>ax==='h'?[q.a.x,q.b.x]:[q.a.y,q.b.y]),r0=Math.min(...ext),r1=Math.max(...ext),dd=ax==='h'?n.y*d:n.x*d,t=Math.max(...C.map(q=>q.t))/2+.1;
-  for(const r of M.rooms.flatMap(RRECTS)){if(r.porch)continue;const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
-   if(r===projection?.bay){r[p]+=dd;continue}
-   if(Math.abs(r[p]-c)<t){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<t)r[sz]+=dd;else continue;if(r[sz]<2)return false}
-  for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];if(Math.min(q1,r1)-Math.max(q0,r0)<.1)continue;
-   if(r===projection?.roof){translateRoof(r,n.x*d,n.y*d);continue}
-   const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,Math.abs(r[k]-c)<=t)){resizeWallRoofEdge(r,k,dd,c,r0,r1)}if(r[k1]-r[k0]<Math.min(wallRoofMinimum(r,k0[0]),span)-1e-8)return false}}
- return true}
-
-/* drag one wall section: neighbours stay, 90° connector walls are added, and a bump-out gets its own roof joined to the main one */
-function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
- const projection=wallBay(w);if(projection)return moveWall(id,d,projection);
- const u=dir(w),n={x:-u.y,y:u.x},A0={...w.a},B0={...w.b},L0=len(w),t=w.t,sh=p=>({x:p.x+n.x*d,y:p.y+n.y*d}),at=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<EPS;
- const onLine=p=>Math.abs((p.x-A0.x)*n.x+(p.y-A0.y)*n.y)<EPS,sOf=p=>(p.x-A0.x)*u.x+(p.y-A0.y)*u.y,par=x=>Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999;
- const mid={x:(A0.x+B0.x)/2,y:(A0.y+B0.y)/2},pr={x:mid.x+n.x*Math.sign(d)*.6,y:mid.y+n.y*Math.sign(d)*.6},outward=!M.rooms.some(r=>pr.x>r.x&&pr.x<r.x+r.w&&pr.y>r.y&&pr.y<r.y+r.h);
- carryWallAttachments([{w,x:n.x*d,y:n.y*d}]);
- const keep=M.openings.filter(o=>o.wallId!==w.id).map(o=>{const g=openingGeo(o);return g&&{o,c:g.c}}).filter(Boolean),touched=[],add=[];
- for(const P of[A0,B0]){const att=[];for(const x of M.walls)if(x!==w)for(const k of['a','b'])if(at(x[k],P))att.push({x,k});
-  if(att.some(({x})=>par(x)&&onLine(x.a)&&onLine(x.b)))add.push({id:uid('w'),a:{...P},b:sh(P),t,type:w.type});else for(const{x,k}of att){x[k]=sh(P);touched.push(x)}}
- for(const x of M.walls)if(x!==w)for(const k of['a','b']){const p=x[k];if(onLine(p)&&sOf(p)>EPS&&sOf(p)<L0-EPS){x[k]=sh(p);touched.push(x)}}
- w.a=sh(A0);w.b=sh(B0);M.walls.push(...add);
- {const gone=new Set(M.walls.filter(x=>x!==w&&len(x)<.3).map(x=>x.id));M.walls=M.walls.filter(x=>!gone.has(x.id));M.openings=M.openings.filter(o=>!gone.has(o.wallId))}
- for(const{o,c}of keep){const x=W(o.wallId);if(!x)continue;const v=dir(x);o.s=(c.x-x.a.x)*v.x+(c.y-x.a.y)*v.y;clampO(o)}
- const ax=Math.abs(u.x)>.999?'h':Math.abs(u.y)>.999?'v':null;if(!ax)return true;
- const c=ax==='h'?A0.y:A0.x,lo=Math.min(ax==='h'?A0.x:A0.y,ax==='h'?B0.x:B0.y),hi=Math.max(ax==='h'?A0.x:A0.y,ax==='h'?B0.x:B0.y),dd=ax==='h'?n.y*d:n.x*d;
- for(const r of M.rooms.flatMap(RRECTS)){if(r.porch)continue;const[p,sz,q0,q1]=ax==='h'?['y','h',r.x,r.x+r.w]:['x','w',r.y,r.y+r.h],sp=t+.1;if(q0<lo-sp||q1>hi+sp)continue;
-  const tol=Math.max(EPS,t/2+.02);// a room edge anywhere in the wall's thickness belongs to it
-  if(Math.abs(r[p]-c)<tol){r[p]+=dd;r[sz]-=dd}else if(Math.abs(r[p]+r[sz]-c)<tol)r[sz]+=dd;else continue;if(r[sz]<2)return false}
- let roofMoved=false;
- const movedIds=new Set([id]);
- for(const r of M.roofs){if(r.porchOf)continue;const[k0,k1,q0,q1]=ax==='h'?['y0','y1',r.x0,r.x1]:['x0','x1',r.y0,r.y1];const within=q0>=lo-t-.1&&q1<=hi+t+.1;
-  // A shallow roof elsewhere can share this span. Only reject a resize that makes a roof too small.
-  const span=r[k1]-r[k0];for(const k of[k0,k1])if(followsRun(r,k,movedIds,within&&Math.abs(r[k]-c)<=t/2+.1)){resizeWallRoofEdge(r,k,dd,c,lo,hi);roofMoved=true}if(r[k1]-r[k0]<Math.min(wallRoofMinimum(r,k0[0]),span)-1e-8)return false}
- // a wall pushed out into space a roof already covers (an upstairs room growing under its own roof) needs no new roof
- const covered=(()=>{const far=c+dd;for(let i=0;i<=6;i++)for(let j=1;j<=4;j++){const a=lo+(hi-lo)*i/6,b=c+(far-c)*j/4,pt=ax==='h'?{x:a,y:b}:{x:b,y:a};if(!M.roofs.some(r=>{const E=roofBase(r).E;return pt.x>=E.x0&&pt.x<=E.x1&&pt.y>=E.y0&&pt.y<=E.y1}))return false}return true})();
- if(!roofMoved&&outward&&Math.abs(d)>=2&&!covered){const T=M.roofs.find(r=>!r.join&&mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t)||M.roofs.find(r=>mid.x>=r.x0-t&&mid.x<=r.x1+t&&mid.y>=r.y0-t&&mid.y<=r.y1+t);
-  if(T){const s=Math.sign(dd),far=c+dd+s*t/2,a0=lo-t/2,a1=hi+t/2,b0=Math.min(c,far),b1=Math.max(c,far);
-   const nr=ax==='h'?addRoofRect(a0,b0,a1,b1,'gable'):addRoofRect(b0,a0,b1,a1,'gable');nr.pitch=T.type==='flat'?10:T.pitch;nr.ov=T.ov;nr.th=T.th;copyRoofTails(nr,T);nr.join=T.type==='flat'?null:T.id}}
- return true}
 
 /* ------------------------------------------------------------------ cabinets
    Runs hang off a room edge (n/e/s/w), so they follow the walls when rooms change size.
@@ -8770,212 +8257,6 @@ function tagsSVG(){if(!drawingOptions(planKey()).showTags)return'';const{marks}=
 let fdnView=false;
 const FDN=()=>({baseTop:0,cap:'rowlock',type:'crawl',ffh:2.5,fd:11.5/12,st:8/12,fw:24/12,fdp:10/12,frost:1.5,face:'parged',sp:8,span:14,...(M.fdn||{}),fw:24/12,get base(){return this.face==='parged'?'none':this.face}});// footings are always 24", the foundation wall centered on them
 const doorJambWidth=.06,exteriorCasingWidth=t=>t.fam==='garage'?.292*1.5:.292;
-// vt is the full projection from block to finished face, including the cavity.
-// Continuous masonry follows the finish and air layers of the wall above.
-function foundationFacing(F,ty){
- const source=isMasonry(ty)?ty:null,face=source?.finish.kind||F.base;
- if(face!=='brick'&&face!=='stone')return {face:'parged',gap:0,vt:0};
- const leaf=(source?.layers.find(l=>l.fn==='finish')?.t||(face==='brick'?3.625:4))/12;
- const gap=source?source.layers.filter(l=>l.fn==='air').reduce((s,l)=>s+l.t/12,0):1/12;
- return {face,gap,vt:leaf+gap}
-}
-// Continue a neighbouring finished face across a porch edge. The deck
-// and roof stay on their bearing lines, even if the veneer is proud.
-function porchFoundationMeet(q,stems){
- const {w,o}=q,u=dir(w),L=len(w);
- let match=null;
- for(const s of stems){
-  if(o.x*s.o.x+o.y*s.o.y<.99999)continue;
-  const along=p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
-  const a=along(s.w.a),b=along(s.w.b);
-  const nearStart=Math.abs(Math.max(a,b)),nearEnd=Math.abs(Math.min(a,b)-L);
-  if(Math.min(nearStart,nearEnd)>s.w.t/2+.4)continue;
-  const gap=(s.w.a.x-w.a.x)*o.x+(s.w.a.y-w.a.y)*o.y;
-  const shift=gap+s.out+s.vt,miss=Math.min(Math.abs(gap+s.w.t/2),Math.abs(shift));
-  if(miss>.4||Math.abs(shift)>.8||match&&match.miss<=miss)continue;
-  match={shift,miss,s}
- }
- return match
-}
-// Partition each edge where contact with the house or a wrap leg changes.
-// Keep endpoints on wall centerlines so joinFoundationRuns can finish the
-// wall, veneer and footing separately at the adjoining foundation.
-function porchFoundationEdges(r,edges,stems){
- const out=[];
- for(const [a,b,o] of edges){
-  const axis=o.x?'y':'x',cross=o.x?'x':'y',v=a[cross],probe=v+o[cross]*.6;
-  const marks=[a[axis],b[axis]],point=t=>({...a,[axis]:t});
-  const split=t=>{if(t>a[axis]+.001&&t<b[axis]-.001)marks.push(t)};
-  const facing=stems.filter(s=>s.o.x*o.x+s.o.y*o.y<-.99999);
-  for(const s of facing){
-   if(Math.abs(v-s.w.a[cross])>s.w.t/2+.75)continue;
-   split(s.w.a[axis]);split(s.w.b[axis])
-  }
-  for(const other of M.rooms){
-   if(other===r)continue;
-   for(const rect of RRECTS(other)){
-    if(probe<=rect[cross]||probe>=rect[cross]+(o.x?rect.w:rect.h))continue;
-    split(rect[axis]);split(rect[axis]+(o.x?rect.h:rect.w))
-   }
-  }
-  marks.sort((a,b)=>a-b);
-  let count=0,last=null;
-  for(let i=1;i<marks.length;i++){
-   const lo=marks[i-1],hi=marks[i];
-   if(hi-lo<.001)continue;
-   const m=point((lo+hi)/2),x=m.x+o.x*.6,y=m.y+o.y*.6;
-   const covered=inRoom(x,y)||M.rooms.some(p=>p!==r&&p.porch&&inRm(p,x,y))||facing.some(s=>{
-    const dx=m.x-s.w.a.x,dy=m.y-s.w.a.y,t=dx*s.u.x+dy*s.u.y;
-    return t>=0&&t<=len(s.w)&&Math.abs(dx*s.o.x+dy*s.o.y-s.w.t/2)<.4
-   });
-   if(covered){last=null;continue}
-   if(last)last[1]=point(hi);
-   else{last=[point(lo),point(hi),o,count++];out.push(last)}
-  }
- }
- return out
-}
-function fdnCalc(){const F=FDN();if(F.type==='none')return null;const sw=curLv!==0,lv=sw?enterLevel(0):null,passages=passagePorches();
- try{const ew=M.walls.filter(isExtW);if(!ew.length)return null;const R={F,stems:[],girders:[],piers:[],pads:[],steps:[],skirts:[],gpos:[],gAlongY:true,cand:[]};
-  let X0=1e9,Y0=1e9,X1=-1e9,Y1=-1e9;
-  // Split at actual junctions. A rectangular room may span a recessed or
-  // angled exterior face, so a closed wall perimeter takes precedence.
-  const RUNS=[],floors=wallFloorLayout(0);
-  for(const w0 of ew){
-   const u=dir(w0),n={x:-u.y,y:u.x},sd=extSide(w0,n),L=len(w0),bases=wallBaseRuns(w0,0,floors),cuts=[0,...bases.map(q=>q.b)];
-   for(const w of ew)if(w!==w0)for(const p of [w.a,w.b]){
-    const dx=p.x-w0.a.x,dy=p.y-w0.a.y,s=dx*u.x+dy*u.y;
-    if(s>.05&&s<L-.05&&Math.abs(dx*n.x+dy*n.y)<w0.t/2+.05)cuts.push(s)
-   }
-   cuts.sort((a,b)=>a-b);
-   const point=s=>({x:w0.a.x+u.x*s,y:w0.a.y+u.y*s});
-   for(let i=1;i<cuts.length;i++){
-    const a=cuts[i-1],b=cuts[i];if(b-a<.01)continue;
-    const p=point((a+b)/2),d=w0.t/2+.38;
-    const side=(f,k)=>f(p.x+k*n.x*d,p.y+k*n.y*d);
-    let plus=side(enclosed,1),minus=side(enclosed,-1);
-    if(!plus&&!minus){plus=side(inRoom,1);minus=side(inRoom,-1)}
-    if(plus&&minus)continue;
-    const rs=plus?-1:minus?1:sd;
-    const {slab,base}=bases.find(q=>q.b>=(a+b)/2);
-    RUNS.push({w0,slab,base,ov:{x:n.x*rs,y:n.y*rs},q0:point(a),q1:point(b),srcs:[w0],flip:rs!==sd})
-   }
-  }
-  // 2) runs on the same line, facing the same way, with the same wall build, become one continuous foundation wall
-  const along=(r,p)=>p.x*-r.ov.y+p.y*r.ov.x,line=r=>r.q0.x*r.ov.x+r.q0.y*r.ov.y;
-  for(const r of RUNS)if(along(r,r.q1)<along(r,r.q0)){const t=r.q0;r.q0=r.q1;r.q1=t}
-  let merged=true;while(merged){merged=false;outer:for(let i=0;i<RUNS.length;i++)for(let j=0;j<RUNS.length;j++){if(i===j)continue;const A=RUNS[i],B=RUNS[j];
-   if(Math.abs(A.ov.x-B.ov.x)>.01||Math.abs(A.ov.y-B.ov.y)>.01||Math.abs(line(A)-line(B))>.02||A.w0.type!==B.w0.type||Math.abs(A.w0.t-B.w0.t)>.01||A.slab!==B.slab||A.base!==B.base)continue;
-   const a0=along(A,A.q0),a1=along(A,A.q1),b0=along(B,B.q0),b1=along(B,B.q1);if(b0>a1+.06||b1<a0-.06)continue;
-   if(b0<a0)A.q0=B.q0;if(b1>a1)A.q1=B.q1;A.srcs.push(...B.srcs);RUNS.splice(j,1);merged=true;break outer}}
-  // Source identities keep local settings attached when the footprint moves.
-  const counts=new Map();
-  for(const run of RUNS){
-   run.srcs=[...new Set(run.srcs)];
-   const key='wall:'+run.srcs.map(w=>w.id).sort().join('+'),i=counts.get(key)||0;
-   counts.set(key,i+1);run.id=key+':'+i
-  }
-  for(const run of RUNS){const w0=run.w0,u0=dir({a:run.q0,b:run.q1}),n={x:-u0.y,y:u0.x},sd=Math.sign(n.x*run.ov.x+n.y*run.ov.y)||1,u=u0;
-   const id=run.id,edit=F.parts?.[id]||{},t=edit.t||F.st,offset=edit.offset||0;
-   const w={...w0,a:run.q0,b:run.q1},L=len(w),ty=WT(w.type),mas=isMasonry(ty),fr=wallFrame(w0),facing=foundationFacing(F,ty),vt=facing.vt,
-   out=(mas?w.t/2-vt:run.flip?fr.i:fr.o)+offset,
-   c=out-t/2;
-   // at an outside corner one wall runs through and the other butts into it, so nothing overlaps
-   const own=Math.abs(u.x)>=Math.abs(u.y),cvx=(q,e)=>!inRoom(q.x+u.x*e*.6+n.x*sd*.6,q.y+u.y*e*.6+n.y*sd*.6),k0=cvx(w.a,-1),k1=cvx(w.b,1),xo=own?out:out-t,s0=k0?-xo:out-t,s1=k1?L+xo:L-out+t;
-   const P=(s2,o)=>({x:w.a.x+u.x*s2+n.x*sd*o,y:w.a.y+u.y*s2+n.y*sd*o});// masonry is laid up off the footing: full brick or stone walls all the way, or a base on framed walls capped at a set height
-   const {base,slab}=run,stemTop=slab||base!==0||F.type==='slab'?base:-F.fd;
-   // Store the rise from the local floor so the ledge follows a lowered slab.
-   const vtop=base+(mas?0:(edit.baseTop??F.baseTop)),vx=own?out+vt:out,vs0=k0?-vx:out,vs1=k1?L+vx:L-out;
-   const fc=c,fwid=edit.fwid||F.fw,// footing always centered under the foundation wall; at 24" it leaves room for the veneer
-   capH=F.cap==='rowlock'?4/12:F.cap==='cast'?3.5/12:0,proj=F.cap==='cast'?1.5/12:1/12;
-   const cuts=[],deckCuts=[],veneerCuts=vt&&vtop+(mas?0:capH)>Math.min(0,base);for(const src of run.srcs){const su=dir(src);for(const o of M.openings)if(o.wallId===src.id&&(veneerCuts||o.rec||garageDoor(o)||passages.has(o.id))){const bot=openingBottom(o),cx=src.a.x+su.x*o.s,cy=src.a.y+su.y*o.s,os=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;const recess=recGeo(o,src,M.wallH),half=(recess?recess.W:o.w)/2;
-    const shared=passages.has(o.id)||recess&&entryDeck(src,recess);
-    if((garageDoor(o)&&bot<0||bot<base)&&os+half>0&&os-half<L)deckCuts.push([Math.max(s0,os-half),Math.min(s1,os+half),bot]);
-    if(shared)deckCuts.push([os-half,os+half]);
-    // Let raised veneer and its cap die into the outer edge of the garage casing.
-    const jamb=panelGarage(o)&&!mas?.36-doorJambWidth:0;
-    if(vt&&(shared||(veneerCuts||garageDoor(o))&&bot<vtop)&&os+half>0&&os-half<L)cuts.push([os-half-jamb,os+half+jamb,bot,o.type==='window',passages.has(o.id)?{shared:true,back:-src.t/2,face:src.t/2,reveal:0}:recess&&{
-     shared:!!shared,
-     back:recess.eb,face:src.t/2,
-     reveal:Math.max(0,half-o.w/2-exteriorCasingWidth(dType(o))+doorJambWidth)
-    }])}}
-   R.stems.push({id,wallIds:run.srcs.map(src=>src.id),offset,slab,base,stemTop,o:run.ov,a:P(s0,c),b:P(s1,c),t,u,n,sd,w,out,mas,c,s0,s1,k0,k1,P,...facing,vtop,deckCuts,cuts,vs0,vs1,fa:P(s0,fc),fb:P(s1,fc),fwid,capH,proj,full:mas,own});
-   for(const q of[w.a,w.b]){X0=Math.min(X0,q.x-(out-offset));X1=Math.max(X1,q.x+(out-offset));Y0=Math.min(Y0,q.y-(out-offset));Y1=Math.max(Y1,q.y+(out-offset))}}
-  joinFoundationRuns(R.stems);
-  R.box={X0,Y0,X1,Y1};
-  // New supports live in fdn.drawn. Reconstruct only positions the user
-  // explicitly saved or edited in older plans, never a new support layout.
-  const savedSupports=Object.keys(F.parts||{}).filter(k=>/^(girder|pier):/.test(k)&&!F.parts[k].removed);
-  if((F.type==='crawl'||F.type==='basement')&&(F.gpos?.length||savedSupports.length)){const gy=(X1-X0)<=(Y1-Y0);R.gAlongY=gy;const lo=gy?X0:Y0,hi=gy?X1:Y1,span=hi-lo,n=Math.max(0,Math.ceil(span/F.span)-1);
-   const along=w=>{const u=dir(w);return gy?Math.abs(u.x)<.05:Math.abs(u.y)<.05},pos=w=>gy?w.a.x:w.a.y;
-   for(const w of M.walls)if(!isExtW(w)&&along(w)&&len(w)>=4)R.cand.push({v:pos(w),k:1});
-   for(const w of(LVL()[1]&&LVL()[1].walls)||[])if(along(w)&&len(w)>=4)R.cand.push({v:pos(w),k:2});
-   let gp=Array.isArray(F.gpos)?F.gpos.slice():null;
-   if(!gp){gp=[];for(let k=1;k<=n;k++){const ideal=lo+span*k/(n+1);let best=null,bd=2.5;for(const c of R.cand){const d=Math.abs(c.v-ideal)-(c.k===2?.5:0);if(d<bd){bd=d;best=c}}gp.push(best?best.v:Math.round(ideal*2)/2)}}
-   R.girderKey=i=>'girder:'+(gy?'x':'y')+':'+i;
-   R.autoPositions=gp.slice();
-   for(let i=0;i<gp.length;i++){
-    const offset=F.parts?.[R.girderKey(i)]?.offset;
-    if(offset!=null)gp[i]+=offset
-   }
-   R.gpos=gp;const t0=gy?Y0:X0,t1=gy?Y1:X1,side=(x,y)=>inRoom(x,y)||inRoom(x+(gy?0:.2),y+(gy?.2:0))||inRoom(x-(gy?0:.2),y-(gy?.2:0)),inside=(v,t)=>{const x=gy?v:t,y=gy?t:v;return side(x+(gy?.3:0),y+(gy?0:.3))&&side(x-(gy?.3:0),y-(gy?0:.3))};// both sides inside: a girder never doubles up on a foundation wall
-   gp.forEach((v,gi)=>{
-    const axis=gy?'y':'x',girder=F.parts?.[R.girderKey(gi)];
-    const savedPier=key=>key.startsWith('pier:'+axis+':'+gi+':');
-    if(girder?.removed||!F.gpos&&!girder&&!savedSupports.some(savedPier))return;
-    let a=null;const seg=[];for(let t=t0;t<=t1+.001;t+=.25){const on=inside(v,t);if(on&&a===null)a=t;if((!on||t+.25>t1+.001)&&a!==null){const b=on?t:t-.25;if(b-a>=2)seg.push([a,b]);a=null}}
-    for(const [part,[a,b]] of seg.entries()){
-     const P=t=>gy?{x:v,y:t}:{x:t,y:v};
-     R.girders.push({gi,a:P(a),b:P(b)});
-     if(F.type!=='crawl')continue;
-     const m=Math.max(1,Math.ceil((b-a)/F.sp));
-     for(let i=1;i<m;i++){
-      const id=['pier',axis,gi,part,i].join(':'),edit=F.parts?.[id]||{},home=a+(b-a)*i/m,
-       at=Math.max(a+.75,Math.min(b-.75,home+(edit.offset||0)));
-      if(F.parts?.[id]&&!edit.removed)R.piers.push({...P(at),id,gi,axis,home,at,lo:a,hi:b,size:edit.size||16/12,w:edit.w||2})
-     }
-    }})}
-  for(const r of M.rooms){if(!r.porch)continue;
-   const E=[[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:0,y:-1}],[{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:1,y:0}],[{x:r.x,y:r.y+r.h},{x:r.x+r.w,y:r.y+r.h},{x:0,y:1}],[{x:r.x,y:r.y},{x:r.x,y:r.y+r.h},{x:-1,y:0}]];
-   for(const [a,b,o,part] of porchFoundationEdges(r,E,R.stems)){
-    const id="skirt:"+r.id+":"+o.x+":"+o.y+(part?":"+part:""),edit=F.parts?.[id]||{},porchId=r.wrapOf||r.id;
-    // Merge wrap legs on their common deck edge before offsetting the layers.
-    const near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<.05;
-    const j=R.skirts.find(q=>q.porchId===porchId&&q.o.x===o.x&&q.o.y===o.y&&(near(q.w.b,a)||near(q.w.a,b)));
-    if(j){if(near(j.w.b,a))j.w.b=b;else j.w.a=a;j.rooms.push(r.id)}
-    else R.skirts.push({id,rooms:[r.id],fwid:edit.fwid||F.fw,porchId,w:{a,b},t:edit.t||F.st,o,...foundationFacing(F)})
-   }
-   {const SP=porchStep(r);if(SP&&F.ffh>.45){R.steps.push({...SP,...porchStairSize(F),rid:r.id})}}}
-  for(const q of R.skirts){
-   const meet=porchFoundationMeet(q,R.stems);
-   q.shift=F.parts?.[q.id]?.offset??meet?.shift??0;
-   q.proj=meet?.s.proj??1/12;
-   const {w,o,t,vt}=q,u=dir(w),out=q.shift-vt,c=out-t/2,L=len(w);
-   for(const step of R.steps)if(q.rooms.includes(step.rid)&&step.o.x===o.x&&step.o.y===o.y){
-    if(step.mid<w.a[step.ax]-.01||step.mid>w.b[step.ax]+.01)continue;
-    step.edge+=o[step.cross]*q.shift;
-    for(const end of step.ends)if(end.back){
-     end.back+=q.shift;end.limit+=q.shift
-    }
-   }
-   const P=(s,h)=>({x:w.a.x+u.x*s+o.x*h,y:w.a.y+u.y*s+o.y*h});
-   Object.assign(q,{P,u,out,c,own:Math.abs(u.x)>=Math.abs(u.y),s0:0,s1:L,vs0:0,vs1:L});
-  }
-  joinFoundationRuns(R.skirts,R.stems);
-  for(const c of CHIMS())R.pads.push({id:"chim:"+c.id,x:c.x,y:c.y,w:(c.w||3)+2,d:(c.d||3)+2,chim:c});
-  for(const p of R.pads){const edit=F.parts?.[p.id];if(edit){p.w=edit.w||p.w;p.d=edit.d||p.d}}
-  fdComponents(R);
-  const extraWalls=R.items.filter(q=>q.kind==='wall');
-  // Count concrete only once where strips and pads meet. Skip polygon work
-  // when a caller only needs support locations or wall dimensions.
-  let footprint;
-  R.footings=()=>footprint??=foundationUnion([...R.stems,...R.skirts,...R.pads,...R.piers,...R.items,...R.supports].map(footingRing).filter(Boolean));
-  const LF=extraWalls.reduce((s,q)=>s+len(q),0)+R.stems.reduce((t,q)=>t+Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),0)+R.skirts.reduce((t,q)=>t+Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),0),hgt=(F.type==='basement'?(F.bd||9.5):F.ffh+F.frost)-F.fd*(F.type==='crawl'||F.type==='basement'?1:0)-F.fdp;
-  R.stats={lf:LF,get cy(){
-   const area=R.footings().reduce((sum,poly)=>sum+poly.reduce((a,ring,i)=>a+(i?-1:1)*Math.abs(loopArea(ring)),0),0);
-   return area*F.fdp/27
-  },block:Math.ceil(LF*Math.max(0,hgt)/.889*1.05),hgt};
-  return R}finally{if(lv)exitLevel(lv)}}
 function fdnMat(face,elev,f=exProject(face).value){
  if(elev)return mats(true).wall;
  if(face!=='parged')return finishTex(f,false);
@@ -8999,124 +8280,6 @@ function rlEnds(g,force){
 }
 var F_RL=false;
 function boxUV(w,h,d,u0=0,v0=0){const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,D=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]],O=[[0,v0],[0,v0],[0,0],[0,0],[u0,v0],[-u0-w,v0]];for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;uv.setXY(k,uv.getX(k)*D[f][0]+O[f][0],uv.getY(k)*D[f][1]+O[f][1])}uv.needsUpdate=true;return g}
-// Join the actual offset faces. At a return the adjoining wall can have a
-// different assembly, thickness or setback. Never assume a square end cap.
-function joinFoundationRuns(runs,house=[]){
- const ends=runs.flatMap(q=>[0,1].map(i=>({q,i,p:i?q.w.b:q.w.a})));
- const map=new Map();
- for(const {q,i,p} of ends){
-  let match=null,near=q.porchId ? .05 : .75;
-  for(const e of ends){
-   if(e.q===q||e.q.porchId!==q.porchId||(!q.porchId&&e.i===i))continue;
-   const d=Math.hypot(e.p.x-p.x,e.p.y-p.y);
-   if(d<near){near=d;match=e.q}
-  }
-  if(match)map.set(q.id+'/'+i,match)
- }
- for(const q of runs){
-  const L=len(q.w),neighbors=[0,1].map(i=>map.get(q.id+'/'+i));
-  // A porch return meets the finished house face. Its footing continues
-  // underneath to join the house footing.
-  const stops=[0,L].map((s,i)=>{
-   if(neighbors[i])return s;
-   const p=q.P(s,q.c);
-   for(const wall of house){
-    const d=q.u.x*wall.o.x+q.u.y*wall.o.y;
-    if((i?-d:d)<.99)continue;
-    const x=p.x-wall.w.a.x,y=p.y-wall.w.a.y,along=x*wall.u.x+y*wall.u.y;
-    if(along<wall.vs0-.01||along>wall.vs1+.01)continue;
-    const delta=(wall.out+wall.vt-x*wall.o.x-y*wall.o.y)/d;
-    if(Math.abs(delta)<Math.min(1.5,L/2))return s+delta
-   }
-   return s
-  });
-  const face=(r,side,mode)=>{
-   if(mode==='veneer')return r.out+(side===1?r.vt:r.gap);
-   if(mode==='air')return r.out+(side===1?r.gap:0);
-   if(mode==='cap')return r.shift+r.proj-(side===1?0:8/12);
-   return r.c+side*(mode==='foot'?r.fwid:r.t)/2
-  };
-  const joint=(i,side,mode)=>{
-   const other=neighbors[i],s=i?L:0;
-   const p=q.P(s,face(q,side,mode));
-   if(!other)return mode==='foot'?s:stops[i];
-   const d=q.u.x*other.o.x+q.u.y*other.o.y;
-   if(Math.abs(d)<.05)return s;
-   const target=other.P(0,face(other,side,mode)),delta=((target.x-p.x)*other.o.x+(target.y-p.y)*other.o.y)/d;
-   return Math.abs(delta)<6?s+delta:s
-  };
-  const ring=mode=>[[0,1],[1,1],[1,-1],[0,-1]].map(([i,side])=>q.P(joint(i,side,mode),face(q,side,mode)));
-  q.wallRing=ring('wall');q.footRing=ring('foot');
-  if(q.gap)q.gapRing=ring('air');
-  if(q.vt)q.veneerRing=ring('veneer');
-  // Square 3D runs share one butt joint at each orthogonal corner.
-  const end=(i,mode)=>{
-   const other=neighbors[i];
-   if(!other&&q.porchId)return stops[i];
-   if(other&&Math.abs(q.u.x*other.u.x+q.u.y*other.u.y)>.999)return i?L:0;
-   if(!other||Math.abs(q.u.x*other.u.x+q.u.y*other.u.y)>.001)
-    return mode==='veneer'?(i?q.vs1:q.vs0):(i?q.s1:q.s0);
-   const through=q.own===other.own?q.id<other.id:q.own;
-   return ((i===1)===through?Math.max:Math.min)(joint(i,1,mode),joint(i,-1,mode))
-  };
-  const a=end(0,'wall'),b=end(1,'wall');
-  if(b>a+.01){q.s0=a;q.s1=b}
-  q.a=q.fa=q.P(q.s0,q.c);q.b=q.fb=q.P(q.s1,q.c);
-  if(q.porchId){q.cap0=end(0,'cap');q.cap1=end(1,'cap')}
-  q.vsegs=[];
-  if(q.vt){
-   q.vs0=end(0,'veneer');q.vs1=end(1,'veneer');
-   let start=q.vs0;
-   for(const[left,right]of (q.cuts||[]).slice().sort((p,r)=>p[0]-r[0])){
-    if(left>start)q.vsegs.push([start,Math.min(left,q.vs1)]);
-    start=Math.max(start,right)
-   }
-   if(q.vs1>start)q.vsegs.push([start,q.vs1])
-  }
- }
-}
-function foundationBand(q,t,offset=0){
- const u=dir(q);
- return [[q.a,1],[q.b,1],[q.b,-1],[q.a,-1]].map(([p,k])=>{
-  const d=offset+k*t/2;
-  return {x:p.x-u.y*d,y:p.y+u.x*d}
- })
-}
-function footingRing(q){
- if(q.footRing)return q.footRing;
- if(q.fwid||q.kind==='foot')return foundationBand(q,q.fwid||q.t);
- if(!q.chim&&!q.axis&&!fdPoint(q.kind))return null;
- const w=q.w/2,d=(q.d||q.w)/2;
- return [{x:q.x-w,y:q.y-d},{x:q.x+w,y:q.y-d},{x:q.x+w,y:q.y+d},{x:q.x-w,y:q.y+d}]
-}
-function foundationPolygon(ring){
- return [ring.map(p=>[Math.round(p.x*1e5)/1e5,Math.round(p.y*1e5)/1e5])]
-}
-function foundationUnion(rings){
- if(!rings.length)return [];
- const polys=rings.map(foundationPolygon);
- let merged=polys;
- try{merged=window.polygonClipping.union(...polys)}catch(err){console.warn('Foundation outline',err)}
- return merged
-}
-function foundationPath(rings){return foundationOutline(foundationUnion(rings))}
-function foundationOutline(merged,project=toS){
- return merged.flat().map(r=>'M'+r.map(([x,y])=>{const p=project({x,y});return N(p.x)+' '+N(p.y)}).join('L')+'Z').join('')
-}
-function footingTop(F){return F.type==='basement'?-(F.bd||9.5)-.35:-F.ffh-.3}
-function footingGeometry(polys,depth){
- const points=ring=>ring.map(([x,y])=>new THREE.Vector2(x,-y));
- const shapes=polys.map(([outer,...holes])=>{
-  const shape=new THREE.Shape(points(outer));
-  for(const hole of holes)shape.holes.push(new THREE.Path(points(hole)));
-  return shape
- });
- const geo=new THREE.ExtrudeGeometry(shapes,{depth,bevelEnabled:false});
- return geo.rotateX(-Math.PI/2)
-}
-function foundationPart(fd,id){
- return fd&&[...fd.stems,...fd.skirts,...fd.piers,...fd.pads].find(q=>q.id===id)
-}
 function porchStepsPlanSVG(){
  let g='';
   if(curLv===0&&M.rooms.some(r=>r.porch)){const FF=FDN(),steps=fdnCalc()?.steps;for(const rm of M.rooms){if(!rm.porch||!planShows('room',rm.id))continue;const SP=steps?.find(s=>s.rid===rm.id)||porchStep(rm);if(!SP)continue;const rise=FF.ffh-.25;if(rise<=.2)continue;const {n,tr}=porchStairSize(FF),dep=(n-1)*tr||tr,on=sel&&['room','pstep'].includes(sel.kind)&&sel.id===rm.id,act=drag&&drag.type==='pstep'&&drag.id===rm.id,col=on||act?'#2f55d4':'#1d1e20';
@@ -9664,7 +8827,7 @@ function editRoofFootprint(r){
   const i=M.roofs.indexOf(r);
   if(i<0)return [];
   M.roofs[i]=q;
-  try{return roofFaces0(q).faces}finally{M.roofs[i]=r}
+  try{return joinedRoofFaces(q).faces}finally{M.roofs[i]=r}
  }
  function candidate(){
   const b=bounds(A),q={...r};
@@ -14739,23 +13902,6 @@ function porchSection(t){
 // Keep the merged surface of each independently selectable part separate.
 const kitchenPart=t=>t?.kind==='cab'||t?.kind==='ctop'||t?.kind==='cabgrp';
 const mergeByPart=t=>kitchenPart(t)||t?.dm||t?.kind==='light'||t?.kind==='opening'||t?.kind==='gable'||PORCH_PARTS[t?.kind]||t?.kind==='ppost'||t?.kind==='foundationPart'||t?.kind==='fdItem'&&t.part==='wall';
-function merge3d(){const G=R3.group;G.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(G.matrixWorld).invert(),bins=new Map(),lbins=new Map(),mx=new THREE.Matrix4();
- G.traverse(o=>{if(!o.visible||o.userData.merged)return;
-  if(o.isMesh&&o.userData.base&&!Array.isArray(o.material)&&o.material===o.userData.base&&o.geometry&&o.geometry.attributes.position){const tg=o.userData.tag,k=[o.material.uuid,o.castShadow?1:0,o.receiveShadow?1:0,o.renderOrder,mergeByPart(tg)?tg.kind+':'+tg.id:tg&&tg.kind==='roof'?(tg.rid||tg.id):porchSection(tg)].join('|');/* each roof merges on its own, so Lines can tell two roofs apart where they meet */(bins.get(k)||bins.set(k,[]).get(k)).push(o)}
-  else if(o.isLineSegments&&!o.userData.base&&o.geometry&&o.geometry.attributes.position&&!o.geometry.index){const t=o.userData.tag,k=o.material.uuid+'|'+o.renderOrder+(kitchenPart(t)?'|'+t.kind+':'+t.id:'');(lbins.get(k)||lbins.set(k,[]).get(k)).push(o)}});
- const out=[];
- for(const list of bins.values()){if(list.length<2)continue;const names=['position','normal','uv'].filter(n=>list[0].geometry.attributes[n]);const ok=list.filter(o=>names.every(n=>o.geometry.attributes[n]&&o.geometry.attributes[n].itemSize===list[0].geometry.attributes[n].itemSize));if(ok.length<2)continue;
-  const geos=ok.map(o=>{let g2=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();for(const n of Object.keys(g2.attributes))if(!names.includes(n))g2.deleteAttribute(n);mx.multiplyMatrices(inv,o.matrixWorld);g2.applyMatrix4(mx);return g2});
-  const tot=geos.reduce((t,g2)=>t+g2.attributes.position.count,0),mg=new THREE.BufferGeometry();
-  for(const n of names){const sz=geos[0].attributes[n].itemSize,arr=new Float32Array(tot*sz);let off=0;for(const g2 of geos){arr.set(g2.attributes[n].array,off);off+=g2.attributes[n].array.length}mg.setAttribute(n,new THREE.BufferAttribute(arr,sz))}
-  geos.forEach(g2=>g2.dispose());mg.computeBoundingSphere();const me=new THREE.Mesh(mg,ok[0].material);me.castShadow=ok[0].castShadow;me.receiveShadow=ok[0].receiveShadow;me.renderOrder=ok[0].renderOrder;me.userData.merged=true;{const t0=ok[0].userData.tag;if(mergeByPart(t0)||t0?.kind==='roof')me.userData.tag=t0;else me.userData.porchSection=porchSection(t0)}out.push(me);
-  for(const o of ok){o.visible=false;o.userData.hid=true}}
- for(const list of lbins.values()){if(list.length<2)continue;const geos=list.map(o=>{const g2=o.geometry.clone();for(const n of Object.keys(g2.attributes))if(n!=='position')g2.deleteAttribute(n);mx.multiplyMatrices(inv,o.matrixWorld);g2.applyMatrix4(mx);return g2});
-  const tot=geos.reduce((t,g2)=>t+g2.attributes.position.array.length,0),arr=new Float32Array(tot);let off=0;for(const g2 of geos){arr.set(g2.attributes.position.array,off);off+=g2.attributes.position.array.length;g2.dispose()}
-  const mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.BufferAttribute(arr,3));mg.computeBoundingSphere();const ls=new THREE.LineSegments(mg,list[0].material);ls.renderOrder=list[0].renderOrder;ls.userData.merged=true;if(kitchenPart(list[0].userData.tag))ls.userData.tag=list[0].userData.tag;out.push(ls);
-  for(const o of list){o.visible=false;o.userData.hid=true}}
- for(const o of out)G.add(o);
- const m=R3.m;if(m)for(const k of['sel','selRoof','selGlass','linkRoof']){const q=m[k];if(q&&q.polygonOffsetFactor!==-2){q.polygonOffset=true;q.polygonOffsetFactor=-2;q.polygonOffsetUnits=-2;q.needsUpdate=true}}}
 let ROOFC=null,EVcap=0,BUILDN=0;/* while the dormer tool is over a roof, the dormer is built into the model for real, at that spot, and shown see-through in blue (grey where it will not fit) */
 let DG=null;const DGMAT={ok:new THREE.MeshBasicMaterial({color:'#2f55d4',transparent:true,opacity:.45,depthWrite:false}),no:new THREE.MeshBasicMaterial({color:'#8f9298',transparent:true,opacity:.4,depthWrite:false})};
 // Only the candidate changes on hover. Keep it outside the pickable house
@@ -14801,7 +13947,10 @@ function build3d(){
  build3dMain();
  if(DG&&tool==='dormer'&&view3.mode==='3d')previewDormer()
 }
-function build3dMain(){if(!EVcap)clearDormerGhost();BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){merge3d();applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
+function build3dMain(){if(!EVcap)clearDormerGhost();BUILDN++;if(R3&&!EVcap)R3.building=true;if(!EVcap)R3STALE=false;ROOFC=new Map();if(R3)R3.shDirty=true;try{/* the 3D model is the whole house: build it the same way whichever floor is open on the plan */const CL=curLv,sw=lv=>{stashActive();const L=LVL()[lv];for(const k of LKEYS)M[k]=L[k]||[];M.wallH=L.h;curLv=lv;ensureTypes()};if(CL!==0&&LVL().length>1)sw(0);let r0;try{r0=build3d0(CL)}finally{if(curLv!==CL)sw(CL)}if(!EVcap&&view3.mode==='3d'&&!NOMERGE&&R3&&!view3.cut){merge3d(R3);applyHL(true)}if(!EVcap&&R3){R3.building=false;inkApply()}return r0}finally{if(R3)R3.building=false;ROOFC=null;if(!EVcap)elevSync()}}
+function cutawayLevel(level){
+ return view3.mode==='3d'&&!R3.roomCamera&&interiorCutaway()?level:null
+}
 function interiorCutaway(){
  return ['cab','bath','furn','ilight'].includes(tool)||['cab','cabgrp','fix','furn'].includes(sel?.kind)||interiorSelected()
 }
@@ -14862,7 +14011,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const md=8/36,n=Math.max(1,Math.round((b-a+2*extra)/md)),w=n*md;
   return {md,n,w,s0:(a+b-w)/2}
  };
- BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=interiorCutaway()&&!elev&&!R3.roomCamera;// Lift off the floors for overhead editing only.
+ BLOCKED=new Set();let winParts,doorParts,shutParts;const cutLevel=cutawayLevel(TOPLV),CUT0=cutLevel!==null;
+ if(!EVcap)R3.cutawayLevel=cutLevel;
+ // Lift off the floors for overhead editing only.
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const paintSpans=new Map();
  const hasTrim=m===MAT.color&&M.rooms.some(r=>r.trimColor);
@@ -15256,13 +14407,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   // A lower gable's side wall can end on the centerline of a taller
   // wall, just beyond its own roof footprint. Keep that short return
   // under the lower slope even when the wall has no height override.
-  if(r.type==='gable'&&r.join&&!r.porchOf){
+  if((r.type==='gable'||r.type==='hip')&&r.join&&!r.porchOf){
    const B=roofBase(r),k=B.side;
    // At a gable end the host owns the seam, but the perpendicular
    // return still stops at the underside of its own roof. Sample just
    // inside the wing so a raised matching eave keeps its actual height.
    const seam=r.__atEnd&&B.T&&(B.T.onLv||0)===LI;
-   if((seam||(!r.__atEnd&&(B.T?.onLv||0)>LI))&&endSides(B).includes(k)){
+   if((seam||(r.type==='gable'&&!r.__atEnd&&(B.T?.onLv||0)>LI))&&endSides(B).includes(k)){
     const ax=k[0],sign=k[1]==='1'?1:-1;
     for(const s of crossSides(B))for(const {w} of eaveWalls(r,s).ws){
      const d=[w.a,w.b].map(p=>sign*(p[ax]-r[k]));
@@ -16464,7 +15615,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
  for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,roomEaveFaces(r,F0),elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75,rakeTrim.get(r)));TAG=null}
  // gutters and downspouts
- {const FDg=fdnCalc(),zg=FDg?-FDg.F.ffh:0;
+ {const zg=foundation?-foundation.F.ffh:0;
   for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.gutter||r.gutter==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};
    const half=r.gutter==='half',col=r.guc||'#f3f1ec',key='gut'+col+(elev?1:0),mat=MAT[key]||(MAT[key]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.45,metalness:half&&col==='#b8734a'?.35:.15,side:THREE.DoubleSide}));
    const I=1/12,P=[];// one geometry per roof
@@ -17544,11 +16695,16 @@ function porchHighlight(tag){
  const inPorch=t=>sections.has(porchSection(t))||(t?.kind==='roof'&&covers.has(t.id));
  return {sections,inPorch}
 }
-let lastSelCab=false;function changedSel(){
+function changedSel(){
  // A 3D or elevation hit can belong to a different level. Switching clears selection.
  if(whole3D()||SV.kind==='elev')focusObject(sel);
  else{const picked=sel;activatePorchLevel(picked);sel=picked;activateWindowLevel(picked)}
- if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */const cab=interiorCutaway();if(cab||lastSelCab)schedule3d();else applyHL();lastSelCab=cab}
+ if(sel&&sel.kind==='roof'){const q=M.roofs.find(r=>r.id===sel.id),pr=q&&q.porchOf&&M.rooms.find(r=>r.id===q.porchOf);if(pr&&pr.wrapOf){const A=porchMain(pr),qa=A&&M.roofs.find(r=>r.porchOf===A.id);if(qa)sel={kind:'roof',id:qa.id}}}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.wrapOf){const A=porchMain(rm);if(A&&A!==rm)sel={kind:'room',id:A.id}}}/* a wrap is part of its porch, not a porch of its own */if(window.doorFlyClose)doorFlyClose();DLOPEN=false;if(typeof CHE!=='undefined'&&CHE&&!(sel&&sel.kind==='chim'&&sel.id===CHE)){CHE=null;if(window.CHS)CHS.clear()}typeEdit=null;if(!(sel&&(sel.kind==='cab'||sel.kind==='fix')))focusRoom=null;draw();renderInsp();insp.scrollTop=0;/* selecting never moves the camera: the view stays where you left it */
+ // Changing the selected interior item only changes the highlight unless
+ // a different set of levels or ceilings must be shown.
+ if(R3&&view3.mode==='3d'&&R3.cutawayLevel!==cutawayLevel(curLv))schedule3d();
+ else applyHL()
+}
 function changed(){RCD=new WeakMap();if(SHV.id)requestAnimationFrame(()=>{if(SHV.id)sheetRender()});restoreActiveLevel();mergeOverlappingWalls();try{repairSlabFits()}catch(e){console.warn(e)}try{stackMigrate()}catch(e){console.warn(e)}try{cuMigrate()}catch(e){console.warn(e)}try{roofWallMigrate();syncWallLinks()}catch(e){console.warn(e)}syncGableWindows();activateWindowLevel(sel);try{refitRooms()}catch(e){}$('#pname').value=M.name;{const t=$('#ptxt');if(t)t.textContent=M.name||'Untitled house'}renderLevels();updSteps();{const el=$('#saved');if(el&&hist.length)el.textContent='Edited '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;draw();renderInsp();schedule3d();if(PID)saveSoon()}
 $('#lvtag').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
@@ -20789,6 +19945,44 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  canvas.addEventListener('pointerleave',()=>{if(DG){DG=null;queueDormerPreview()}if(!D){setHot(null);clearPreview()}});
  T3.ghost=ghost}
 
+const {
+ syncWallLinks,followsRun,linkedRun,keepWallMoveRidge,wallRoofMinimum,resizeWallRoofEdge,
+ followEave,shiftUpperEnds,wallBay,carryWallItems,carryWallAttachments,carryPorches,moveWall,moveSeg
+}=createWallMoves({
+ model:()=>M,level:()=>curLv,EPS,LVL,levelArr,isExtW,oppositeRoofSide,singleRoofWall,porchBounds,
+W,dir,len,uid,RRECTS,endStyle,roofBase,endSides,joinedSide,addRoofRect,copyRoofTails,translateRoof,
+fixFrame,FIXF,isU,cuG,wallFurniture,porchGroup,pLo,pHi,porchSig,openingGeo,clampO
+});
+const {
+ plane3,clipPoly,parea,trimRoofJoin
+}=createRoofJoins({
+ roofFacesRaw,oppositeRoofSide
+});
+
+const {
+ foundationFacing,fdnCalc,foundationBand,footingRing,foundationPolygon,foundationUnion,
+ foundationPath,foundationOutline,footingTop,footingGeometry,foundationPart
+}=createFoundation({
+ model:()=>M,level:()=>curLv,isMasonry,dir,len,RRECTS,inRoom,inRm,FDN,enterLevel,exitLevel,passagePorches,
+wallFloorLayout,wallBaseRuns,isExtW,extSide,wallFrame,WT,garageDoor,dType,entryDeck,exteriorCasingWidth,
+doorJambWidth,openingBottom,panelGarage,recGeo,LVL,porchStep,porchStairSize,CHIMS,fdComponents,loopArea,fdPoint,toS,N
+});
+const {
+ tileLayouts,tileSizes,tileLooks,tileRecipe,tileMaterials,tileMaterial,oakBoards
+}=createInteriorMaterials({
+ FLOOR_FIN,polished
+});
+const {
+ tileEditor
+}=createTileEditor({
+ model:()=>M,level:()=>curLv,hasScene:()=>!!R3,LVL,exButton,snapshot,commit,roomFloor,showerFinish,showerSettings,floorTileSettings,
+tileLayouts,tileSizes,tileLooks,tileRecipe,tileMaterials,tileMaterial,FLOOR_FIN,schedule3d,render3,hidden3d
+});
+const {
+ merge3d
+}=createSceneBatching({
+ kitchenPart,mergeByPart,porchSection
+});
 // ── Embedding API for a host app (ArchRender): load a project, read it back, and take over saving ──
 window.HouseStudio={version:1,
  getProject(){stashActive();return{id:PID,name:M.name,model:JSON.parse(JSON.stringify(projectModel()))}},

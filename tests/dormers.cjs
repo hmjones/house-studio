@@ -12,7 +12,7 @@ const {chromium}=require('playwright')
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/')return route.fulfill({body:html,contentType:'text/html'})
-   if(/^\/vendor\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
+   if(/^\/(?:vendor|src)\/[\w.-]+$/.test(path))return route.fulfill({path:'.'+path})
    return route.abort()
   })
   await page.goto('http://localhost:5173/')
@@ -375,16 +375,16 @@ const {chromium}=require('playwright')
   await page.waitForTimeout(250)
   assert.equal(await run('BUILDN'),builds,'hidden canvas rebuilt the scene')
   const counts=await run(`(()=>{
-   const original=roofFaces00,r=M.roofs[0],pitch=r.pitch;
+   const original=intersectRoofFaces,r=M.roofs[0],pitch=r.pitch;
    let calls=0;
-   roofFaces00=function(...args){calls++;return original(...args)};
+   intersectRoofFaces=function(...args){calls++;return original(...args)};
    try{
     dormerPieces();dormerAreas();calls=0;
     for(let x=1;x<=5;x++)snap({x,y:2});
     dormerAreas();const warm=calls;
     r.pitch=pitch+1;dormerPieces();
     return [warm,calls]
-   }finally{roofFaces00=original;r.pitch=pitch}
+   }finally{intersectRoofFaces=original;r.pitch=pitch}
   })()`)
   assert.equal(counts[0],0)
   assert.ok(counts[1]>0,'pitch edit must invalidate roof intersections')
