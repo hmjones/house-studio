@@ -8698,7 +8698,7 @@ function ceilingBreaks(){
  }
  // Join subdivisions created by roof clipping before dashing. Restarting
  // the pattern on every short strip makes a curved roof read as solid.
- const runs=new Map();
+ const runs=new Map(),flushOpenings=[];
  function slice(f,h){
   const hits=[];
   for(let i=0;i<f.length;i++){
@@ -8727,21 +8727,55 @@ function ceilingBreaks(){
    // A flat dormer ends at its own ceiling height. A short stretch of
    // sloped ceiling may remain before the room reaches full height.
    if(c.cut<=tF+.01||c.top(tF)<=lvZ(curLv))continue;
-   if(!c.flat&&(dm.type!=='shed'||c.top(tF)>=z||c.top(c.cut)<=z))continue;
-   const q=c.flat?c.cut:tF+(z-c.top(tF))/G.pd;
-   const short=G.wall||Math.min(RPL(r),G.hP-G.th)>lvZ(curLv)+4;
-   const [left,right]=dormerCeilingSides(dm,G,short,dormerInside(dm,G).TIN);
-   add(G.toW(left,q,c.top(q)),G.toW(right,q,c.top(q)))
+   if(!c.flat&&(dm.type!=='shed'||c.top(c.cut)<=z))continue;
+   // Use the finished plan faces. The 3D cut can extend into a wall joint.
+   const right=G.W/2-dormerT(dm).tS,left=-right;
+   // A sloping shed can reach the room's flat ceiling before the knee wall.
+   const levelAt=c.flat?tF:Math.max(tF,tF+(z-c.top(tF))/G.pd);
+   if(levelAt>tF)add(G.toW(left,levelAt,z),G.toW(right,levelAt,z));
+   // Trace both inside cheeks from the room face of the knee wall.
+   // If the ceilings meet, the slope ends at the sides of the opening.
+   const wall=dormerReachT(dm,G),start=Math.max(levelAt,wall?wall.q+wall.t/2:tF);
+   const meets=c.top(c.cut)>=z-.001&&c.host(c.cut)>=z-.001;
+   let end=c.cut;
+   if(meets){
+    let lo=tF;
+    for(let i=0;i<28;i++){const mid=(lo+end)/2;if(c.host(mid)<z)lo=mid;else end=mid}
+   }
+   if(end<=start+.001)continue;
+   const a=G.toW(left,end,z),b=G.toW(right,end,z);
+   add(G.toW(left,start,z),a);add(G.toW(right,start,z),b);
+   if(!meets){if(c.flat)add(a,b);continue}
+   const k=G.d.x?0:1,{TIN}=dormerInside(dm,G);
+   const edges=[-1,1].map(side=>({
+    cut:G.toW(side*TIN[side],end,z)[1-k],face:G.toW(side*right,end,z)[1-k]
+   })).sort((a,b)=>a.face-b.face);
+   flushOpenings.push({k,v:a[k],edges})
   }
  }
  for(const {k,v,spans} of runs.values()){
   const pt=t=>k?[t,v]:[v,t];
+  // A slice exactly on the roof cut can still include its boundary.
+  // Remove that edge across a continuous flat ceiling.
+  const gaps=flushOpenings.filter(g=>g.k===k&&Math.abs(g.v-v)<.002)
+   .map(g=>g.edges).sort((a,b)=>a[0].face-b[0].face);
+  function emit(lo,hi){
+   for(const [l,r] of gaps){
+    const a=l.face,b=r.face;
+    if(Math.abs(lo-r.cut)<.002)lo=b;
+    if(Math.abs(hi-l.cut)<.002)hi=a;
+    if(a>=hi)break;
+    if(a>lo)add(pt(lo),pt(a));
+    lo=Math.max(lo,b)
+   }
+   if(hi>lo)add(pt(lo),pt(hi))
+  }
   let [lo,hi]=spans.sort((a,b)=>a[0]-b[0])[0];
   for(const [a,b] of spans.slice(1)){
-   if(a>hi+.001){add(pt(lo),pt(hi));lo=a}
+   if(a>hi+.001){emit(lo,hi);lo=a}
    hi=Math.max(hi,b)
   }
-  add(pt(lo),pt(hi))
+  emit(lo,hi)
  }
  return lines
 }

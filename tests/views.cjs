@@ -304,12 +304,18 @@ const {chromium}=require('playwright')
    const x=dm.x+c.cut,lines=withPlanRoofs(ceilingBreaks);
    dm.ceil='roof';changed();
    const sloped=withPlanRoofs(ceilingBreaks);
+   dm.ceil='flat';dm.h+=lvZ(1)+8-c.top(c.cut);changed();
+   const flush=withPlanRoofs(ceilingBreaks);
    M.dormers=[];changed();
-   return {x,lines,sloped}
+   return {x,lines,sloped,flush}
   })()`)
   const across=(lines,x)=>lines.some(([a,b])=>Math.abs(a.x-x)<.001&&Math.abs(b.x-x)<.001&&a.y*b.y<0)
   assert.ok(flat.x< -x&&across(flat.lines,flat.x)&&across(flat.lines,-x),JSON.stringify(flat))
   assert.ok(!across(flat.sloped,flat.x))
+  const returns=(lines,end)=>lines.filter(([a,b])=>Math.abs(a.y-b.y)<.001&&Math.abs(b.x-end)<.001)
+  assert.equal(returns(flat.lines,flat.x).length,2)
+  assert.equal(returns(flat.flush,-x).length,2)
+  assert.ok(!across(flat.flush,-x),'No line across a continuous flat ceiling')
   assert.equal(await run("M.rooms[0].ceil='vault';withPlanRoofs(ceilingBreaks).length"),0)
   assert.equal(await run("switchLevel(0);withPlanRoofs(ceilingBreaks).length"),0)
   console.log('View settings, sheets, elevations, level deletion, attic preservation and undo passed')
