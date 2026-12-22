@@ -133,6 +133,17 @@ const {chromium}=require('playwright')
   await page.locator('#lookbtn').click()
   await settled()
   assert.equal(await run("liveColor()&&R3.ground.visible&&R3.sun.castShadow&&localStorage.getItem('houseStudio.ink')==='0'"),true)
+  // Beadboard shares a texture with siding but only the porch gets sheltered lighting.
+  assert.deepEqual(await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();sel=null;addRoom(-16,-9,32,18,'Living')
+   const porch=addPorch(-10,9,20,7);porch.roof='shed';build3dMain()
+   let ceiling
+   R3.group.traverseVisible(o=>{if(o.isMesh&&o.userData.tag?.kind==='pceil'&&o.material===R3.m.porchCeiling)ceiling=o})
+   const d=ceiling.geometry.attributes.openingDistance
+   return [ceiling.material!==finishTex({kind:'lap',color:'#f3f1ec',exp:3.5},false),
+    d.getZ(0)===20,d.getW(0)>d.getW(2),d.getW(2)===0]
+  })()`),[true,true,true,true])
+  await settled()
   await run("view3.mode='front';build3dMain()")
   assert.equal(await run("!R3.refine&&R3.m===mats(true)&&R3.renderer.toneMappingExposure===.95"),true)
   assert.equal(await run('R3.renderer.getContext().getError()'),0)
