@@ -13315,6 +13315,9 @@ function coveringMap(f,sample=false){
  roofMaps.set(key,tex);return tex
 }
 function coatRoof(mat,f){
+ // Color hides linework. Its depth bias can expose the trim on a shared
+ // deck edge through the shingles where adjoining slopes meet.
+ mat.polygonOffset=false;
  mat.userData.covering=true;
  if(f.pattern==='metal'){mat.roughness=.52;mat.metalness=.24}
  colorSurface(mat,'cedar','uniform sampler2D shakes; uniform vec3 trimColor;',`
