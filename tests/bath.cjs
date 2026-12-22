@@ -102,6 +102,25 @@ const {chromium}=require('playwright')
   })()`)
   assert.ok(tiles[0].tile>tiles[1].tile&&tiles[1].tile>0)
   assert.ok(tiles.every(t=>t.grout===3))
+  // A toilet sits in front of the baseboard. A tub still interrupts it.
+  const runs=await run(`(()=>{
+   sel=null;setTool('select');
+   return ['toilet','tub'].map(kind=>{
+    const def=FIXDEF[kind];
+    M.fix=[{...def,kind,id:'fixture',room:M.rooms[0].id,x:0,y:-8+.25+def.d/2,rot:0}];
+    build3dMain();R3.group.updateMatrixWorld(true);
+    const spans=[];
+    R3.group.traverse(o=>{
+     if(!o.isMesh||o.userData.merged||o.userData.tag?.kind!=='room')return;
+     const {min,max}=new THREE.Box3().setFromObject(o);
+     if(max.z< -7&&min.y<.1&&max.y>.15&&max.y<1)spans.push([min.x,max.x])
+    });
+    return spans
+   })
+  })()`)
+  assert.equal(runs[0].length,1)
+  assert.ok(runs[0][0][0]<-7&&runs[0][0][1]>7)
+  assert.equal(runs[1].length,2)
   assert.deepEqual(errors,[])
   console.log('Bath picker, roomless plan previews, placement, undo, 3D preview and fixture meshes passed')
  }finally{await browser.close()}

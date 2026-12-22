@@ -15066,7 +15066,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  /* baseboards and crown round each room, floors and finished ceilings */
  if(!elev||true){for(const r of M.rooms){if(r.porch)continue;const TR=TRIM(r);TAG={kind:'room',id:r.id};const baseZ=LI===0&&groundFloorType(r,FDN())==='slab'?roomFloor(r,LI).top:0,bst=TR.base,cst=TR.crown,bh=TR.bh/12,ch=TR.ch/12;
    const blocks=[];for(const c of CABS())if(isU(c)?cuCat(c)!=='upper'&&inRm(r,cuBody(c).x,cuBody(c).y):c.room===r.id&&(c.layer==='base'||c.layer==='tall'||c.layer==='island'))for(const R of cabRects(c))blocks.push(R);
-   for(const f of FIX())if(f.room===r.id||inRm(r,f.x,f.y)){const{P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})}
+   for(const f of FIX()){
+    if(f.kind==='toilet'||(f.room!==r.id&&!inRm(r,f.x,f.y)))continue;
+    const {P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));
+    blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})
+   }
    const trimMat=roomTrim(r);
    for(const run of roomFaceRuns(r,true)){
     const id=run.w?.id,color=r.accents?.[id]||r.paintColor;
