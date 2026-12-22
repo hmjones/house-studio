@@ -683,7 +683,8 @@ html.dark #insp{background:var(--panel)}
 .trim-settings .ex-icon{font-size:22px}
 .trim-settings section{margin-bottom:18px}
 .trim-label{font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;min-height:25px}
-.trim-profiles{display:grid;grid-template-columns:repeat(var(--count),1fr);gap:5px}
+.trim-none{margin-left:auto;margin-right:8px;color:var(--mut);font-size:12px;cursor:pointer;padding:4px 9px;border:1px solid var(--line);border-radius:6px}
+.trim-none[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
 .trim-profile{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--mut);cursor:pointer;border-radius:8px;border:1px solid var(--line);padding:8px 0;min-width:0}
 .trim-profile svg{width:42px}
 .trim-stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:7px}
@@ -701,7 +702,7 @@ html.dark #insp{background:var(--panel)}
 .trim-dims{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .trim-settings .trim-dims label{display:grid;gap:5px;margin:10px 0 0;color:var(--mut);min-width:0}
 .trim-settings .trim-dims input{width:100%;max-width:none;color:var(--ink);height:34px}
-@media(max-width:440px){.trim-profiles{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:390px){.trim-stock{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ex-dialog::backdrop{background:transparent}
 .ex-heading{position:sticky;top:0;z-index:1;background:var(--panel);display:flex;gap:8px;align-items:center;padding:17px 16px 12px;border-bottom:1px solid var(--line)}
 .ex-heading div{flex:1;min-width:0}
@@ -3215,7 +3216,7 @@ function colBuild(q,fl,top,sz,capH,sty,ctx){const{add,m,elev}=ctx,F=m.extTrim,E=
  if(sty==='chamfer'){const b0=Math.min(1.1,H*.15),t0=Math.min(.9,H*.12),z1=H-capT-t0,cr=(sz/2)/Math.cos(Math.PI/8);box(sz+.17,0,.5);box(sz,.5,b0);add(new THREE.CylinderGeometry(cr*.98,cr*.98,z1-b0,8,1),F,X,fl+(b0+z1)/2,Y,Math.PI/8,true,E);box(sz,z1,H-capT);if(capT)box(sz+.25,H-capT,H);return}
  box(sz+.17,0,.6);box(sz,.6,H-capH);if(capH)box(sz+.25,H-capH,H)}
 /* ── interior finishes: casing, baseboard and crown for the house (a room can set its own base and crown), and a floor and ceiling per room ── */
-const TRIMDEF={casing:'craftsman',cw:3.5,ct:.75,base:'cap',bh:5.25,bt:.75,crown:'none',ch:5.25,cp:3.75};
+const TRIMDEF={casing:'kb107',cw:3.5,ct:.75,base:'kb223',bh:5.5,bt:.75,crown:'none',ch:5.25,cp:3.75};
 function TRIM(r){
  const t={...TRIMDEF,...M.trim,...r?.trim};
  if(r?.base)t.base=r.base;
@@ -3225,6 +3226,15 @@ function TRIM(r){
 // Kuiken Brothers public DXF sections, simplified and scaled to listed installed sizes.
 // https://www.kuikenbrothers.com/moulding-profile/  [height or width, depth, section in thousandths]
 const MILLWORK={
+ kb223:[5.5,0.75,[[0,1000],[208,1000],[211,991],[234,984],[272,980],[333,977],[333,966],[462,965],[552,957],[583,945],[562,932],[502,924],[417,920],[462,894],[526,879],[634,863],[929,841],[969,835],[990,825],[983,813],[940,802],[873,795],[783,793],[783,773],[1000,773],[1000,0],[0,0]]],
+ kb232:[5.5,1.25,[[0,1000],[0,0],[1000,0],[1000,763],[767,763],[767,769],[863,772],[939,784],[988,806],[989,823],[963,838],[920,849],[859,857],[791,860],[790,877],[724,878],[662,882],[599,890],[543,900],[491,915],[430,942],[353,961],[255,973],[140,977],[140,1000]]],
+ kb227:[7.5,0.75,[[752,816],[752,811],[1000,811],[1000,0],[0,0],[0,1000],[204,1000],[228,989],[286,979],[383,972],[509,969],[509,959],[622,956],[693,948],[713,938],[688,929],[616,922],[509,918],[509,908],[440,904],[421,897],[445,890],[502,884],[580,880],[682,878],[682,867],[778,867],[864,864],[934,859],[979,851],[998,840],[956,828],[866,820]]],
+ kb107:[3.5,0.75,[[0,1000],[822,999],[932,989],[993,966],[997,948],[963,929],[875,914],[750,910],[750,892],[1000,892],[1000,0],[0,0]]],
+ kb115:[3.75,1,[[857,761],[955,768],[984,776],[999,787],[1000,975],[972,993],[905,1000],[0,1000],[0,824],[29,816],[29,209],[0,202],[0,0],[192,0],[198,33],[233,60],[300,82],[390,100],[435,119],[438,142],[417,156],[380,168],[467,173],[469,296],[571,306],[564,359],[584,394],[622,428],[713,475],[890,541],[927,562],[974,605],[985,651],[977,674],[934,718]]],
+ kb102:[4.5,1.5,[[0,34],[52,34],[58,23],[76,12],[109,3],[141,0],[176,0],[210,5],[235,12],[253,23],[258,35],[252,47],[225,60],[184,68],[184,82],[258,82],[258,276],[300,276],[306,297],[332,314],[372,325],[458,336],[485,353],[478,367],[461,374],[434,379],[434,386],[496,386],[496,687],[577,687],[575,714],[590,739],[619,762],[671,784],[770,807],[918,823],[947,830],[971,841],[989,864],[974,888],[951,898],[921,906],[845,913],[845,931],[1000,931],[1000,1000],[0,1000]]],
+ kb334:[3.5,4.125,[[923,918],[939,888],[942,855],[931,823],[916,805],[897,794],[867,789],[846,793],[827,805],[829,769],[771,755],[717,733],[666,705],[619,671],[576,631],[537,586],[503,536],[475,483],[453,425],[437,364],[404,367],[414,346],[417,313],[406,281],[392,263],[374,251],[343,245],[313,254],[295,268],[296,178],[290,175],[250,174],[225,168],[190,150],[170,132],[152,112],[133,76],[125,49],[122,6],[118,0],[10,7],[0,122],[829,980],[1000,1000],[993,912],[987,909]]],
+ kb345:[3.625,2.875,[[994,999],[1000,893],[997,884],[987,877],[898,876],[891,830],[866,767],[844,733],[814,700],[774,671],[723,648],[659,633],[665,554],[660,540],[650,534],[541,507],[493,489],[440,464],[384,430],[326,387],[270,333],[215,268],[228,247],[229,238],[196,200],[199,163],[192,129],[169,94],[150,78],[124,65],[123,15],[119,7],[108,0],[0,2],[6,168],[849,1000]]],
+ kb352:[5.625,4.5625,[[182,107],[210,117],[245,139],[262,156],[276,178],[286,204],[290,236],[286,274],[381,307],[446,347],[489,391],[517,439],[554,539],[577,589],[613,637],[669,681],[751,721],[815,733],[826,787],[857,788],[885,797],[910,812],[923,826],[932,841],[938,865],[937,882],[931,898],[996,905],[1000,907],[990,1000],[813,999],[336,517],[338,509],[327,498],[313,489],[308,477],[300,466],[289,458],[276,452],[257,427],[246,426],[0,177],[2,0],[117,10],[120,14],[125,36],[139,56],[161,72],[191,83]]],
  kb104:[4.5,1.8125,[[0,0],[237,1],[287,9],[315,23],[323,43],[310,62],[276,75],[220,81],[220,95],[299,95],[299,294],[329,294],[338,311],[363,323],[388,328],[421,331],[421,633],[491,633],[506,647],[544,653],[544,667],[594,670],[626,684],[631,696],[623,708],[593,719],[544,723],[540,744],[546,768],[565,794],[593,817],[636,841],[685,860],[746,875],[816,885],[895,889],[895,917],[1000,917],[1000,1000],[0,1000]]],
  kb109:[4.5,1.6875,[[1000,1000],[1000,931],[926,931],[956,894],[960,850],[936,808],[887,770],[828,741],[757,720],[653,701],[521,691],[521,664],[446,664],[446,385],[390,385],[390,378],[416,372],[431,365],[436,350],[428,341],[412,335],[338,324],[298,312],[276,297],[270,275],[233,275],[233,82],[166,82],[166,68],[196,62],[218,53],[232,39],[231,29],[216,15],[190,5],[151,0],[112,1],[65,14],[47,34],[0,34],[0,1000]]],
  kb145:[3.5,1.0625,[[367,533],[406,542],[435,554],[449,569],[448,584],[508,587],[561,597],[614,624],[616,637],[598,657],[543,679],[463,692],[483,703],[556,734],[615,752],[719,774],[858,792],[896,801],[934,820],[944,834],[934,856],[834,895],[938,914],[973,927],[1000,1000],[0,1000],[0,853],[41,840],[41,179],[0,166],[0,0],[495,0],[564,10],[614,35],[613,59],[577,84],[513,102],[451,110],[429,131],[371,146]]],
@@ -3235,7 +3245,7 @@ const MILLWORK={
  kb325:[3.625,2.625,[[1000,995],[975,828],[971,821],[962,815],[836,781],[745,735],[680,679],[631,615],[555,480],[513,415],[458,356],[382,306],[279,268],[285,215],[210,178],[169,147],[150,127],[117,79],[98,28],[87,13],[64,2],[0,0],[4,190],[238,404],[258,406],[292,444],[331,466],[345,481],[354,501],[378,516],[397,533],[394,548],[887,1000]]],
  kb340:[2.5,2.625,[[996,1000],[1000,879],[989,874],[911,871],[905,828],[884,773],[864,745],[837,719],[802,697],[756,684],[700,679],[696,605],[688,589],[575,571],[490,541],[398,491],[353,456],[309,415],[268,365],[286,333],[288,320],[256,269],[260,236],[257,190],[237,137],[218,112],[190,90],[143,66],[136,15],[129,0],[19,2],[0,246],[746,999]]]
 };
-const stockIDs={base:['kb210','kb215','kb217'],casing:['kb145','kb109','kb104'],crown:['kb340','kb314','kb325']};
+const stockIDs={"base":["kb210","kb223","kb232","kb215","kb217","kb227"],"casing":["kb107","kb145","kb115","kb102","kb109","kb104"],"crown":["kb340","kb314","kb334","kb325","kb345","kb352"]};
 function stockSection(id,h,d){
  return MILLWORK[id][2].map(([x,y])=>[x*d/1000,y*h/1000])
 }
@@ -3270,9 +3280,6 @@ function casingMesh(id,inner,outer,depth,side,closed){
  g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);
  const geo=g.toNonIndexed();geo.computeVertexNormals();return geo
 }
-const CASE_STY=[['flat','Flat'],['craftsman','Craftsman'],['colonial','Colonial'],['victorian','Victorian'],['none','None']];
-const BASE_STY=[['flat','Flat'],['cap','Capped'],['colonial','Colonial'],['step','Stepped'],['ogee','Ogee'],['none','None']];
-const CROWN_STY=[['none','None'],['simple','Classic'],['stepped','Stepped'],['cove','Cove']];
 // Ground-floor construction belongs to the room, independently of its surface finish.
 // Use the walls of this footprint, never a room name or a door on a different building.
 const groundFloorType=(r,F)=>r.floorType||(F.type==='slab'?'slab':'framed');
@@ -3607,20 +3614,6 @@ const FLT={};function floorMat(k,rot,slab=false){
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);if(rot){tx.rotation=Math.PI/2}tx.anisotropy=4;if(THREE.SRGBColorSpace)tx.colorSpace=THREE.SRGBColorSpace;
  return FLT[key]=new THREE.MeshStandardMaterial({map:tx,roughness:k==='white'?.49:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})}
 // Section silhouettes use the same profiles as the 3D sweeps.
-function trimIcon(kind,key){
- let shape='';
- if(key==='none')shape='<path d="M12 24L32 4" fill="none"/>';
- else if(kind==='casing'){
-  const head=key==='craftsman'?'<path d="M6 3H39V5H6Z M8 5H39V13H8Z"/>':'<path d="M10 5H39V12H10Z"/>';
-  shape=head+'<path d="M10 12H17V27H10Z"/>';
-  if(key==='colonial')shape+='<path d="M12 27V7H39" fill="none"/>';
-  if(key==='victorian')shape+='<rect x="9" y="4" width="9" height="9"/><circle cx="13.5" cy="8.5" r="2"/><path d="M13 13V27M15 13V27"/>'
- }else{
-  const base=kind==='base',p=base?baseProf(key,1,.22):crownProf(key,1,1,.8);
-  shape='<polygon points="'+p.map(([x,y])=>[(base?14:10)+x*(base?68:30),26-24*y].join(',')).join(' ')+'"/>'
- }
- return '<svg aria-hidden="true" viewBox="0 0 44 30" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity=".14" stroke-linejoin="round">'+shape+'</svg>'
-}
 function trimSettings(room){
  sxClose();
  const dlg=document.createElement('dialog'),draft={...(room?room.trim:M.trim)};
@@ -3635,18 +3628,18 @@ function trimSettings(room){
   const scroll=dlg.querySelector('form')?.scrollTop||0;
   const t={...defaults,...draft};
   dlg.innerHTML='<div class="ex-heading"><div><small>'+esc(room?room.name:'Project defaults')+'</small><h3 id="trim-title">'+(room?'Room trim':'House trim')+'</h3></div></div><form class="ex-content"></form>';
-  const cancel=exButton('×',close,'ex-icon');cancel.setAttribute('aria-label','Cancel');dlg.firstChild.append(cancel);
+  const cancel=exButton('×',close,'ex-icon');cancel.setAttribute('aria-label','Close trim');dlg.firstChild.append(cancel);
   const form=dlg.lastChild;
   const intro=document.createElement('p');intro.className='ex-help';
   intro.textContent='Kuiken Brothers profiles load at stock size. Edit the dimensions to customize the cut.';
   form.append(intro);
-  function section(kind,title,options,fields){
-   const block=document.createElement('section'),heading=document.createElement('div'),choices=document.createElement('div'),dims=document.createElement('div');
+  function section(kind,title,fields){
+   const block=document.createElement('section'),heading=document.createElement('div'),dims=document.createElement('div');
    heading.className='trim-label';heading.textContent=title;
    const keys=[kind,...fields.map(f=>f[0])];
    const reset=exButton(room?'Use house':'Reset',()=>{for(const k of keys)delete draft[k];draw()});
    reset.hidden=!keys.some(k=>k in draft);heading.append(reset);
-   choices.className='trim-profiles';const stock=document.createElement('div');
+   const stock=document.createElement('div');
    stock.className='trim-stock';
    const dimKeys=fields.map(f=>f[0]);
    for(const id of stockIDs[kind]){
@@ -3659,16 +3652,10 @@ function trimSettings(room){
     btn.title='Kuiken Brothers '+id.toUpperCase()+' · '+fields[0][1]+' × '+fields[1][1]+' · Select to load stock dimensions';
     stock.append(btn)
    }
-   choices.style.setProperty('--count',options.length);
-   for(const [key,label] of options){
-    const btn=exButton('',()=>{
-     if(!form.reportValidity())return;
-     draft[kind]=key;draw()
-    },'trim-profile');
-    btn.dataset.profile=kind;btn.dataset.value=key;
-    btn.setAttribute('aria-pressed',key===t[kind]);
-    btn.innerHTML=trimIcon(kind,key)+'<span>'+label+'</span>';choices.append(btn)
-   }
+   const none=exButton('None',()=>{draft[kind]='none';draw()},'trim-none');
+   none.dataset.profile=kind;none.dataset.value='none';none.setAttribute('aria-pressed',t[kind]==='none');
+   heading.insertBefore(none,reset);
+   if(t[kind]!=='none'&&!MILLWORK[t[kind]])heading.firstChild.appendData(' (existing)');
    dims.className='trim-dims';dims.hidden=t[kind]==='none';
    for(const [key,label,min,max] of fields){
     const wrap=document.createElement('label'),input=document.createElement('input');
@@ -3682,11 +3669,11 @@ function trimSettings(room){
     input.onchange=()=>{if(input.validity.valid)input.value=fmtIn(draft[key]??t[key])};
     wrap.append(input);dims.append(wrap)
    }
-   block.append(heading,stock,choices,dims);form.append(block)
+   block.append(heading,stock,dims);form.append(block)
   }
-  section('base','Baseboard',BASE_STY,[['bh','Height',2,18],['bt','Thickness',.25,2]]);
-  section('casing','Door, window and passage casing',CASE_STY,[['cw','Width',1,12],['ct','Thickness',.25,2]]);
-  section('crown','Crown molding',CROWN_STY,[['ch','Height',2,18],['cp','Projection',.5,18]]);
+  section('base','Baseboard',[['bh','Height',2,18],['bt','Thickness',.25,2]]);
+  section('casing','Door, window and passage casing',[['cw','Width',1,12],['ct','Thickness',.25,2]]);
+  section('crown','Crown molding',[['ch','Height',2,18],['cp','Projection',.5,18]]);
   const help=document.createElement('p');help.className='ex-help';
   help.textContent='Enter inches as decimals or fractions, like 5 1/2. '+(room?'Unchanged settings follow the house.':'Room overrides stay in place.');
   const apply=document.createElement('button');apply.className='ex-apply';apply.textContent=room?'Apply to this room':'Apply house trim';
@@ -3696,8 +3683,10 @@ function trimSettings(room){
   form.onsubmit=e=>{
    e.preventDefault();const before=snapshot(),target=room||M;
    if(room){delete room.base;delete room.crown}
-   if(Object.keys(draft).length)target.trim=draft;else delete target.trim;
-   close();commit(before)
+   if(Object.keys(draft).length)target.trim={...draft};else delete target.trim;
+   if(before!==snapshot())commit(before);
+   apply.textContent='Applied';
+   form.oninput=()=>{apply.textContent=room?'Apply to this room':'Apply house trim'}
   }
  }
  draw();dlg.showModal()
@@ -11077,37 +11066,47 @@ function openFinishes(initial){
  sxClose();
  const d=exDialog=document.createElement('dialog');
  d.className='ex-dialog';d.setAttribute('aria-labelledby','ex-title');document.body.append(d);
- let timer,shown=false;
+ let timer,shown=false,pending=null,nextPreview;
  const visible=()=>R3&&!hidden3d()&&view3.mode==='3d'&&!INK&&LOOK==='color';
  function preview(s,value){
-  clearTimeout(timer);
   if(!visible())return;
+  // Sample the latest value even when the picker emits a continuous drag.
+  nextPreview=s?{key:s.key,value}:null;
+  if(timer)return;
   timer=setTimeout(()=>{
-   if(exDialog!==d)return;
-   exPreview=s?{key:s.key,value}:null;
-   shown=!!s;build3d()
+   timer=null;
+   if(exDialog!==d||!visible())return;
+   exPreview=nextPreview;
+   shown=!!exPreview;build3d()
   },s?70:30)
  }
  function clear(){
-  clearTimeout(timer);exPreview=null;
+  clearTimeout(timer);timer=null;exPreview=null;
   if(shown&&visible())build3d();
   shown=false
+ }
+ function saveFinish(s,value){
+  const before=snapshot();s.set(value);
+  if(value?.custom&&(value.pattern==='painted'||['lap','bb','shingle','paint','stucco','trim'].includes(value.kind))){
+   const {color,name}=value;
+   M.recentExteriorPaint=[{color,name},...(M.recentExteriorPaint||[]).filter(p=>p.color!==color)].slice(0,6)
+  }
+  recordChange(before);
+  return before!==snapshot()
+ }
+ function finishDraft(){
+  const read=pending;pending=null;
+  if(!read)return false;
+  clearTimeout(timer);exPreview=null;
+  return saveFinish(...read())
  }
  function close(s,value){
   clearTimeout(timer);exPreview=null;exDialog=null;
   d.close();d.remove();
-  if(s){
-   const before=snapshot();s.set(value);
-   if(value?.custom&&(value.pattern==='painted'||['lap','bb','shingle','paint','stucco','trim'].includes(value.kind))){
-    const {color,name}=value;
-    M.recentExteriorPaint=[{color,name},...(M.recentExteriorPaint||[]).filter(p=>p.color!==color)].slice(0,6)
-   }
-   recordChange(before);
-   if(before!==snapshot())return
-  }
+  if(s?saveFinish(s,value):finishDraft())return;
   if(visible()&&shown)build3d();else if(R3&&!hidden3d())applyHL(true)
  }
- d.addEventListener('cancel',e=>{e.preventDefault();close()});
+ d.addEventListener('cancel',e=>{e.preventDefault();pending=null;close()});
  d.addEventListener('keydown',e=>e.stopPropagation());
  d.addEventListener('click',e=>{
   const r=d.getBoundingClientRect();
@@ -11121,7 +11120,7 @@ function openFinishes(initial){
    const b=exButton('',fn,'ex-icon');b.setAttribute('aria-label',name);
    b.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';return b
   };
-  if(back)h.prepend(icon('Back','M13 4L7 10l6 6',back));
+  if(back)h.prepend(icon('Back','M13 4L7 10l6 6',()=>{finishDraft();back()}));
   h.append(icon('Close materials','M5 5l10 10M5 15L15 5',()=>close()));
   d.scrollTop=0;
   return d.lastChild
@@ -11227,6 +11226,8 @@ function openFinishes(initial){
   if(record)body.append(remove)
  }
  function interiorPalette(body){
+  // Coalesce edits in this panel into one undo step, including a color drag.
+  let edited=false;
   const draft={...M.interior},kitchen={cabFinish:M.cabFinish||'white',cabTop:M.cabTop||'marble'};
   function section(title){
    const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div)
@@ -11241,7 +11242,16 @@ function openFinishes(initial){
     const update=()=>swatch.style.background=options[control.value]?.[0]||'transparent';
     if(options[control.value]?.[0]){label.append(swatch);update();control.oninput=update}
    }else{control.type='color';control.value=store[key]||fallback}
-   control.onchange=()=>store[key]=control.value;
+   const edit=()=>{
+    if(store[key]===control.value)return;
+    const before=edited?null:snapshot();
+    store[key]=control.value;
+    if(store===kitchen)M[key]=control.value;
+    else (M.interior??={})[key]=control.value;
+    if(!edited){edited=true;recordChange(before)}
+    else {if(!t3)schedule3d();if(PID)saveSoon()}
+   };
+   control.addEventListener('input',edit);control.onchange=edit;
    label.append(control);body.append(label)
   }
   section('Cabinetry');
@@ -11260,9 +11270,6 @@ function openFinishes(initial){
   field('shower','Wall tile',null,'#ebe9e3');
   field('grout','Grout',null,'#a6a49d');
   field('tileSize','Tile size',Object.fromEntries(Object.entries(showerSizes).map(([k,[w,h]])=>[k,[null,w+'″ × '+h+'″']])),'medium');
-  body.append(exButton('Apply interior finishes',()=>close({set(){
-   Object.assign(M,kitchen);M.interior=draft
-  }}),'ex-apply'))
  }
  function palette(){
   const body=libraryTabs(header('Materials','Project finishes',initial?()=>picker(initial):null));
@@ -11290,7 +11297,7 @@ function openFinishes(initial){
   }
   const grid=document.createElement('div');grid.className='ex-grid';body.append(grid);
   let draft={...s.value},custom=null,hovered=null;
-  const revert=()=>preview(custom&&custom.querySelector('.ex-draft')?.hidden===false&&(custom.tagName!=='DETAILS'||custom.open)?s:null,draft);
+  const revert=()=>preview(custom&&custom.querySelector('.ex-draft')?.hidden===false?s:null,draft);
   const choose=f=>close(s,f);
   for(const f of record?[]:exteriorOptions(slot)){
    const b=exButton(f.name,()=>choose(f),'ex-card');b.dataset.name=f.name;
@@ -11320,8 +11327,6 @@ function openFinishes(initial){
     custom.open=true;panel.hidden=false;input.placeholder='Required';
     sample=exSample(draft);sample.className='ex-sample';panel.prepend(sample)
    }
-   const apply=exButton('Apply finish',()=>{draft.name=input.value.trim()||draft.name;choose(draft)},'ex-apply');
-   if(!record)panel.append(apply);
    const recent=document.createElement('div');
    if((paint||brick)&&M.recentExteriorPaint?.length){
     recent.className='ex-recent';recent.innerHTML='<span>Recent colors</span>';
@@ -11332,7 +11337,7 @@ function openFinishes(initial){
     find('.ex-colors').after(recent)
    }
    function sync(){
-    hex.value=color.value.toUpperCase();hex.setCustomValidity('');apply.disabled=false;
+    hex.value=color.value.toUpperCase();hex.setCustomValidity('');
     if(brick){
      recent.hidden=find('.ex-colors').hidden=!painted;mortar.parentElement.hidden=painted;
      for(const b of custom.querySelectorAll('[data-coat]'))b.setAttribute('aria-pressed',(b.dataset.coat==='painted')===painted)
@@ -11350,6 +11355,7 @@ function openFinishes(initial){
     panel.hidden=false;sync();
     sample?.remove();sample=exSample(draft);sample.className='ex-sample';panel.prepend(sample);
     for(const b of grid.children)b.setAttribute('aria-pressed','false');
+    if(!record)pending=()=>[s,{...draft,name:input.value.trim()||draft.name}];
     preview(s,draft)
    }
    for(const b of custom.querySelectorAll('[data-coat]'))b.onclick=()=>{
@@ -11360,13 +11366,13 @@ function openFinishes(initial){
    hex.oninput=()=>{
     const v=hex.value.trim().replace(/^#/,'');
     if(!/^[\da-f]{6}$/i.test(v)){
-     hex.setCustomValidity('Enter a six-digit hex color');apply.disabled=true;return
+     hex.setCustomValidity('Enter a six-digit hex color');return
     }
     color.value='#'+v;update()
    };
    hex.onfocus=()=>hex.select();
-   hex.onkeydown=e=>{if(e.key==='Enter'&&hex.reportValidity()&&!panel.hidden)(record?body:panel).querySelector('.ex-apply').click()};
-   if(custom.tagName==='DETAILS')custom.ontoggle=()=>{if(!custom.open)preview(null);else revert()};
+   hex.onkeydown=e=>{if(e.key==='Enter'&&hex.reportValidity()&&!panel.hidden){if(record)body.querySelector('.ex-apply').click();else close()}};
+   if(custom.tagName==='DETAILS')custom.ontoggle=()=>{if(!custom.open&&!pending)preview(null);else revert()};
    saveControls(body,record,back,custom,()=>({...draft}));
    if(record)return
   }
@@ -11376,7 +11382,7 @@ function openFinishes(initial){
    reset.dataset.reset='';reset.onpointerenter=()=>preview(s,null);reset.onpointerleave=revert;actions.append(reset)
   }
   if(s.link)actions.append(exButton(s.linkLabel,()=>close({...s,set:s.link})));
-  if(!back)actions.append(exButton('Project materials',palette));
+  if(!back)actions.append(exButton('Project materials',()=>{finishDraft();palette()}));
   if(actions.childElementCount)body.append(actions)
  }
  if(initial)picker(initial);else palette();
@@ -11525,7 +11531,13 @@ function interiorPaintFields(parent,kind){
   row.className='paint-choice';color.type='color';color.value=value||inherited;
   name.textContent=label;color.setAttribute('aria-label',label);
   const apply=v=>{const before=snapshot();change(v);commit(before)};
-  color.onchange=()=>apply(color.value);
+  let before=null;
+  color.oninput=()=>{
+   before??=snapshot();change(color.value);if(!t3)schedule3d()
+  };
+  color.onchange=()=>{
+   const start=before??snapshot();before=null;change(color.value);recordChange(start)
+  };
   row.append(name,color);
   if(value)row.append(exButton('Reset',()=>apply(null),''));
   parent.append(row)

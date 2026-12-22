@@ -28,7 +28,7 @@ const {chromium}=require('playwright')
    await pause()
   }
   const roof=await run('JSON.stringify(M.roofs)')
-  await pause()
+  await page.locator('#tow [data-v="'+32/12+'"]').waitFor({state:'attached'})
   assert.equal(await page.locator('#tow [data-v="'+32/12+'"]').count(),1)
   await choose('round')
   const [x,y]=await run('(()=>{const r=svg.getBoundingClientRect(),p=toS({x:.1,y:6.25});return [p.x+r.left,p.y+r.top]})()')
