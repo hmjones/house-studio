@@ -35,9 +35,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  const yaw=await run('R3.persp.rotation.y')
  await page.mouse.move(600,450);await page.mouse.down();await page.mouse.move(810,490);await page.mouse.up()
  assert.notEqual(await run('R3.persp.rotation.y'),yaw)
- const distance=await run('R3.controls.getDistance()')
+ const distance=await run('window.startPos=R3.persp.position.clone();R3.controls.getDistance()')
  await page.mouse.wheel(0,-200)
- await page.waitForFunction(d=>window.check('R3.controls.getDistance()')<d,distance)
+ await page.waitForFunction(()=>window.check('R3.persp.position.distanceTo(startPos)>2'))
+ assert.ok(Math.abs(await run('R3.controls.getDistance()')-distance)<.001)
+ await page.mouse.wheel(0,200)
+ await page.waitForFunction(()=>window.check('R3.persp.position.distanceTo(startPos)<.01'))
+ await page.mouse.down({button:'right'});await page.mouse.move(930,490);await page.mouse.up({button:'right'})
+ assert.ok(await run('R3.persp.position.distanceTo(startPos)>1'))
  await run('window.eye=R3.persp.position.clone();window.builds=BUILDN')
  await page.keyboard.down('w')
  await page.waitForFunction(()=>window.check('R3.persp.position.distanceTo(eye)>2'))
@@ -100,6 +105,32 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  }
  assert.equal(windows[2].length,7,'floor-height window should omit projecting stool and apron')
  assert.ok(windows[2].every(p=>p[2]>=0))
+ await run(`setMode('plan');M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   addRoom(-12,-6,12,12,'West');addRoom(0,-6,12,12,'East');
+   window.partition=M.walls.find(w=>w.a.x===0&&w.b.x===0);
+   partition.type='wt-int4';ensureTypes();
+   addOpening('door',-6,-6,3);addOpening('opening',0,0,4);addOpening('door',6,-6,3,{h:7});
+   sel={kind:'room',id:M.rooms[0].id};changed();renderInsp()`)
+ assert.deepEqual(await run('M.openings.map(o=>o.h)'),[8,8,7])
+ assert.deepEqual(await run(`[newHead('door',null,8),newHead('opening',null,9),newHead('door',{fam:'garage',h:9},10)]`),[80/12,7,9])
+ await page.locator('#insp .prop-tabs').getByText('Materials').click()
+ await page.locator('.paint-choice input[aria-label="Wall paint"]').fill('#975632')
+ await page.locator('.paint-choice input[aria-label="Trim color"]').fill('#558844')
+ await run("sel={kind:'wall',id:partition.id};renderInsp()")
+ await page.locator('#insp .prop-tabs').getByText('Materials').click()
+ await page.locator('.paint-choice input[aria-label="West"]').fill('#335599')
+ const faces=await run(`(()=>{
+  sel=null;LOOK='color';INK=false;R3STALE=true;setMode('3d');build3dMain();
+  const meshes=MESHES(R3.group);R3.group.updateMatrixWorld(true);
+  function hit(x,y,z,dir){
+   const h=new THREE.Raycaster(new THREE.Vector3(x,y,z),new THREE.Vector3(dir,0,0)).intersectObjects(meshes,false)[0];
+   const mat=h.object.userData.base;
+   const face=Array.isArray(mat)?mat[h.face.materialIndex]:mat;
+   return ['#975632','#558844','#335599'].find(k=>finishTex({kind:'paint',color:k},false)===face)||'other'
+  }
+  return [hit(-4,4,4,1),hit(4,4,4,-1),hit(-4,4,4,-1),hit(-4,4,2.1,1),hit(4,4,2.1,-1)]
+ })()`)
+ assert.deepEqual(faces,['#335599','other','#975632','#558844','other'])
  assert.deepEqual(errors,[])
  console.log('Room view passed')
  }finally{await browser.close()}
