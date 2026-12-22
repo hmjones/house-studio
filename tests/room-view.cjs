@@ -72,6 +72,34 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   return [flat?.object.userData.tag.id===normal.id,Math.round(flat?.point.y),hits(8,14).length,hits(23,5).length,!!indoorView()]
  })()`)
  assert.deepEqual(ceilings,[true,9,0,0,true])
+ // Check the two finished wall depths and frame setbacks in the sample house.
+ const windows=await run(`(()=>{
+  M.trim={casing:'flat',cw:3.5};
+  return [['wt-lap',1],['wt-brick',1],['wt-lap',0],['wt-brick',1,'lap'],['wt-brick',1,'stone']].map(([id,sill,finish])=>{
+   const ty={...WT(id)},parts=[];
+   if(finish)ty.finish={kind:finish};
+   const E=wtThick(ty)/2;
+   windowInterior((...p)=>parts.push(p),null,0,4,sill,8,E,windowFrameCenter(E,ty));
+   return parts
+  })
+ })()`)
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} should equal ${b}`)
+ assert.deepEqual(windows[1],windows[3],'finish override must leave the frame in place')
+ assert.deepEqual(windows[1],windows[4],'stone must leave the frame in place')
+ for(const [parts,width,depth] of [[windows[0],7.125,3.5],[windows[1],11.125,3.5]]){
+  for(const p of parts.slice(0,4)){
+   near(p[6]-p[5]/2,-width/24)
+   near(p[6]+p[5]/2,-width/24+depth/12)
+  }
+  const [left,right,head,sill,lcase,rcase,top,stool,apron]=parts
+  for(const p of [lcase,rcase,top,stool,apron])near(p[6]+p[5]/2,-width/24)
+  near(left[1]-lcase[1],3/16/12)
+  near(rcase[0]-right[0],3/16/12)
+  near(top[2]-head[2],3/16/12)
+  near(stool[3],sill[3]);near(lcase[2],stool[3]);near(apron[3],stool[2])
+ }
+ assert.equal(windows[2].length,7,'floor-height window should omit projecting stool and apron')
+ assert.ok(windows[2].every(p=>p[2]>=0))
  assert.deepEqual(errors,[])
  console.log('Room view passed')
  }finally{await browser.close()}
