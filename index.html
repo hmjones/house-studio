@@ -686,6 +686,15 @@ html.dark #insp{background:var(--panel)}
 .trim-profiles{display:grid;grid-template-columns:repeat(var(--count),1fr);gap:5px}
 .trim-profile{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--mut);cursor:pointer;border-radius:8px;border:1px solid var(--line);padding:8px 0;min-width:0}
 .trim-profile svg{width:42px}
+.trim-stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:7px}
+.trim-stock .trim-profile{background:var(--panel);gap:3px;padding:7px 4px}
+.trim-stock .trim-profile svg{width:94%;height:46px}
+.trim-stock .trim-profile b{font-size:12px;color:var(--ink)}
+.trim-stock .trim-profile span{font-size:11px}
+.trim-settings[open]{display:flex;flex-direction:column;overflow:hidden}
+.trim-settings .ex-content{overflow-y:auto;min-height:0;padding-bottom:0}
+.trim-settings .trim-apply{padding:6px 16px 12px;border-top:1px solid var(--line)}
+.trim-settings .ex-heading,.trim-settings .trim-apply{flex:none}
 .trim-profile:hover{background:var(--inset)}
 .trim-profile[aria-pressed=true]{color:var(--ink);border-color:#4169ef;background:#4169ef14}
 .trim-profile[aria-pressed=true] svg{color:#5479ed}
@@ -3213,6 +3222,54 @@ function TRIM(r){
  if(r?.crown)t.crown=r.crown;
  return t
 }
+// Kuiken Brothers public DXF sections, simplified and scaled to listed installed sizes.
+// https://www.kuikenbrothers.com/moulding-profile/  [height or width, depth, section in thousandths]
+const MILLWORK={
+ kb104:[4.5,1.8125,[[0,0],[237,1],[287,9],[315,23],[323,43],[310,62],[276,75],[220,81],[220,95],[299,95],[299,294],[329,294],[338,311],[363,323],[388,328],[421,331],[421,633],[491,633],[506,647],[544,653],[544,667],[594,670],[626,684],[631,696],[623,708],[593,719],[544,723],[540,744],[546,768],[565,794],[593,817],[636,841],[685,860],[746,875],[816,885],[895,889],[895,917],[1000,917],[1000,1000],[0,1000]]],
+ kb109:[4.5,1.6875,[[1000,1000],[1000,931],[926,931],[956,894],[960,850],[936,808],[887,770],[828,741],[757,720],[653,701],[521,691],[521,664],[446,664],[446,385],[390,385],[390,378],[416,372],[431,365],[436,350],[428,341],[412,335],[338,324],[298,312],[276,297],[270,275],[233,275],[233,82],[166,82],[166,68],[196,62],[218,53],[232,39],[231,29],[216,15],[190,5],[151,0],[112,1],[65,14],[47,34],[0,34],[0,1000]]],
+ kb145:[3.5,1.0625,[[367,533],[406,542],[435,554],[449,569],[448,584],[508,587],[561,597],[614,624],[616,637],[598,657],[543,679],[463,692],[483,703],[556,734],[615,752],[719,774],[858,792],[896,801],[934,820],[944,834],[934,856],[834,895],[938,914],[973,927],[1000,1000],[0,1000],[0,853],[41,840],[41,179],[0,166],[0,0],[495,0],[564,10],[614,35],[613,59],[577,84],[513,102],[451,110],[429,131],[371,146]]],
+ kb210:[5.125,0.5625,[[679,733],[1000,726],[1000,0],[0,0],[0,145],[81,153],[81,607],[0,616],[0,774],[92,790],[124,807],[92,825],[0,840],[0,1000],[253,1000],[617,940],[509,930],[439,916],[412,900],[430,888],[513,864],[865,810],[924,785],[920,773],[881,762],[786,747],[686,737]]],
+ kb215:[6.5,0.6875,[[0,1000],[0,732],[47,729],[47,487],[0,485],[0,374],[47,372],[47,166],[0,163],[0,0],[1000,0],[1000,669],[980,673],[653,695],[588,705],[554,716],[652,718],[742,723],[818,730],[876,739],[913,749],[926,759],[915,770],[881,780],[825,789],[751,796],[662,801],[564,804],[549,819],[361,831],[279,849],[281,862],[329,875],[418,884],[578,893],[639,901],[663,911],[646,922],[550,933],[455,937],[431,955],[303,964],[217,974],[161,987],[140,1000]]],
+ kb217:[7.5,0.875,[[0,1000],[225,1000],[232,991],[265,981],[346,972],[426,968],[426,958],[500,957],[558,954],[647,944],[678,930],[644,916],[554,905],[432,902],[406,882],[420,864],[454,850],[502,840],[593,829],[735,820],[812,812],[873,803],[917,793],[941,782],[945,770],[928,759],[891,748],[835,738],[764,730],[680,724],[587,720],[587,597],[599,587],[649,574],[708,566],[831,555],[905,543],[943,529],[957,510],[1000,510],[1000,0],[0,0],[0,255],[48,261],[48,728],[0,733]]],
+ kb314:[3,2,[[688,1000],[1000,1000],[1000,866],[918,839],[852,810],[799,778],[742,727],[696,654],[632,467],[598,415],[566,383],[524,354],[470,327],[401,303],[316,283],[316,272],[366,244],[392,220],[396,199],[383,178],[354,164],[316,163],[305,131],[241,120],[184,94],[143,53],[126,0],[0,0],[0,242]]],
+ kb325:[3.625,2.625,[[1000,995],[975,828],[971,821],[962,815],[836,781],[745,735],[680,679],[631,615],[555,480],[513,415],[458,356],[382,306],[279,268],[285,215],[210,178],[169,147],[150,127],[117,79],[98,28],[87,13],[64,2],[0,0],[4,190],[238,404],[258,406],[292,444],[331,466],[345,481],[354,501],[378,516],[397,533],[394,548],[887,1000]]],
+ kb340:[2.5,2.625,[[996,1000],[1000,879],[989,874],[911,871],[905,828],[884,773],[864,745],[837,719],[802,697],[756,684],[700,679],[696,605],[688,589],[575,571],[490,541],[398,491],[353,456],[309,415],[268,365],[286,333],[288,320],[256,269],[260,236],[257,190],[237,137],[218,112],[190,90],[143,66],[136,15],[129,0],[19,2],[0,246],[746,999]]]
+};
+const stockIDs={base:['kb210','kb215','kb217'],casing:['kb145','kb109','kb104'],crown:['kb340','kb314','kb325']};
+function stockSection(id,h,d){
+ return MILLWORK[id][2].map(([x,y])=>[x*d/1000,y*h/1000])
+}
+function stockIcon(kind,id){
+ const [h,d]=MILLWORK[id],p=stockSection(id,h,d);
+ const points=p.map(([x,y])=>kind==='crown'?[x,h-y]:[y,d-x]);
+ const w=kind==='crown'?d:h,b=kind==='crown'?h:d;
+ return `<svg viewBox="-.08 -.08 ${w+.16} ${b+.16}" aria-hidden="true"><polygon points="${points.join(' ')}" stroke="currentColor" stroke-width=".025" fill="currentColor" fill-opacity=".23" stroke-linejoin="round"/></svg>`
+}
+// Sweep the same section along corresponding inner and outer edges. Corners
+// share a miter plane, including the transitions into a curved head.
+function casingMesh(id,inner,outer,depth,side,closed){
+ const p=stockSection(id,1,depth),verts=[],idx=[],n=p.length;
+ const area=p.reduce((s,[x,y],i)=>s+x*p[(i+1)%n][1]-y*p[(i+1)%n][0],0);
+ if(area<0)p.reverse();
+ inner.forEach(([x,y],j)=>{
+  const [u,v]=outer[j];
+  for(const [z,t] of p)verts.push(x+(u-x)*t,y+(v-y)*t,side*z);
+  if(!j)return;
+  for(let i=0;i<n;i++){
+   const a=(j-1)*n+i,b=(j-1)*n+(i+1)%n;
+   idx.push(a,b,a+n,b,b+n,a+n)
+  }
+ });
+ if(!closed){
+  const last=(inner.length-1)*n;
+  for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(p.map(([x,y])=>new THREE.Vector2(x,y)),[]))
+   idx.push(c,b,a,last+a,last+b,last+c)
+ }
+ if(side>0)idx.reverse();
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);
+ const geo=g.toNonIndexed();geo.computeVertexNormals();return geo
+}
 const CASE_STY=[['flat','Flat'],['craftsman','Craftsman'],['colonial','Colonial'],['victorian','Victorian'],['none','None']];
 const BASE_STY=[['flat','Flat'],['cap','Capped'],['colonial','Colonial'],['step','Stepped'],['ogee','Ogee'],['none','None']];
 const CROWN_STY=[['none','None'],['simple','Classic'],['stepped','Stepped'],['cove','Cove']];
@@ -3324,6 +3381,10 @@ const FLOOR_FIN={oak:['#b48b5f','Oak'],white:['#deccba','White oak'],walnut:['#6
 const CEIL_FIN=[['drywall','Drywall'],['beadboard','Beadboard'],['shiplap','Shiplap'],['beams','Exposed beams'],['coffered','Coffered'],['tray','Tray']];
 /* a casing set round an opening: legs from zb up, a head across; o2 is the center across the wall of this side's casing */
 function casingSet(box,F,s0,s1,zb,z1,o2,style,cw,CT){if(style==='none')return;const sg=Math.sign(o2)||1,pr=(w,d,z0,z1b,a,b)=>box(a,b,z0,z1b,F,d,o2+sg*(CT/2+d/2),true);
+ if(MILLWORK[style]&&box.profile){
+  const loop=t=>[[s0-t,zb],[s0-t,z1+t],[s1+t,z1+t],[s1+t,zb]];
+  box.profile(style,F,sg,CT,o2-sg*CT/2,loop(0),loop(cw));return
+ }
  if(style==='flat'){box(s0-cw,s0,zb,z1,F,CT,o2,true);box(s1,s1+cw,zb,z1,F,CT,o2,true);box(s0-cw,s1+cw,z1,z1+cw,F,CT,o2,true);return}
  if(style==='colonial'){box(s0-cw,s0,zb,z1+cw,F,CT,o2,true);box(s1,s1+cw,zb,z1+cw,F,CT,o2,true);box(s0,s1,z1,z1+cw,F,CT,o2,true);const bb=.08;pr(0,.03,zb,z1+cw,s0-cw,s0-cw+bb);pr(0,.03,zb,z1+cw,s1+cw-bb,s1+cw);pr(0,.03,z1+cw-bb,z1+cw,s0-cw,s1+cw);return}
  if(style==='victorian'){const pb=.67,blk=cw+.04;box(s0-cw-.02,s0+.02,zb,zb+pb,F,CT+.03,o2+sg*.015,true);box(s1-.02,s1+cw+.02,zb,zb+pb,F,CT+.03,o2+sg*.015,true);box(s0-cw,s0,zb+pb,z1,F,CT,o2,true);box(s1,s1+cw,zb+pb,z1,F,CT,o2,true);
@@ -3381,6 +3442,10 @@ function passageCasing(G,w,box,shp,finish,settings){
   // A continuous curved band follows the same profile as the opening.
   // Keep the spring line fixed as the outer radius grows.
   const outer=archPts({...G,a:G.a-cw,b:G.b+cw,rise:G.rise+cw,segmentRise:G.rise+cw,apex:G.apex+cw});
+  if(MILLWORK[tr.casing]&&box.profile){
+   box.profile(tr.casing,mat,sign,depth,sign*w.t/2,[[G.a,0],...archPts(G),[G.b,0]],[[G.a-cw,0],...outer,[G.b+cw,0]]);
+   continue
+  }
   const base=tr.casing==='victorian'?Math.min(.67,G.spring):0;
   const points=[[G.a,base],...archPts(G),[G.b,base],[G.b+cw,base],...outer.reverse(),[G.a-cw,base]];
   shp(new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x-G.c,y))),G.c,mat,depth,off,true);
@@ -3462,6 +3527,7 @@ function trimSweep(A,B,n,prof,kA=0,kB=0){const sh=new THREE.Shape(prof.map(([q,z
  /* kA, kB: how far each end slides along the run per foot out from the wall, so two runs meet on a mitre */
  for(let i=0;i<P.count;i++){const q=P.getX(i),z=P.getY(i),t0=P.getZ(i),t=t0<L/2?t0+kA*q:t0+kB*q;P.setXYZ(i,A.x+u.x*t+n.x*q,z,A.y+u.y*t+n.y*q)}g.deleteAttribute('normal');g.computeVertexNormals();return g}
 function baseProf(st,h,t=.75/12){
+ if(MILLWORK[st])return stockSection(st,h,t);
  if(st==='step')return [[0,0],[t,0],[t,h*.71],[t*.72,h*.71],[t*.72,h*.88],[t*.44,h*.88],[t*.44,h],[0,h]];
  if(st==='ogee'){
   const p=[[0,0],[t,0],[t,h*.72],[t*.9,h*.72]];
@@ -3473,6 +3539,7 @@ function baseProf(st,h,t=.75/12){
 }
 function baseSection(st,h){if(st==='cap')return[[0,0],[.05,0],[.05,h-.09],[.072,h-.07],[.072,h],[0,h]];if(st==='colonial')return[[0,0],[.06,0],[.06,h*.6],[.045,h*.72],[.035,h*.9],[.02,h],[0,h]];return[[0,0],[.05,0],[.05,h],[0,h]]}
 function crownProf(st,c,H,projection){
+ if(MILLWORK[st])return stockSection(st,c,projection).map(([x,y])=>[x,H-c+y]);
  const points=crownSection(st,c,H);
  const width=Math.max(...points.map(p=>p[0]));
  return projection?points.map(([x,y])=>[x*projection/width,y]):points
@@ -3565,17 +3632,34 @@ function trimSettings(room){
  function close(){dlg.close();dlg.remove()}
  dlg.oncancel=e=>{e.preventDefault();close()};dlg.onkeydown=e=>e.stopPropagation();
  function draw(){
+  const scroll=dlg.querySelector('form')?.scrollTop||0;
   const t={...defaults,...draft};
   dlg.innerHTML='<div class="ex-heading"><div><small>'+esc(room?room.name:'Project defaults')+'</small><h3 id="trim-title">'+(room?'Room trim':'House trim')+'</h3></div></div><form class="ex-content"></form>';
   const cancel=exButton('×',close,'ex-icon');cancel.setAttribute('aria-label','Cancel');dlg.firstChild.append(cancel);
   const form=dlg.lastChild;
+  const intro=document.createElement('p');intro.className='ex-help';
+  intro.textContent='Kuiken Brothers profiles load at stock size. Edit the dimensions to customize the cut.';
+  form.append(intro);
   function section(kind,title,options,fields){
    const block=document.createElement('section'),heading=document.createElement('div'),choices=document.createElement('div'),dims=document.createElement('div');
    heading.className='trim-label';heading.textContent=title;
    const keys=[kind,...fields.map(f=>f[0])];
    const reset=exButton(room?'Use house':'Reset',()=>{for(const k of keys)delete draft[k];draw()});
    reset.hidden=!keys.some(k=>k in draft);heading.append(reset);
-   choices.className='trim-profiles';choices.style.setProperty('--count',options.length);
+   choices.className='trim-profiles';const stock=document.createElement('div');
+   stock.className='trim-stock';
+   const dimKeys=fields.map(f=>f[0]);
+   for(const id of stockIDs[kind]){
+    const [h,d]=MILLWORK[id],selected=t[kind]===id;
+    const btn=exButton('',()=>{
+     draft[kind]=id;draft[dimKeys[0]]=h;draft[dimKeys[1]]=d;draw()
+    },'trim-profile');
+    btn.dataset.profile=kind;btn.dataset.value=id;btn.setAttribute('aria-pressed',selected);
+    btn.innerHTML=stockIcon(kind,id)+'<b>'+id.toUpperCase()+'</b><span>'+fmtIn(h)+' × '+fmtIn(d)+'</span>';
+    btn.title='Kuiken Brothers '+id.toUpperCase()+' · '+fields[0][1]+' × '+fields[1][1]+' · Select to load stock dimensions';
+    stock.append(btn)
+   }
+   choices.style.setProperty('--count',options.length);
    for(const [key,label] of options){
     const btn=exButton('',()=>{
      if(!form.reportValidity())return;
@@ -3598,7 +3682,7 @@ function trimSettings(room){
     input.onchange=()=>{if(input.validity.valid)input.value=fmtIn(draft[key]??t[key])};
     wrap.append(input);dims.append(wrap)
    }
-   block.append(heading,choices,dims);form.append(block)
+   block.append(heading,stock,choices,dims);form.append(block)
   }
   section('base','Baseboard',BASE_STY,[['bh','Height',2,18],['bt','Thickness',.25,2]]);
   section('casing','Door, window and passage casing',CASE_STY,[['cw','Width',1,12],['ct','Thickness',.25,2]]);
@@ -3606,7 +3690,9 @@ function trimSettings(room){
   const help=document.createElement('p');help.className='ex-help';
   help.textContent='Enter inches as decimals or fractions, like 5 1/2. '+(room?'Unchanged settings follow the house.':'Room overrides stay in place.');
   const apply=document.createElement('button');apply.className='ex-apply';apply.textContent=room?'Apply to this room':'Apply house trim';
-  form.append(help,apply);
+  const footer=document.createElement('div');footer.className='trim-apply';footer.append(apply);
+  form.id='trim-form';apply.setAttribute('form',form.id);
+  form.append(help);dlg.append(footer);form.scrollTop=scroll;
   form.onsubmit=e=>{
    e.preventDefault();const before=snapshot(),target=room||M;
    if(room){delete room.base;delete room.crown}
@@ -14293,6 +14379,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const geo=new THREE.ExtrudeGeometry(shape,{depth:th,bevelEnabled:false,curveSegments:40});
    place(geo.translate(0,0,-th/2),c,0,mat,off,edges)
   };
+  box.profile=(id,mat,sg,depth,off,inner,outer,closed=false)=>{
+   const side=sg*xs*Math.sign(u.x*n.y-u.y*n.x);
+   place(casingMesh(id,inner,outer,depth,side,closed),0,0,mat,off,true)
+  };
   return {box,shp}
  };
  const X3=.25; // Extend masonry headers and stone sills 3" beyond each jamb.
@@ -15102,7 +15192,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      SH(shapes,cx,mmat('rs'+f.color+k,shadeHex(f.color,k)),MS.V+.03,E-MS.V/2+.015,ed)
     })
    }else{SH(ring(R,R+CW),cx,F,.09,E+.045,ed);SH(ring(R+CW,R+CW+.07),cx,F,.14,E+.07,ed)}
-   {const TR=TRIM(openingRoom(o)),cw=TR.cw/12,ct=TR.ct/12,rad=R-windowCasingInset;if(TR.casing!=='none')SH(ring(rad,rad+cw),cx,openingTrim(o),ct,-E-ct/2,ed)}
+   {const TR=TRIM(openingRoom(o)),cw=TR.cw/12,ct=TR.ct/12,rad=R-windowCasingInset;if(MILLWORK[TR.casing]&&box.profile){
+    const circle=r=>Array.from({length:81},(_,i)=>[cx+r*Math.sin(i*Math.PI/40),cz+r*Math.cos(i*Math.PI/40)]);
+    box.profile(TR.casing,openingTrim(o),-1,ct,-E,circle(rad),circle(rad+cw),true)
+   }else if(TR.casing!=='none')SH(ring(rad,rad+cw),cx,openingTrim(o),ct,-E-ct/2,ed)}
    return}
   const uw=(b-a)/ux,uh=(z1-z0)/uy;
   const sash=(s0,s1,q0,q1,off,bot,GY=gy,GX=gx)=>{box(s0,s1,q0+(bot||SW)*.5,q1-SW*.5,m.glass,.02,off);

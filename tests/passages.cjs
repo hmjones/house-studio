@@ -244,7 +244,7 @@ const {chromium}=require('playwright')
    {const w=M.walls.find(w=>w.a.y===0&&w.b.y===0);w.type='wt-int4';w.t=.375;
     M.openings=[{id:'pass',wallId:w.id,type:'opening',s:6,w:5,h:7,passage:'square'},{id:'door',wallId:w.id,type:'door',s:15,w:3,h:7,side:1,hinge:0}]}
     changed();setMode('3d');build3dMain();`)
-  for(const [style,profile] of [['craftsman','square'],['flat','round'],['colonial','seg'],['victorian','ellipse'],['none','square']]){
+  for(const [style,profile] of [['craftsman','square'],['flat','round'],['colonial','seg'],['victorian','ellipse'],['kb145','square'],['kb104','round'],['kb109','seg'],['none','square']]){
    const result=await run(`(()=>{
     M.trim={casing:'${style}',cw:3.5};M.rooms[1].trim={cw:5.5,ct:1,bt:.875,bh:7.25,base:'ogee'};
     M.openings[0].passage='${profile}';changed();build3dMain();
