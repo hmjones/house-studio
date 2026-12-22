@@ -688,9 +688,13 @@ html.dark #insp{background:var(--panel)}
 .trim-profile{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--mut);cursor:pointer;border-radius:8px;border:1px solid var(--line);padding:8px 0;min-width:0}
 .trim-profile svg{width:42px}
 .tile-gallery{margin:12px 0 18px}
-.tile-gallery>div:last-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.tile-gallery canvas{width:100%;border-radius:5px}
-.tile-gallery .trim-profile{padding:4px 4px 6px;color:var(--ink)}
+.tile-gallery canvas{display:block;width:100%;border-radius:7px;margin:6px 0 10px}
+.tile-gallery .tile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile-gallery .tile-fields label{display:grid;grid-template-columns:minmax(0,1fr);font-size:12px;gap:5px;margin:0;color:var(--mut);min-width:0}
+.tile-gallery .tile-fields :is(input[type=color],select){width:100%;min-width:0;height:32px;max-width:none;margin:0}
+.tile-gallery .tile-fields input[type=color]{padding:3px;border:1px solid var(--line);border-radius:8px;background:transparent;cursor:pointer}
+.tile-gallery input::-webkit-color-swatch-wrapper{padding:0}
+.tile-gallery input::-webkit-color-swatch{border:1px solid #80808044;border-radius:5px}
 .trim-stock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:7px}
 .trim-stock .trim-profile{background:var(--panel);gap:3px;padding:7px 4px}
 .trim-stock .trim-profile svg{width:94%;height:46px}
@@ -3300,59 +3304,214 @@ function bathroomFloor(r){
  return !r.porch&&(/\b(bath(room)?s?|powder|ensuite|wc)\b/i.test(r.name||'')||
   (r.w&&r.h&&(M.fix||[]).some(f=>['toilet','tub','tiletub','freetub','shower','tileshower','tubshower'].includes(f.kind)&&inRm(r,f.x,f.y))))
 }
-function bathSurface(key,grout){
- const id='bath:'+key+':'+(grout||'');
- if(FLT[id])return FLT[id];
- const cv=document.createElement('canvas');cv.width=cv.height=768;
- const c=cv.getContext('2d'),base=BATH_TILE[key][0],stone=['limestone','mosaic','cabana'].includes(key);
- c.fillStyle=grout|| (key==='seaGlass'?'#d1d3c9':'#c2b9ac');c.fillRect(0,0,768,768);
- let seed=17;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
- function piece(x,y,w,h,col=base){
-  const W=w*16-2,H=h*16-2;
-  c.save();c.translate(x*16+1,y*16+1);c.beginPath();c.rect(0,0,W,H);c.clip();
-  c.fillStyle=col;c.fillRect(0,0,W,H);
-  c.fillStyle='rgba(79,57,32,'+rand()*(stone?.095:.065)+')';c.fillRect(0,0,W,H);
-  for(let i=0;i<12;i++){
-   const a=rand()*W,b=rand()*H,r=12+rand()*44,g=c.createRadialGradient(a,b,0,a,b,r);
-   g.addColorStop(0,i%3?'rgba(255,255,255,.13)':'rgba(90,72,57,.05)');g.addColorStop(1,'rgba(255,255,255,0)');
-   c.fillStyle=g;c.fillRect(a-r,b-r,r*2,r*2)
+const tileLayouts={
+ square:{stack:'Grid',running:'Running bond',diamond:'Diagonal',check:'Checkerboard'},
+ rectangle:{stack:'Stacked',vertical:'Vertical stack',running:'Running bond',herring:'Herringbone',basket:'Basketweave',check:'Checkerboard'},
+ hex:{stack:'Honeycomb',check:'Alternating rows'}
+};
+const tileSizes={square:['2','4','6','8','12','24'],rectangle:['2x6','3x6','3x8','4x12','6x12','12x24'],hex:['2','4','6','8']};
+const tileLooks={
+ limestone:['rectangle','4x12','herring'],pearl:['square','4','stack'],mosaic:['square','2','stack'],
+ seaGlass:['square','4','stack'],linen:['rectangle','3x8','running'],cabana:['square','12','check'],
+ tile:['rectangle','12x24','stack'],marble:['square','12','stack'],checker:['square','12','check'],slate:['rectangle','12x24','stack']
+};
+function tileRecipe(key,overrides){
+ const [shape,size,pattern]=tileLooks[key]||tileLooks.pearl;
+ const d={shape,size,pattern,color:FLOOR_FIN[key]?.[0]||'#f1eadc',second:key==='checker'?'#2b2c2e':'#9c8975',
+  grout:key==='seaGlass'?'#d1d3c9':'#c2b9ac',...overrides};
+ if(!Object.hasOwn(tileSizes,d.shape))d.shape=shape;
+ if(!tileSizes[d.shape].includes(d.size))d.size=d.shape==='rectangle'?'4x12':'4';
+ if(!Object.hasOwn(tileLayouts[d.shape],d.pattern))d.pattern='stack';
+ if(d.size==='3x8'&&['herring','basket'].includes(d.pattern))d.size='3x6';
+ return d
+}
+// The repeat is an integral number of pattern units, measured in inches.
+// Wrap edge pieces with the same seeded shading on both sides of the seam.
+function paintTile(cv,d){
+ const [a,b=a]=d.size.split('x').map(Number),pat=d.pattern,hex=d.shape==='hex';
+ const w=pat==='vertical'?a:b,h=pat==='vertical'?b:a;
+ const interlock=pat==='herring'||pat==='basket',diag=pat==='diamond';
+ const step=hex?a*Math.sqrt(3)/2:diag?a/Math.SQRT2:h;
+ const pitch=diag?step:w;
+ const nx=2*Math.max(1,Math.round(24/pitch)),ny=interlock?nx:2*Math.max(1,Math.round(24/step));
+ const W=pitch*nx,H=step*ny;
+ const c=cv.getContext('2d');c.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+ c.fillStyle=d.grout;c.fillRect(0,0,W,H);
+ let seed=17;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+ function piece(x,y,l,t,alt=false){
+  const state=seed;
+  for(const dx of x+l>W+.0001?[0,-W]:[0])for(const dy of y+t>H+.0001?[0,-H]:[0]){
+   seed=state;
+   c.save();c.translate(x+dx+l/2,y+dy+t/2);c.beginPath();
+   if(hex||diag){
+    const sides=hex?6:4,r=hex?(a-.125)/Math.sqrt(3):(a-.125)/Math.SQRT2;
+    for(let i=0;i<sides;i++)c.lineTo(Math.sin(i*2*Math.PI/sides)*r,Math.cos(i*2*Math.PI/sides)*r);
+    c.closePath()
+   }else c.rect(-l/2+.0625,-t/2+.0625,l-.125,t-.125);
+   c.fillStyle=alt?d.second:d.color;c.fill();c.clip();
+   c.fillStyle='rgba(61,46,26,'+rnd()*.082+')';c.fillRect(-l/2,-t/2,l,t);
+   for(let i=0;i<7;i++){
+    const x=(rnd()-.5)*l,y=(rnd()-.5)*t,r=.6+rnd()*Math.min(l,t)*.75,g=c.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,i%3?'rgba(255,255,255,.12)':'rgba(80,62,49,.045)');g.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
+   }
+   c.strokeStyle='rgba(255,255,255,.36)';c.lineWidth=.09;c.stroke();c.restore()
   }
-  c.strokeStyle='rgba(255,255,255,.45)';c.strokeRect(1,1,W-2,H-2);c.restore()
  }
- if(key==='limestone'){
-  for(let i=-2;i<12;i++)for(let j=-2;j<12;j++){
-   const s=(i+j+6)%6;
-   if(s===0)piece(i*4,j*4,12,4);
-   if(s===3)piece(i*4,j*4,4,12)
+ if(pat==='herring'){
+  const ratio=b/a,n=nx*ratio;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+   const s=(i+j)%(2*ratio);
+   if(s===0)piece(i*a,j*a,b,a);
+   if(s===ratio)piece(i*a,j*a,a,b)
   }
- }else{
-  const w=key==='mosaic'?2:key==='linen'?8:key==='cabana'?12:4,h=key==='linen'?3:w;
-  for(let j=0;j<48/h;j++)for(let i=key==='linen'&&j%2?-.5:0;i<48/w;i++)
-   piece(i*w,j*h,w,h,key==='cabana'&&(i+j)%2?'#9c8975':base)
+ }else for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+  if(pat==='basket'){
+   for(let k=0;k<b;k+=a)if((i+j)%2)piece(i*b+k,j*b,a,b);else piece(i*b,j*b+k,b,a)
+  }else if(diag){if((i+j)%2===0)piece(i*pitch,j*step,pitch*2,step*2)}
+  else piece((i+((hex||pat==='running')&&j%2?.5:0))*w,j*step,w,hex?2*a/Math.sqrt(3):h,pat==='check'&&!!((hex?j:i+j)%2))
  }
- const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.25,.25);tex.anisotropy=8;tex.colorSpace=THREE.SRGBColorSpace;
- return FLT[id]=polished(new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:.006,side:THREE.DoubleSide}),key==='limestone'?.43:stone?.31:.18)
+ return [W,H]
+}
+const tileMaterials=new WeakMap();
+function tileMaterial(owner,field,key,design){
+ let slots=tileMaterials.get(owner);
+ if(!slots)tileMaterials.set(owner,slots={});
+ const d=tileRecipe(key,design),sig=key+JSON.stringify(d);
+ let mat=slots[field];
+ if(mat?.userData.tileSignature===sig)return mat;
+ if(!mat){
+  const cv=document.createElement('canvas');cv.width=cv.height=768;
+  const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=8;tex.colorSpace=THREE.SRGBColorSpace;
+  mat=slots[field]=polished(new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:.006,side:THREE.DoubleSide}),.2)
+ }
+ const [w,h]=paintTile(mat.map.image,d);
+ mat.roughness=key==='limestone'||key==='slate'?.43:['mosaic','cabana'].includes(key)?.31:.18;
+ mat.map.repeat.set(12/w,12/h);mat.map.needsUpdate=true;mat.userData.tileSignature=sig;
+ return mat
+}
+function floorTileSettings(r){
+ return r.floorDesign||((!r.floor||r.floor==='ceramic')&&M.interior?.floorDesign)||null
+}
+function roomSurface(r,finish,slab=false){
+ return Object.hasOwn(tileLooks,finish)?tileMaterial(r,'floor',finish,floorTileSettings(r)):floorMat(finish,r.h>r.w,slab)
 }
 function showerFinish(f){
  const s=M.interior;
- return f.wallTile||(s?.shower||s?.tileSize?'':'pearl')
+ return f.wallTile||s?.wallTile||(s?.shower||s?.tileSize?'':'pearl')
 }
-function tileGallery(label,active,field,reset){
- const el=document.createElement('div');el.className='tile-gallery';el.dataset.tileField=field;
- const title=document.createElement('div');title.className='trim-label';title.textContent=label;
- if(reset)title.append(exButton('Reset',()=>el.onchoose('')));
- el.append(title);
- const grid=document.createElement('div');el.append(grid);
- for(const [key,[,name,size]] of Object.entries(BATH_TILE)){
-  const b=exButton('',()=>el.onchoose(key),'trim-profile'),cv=document.createElement('canvas');
-  cv.width=144;cv.height=76;cv.getContext('2d').drawImage(bathSurface(key).map.image,0,0,512,270,0,0,144,76);
-  b.dataset.tile=key;b.title=name+' · '+size;b.setAttribute('aria-pressed',key===active);
-  b.append(cv,document.createTextNode(name));grid.append(b)
+function showerSettings(f,field){
+ return f[field+'Design']||(!f[field]&&M.interior?.[field+'Design'])||(field==='wallTile'&&M.interior?.grout?{grout:M.interior.grout}:null)
+}
+
+function tileEditor(title,field,owner,projectEdit=null){
+ const project=!!projectEdit,isFloor=field==='floor',isWall=field==='wallTile',prop=field+'Design';
+ const root=document.createElement('div');root.className='tile-gallery';root.dataset.tileField=field;
+ const name=document.createElement('div');name.className='trim-label';name.textContent=title;root.append(name);
+ const preview=document.createElement('canvas');preview.width=384;preview.height=104;root.append(preview);
+ const rows=document.createElement('div');rows.className='tile-fields';root.append(rows);
+ const getKey=()=>isFloor?(project?M.interior?.tile||'tile':roomFloor(owner).finish):isWall?showerFinish(owner):owner.panTile||M.interior?.panTile||'mosaic';
+ let key=getKey(),custom=project?M.interior?.[prop]:owner[prop]||((isFloor?floorTileSettings(owner):showerSettings(owner,field)));
+ if(!key&&isWall){
+  const s=M.interior||{};
+  custom={color:s.shower||'#ebe9e3',grout:s.grout||'#a6a49d',shape:s.tileSize==='square'?'square':'rectangle',size:s.tileSize==='large'?'12x24':s.tileSize==='square'?'12':'6x12'}
  }
- return el
+ if(!Object.hasOwn(tileLooks,key))key=isFloor?'limestone':'pearl';
+ let d=tileRecipe(key,custom),legacyBefore=null;
+ const reset=exButton('Reset',()=>{
+  const before=snapshot();
+  if(project){
+   const s=M.interior||{};delete s[prop];delete s[isFloor?'tile':field];
+   if(isWall){delete s.shower;delete s.tileSize;delete s.grout}
+   projectEdit(before);root.replaceWith(tileEditor(title,field,{},projectEdit))
+  }else{delete owner[prop];delete owner[field];commit(before)}
+ });
+ if(project||owner[prop]||owner[field])name.append(reset);
+ function store(){
+  const obj=project?(M.interior??={}):owner;
+  obj[isFloor&&project?'tile':field]=key;
+  obj[prop]={...d}
+ }
+ function apply(){
+  const before=legacyBefore||snapshot();legacyBefore=null;store();
+  if(project)projectEdit(before);else commit(before)
+ }
+ function swatch(){
+  const mat=tileMaterial(owner,field,key,d);
+  const tex=mat.map,c=preview.getContext('2d'),scale=preview.width/36;
+  const w=scale*12/tex.repeat.x,h=scale*12/tex.repeat.y;
+  for(let x=0;x<preview.width;x+=w)for(let y=0;y<preview.height;y+=h)c.drawImage(tex.image,x,y,w,h);
+  return mat
+ }
+ function redraw(){
+  rows.replaceChildren();
+  const fieldRow=(label,id,input)=>{
+   const l=document.createElement('label');l.textContent=label;input.dataset.param=id;
+   l.append(input);rows.append(l)
+  };
+  function select(label,id,options,value){
+   const input=document.createElement('select');
+   for(const [k,v] of Object.entries(options))input.add(new Option(v,k));
+   input.value=value;
+   input.onchange=()=>{
+    const v=input.value;
+    if(id==='look'){key=v;d=tileRecipe(key)}
+    else d=tileRecipe(key,{...d,[id]:v});
+    redraw();apply()
+   };
+   fieldRow(label,id,input)
+  }
+  const looks=Object.fromEntries(Object.keys(tileLooks).map(k=>[k,FLOOR_FIN[k][1]]));
+  select('Starting tile','look',looks,key);
+  select('Shape','shape',{square:'Square',rectangle:'Rectangle',hex:'Hexagon'},d.shape);
+  select('Pattern','pattern',tileLayouts[d.shape],d.pattern);
+  const sizes=tileSizes[d.shape].filter(s=>s!=='3x8'||!['basket','herring'].includes(d.pattern));
+  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('″ × ')+'″'])),d.size);
+  function color(label,id){
+   const input=document.createElement('input');input.type='color';input.value=d[id];
+   let frame;
+   input.oninput=()=>{
+    d[id]=input.value;
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{
+     frame=0;if(!root.isConnected)return;
+     const sample=swatch();
+     // Older surrounds use separate boxes for grout and tile. Switch those
+     // meshes once at the start of the drag, preserving the original for undo.
+     if(isWall&&!showerFinish(owner)){
+      legacyBefore=snapshot();store();schedule3d()
+     }
+     if(project){
+      // Paint once and copy to linked surfaces. Leave the model untouched
+      // until change so a color drag costs one undo step and one rebuild.
+      LVL().forEach((level,i)=>{
+       const model=i===curLv?M:level;
+       for(const item of (isFloor?model.rooms:model.fix)||[]){
+        if(item[prop]||(item[field]&&!(isFloor&&item.floor==='ceramic')))continue;
+        const target=tileMaterials.get(item)?.[field];
+        if(!target)continue;
+        const ctx=target.map.image.getContext('2d');
+        ctx.resetTransform();ctx.drawImage(sample.map.image,0,0);
+        target.map.repeat.copy(sample.map.repeat);target.map.needsUpdate=true;
+        delete target.userData.tileSignature
+       }
+      })
+     }
+     if(R3&&!hidden3d())render3(true)
+    })
+   };
+   input.onchange=()=>{cancelAnimationFrame(frame);frame=0;d[id]=input.value;swatch();apply()};
+   fieldRow(label,id,input)
+  }
+  color('Tile color','color');color('Grout color','grout');
+  if(d.pattern==='check')color('Second tile','second');
+  swatch()
+ }
+ redraw();return root
 }
+
 function roomFinish(r,slab=false){
- if(!r.floor&&bathroomFloor(r))return 'limestone';
+ if(!r.floor&&bathroomFloor(r))return M.interior?.floorDesign?M.interior.tile:'limestone';
  const key=r.floor||(slab?'concrete':M.interior?.floor);
  if(key==='hardwood')return M.interior?.hardwood||'white';
  if(key==='ceramic')return M.interior?.tile||'tile';
@@ -3360,7 +3519,7 @@ function roomFinish(r,slab=false){
 }
 function roomFloorOptions(slab,room){
  const label=k=>FLOOR_FIN[k]?.[1]||'Plain';
- return [['',room&&bathroomFloor(room)?'Bath · Limestone':slab?'Bare concrete':'House · '+label(roomFinish({}))],
+ return [['',room&&bathroomFloor(room)?'Bath · '+label(roomFinish({...room,floor:''})):slab?'Bare concrete':'House · '+label(roomFinish({}))],
   ['hardwood','Hardwood · '+label(roomFinish({floor:'hardwood'}))],
   ['ceramic','Tile · '+label(roomFinish({floor:'ceramic'}))],
   ...Object.entries(FLOOR_FIN).map(([k,v])=>[k,v[1]])]
@@ -3661,7 +3820,7 @@ function oakBoards(c,W,H,rnd,cabinet=false){
  c.putImageData(image,0,0)
 }
 const FLT={};function floorMat(k,rot,slab=false){
- if(BATH_TILE[k])return bathSurface(k);
+ if(BATH_TILE[k])return tileMaterial(BATH_TILE[k],'floor',k);
  if(woodFloor(k))rot=false;
  const key=k+'|'+(rot?1:0)+(slab?'|slab':'');if(FLT[key])return FLT[key];
  const F=FLOOR_FIN[k];if(!F)return null;
@@ -6965,8 +7124,8 @@ function fix3d(f,ctx){
   const shower=f.kind==='tileshower'||f.kind==='shower',insert=f.kind==='tubshower';
   const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:9);
   const grout=mc(M.interior?.grout||'#a6a49d'),tile=finish(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3',.2),metal=chrome;
-  const pattern=showerFinish(f),wall=pattern&&BATH_TILE[pattern]&&!ctx.elev?bathSurface(pattern,M.interior?.grout):null;
-  const pan=ctx.elev?por:bathSurface(BATH_TILE[f.panTile]?f.panTile:'mosaic');
+  const pattern=showerFinish(f),wall=!insert&&f.kind!=='tub'&&Object.hasOwn(tileLooks,pattern)&&!ctx.elev?tileMaterial(f,'wallTile',pattern,showerSettings(f,'wallTile')):null;
+  const pan=ctx.elev||!shower?por:tileMaterial(f,'panTile',f.panTile||M.interior?.panTile||'mosaic',showerSettings(f,'panTile'));
   if(shower){
    box(-W2,W2,0,D,0,base,pan);box(-W2,W2,D-.22,D,base,.34,top);
    cyl(0,D/2,.14,.14,base,base+.01,metal);
@@ -11442,13 +11601,16 @@ function openFinishes(initial){
   field('floor','Default floor',{'':[null,'Plain'],hardwood:[null,'Hardwood'],ceramic:[null,'Tile'],carpet:[null,'Carpet'],concrete:[null,'Concrete']},'');
   const finishes=keys=>Object.fromEntries(keys.map(k=>[k,FLOOR_FIN[k]]));
   field('hardwood','Hardwood',finishes(['white','oak','walnut','gray']),'white');
-  field('tile','Floor tile',finishes(['tile','slate','marble','checker']),'tile');
+
   const help=document.createElement('p');help.className='ex-help';
   help.textContent='Choose Hardwood or Tile in a room to follow these finishes. Individual finishes and bare slabs stay as set.';body.append(help);
-  section('Showers and tub surrounds');
-  field('shower','Wall tile',null,'#ebe9e3');
-  field('grout','Grout',null,'#a6a49d');
-  field('tileSize','Tile size',Object.fromEntries(Object.entries(showerSizes).map(([k,[w,h]])=>[k,[null,w+'″ × '+h+'″']])),'medium');
+  section('Tile defaults');
+  const projectEdit=before=>{
+   if(!edited){edited=true;recordChange(before)}
+   else {if(!t3)schedule3d();if(PID)saveSoon()}
+  };
+  for(const [key,title] of [['floor','Floor tile'],['wallTile','Shower walls'],['panTile','Shower floor']])
+   body.append(tileEditor(title,key,{},projectEdit))
  }
  function palette(){
   const body=libraryTabs(header('Materials','Project finishes',initial?()=>picker(initial):null));
@@ -11723,9 +11885,8 @@ function interiorPaintFields(parent,kind){
  };
  if(kind==='room'){
   const r=RM(sel.id);if(!r||r.porch)return;
-  const tiles=tileGallery('Floor tile',roomFinish(r),'floor',!!r.floor);
-  tiles.onchoose=v=>{const before=snapshot();if(v)r.floor=v;else delete r.floor;commit(before)};
-  parent.append(tiles,propSection('Room colors'));
+  if(Object.hasOwn(tileLooks,roomFloor(r).finish))parent.append(tileEditor('Floor tile','floor',r));
+  parent.append(propSection('Room colors'));
   for(const [k,label,fallback] of [['paintColor','Wall paint',project],['trimColor','Trim color','#f6f6f7']]){
    field(label,r[k],fallback,v=>{if(v)r[k]=v;else delete r[k]})
   }
@@ -13265,13 +13426,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const ed=fn=>{const b2=snapshot();fn();commit(b2)};
   bindSeg('fxk',v=>{const D2=FIXDEF[v];f.kind=v;f.w=D2.w;f.d=D2.d;delete f.sinks;const g=fixPlace(v,{x:f.x,y:f.y},v==='freetub'?{w:D2.w,d:D2.d,rot:f.rot}:null);if(g)Object.assign(f,g)});
   if(['tileshower','shower','tiletub'].includes(f.kind)){
-   const gallery=(label,key,current)=>{
-    const el=tileGallery(label,current,key,!!f[key]);
-    el.onchoose=v=>ed(()=>{if(v)f[key]=v;else delete f[key]});
-    $('#del').parentElement.before(el)
-   };
-   gallery('Wall tile','wallTile',showerFinish(f));
-   if(f.kind!=='tiletub')gallery('Shower floor','panTile',f.panTile||'mosaic')
+   const actions=$('#del').parentElement;
+   actions.before(tileEditor('Wall tile','wallTile',f));
+   if(f.kind!=='tiletub')actions.before(tileEditor('Shower floor','panTile',f))
   }
   if(f.kind==='vanity'){
    bindSeg('fxfinish',v=>{f.finish=v});
@@ -13947,8 +14104,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    r.roomUse=v
   });
   bindSeg('rtagdetail',v=>{if(v==='auto')delete r.tagDetail;else r.tagDetail=v});
-  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});for(const id of ['rflr','roomFinish'])bindSeg(id,v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});
-  if($('#rtrimall')){$('#rtrimall').onclick=()=>trimSettings();$('#room-trim').onclick=()=>trimSettings(r)}if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=r.floor||floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
+  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});for(const id of ['rflr','roomFinish'])bindSeg(id,v=>{delete r.floorDesign;if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});
+  if($('#rtrimall')){$('#rtrimall').onclick=()=>trimSettings();$('#room-trim').onclick=()=>trimSettings(r)}if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=r.floor||floor.finish;else delete x.floor;if(r.floorDesign)x.floorDesign={...r.floorDesign};else delete x.floorDesign}commit(b);toast('Floor finish applied to this level')};bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
 
 /* ------------------------------------------------------------------ 3D */
@@ -14722,7 +14879,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
  if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI),deck=floorDepthIn(LI)/12;
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const finish=rm&&roomFinish(rm),eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,finish);add(eg,(!elev&&finish&&floorMat(finish,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
+  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const finish=rm&&roomFinish(rm),eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,finish);add(eg,(!elev&&finish&&roomSurface(rm,finish))||m.floor,c.x,-deck/2,c.y,0,true)}
   else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:deck,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
   /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
  {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
@@ -14799,7 +14956,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');
    if(LI===0&&foundation)porchDeckReturns(r,foundation.skirts,entries,i0,i1,j0,j1);
    add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&deck&&floorMat(deck))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else{
-   const floor=roomFloor(r,LI),mat=(!elev&&floor.finish&&floorMat(floor.finish,r.h>r.w,floor.type==='slab'))||m.floor;
+   const floor=roomFloor(r,LI),mat=(!elev&&floor.finish&&roomSurface(r,floor.finish,floor.type==='slab'))||m.floor;
    // Keep the slab continuous to the threshold when it meets the garage door.
    const cuts=floorCuts.filter(c=>c.threshold==null||floor.top>c.threshold+.001);
    for(const q of RRECTS(r))for(const p of entryFloorPieces(q,cuts)){

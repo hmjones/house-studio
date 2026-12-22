@@ -55,13 +55,23 @@ const {chromium}=require('playwright')
   await run("sel={kind:'fix',id:FIX()[0].id};changedSel()")
   const materials=()=>page.locator('#insp .prop-tabs').getByText('Materials').click()
   await materials()
-  await page.click('[data-tile-field="wallTile"] [data-tile="seaGlass"]')
-  await page.click('[data-tile-field="panTile"] [data-tile="linen"]')
+  const tile=(field,param)=>page.locator(`[data-tile-field="${field}"] [data-param="${param}"]`)
+  await tile('wallTile','look').selectOption('seaGlass')
+  await tile('panTile','look').selectOption('linen')
+  await tile('wallTile','shape').selectOption('hex')
+  await page.waitForFunction(()=>window.check('!t3'))
+  await run("window.startBuild=BUILDN;window.tileVer=tileMaterials.get(FIX()[0]).wallTile.map.version")
+  const tint=tile('wallTile','color')
+  await tint.evaluate(el=>{el.value='#87a6a0';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  await page.waitForFunction(()=>window.check('tileMaterials.get(FIX()[0]).wallTile.map.version>tileVer'))
+  assert.equal(await run('BUILDN===startBuild'),true)
+  await tint.dispatchEvent('change')
+  assert.deepEqual(await run('[FIX()[0].wallTileDesign.color,FIX()[0].wallTileDesign.shape,FIX()[0].panTileDesign.shape]'),['#87a6a0','hex','rectangle'])
   const finishes=" [roomFinish(M.rooms[0]),showerFinish(FIX()[0]),FIX()[0].panTile,showerFinish({})]"
   assert.deepEqual(await run(finishes),['limestone','seaGlass','linen','pearl'])
   await run("sel={kind:'room',id:M.rooms[0].id};changedSel()")
   await materials()
-  await page.click('[data-tile-field="floor"] [data-tile="cabana"]')
+  await tile('floor','look').selectOption('cabana')
   assert.deepEqual(await run(finishes),['cabana','seaGlass','linen','pearl'])
   await run('undo()')
   assert.deepEqual(await run(finishes),['limestone','seaGlass','linen','pearl'])
@@ -78,7 +88,7 @@ const {chromium}=require('playwright')
    assert(count>=5,kind)
   }
   const tiles=await run(`(()=>{
-   const f={...FIX()[0]};delete f.wallTile;
+   const f={...FIX()[0]};delete f.wallTile;delete f.wallTileDesign;
    return ['medium','large'].map(tileSize=>{
     M.interior={tileSize,shower:'#889911',grout:'#334455'};
     let tile=0,grout=0;
