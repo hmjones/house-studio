@@ -820,6 +820,9 @@ html.dark #insp{background:var(--panel)}
 <script>if(AR.on){try{AR.sb=supabase.createClient(AR.url,AR.key);AR.sb.auth.getSession().then(({data})=>{const ss=data&&data.session;if(!ss){location.replace('/auth?redirect='+encodeURIComponent(location.pathname+location.search));return}AR.user=ss.user;/* admin only until launch: anyone else goes back to the app */return AR.sb.from('user_roles').select('role').eq('user_id',ss.user.id).eq('role','admin').maybeSingle().then(({data:ad,error})=>{if(error||!ad){location.replace('/');return}AR.ok=true;if(AR.boot)AR.boot()})}).catch(()=>location.replace('/'))}catch(e){document.documentElement.classList.remove('argate')}}</script>
 <script src="vendor/three.r187.min.js"></script>
 <script src="vendor/polygon-clipping.umd.min.js"></script>
+<script src="src/inspector-layout.js"></script>
+<script src="src/roof-framing.js"></script>
+<script src="src/fixture-geometry.js"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js"></script>
 <script src="src/interior-materials.js"></script>
@@ -6499,204 +6502,6 @@ function cabSVG(c,on,ghost){if(isU(c))return cuSVG(c,on,ghost);const ink=on||gho
 /* 3D */
 
 // Bath fixtures use the same frame as their plan footprints. Depth runs into the room.
-function fix3d(f,ctx){
- const {add,m,mc}=ctx,{P,f:fd,u}=fixFrame(f),ry=-Math.atan2(u.y,u.x);
- const finish=(color,roughness,metalness=0)=>{
-  if(!m||m!==MAT.color)return mc(color);
-  const key='bath'+color+roughness+':'+metalness;
-  if(m[key])return m[key];
-  const mat=new THREE.MeshStandardMaterial({color,roughness,metalness,side:THREE.DoubleSide});
-  return m[key]=metalness||color==='#bbc5c5'?mat:polished(mat,roughness)
- };
- const por=finish('#faf9f4',.135),chrome=finish('#cca36a',.27,.53),dark=mc('#645a4d'),top=finish('#f3eee4',.19);
- const box=(s0,s1,d0,d1,z0,z1,mat)=>{
-  const c=P((s0+s1)/2,(d0+d1)/2);
-  add(boxUV(s1-s0,z1-z0,d1-d0),mat,c.x,(z0+z1)/2,c.y,ry,true,'trim')
- };
- const put=(g,s,d,z,mat,edge=false)=>{const c=P(s,d);add(g,mat,c.x,z,c.y,ry,true,edge?'trim':false)};
- const cyl=(s,d,rs,rd,a,b,mat,edge)=>put(new THREE.CylinderGeometry(rs,rs,b-a,32).scale(1,1,rd/rs),s,d,(a+b)/2,mat,edge);
- const pipe=(points,r,mat=chrome)=>{
-  const curve=new THREE.CatmullRomCurve3(points.map(([s,d,z])=>new THREE.Vector3(s,z,-d)));
-  put(new THREE.TubeGeometry(curve,24,r,10,false),0,0,0,mat)
- };
- const turned=(profile,s,d,mat,stretch=1)=>{
-  const g=new THREE.LatheGeometry(profile.map(([r,z])=>new THREE.Vector2(r,z)),48);
-  put(g.scale(1,1,stretch),s,d,0,mat)
- };
- const rounded=(p,x,y,w,h,r)=>{
-  const a=x-w/2,b=x+w/2,l=y-h/2,t=y+h/2;
-  p.moveTo(a+r,l);p.lineTo(b-r,l);p.quadraticCurveTo(b,l,b,l+r);
-  p.lineTo(b,t-r);p.quadraticCurveTo(b,t,b-r,t);p.lineTo(a+r,t);
-  p.quadraticCurveTo(a,t,a,t-r);p.lineTo(a,l+r);p.quadraticCurveTo(a,l,a+r,l);p.closePath();return p
- };
- const slab=(shape,z,h,b,mat)=>put(new THREE.ExtrudeGeometry(shape,{depth:h-2*b,bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:6}).rotateX(-Math.PI/2),0,0,z+b,mat,true);
- const W2=f.w/2,D=f.d;
- if(f.kind==='toilet'){
-  const b=D*.25,c=D*.63,r=W2*.76,L=D*.36/r;
-  // Pedestal, flared vitreous bowl and rolled lip.
-  turned([[0,0],[r*.69,0],[r*.7,.045],[r*.66,.09],[r*.53,.16],[r*.49,.42],[r*.5,.56],[r*.57,.67],[r*.78,.78],[r*.91,.91],[r*.98,1.07],[r,1.24],[r,1.29],[r*.97,1.32],[r*.78,1.32],[r*.73,1.28],[r*.7,1.08],[r*.57,.92],[r*.26,.81],[0,.8]],0,c,por,L);
-  const tank=(scale,z,h)=>slab(rounded(new THREE.Shape(),0,b*.57,f.w*scale,b*.86,.12),z,h,.024,por);
-  tank(.86,1.24,1.18);tank(.93,2.42,.105);
-  slab(rounded(new THREE.Shape(),0,b,.77*W2,b*1.3,.14),0,1.29,.02,por);
-  const seat=rounded(new THREE.Shape(),0,c,r*1.95,D*.69,Math.min(r*.94,D*.3));
-  seat.holes.push(rounded(new THREE.Path(),0,c,r*1.4,D*.52,Math.min(r*.64,D*.22)));
-  slab(seat,1.345,.075,.014,por);
-  slab(rounded(new THREE.Shape(),0,c,r*1.98,D*.69,Math.min(r*.96,D*.31)),1.436,.071,.017,por);
-  for(const s of [-1,1])cyl(s*r*.5,b*1.13,.054,.054,1.28,1.42,chrome);
-  cyl(0,b*.57,.094,.094,2.523,2.54,chrome);cyl(0,b*.57,.076,.076,2.54,2.548,por)
- }
- else if(f.kind==='vanity'){
-  const body=cabinetMaterial(f.finish||'whiteOak',m,mc),n=f.sinks||(f.w>=5?2:1);
-  const G={a:P(0,0),n:fd,u},post=Math.min(.14,f.w*.1),front=D-.035;
-  const drawer=cabinetFrontBuilder({add,body,metal:chrome,S:{door:'shaker',drawerHW:'bar',rail:1.5,pairAt:48},
-   boxW:(_,a,b,d,e,l,h,mat)=>box(a,b,d,e,l,h,mat)});
-  for(const x of [-W2,W2-post]){
-   for(const d of [.025,front-post])box(x,x+post,d,d+post,0,2.84,body);
-   box(x+.015,x+post-.015,.025,front,1.03,2.84,body)
-  }
-  box(-W2+.03,W2-.03,.055,front-.03,.36,.445,body);
-  box(-W2+post,W2-post,.04,front-.07,1.05,2.32,body);
-  box(-W2+post,W2-post,front-.1,front-.07,2.32,2.84,body);
-  const counter=rounded(new THREE.Shape(),0,D/2,f.w+.045,D+.055,.045);
-  for(let i=0;i<n;i++){
-   const width=(f.w-2*post)/n,sc=(i-(n-1)/2)*width;
-   for(const [y0,y1] of [[1.058,2.03],[2.048,2.825]])drawer(G,{t:'drawer',a:sc-width/2+.012,b:sc+width/2-.012,y0,y1},front-.0625,1);
-   const w=Math.min(1.55,width*.76),h=Math.min(1.1,D*.57),dc=D*.57;
-   counter.holes.push(rounded(new THREE.Path(),sc,dc,w,h,.06));
-   const basin=rounded(new THREE.Shape(),sc,dc,w+.095,h+.095,.09);
-   basin.holes.push(rounded(new THREE.Path(),sc,dc,w+.025,h+.025,.08));
-   slab(basin,2.4,.44,.006,por);
-   box(sc-w/2-.025,sc+w/2+.025,dc-h/2-.025,dc+h/2+.025,2.38,2.42,por);
-   cyl(sc,dc,.069,.069,2.42,2.431,chrome);
-   // Keep the mirror off glazing and door openings behind the vanity.
-   const radius=Math.min(.96,width*.425),back=P(sc,0);
-   if(f.mirror!=='none'&&radius>.34&&!M.openings.some(o=>{
-    const w=W(o.wallId);if(!w)return false;
-    const axis=dir(w),x=back.x-w.a.x,y=back.y-w.a.y;
-    return Math.abs(axis.x*y-axis.y*x)<w.t/2+.13&&Math.abs(axis.x*x+axis.y*y-o.s)<o.w/2+radius
-   })){
-    const arch=(r,lo)=>{
-     const shape=new THREE.Shape();
-     shape.moveTo(-r,lo);shape.lineTo(r,lo);shape.lineTo(r,5.83);
-     shape.absarc(0,5.83,r,0,Math.PI,false);shape.closePath();return shape
-    };
-    const frame=arch(radius,3.65);
-    frame.holes.push(arch(radius-.035,3.685));
-    put(new THREE.ExtrudeGeometry(frame,{depth:.055,bevelEnabled:false}),sc,.08,0,chrome,true);
-    const glass=finish('#bbc5c5',.18,.14);
-    put(new THREE.ShapeGeometry(arch(radius-.034,3.684)),sc,.065,0,glass)
-   }
-   const tap=D*.155;
-   turned([[.086,2.96],[.086,2.99],[.055,3.02],[.04,3.13]],sc,tap,chrome);
-   pipe([[sc,tap,3.08],[sc,tap,3.47],[sc,tap+.06,3.6],[sc,tap+.2,3.66],[sc,tap+.34,3.61],[sc,tap+.41,3.48]],.033);
-   for(const sign of [-1,1]){
-    const x=sc+sign*Math.min(.34,width*.31);
-    turned([[.073,2.96],[.073,2.99],[.045,3.02],[.026,3.12],[.04,3.17],[0,3.18]],x,tap,chrome);
-    box(x-.085,x+.085,tap-.016,tap+.016,3.14,3.17,chrome)
-   }
-  }
-  slab(counter,2.84,.12,.014,top);box(-W2,W2,0,.055,2.96,3.28,top)
- }
- else if(f.kind==='freetub'){
-  // Revolve a continuous profile from the foot over the rolled rim into the bowl.
-  const profile=[[0,0],[.76,0],[.8,.06],[.95,1.1],[1,1.8],[.995,1.87],[.97,1.9],[.92,1.9],[.9,1.86],[.86,1.2],[.69,.4],[.6,.29],[0,.29]];
-  const bowl=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),64);
-  bowl.scale(W2,1,D/2);add(bowl,por,f.x,0,f.y,ry,true,'trim');
-  cyl(0,D/2,.09,.09,.29,.3,chrome);
-  const tap=W2*.84,back=D*.13;
-  cyl(tap,back,.11,.11,0,.06,chrome);cyl(tap,back,.045,.045,0,2.55,chrome);
-  box(tap-.045,tap+.045,back,D/2,2.47,2.55,chrome);cyl(tap,D/2,.044,.044,2.37,2.55,chrome)
- }
- else if(['tub','tiletub','tubshower','tileshower','shower'].includes(f.kind)){
-  const shower=f.kind==='tileshower'||f.kind==='shower',insert=f.kind==='tubshower';
-  const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:9);
-  const grout=mc(M.interior?.grout||'#a6a49d'),tile=finish(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3',.2),metal=chrome;
-  const pattern=showerFinish(f),wall=!insert&&f.kind!=='tub'&&Object.hasOwn(tileLooks,pattern)&&!ctx.elev?tileMaterial(f,'wallTile',pattern,showerSettings(f,'wallTile')):null;
-  const pan=ctx.elev||!shower?por:tileMaterial(f,'panTile',f.panTile||M.interior?.panTile||'mosaic',showerSettings(f,'panTile'));
-  if(shower){
-   box(-W2,W2,0,D,0,base,pan);box(-W2,W2,D-.22,D,base,.34,top);
-   cyl(0,D/2,.14,.14,base,base+.01,metal);
-   for(let j=-2;j<=2;j++)box(-.09,.09,D/2+j*.04-.008,D/2+j*.04+.008,base+.01,base+.015,chrome)
-  }else{
-   // Apron, rim and recessed well with rounded corners.
-   const rim=new THREE.Shape();
-   rim.moveTo(-W2,0);rim.lineTo(W2,0);rim.lineTo(W2,D);rim.lineTo(-W2,D);rim.closePath();
-   const cut=new THREE.Path(),a=W2-.21,b=D-.21,r=Math.min(.4,a*.7,(b-.21)*.4);
-   cut.moveTo(-a+r,.21);cut.lineTo(a-r,.21);cut.quadraticCurveTo(a,.21,a,.21+r);
-   cut.lineTo(a,b-r);cut.quadraticCurveTo(a,b,a-r,b);cut.lineTo(-a+r,b);
-   cut.quadraticCurveTo(-a,b,-a,b-r);cut.lineTo(-a,.21+r);cut.quadraticCurveTo(-a,.21,-a+r,.21);
-   rim.holes.push(cut);
-   const shell=new THREE.ExtrudeGeometry(rim,{depth:base-.06,bevelThickness:.03,bevelSize:.025,bevelSegments:3});
-   shell.rotateX(-Math.PI/2);const origin=P(0,0);add(shell,por,origin.x,.03,origin.y,ry,true,'trim');
-   box(-W2+.05,W2-.05,.05,D-.05,0,.28,por);
-   cyl(-W2+.68,D/2,.09,.09,.28,.29,chrome);
-   box(-W2+.07,-W2+.58,D/2-.055,D/2+.055,1.93,2.04,chrome)
-  }
-  if(f.kind==='tub'){
-   const x=-W2+.125,d=D/2;
-   pipe([[x,d,1.55],[x,d,1.91],[x+.06,d,1.98],[x+.32,d,1.98],[x+.4,d,1.92]],.045);
-   for(const sign of [-1,1])cyl(x,d+sign*.28,.06,.06,1.55,1.68,chrome);
-   return
-  }
-  // Three-sided surround. Tile joints line up through both corners.
-  const surround=(offset,from,to,z0,z1,mat,side,back=0)=>{
-   if(side===0)box(from,to,back,offset,z0,z1,mat);
-   else if(side<0)box(-W2+back,-W2+offset,from,to,z0,z1,mat);
-   else box(W2-offset,W2-back,from,to,z0,z1,mat)
-  };
-  for(const side of [-1,0,1]){
-   const backing=insert ? .09 : .055;
-   const start=side ? .08 : -W2,end=side?D:W2;
-   if(!insert&&pattern&&(wall||ctx.elev)){
-    surround(.08,start,end,base,H,wall||tile,side);continue
-   }
-   surround(backing,side?backing:start,end,base,H,insert?por:grout,side);
-   if(insert)continue;
-   const [tw,th]=showerSizes[M.interior?.tileSize]||showerSizes.medium;
-   const cols=Math.max(1,Math.round((end-start)*12/tw)),rows=Math.max(1,Math.round((H-base)*12/th));
-   const dx=(end-start)/cols,dz=(H-base)/rows;
-   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-    const x=start+dx*i,z=base+dz*j;
-    surround(.08,x+.006,x+dx-.006,z+.006,z+dz-.006,tile,side,backing)
-   }
-  }
-  if(insert)for(const z of [3,4.5]){
-   box(W2-.76,W2-.09,.09,.55,z,z+.09,por);
-   box(-W2+.09,-W2+.65,.09,.55,z,z+.09,por)
-  }
-  const tap=-W2+.16,mid=D/2;
-  box(tap-.09,tap+.04,mid-.15,mid+.15,3,3.3,chrome);
-  box(tap,tap+.17,mid-.04,mid+.04,3.1,3.19,metal);
-  if(insert||shower){
-   const z=Math.min(H-.15,6.55);
-   const reach=Math.min(.96,W2*.69),x=tap+reach;
-   pipe([[tap-.08,mid,z],[x-.18,mid,z],[x-.04,mid,z-.02],[x,mid,z-.13],[x,mid,z-.21]],.029);
-   turned([[0,z-.34],[.35,z-.34],[.35,z-.306],[.28,z-.29],[.16,z-.26],[.06,z-.2],[0,z-.2]],x,mid,chrome);
-   cyl(x,mid,.31,.31,z-.347,z-.34,dark)
-  }
-  if(shower){
-   const glass=fix3d.gl||(fix3d.gl=new THREE.MeshStandardMaterial({color:'#dbe7ea',transparent:true,opacity:.13,roughness:.1,depthWrite:false}));
-   const edge=Math.min(1.25,W2-.1),y=D-.1,topZ=Math.min(H,7);
-   if(W2-edge>.11)for(const sign of [-1,1]){
-    const x=sign*(W2-.08),j=sign*(edge+.015);
-    box(Math.min(x,j),Math.max(x,j),y-.015,y+.015,.34,topZ,glass)
-   }
-   box(-edge,edge,y-.015,y+.015,.37,topZ,glass);
-   for(const z of [1.1,topZ-.85])box(-edge-.08,-edge+.08,y-.055,y+.055,z,z+.23,metal);
-   const pull=edge-.2;
-   for(const z of [3,4])box(pull-.03,pull+.03,y-.04,y+.17,z,z+.06,metal);
-   cyl(pull,y+.17,.035,.035,3,4.06,metal)
-  }
- }
- else if(f.kind==='fireplace'){const st=f.fp||'mantel',el=ctx.elev,H=M.wallH,trim=mc('#f2f1ec'),blk=mc('#1d1e20'),hearthM=mc(st==='modern'?'#4a4b4d':'#5d5a55'),fbW=Math.min(W2*2-1.2,st==='modern'?Math.max(3,W2*2-1.5):3.2),fbH=st==='modern'?1.3:2.6,fz=st==='modern'?1.5:.33,brk=el?mc('#fff'):finishTex({kind:'brick',color:'#8f5546'},false),stn=el?mc('#fff'):finishTex({kind:'stone',color:'#bdb5a6'},false),wood=mc('#6e4c34');
-  /* the hearth in front, the firebox set back, then the surround of each style */
-  const tbox=(s0,s1,d0,d1,z0,z1,mat)=>{if(mat!==brk&&mat!==stn)return box(s0,s1,d0,d1,z0,z1,mat);const c=P((s0+s1)/2,(d0+d1)/2);add(boxUV(s1-s0,z1-z0,d1-d0),mat,c.x,(z0+z1)/2,c.y,ry,true,'trim')};
-  box(-W2-.25,W2+.25,D,D+1.5,0,.06,hearthM);box(-fbW/2,fbW/2,0,.1,fz,fz+fbH,blk);
-  if(st==='mantel'){box(-W2,W2,0,.12,0,4.6,trim);box(-fbW/2-.5,fbW/2+.5,.12,.16,fz,fz+fbH+.5,mc('#e7e2d8'));box(-W2,-W2+.6,.12,.45,0,4.3,trim);box(W2-.6,W2,.12,.45,0,4.3,trim);box(-W2+.6,W2-.6,.12,.35,3.6,4.3,trim);box(-W2-.2,W2+.2,0,.75,4.3,4.5,trim);box(-W2-.25,W2+.25,0,.8,4.5,4.6,trim)}
-  else if(st==='brick'){tbox(-W2,W2,0,D,0,5.2,brk);box(-fbW/2,fbW/2,D-.02,D+.01,fz,fz+fbH,blk);box(-W2-.2,W2+.2,0,D+.35,5.2,5.6,wood)}
-  else if(st==='stone'){tbox(-W2,W2,0,D,.0,H-.01,stn);tbox(-W2,W2,D,D+1.5,0,1.5,stn);box(-fbW/2,fbW/2,D-.02,D+.01,1.5,1.5+fbH,blk);box(-W2*.75,W2*.75,0,D+.45,5.4,5.85,wood)}
-  else{box(-W2,W2,0,D,0,H-.01,mc('#e9e6df'));box(-fbW/2,fbW/2,D-.02,D+.01,fz,fz+fbH,blk);box(-fbW/2-.03,fbW/2+.03,D,D+.02,fz-.03,fz+fbH+.03,mc('#2b2c2e'))}
-  if(st==='mantel')box(-fbW/2,fbW/2,.1,.2,fz,fz+fbH,blk)}}
 function rangeHood3d(c,G,ctx,boxW){
  const {H,add,mc}=ctx,kind=c.hood||'taper',bottom=hoodBase(c);
  if(kind==='none'||H<=bottom+.05)return;
@@ -11001,33 +10806,6 @@ function renderTypeEditor(t){const used=LVL().reduce((n,_,i)=>n+levelArr(i,'wall
  $('#tadd').onclick=()=>edit(()=>{t.layers.push({fn:'gypsum',mat:'Gypsum board',t:.5})});
  if($('#tdel'))$('#tdel').onclick=()=>{const b=snapshot();M.wallTypes=WTS().filter(x=>x.id!==t.id);if(curWallType===t.id)curWallType='wt-lap';typeEdit=null;commit(b)};
  $('#tdone').onclick=()=>{typeEdit=null;renderInsp();applyHL(true)}}
-function pairFields(){const rows=[...insp.querySelectorAll(':scope > .f')];let i=0;
- const short=r=>{const inp=r.querySelector('input[type=text]');return inp&&inp.id!=='ohead'&&r.children.length===2&&!r.querySelector('.seg,.sx,textarea,select')&&(r.querySelector('label').textContent.length<=18)};
- while(i<rows.length-1){const a=rows[i],b=rows[i+1];if(short(a)&&short(b)&&a.nextElementSibling===b){const w=document.createElement('div');w.className='f2';a.before(w);w.append(a,b);i+=2}else i++}}
-// the panel holds settings, not instructions: how-to phrases in the subtitle and explanatory notes are left out (warnings stay)
-function tidyInsp(){const how=/\b(drag|click|select|type|press|hold|edit|pick|use|move|delete|shift|double)\b/i;
- insp.querySelectorAll('.sub').forEach(el=>{const parts=el.innerHTML.split(' · ').filter(t=>!how.test(t.replace(/<[^>]+>/g,'')));if(parts.length)el.innerHTML=parts.join(' · ');else el.remove()});
- insp.querySelectorAll('p.note').forEach(el=>{const st=el.getAttribute('style')||'';if(!/color/.test(st))el.remove()})}
-// Orthographic roof thumbnails share a footprint, camera and fascia depth.
-function roofGlyph(shape){
- const point=(x,y,h=0)=>[4+36*x+20*y,21+8*x-11*y-h];
- const high=shape==='shed'?8:0,A=point(0,0,high),B=point(1,0),C=point(1,1),D=point(0,1,high);
- const F=point(.5,0,12),R=point(.5,1,12),L=point(.23,.5,11),H=point(.77,.5,11);
- const face=(pts,tone=0)=>`<polygon points="${pts.join(' ')}" fill="currentColor" fill-opacity="${tone}"/>`;
- const fascia=(p,q)=>face([p,q,[q[0],q[1]+3],[p[0],p[1]+3]],.1);
- if(shape==='none')return '<path d="M15 33 49 7"/><rect x="10" y="10" width="44" height="20" rx="1" stroke-dasharray="4 4"/>';
- if(shape==='house')return '<path d="M6 19 25 5 44 19M11 16V34H39V16M39 19H54V34H39M22 34V22H30V34"/>';
- const front=shape==='gable'?[A,F,B]:[A,B];
- let art=face([...front,point(1,0,-8),point(0,0,-8)],.02)+face([B,C,point(1,1,-8),point(1,0,-8)],.08)+fascia(B,C);
- if(shape==='gable')art+=face([F,R,C,B],.12)+fascia(A,F)+fascia(F,B);
- else if(shape==='hip')art+=face([A,L,H,B],.04)+face([B,H,C],.14)+fascia(A,B);
- else art+=face([A,B,C,D],.04)+fascia(A,B);
- return art
-}
-function propIcon(k){
- const paths={straight:'M8 4H56V18H8Z M19 18V36H45V18 M19 24H45 M19 30H45',wrap:'M8 4H56V18H8Z M21 18V24H43V18 M15 18V30H49V18 M9 18V36H55V18',return:'M18 4H46V18H18Z M13 4V24H51V4 M8 4V30H56V4 M3 4V36H61V4',pdeck:'M2 10 12 5 22 10 12 15Z M2 14 12 19 22 14',pstep:'M3 20h18V4h-6v5h-5v5H5v6',pbeam:'M3 6H21V11H3Z M5 11V20M19 11V20',pbracket:'M4 20V4H20V7H7V20Z M7 18Q8 9 18 7',pceil:'M3 18V6H21V18M3 9H21M12 9V13M9 15Q12 11 15 15Z',prail:'M3 19V5M21 19V5M3 8H21M3 16H21M9 8V16M15 8V16',roof:'M2 16 8 7H16L22 16Z M2 18H22 M8 7 12 16 16 7'};
- return `<svg aria-hidden="true" viewBox="0 0 ${k[0]==='p'||k==='roof'?'24 24':'64 40'}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${paths[k]?'<path d="'+paths[k]+'"/>':roofGlyph(k)}</svg>`
-}
 function interiorPaintFields(parent,kind){
  const project=M.interior?.paint||'#f1f2f3';
  const field=(label,value,inherited,change)=>{
@@ -11064,32 +10842,6 @@ function interiorPaintFields(parent,kind){
   })
  }
 }
-function propSection(label){
- const el=document.createElement('div');el.className='sec';el.textContent=label;return el
-}
-// Retain the original controls and change handlers, including validation and history.
-function shapeOptions(src){
- if(!src)return;
- const native=src.tagName==='SELECT',steps=src.id==='pst';
- const options=native?[...src.options]:[...src.querySelectorAll('[data-v]')];
- const grid=document.createElement('div'),row=src.closest('.f');
- grid.className='choices'+(options.length===4?' four':'');
- const title=steps?'Step layout':'Roof shape';
- grid.setAttribute('role','group');grid.setAttribute('aria-label',title);
- for(const opt of options){
-  const key=native?opt.value:opt.dataset.v,btn=document.createElement('button');
-  btn.type='button';btn.title=opt.textContent;btn.dataset.shape=key;
-  btn.setAttribute('aria-pressed',native?opt.selected:opt.getAttribute('aria-selected'));
-  btn.innerHTML=propIcon(key)+esc(({house:'House',none:'None',return:'Wrap'})[key]||opt.textContent);
-  btn.onclick=()=>{
-   if(btn.getAttribute('aria-pressed')==='true')return;
-   if(native){src.value=key;src.dispatchEvent(new Event('change',{bubbles:true}))}else opt.click()
-  };
-  grid.append(btn)
- }
- row.classList.add('visual-source');row.before(propSection(title),grid)
-}
-let propKey='',propPage='Design';
 function porchHeightControl(pr,shape){
  if(!shape)return;
  const p=porchMain(pr)||pr,auto=p.roofHeight==null;
@@ -11167,110 +10919,6 @@ function hipControls(r,pr,pitch){
 function hipStrengthLabel(r){
  const input=insp.querySelector('#hipCurve');if(!input)return;
  input.value=r.hipCurve;input.nextElementSibling.value=r.hipCurve+'%';
-}
-function organizeInspector(){
- const h=insp.querySelector('h4');
- if(!sel||!h||typeEdit){propKey='';return}
- const key=sel.kind+'|'+sel.id;
- if(key!==propKey){propKey=key;propPage='Design'}
- const k=sel.kind,find=s=>insp.querySelector(s),part=PORCH_PARTS[k];
- const pr=M.rooms.find(r=>r.porch&&r.id===(k==='roof'?RF(sel.id)?.porchOf:porchSection(sel)));
- const whole=k==='room'&&pr;
- if((whole&&!find('[data-porch-part]'))||(part&&!pr))return;
- const eye=find('.eye'),parent=find('#pwhole,#ppor,#roofPorch,#dsall,#dsdall,#dwall2');
- if(eye&&(pr||parent||['dgroup','wall','opening','room','roof'].includes(k))){
-  eye.textContent=LVL()[selectedDormerLevel(sel)??curLv]?.name||'';
-  if(parent){
-   const link=document.createElement('button');link.type='button';link.textContent=pr?.name||'Dormer';
-   link.onclick=()=>parent.click();eye.append(' › ',link)
-  }else if(!whole)eye.append(' › ',({dgroup:'Dormer',room:'Room',roof:'Roof',wall:'Wall',opening:'Opening'})[k]||'')
- }
- const materials=document.createElement('div'),details=document.createElement('div');
- const move=(selector,target)=>{for(const el of insp.querySelectorAll(selector)){const row=el.closest('.f2,.acts')||el.closest('.f')||el;target.append(row)}};
- if(whole||part){
-  const deck=find('[data-controls="pdeck"]'),cover=find('[data-controls="pceil"]'),support=find('[data-controls~="pbeam"]'),steps=find('[data-controls="pstep"]');
-  if(deck){
-   if(whole)move('#rname',details);
-   deck.prepend(propSection('Dimensions'))
-  }
-  if(cover){
-   shapeOptions(find('#proof'));
-   const roof=M.roofs.find(q=>q.porchOf===pr.id),pitch=find('#ppi')?.closest('.f');
-   if(pitch&&roof){
-    const pair=document.createElement('div');pair.className='f2';pitch.before(pair);pair.append(pitch);
-    pair.insertAdjacentHTML('beforeend','<div class="f"><label>Overhang</label>'+segHTML('porchOv',[0,.5,1,1.5,2].map(v=>[v,v?fmt(v):'None']),roof.ov)+'</div>');
-    bindSeg('porchOv',v=>{
-     const ids=new Set(porchGroup(pr).map(p=>p.id));
-     for(const q of M.roofs)if(ids.has(q.porchOf)){q.ov=+v;q.__sig=porchSig(q)}
-    })
-   }
-  }
-  if(support&&pr.roof==='none')support.remove();
-  else if(support){
-   support.prepend(propSection('Supports'));
-   if(whole)details.append(support)
-  }
-  if(whole){
-   const rail=find('[data-controls="prail"]');rail.prepend(propSection('Railing'));details.append(rail);
-   const links=find('[data-porch-part]').parentElement;
-   links.className='parts-list';links.removeAttribute('style');
-   const val={roof:M.roofs.find(q=>q.porchOf===pr.id)?.type,pstep:porchStep(pr)?.ends.some(e=>e.back)?'Wrap':({none:'None',wrap:'Flared'})[pr.st?.type]||'Straight',prail:rail.querySelector('#prail .sxb span')?.textContent,pbeam:pr.support==='brackets'?'Wall brackets':'Columns',pbracket:support.querySelector('#pbrstyle')?.selectedOptions[0]?.textContent,pdeck:exDeck(porchMain(pr)||pr).value.name,pceil:'Beadboard'};
-   if(porchWings(pr).length&&pr.roof==='hip')val.roof='hip';
-   for(const id of ['roof','pstep','pdeck','pbeam','pbracket','prail','pceil']){
-    const b=links.querySelector('[data-porch-part="'+id+'"]');if(!b)continue;
-    const value=val[id]||'';
-    b.innerHTML=propIcon(id)+esc(id==='pbeam'?'Supports':b.textContent)+'<span>'+esc(value.charAt(0).toUpperCase()+value.slice(1))+'</span>';links.append(b)
-   }
-   cover.after(propSection('Porch parts'),links);
-   details.append(steps);move('#del',details)
-  }
-  if(steps){
-   steps.querySelector('.eyeb')?.remove();shapeOptions(steps.querySelector('#pst'));
-   const dims=steps.querySelector('.f2');if(dims)dims.before(propSection('Dimensions'))
-  }
- }else if(k==='roof'||k==='dormer'){
-  shapeOptions(find('#rt,#dty'));
-  move('#rgt',materials);
-  if(k==='roof'){
-   const build=[...insp.children].find(el=>el.matches('.sec')&&el.textContent!=='Roof shape');
-   for(let el=build;el;){const next=el.nextElementSibling;details.append(el);el=next}
-  }else move('#dtl,#dtz,#dtp',details)
- }else if(k==='room'){
-  const start=[...insp.children].find(el=>el.matches('.eyeb')&&el.textContent==='Finishes');
-  for(let el=start;el;){const next=el.nextElementSibling;materials.append(el);if(el.querySelector('#room-trim'))break;el=next}
-  move('#rmeas',details)
- }else if((k==='opening'||k==='dwin')&&!find('#passageHead')){
-  move('#osa,#oux,#ouy,#ogx,#ogy,#dsa,#dux,#dgx,#dgy,#ohdr,#osil,.masonry-note,[id^=ouh],[id^=ougy]',details)
- }else if(k==='wall')move('#wthru,.wall-thru-note,#weave,#wgab',details);
- else if(k==='cabgrp'){
-  move('.island-mats',materials);move('.island-build,#cgun',details)
- }else if(k==='cab'){
-  if(find('#hoodFinish')){materials.append(propSection('Range hood'));move('#hoodFinish',materials)}
-  move('.cu-materials',materials);move('.cu-details',details)
- }
- else if(k==='stair')move('.eyeb,#stbal,#stnw,#strl,#strr',details);
- if(whole||k==='roof'||k==='pceil'){
-  const roof=k==='roof'?RF(sel.id):M.roofs.find(q=>q.porchOf===pr.id);
-  if(pr&&roof)porchHeightControl(pr,find('#proof,#rt'));
-  hipControls(roof,pr,find('#ppi,#rpi'))
- }
- if(k==='dormer')hipControls(DM(sel.id),null,find('#dpi'));
- if(k==='fix')move('.tile-gallery,#fxfinish',materials);
- interiorPaintFields(materials,k);
- exteriorPages(materials,k,pr,whole);
- if(!materials.children.length&&!details.children.length)return;
- const tabs=document.createElement('div'),design=document.createElement('div');
- tabs.className='prop-tabs';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Properties');
- const sub=h.nextElementSibling?.matches('.sub')?h.nextElementSibling:h;
- while(sub.nextElementSibling)design.append(sub.nextElementSibling);
- insp.append(tabs);
- const pages=[['Design',design],['Materials',materials],['Details',details]].filter(([,el])=>el.children.length);
- const show=name=>{propPage=name;sxClose();pages.forEach(([label,page],idx)=>{page.hidden=label!==name;tabs.children[idx].setAttribute('aria-pressed',label===name)})};
- for(const [name,page] of pages){
-  page.className='prop-page';const btn=document.createElement('button');btn.type='button';btn.textContent=name;
-  btn.onclick=()=>{show(name);insp.scrollTop=0;if(R3&&!hidden3d())applyHL(true)};tabs.append(btn);insp.append(page)
- }
- show(pages.some(([name])=>name===propPage)?propPage:'Design')
 }
 // Shared alignment references in model coordinates. An axis is the coordinate
 // to match. A and B describe the visible segment used for picking and feedback.
@@ -11561,7 +11209,7 @@ function startAlignment(src,button){
 function alignmentAction(){
  if(alignMode)endAlignment();
  const eye=insp.querySelector('.eye');
- if(!eye||!sel||tool!=='select'||typeEdit||propPage==='Materials'||SHV.id)return;
+ if(!eye||!sel||tool!=='select'||typeEdit||showingMaterials()||SHV.id)return;
  const src=alignmentSource(sel);
  if(!src)return;
  eye.insertAdjacentHTML('beforeend','<button id="alignTool" aria-pressed="false" title="Align to a face, edge or center"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 1v14M5 3h9v3H5zM5 10h6v3H5z"/></svg>Align</button>');
@@ -11656,7 +11304,15 @@ function guidePorch(D,r,at,e){
  if(pair)return start+pair.delta
 }
 
-function renderInsp(){renderInsp0();tidyInsp();pairFields();const h=insp.querySelector('h4');if(h&&!insp.querySelector('.eye')){const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),k=!sel?((tool!=='select'&&tool!=='pan'&&document.querySelector(`#ribbon .tool[data-tool="${tool==='fireplace'?'fireplace':tool}"]`)?.closest('.pane')?.querySelector('.dtitle')?.textContent)||'Project'):sel.kind==='cab'?'Cabinets':sel.kind==='cabgrp'?'Cabinets':sel.kind==='fix'?'Bath':sel.kind==='dwin'?'Window':sel.kind==='fdn'||sel.kind==='foundationPart'||sel.kind==='girder'?'Foundation':sel.kind==='lot'||sel.kind==='drive'?'Site':sel.kind==='gvent'?'Opening':sel.kind==='ppost'||PORCH_PARTS[sel.kind]?'Porch':sel.kind==='furn'?'Furniture':sel.kind==='vp'?'View on sheet':sel.kind==='sheet'?'Sheet':sel.kind==='note'?'Text':sel.kind==='dim'?'Dimension':sel.kind==='stair'?'Stairs':sel.kind==='sep'?'Rooms':sel.kind==='wall'&&fdnView?'Level 1 · Wall above':sel.kind==='gable'?'Gable wall':sel.kind==='post'?'Column':sel.kind==='chim'?'Chimney':sel.kind==='room'&&(M.rooms.find(x=>x.id===sel.id)||{}).porch?'Porch':o?(o.type==='opening'?'Open passage':o.type[0].toUpperCase()+o.type.slice(1)):sel.kind[0].toUpperCase()+sel.kind.slice(1);h.insertAdjacentHTML('beforebegin',`<div class="eye">${k}</div>`)}organizeInspector();exteriorInspector();buildingAction();levelControls();alignmentAction();if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())}
+function renderInsp(){
+ renderInsp0();
+ layoutInspector({sel,tool,fdnView,typeEdit,curLv});
+ exteriorInspector();
+ buildingAction();
+ levelControls();
+ alignmentAction();
+ if(insp.querySelector('.drawing-view'))bindViewSection(mkKey())
+}
 function setGirderPosition(fd,i,v){
  if(!fd.girders.some(g=>g.gi===i&&fdnGirderInside(fd,v,g)))return false;
  setFoundationEdit(fd.girderKey(i),{offset:v-fd.autoPositions[i]});
@@ -12387,7 +12043,7 @@ function levelControls(){
    T3.clearPreview?.();renderInsp();schedule3d()
   });return
  }
- if(!sel||!['cab','cabgrp','fix','furn','opening'].includes(sel.kind)||propPage==='Materials')return;
+ if(!sel||!['cab','cabgrp','fix','furn','opening'].includes(sel.kind)||showingMaterials())return;
  const group=sel.kind==='cabgrp',key=group?'cabs':levelKeys[sel.kind];
  const objects=group?M.cabs.filter(c=>c.grp===sel.id):[itemObject(sel)],o=objects[0];
  if(!o||sel.kind==='cab'&&o.grp)return;
@@ -12415,7 +12071,7 @@ function levelControls(){
  })
 }
 function buildingAction(){
- if(!sel||typeEdit||propPage==='Materials'||!['wall','roof','opening','gable'].includes(sel.kind))return;
+ if(!sel||typeEdit||showingMaterials()||!['wall','roof','opening','gable'].includes(sel.kind))return;
  if(sel.kind==='opening'&&!garageDoor(itemObject(sel)||{})||sel.kind==='roof'&&RF(sel.id)?.porchOf)return;
  const title=insp.querySelector('h4');if(!title)return;
  const row=document.createElement('div');row.className='acts';
@@ -15517,99 +15173,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const mk=(A,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.computeVertexNormals();add(g,mt,0,0,0,0,true,false)};
   mk(PT,m.extTrim);mk(PR,coveringMaterial(m,exRoof(r).value));TAG=null}
  // exposed rafter tails under the eaves
- const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.F||B.E,P=[],I=1/12;
-  const bw=1.5*I,D=(r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)*I,sp=(r.tsp||(DORS().includes(r)?16:24))*I,/* a dormer's short eaves get tails at 16" so they read as framed */mat=m===MAT.color?m.extTrim:MAT['tail'+(elev?1:0)]||(MAT['tail'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85}));
-  const tailCut=(m,zt0,Dv,top)=>{const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
-    :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
-    :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()};// a concave quarter round
-  // a profile in (out, height) pushed across a width
-  const prism=(prof,Wp,w0,w1)=>{const tri=THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-   for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];P.push(...Wp(w0,...m2),...Wp(w1,...m2),...Wp(w1,...n2),...Wp(w0,...m2),...Wp(w1,...n2),...Wp(w0,...n2))}
-   for(const c of tri)for(const w of[w0,w1])P.push(...Wp(w,...prof[c[0]]),...Wp(w,...prof[c[1]]),...Wp(w,...prof[c[2]]))};
-  // barge rafters up each rake, the same size as the tails, with the same cut where they meet the eave.
-  // a swept or bell-cast rake comes in as many short pieces: they are joined into one chain so the barge is one continuous member, mitred through the curve
-  const chains=[];{const lo=e=>e.p[2]<e.q[2]?[e.p,e.q]:[e.q,e.p],near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.15&&Math.abs(a[2]-b[2])<.15,/* the curve's pieces can leave small gaps between them: bridge them */left=trim.map(e=>({e,L:lo(e)[0],H:lo(e)[1]}));
-   left.sort((a,b)=>a.L[2]-b.L[2]);const used=new Set();
-   for(const a of left){if(used.has(a))continue;used.add(a);const ch={k:a.e.k,o:a.e.o,pts:[a.L,a.H]};let grow=true;
-    while(grow){grow=false;for(const b of left){if(used.has(b)||b.e.k!==a.e.k)continue;const end=ch.pts[ch.pts.length-1],st=ch.pts[0];
-     if(near(b.L,end)){ch.pts.push(b.H);used.add(b);grow=true}else if(near(b.H,st)){ch.pts.unshift(b.L);used.add(b);grow=true}}}
-    /* keep the chain climbing steadily: drop any point that doubles back, which tiny slivers of the curve can leave behind */
-    {const P0=ch.pts[0],cl=[P0];for(const p of ch.pts.slice(1)){const q=cl[cl.length-1],dq=Math.hypot(q[0]-P0[0],q[1]-P0[1]),dp=Math.hypot(p[0]-P0[0],p[1]-P0[1]);if(dp>dq+.03&&p[2]>q[2]-1e-4)cl.push(p)}if(cl.length<2)cl.push(ch.pts[ch.pts.length-1]);ch.pts=cl}
-    chains.push(ch)}}
-  for(const ch of chains){const P0=ch.pts[0],PN=ch.pts[ch.pts.length-1],hx=P0[0]-PN[0],hy=P0[1]-PN[1],hl=Math.hypot(hx,hy),rov=Math.abs(B.E[ch.k]-F[ch.k]);if(hl<.05||rov<.05)continue;
-   const d={x:hx/hl,y:hy/hl},ni={x:-ch.o.x,y:-ch.o.y},W=(w,o,h)=>[P0[0]+d.x*o+ni.x*w,h,P0[1]+d.y*o+ni.y*w];
-   // the chain in its own plane: o runs back up the rake (negative), h is the height of the top of the rafter
-   const T=ch.pts.map(p=>[-Math.hypot(p[0]-P0[0],p[1]-P0[1]),p[2]-TDECK]),n=T.length,zt0=T[0][1],oin=T[n-1][0];
-   const segN=i=>{const a=T[i],b=T[i+1],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;let nx=-dz/l,nz=dx/l;if(nz<0){nx=-nx;nz=-nz}return[nx,nz]};
-   const Bt=T.map((t,i)=>{const n0=segN(Math.max(0,i-1)),n1=segN(Math.min(n-2,i)),ax=n0[0]+n1[0],az=n0[1]+n1[1],al=Math.hypot(ax,az)||1,ux=ax/al,uz=az/al,k=D/Math.max(.35,ux*n1[0]+uz*n1[1]);return[t[0]-ux*k,t[1]-uz*k]});
-   /* both ends are plumb cuts, as on any rafter: at the ridge the two barges meet on a vertical line */
-   {const mN=(T[n-1][1]-T[n-2][1])/((T[n-2][0]-T[n-1][0])||1e-6),m00=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6);Bt[n-1]=[T[n-1][0],T[n-1][1]-D*Math.sqrt(1+mN*mN)];Bt[0]=[T[0][0],T[0][1]-D*Math.sqrt(1+m00*m00)]}
-   const m0=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6),Dv0=D*Math.sqrt(1+m0*m0),atEave=runs.some(q=>Math.abs(q.z-P0[2])<.05&&Math.abs((q.ax?P0[0]:P0[1])-q.v)<.05);
-   const topRev=T.slice().reverse(),botFwd=Bt.slice(1);
-   /* at the eave the barge ends in the same cut as the tails; the cut is shaped on the slope where the rake meets the eave, then the bottom edge carries on up the curve */
-   let prof;if(atEave){const cut=tailCut(m0,zt0,Dv0,o=>zt0-m0*o).map(c=>c.slice()),oc=Math.min(...cut.map(c=>c[0]));
-    /* the cut's last point sits on the real bottom edge of the curved rafter, so the cut runs straight into the curve with no kink */
-    const botAt=o=>{for(let i=0;i<n-1;i++){const a2=Bt[i],b2=Bt[i+1];if(o<=a2[0]+1e-9&&o>=b2[0]-1e-9){const t=(a2[0]-o)/((a2[0]-b2[0])||1);return a2[1]+(b2[1]-a2[1])*t}}return null};
-    const last=cut[cut.length-1],bh=botAt(last[0]);if(bh!=null){const dz=bh-last[1];/* ease the correction in along the cut */cut.forEach((c,i)=>{c[1]+=dz*((i+1)/cut.length)})}
-    const rest=Bt.filter(b=>b[0]<oc-.02);prof=[...topRev,[0,zt0],...cut,...(rest.length?rest:[Bt[n-1]])]}else prof=[...topRev,Bt[0],...botFwd];
-   prism(prof,W,0,bw);
-   const topAt=u=>{for(let i=0;i<n-1;i++){const a=T[i],b=T[i+1];if(-u<=a[0]+1e-9&&-u>=b[0]-1e-9){const t=(a[0]-(-u))/((a[0]-b[0])||1);return a[1]+(b[1]-a[1])*t}}return T[n-1][1]};
-   // a frieze board at the wall line, the same paint as the rafters, closing the roof above where the outlookers die in: only over the wall, not out in the eave overhang
-   /* where the rake dies into a lower roof instead of reaching an eave, the frieze carries on down under that roof, so it is never left cut off in the air */
-   {const eq=runs.find(q=>Math.abs(q.z-P0[2])<.05),o0=eq?-eq.ov:0,ext=eq||B.extension||M.roofs.some(w=>w.connection&&w.join===r.id&&roofFaces(w).B.extension)?0:(()=>{/* only when another roof really runs under that end */const q=W(rov,1.2,0),ru=roofUnder(q[0],q[2],-50,M.roofs.filter(x=>x!==r));return ru!=null&&ru<P0[2]+.2&&ru>P0[2]-4?2.5:0})(),mL=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6);if(o0>oin+.1){const tp=T.filter(t=>t[0]<o0);const pts=[...(ext?[[ext,T[0][1]-mL*ext]]:[]),[o0,topAt(-o0)],...tp];const fr=[...pts,...pts.slice().reverse().map(([o,h])=>[o,h-(TH-TDECK)])];prism(fr,W,rov-.06,rov)}}
-   // outlookers: on edge from inside the gable wall out to the barge, at the tail spacing, starting one bay up from the eave
-   /* they sit tight under the roof deck, so in a flat elevation they read as stray ticks through the roof: 3D only */
-   if(rov>.3&&!elev)for(let u=sp;u<hl-.3;u+=sp){const zt=topAt(u),Do=Math.min(D,Dv0*.85);prism([[-u-bw/2,zt],[-u+bw/2,zt],[-u+bw/2,zt-Do],[-u-bw/2,zt-Do]],W,bw,rov+(B.dormer?0:.3))}}
-  /* a tail runs back into the wall it sits on and stops inside it: never past the wall's inner face into the room (where the overhang is measured to a roof edge the wall does not follow) */
-  const WALLS_ALL=LVL().flatMap((L,li)=>levelArr(li,'walls').map(w=>({w,z0:lvZ(li),z1:lvZ(li)+(li===curLv?M.wallH:L.h)})));
-  /* where an eave runs inside the house (buried under the roof it joins), its tails would hang in the rooms: leave them out there */
-  const ROOMS_ALL=LVL().flatMap((L,li)=>levelArr(li,'rooms').filter(r=>!r.porch).map(r=>({r,z0:lvZ(li)})));
-  const tailBuried=(q,s2)=>{
-   // A swept valley carries the eave beyond the bearing footprint over
-   // a lower roof. Its actual surface (tailUnder) decides clearance.
-   const a=q.ax?'y':'x',k=s2<F[a+'0']?a+'0':s2>F[a+'1']?a+'1':null;
-   if(k&&B.extension?.swept&&B.Ts.some(t=>t.side===k&&t.valley))return false;
-   const px=q.ax?q.v:s2,py=q.ax?s2:q.v;return ROOMS_ALL.some(({r,z0})=>q.z>=z0&&px>r.x+.1&&px<r.x+r.w-.1&&py>r.y+.1&&py<r.y+r.h-.1)};
-  // An overlapping footprint alone can be a porch a whole story below this eave.
-  // Check the actual roof surface against the bottom of the tail at its tip.
-  const UNDER=M.roofs.filter(o=>o!==r&&o.id!==r.id);
-  const tailUnder=(q,s2,bottom)=>{
-   const x=q.ax?q.v:s2,y=q.ax?s2:q.v;
-   return UNDER.some(o=>{
-    if(!B.passageCuts?.includes(o.id)&&(x<=o.x0+.05||x>=o.x1-.05||y<=o.y0+.05||y>=o.y1-.05))return false;
-    const hit=roofFaceAt(x,y,o.id);
-    return hit&&hit.h>=bottom-.01
-   })
-  };
-  const tailStop=(q,s2)=>{const px=q.ax?q.v:s2,py=q.ax?s2:q.v,dx=-q.o.x,dy=-q.o.y;let best=1e9;for(const{w,z0,z1}of WALLS_ALL){if(q.z<z0||q.z>z1+4)continue;const ex=w.b.x-w.a.x,ey=w.b.y-w.a.y,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;const qx=w.a.x-px,qy=w.a.y-py,t=(qx*ey-qy*ex)/den,u=(qx*dy-qy*dx)/den;if(u<-.02||u>1.02||t<-w.t)continue;const ang=Math.abs(den)/Math.hypot(ex,ey);best=Math.min(best,t+w.t/2/Math.max(.2,ang)-.04)}return best};
-  for(const q of runs){const m=q.m,Dv=D*Math.sqrt(1+m*m),zt0=q.z-TDECK,top=o=>zt0-m*o,oin=-q.ov-.35;
-   // the end cut, from the top of the tip down to the bottom edge, in (out, height)
-   const cut=tailCut(m,zt0,Dv,top);
-   const prof0=[[oin,top(oin)],[0,zt0],...cut,[oin,top(oin)-Dv]];
-   const tri0=THREE.ShapeUtils.triangulateShape(prof0.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-   // The returning eave of a wrap spans the corner beyond its own floor.
-   // Carry the frieze and tail spacing to the outer beam, excluding the overhang.
-   const start=q.ax?F.y0:F.x0,end=q.ax?F.y1:F.x1;
-   const lo=q.ca??(r.wrapL?Math.min(start,q.a+r.ov):start);
-   const hi=q.cb??(r.wrapL?Math.max(end,q.b-r.ov):end);
-   const ow=-q.ov,Wq=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o];
-   let iv=[[lo,hi]];
-   for(const[g0,g1]of q.gaps||[])iv=subtract(iv,g0,g1);
-   for(const[a,b]of iv)if(b-a>.05)prism([[ow,top(ow)],[ow+.06,top(ow+.06)],[ow+.06,top(ow+.06)-(TH-TDECK)],[ow,top(ow)-(TH-TDECK)]],Wq,a,b);
-   const pos=[];
-   // where this eave carries on from the roof it joins, that roof's last tail sits at the joint, so this one doesn't add a second beside it
-   const t0=q.ca!=null?null:tailShared(r,q,lo,-1,sp),t1=q.cb!=null?null:tailShared(r,q,hi,1,sp),A=t0!=null?t0:lo+bw/2,Z=t1!=null?t1:hi-bw/2,n2=Math.max(1,Math.round((Z-A)/sp));
-   for(let i=0;i<=n2;i++){if((i===0&&t0!=null)||(i===n2&&t1!=null))continue;pos.push(A+(Z-A)*i/n2)}
-   const hipA=!rakes.some(e=>e.k===(q.ax?'y0':'x0')),hipB=!rakes.some(e=>e.k===(q.ax?'y1':'x1'));
-   for(const s2 of pos){const Wp=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o],sa=s2-bw/2,sb=s2+bw/2;
-    // near a hip the eave face is shallow, so the tail stops short of the hip instead of poking through the next face
-    if(tailBuried(q,s2)||tailUnder(q,s2,zt0-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;const dEnd=Math.min(hipA?sa-q.a:1e9,hipB?q.b-sb:1e9),oi2=-Math.max(.05,Math.min(q.ov+.35,dEnd-.04,tailStop(q,s2)));if(oi2>-.2)continue;
-    const prof=oi2===oin?prof0:[[oi2,top(oi2)],[0,zt0],...cut,[oi2,top(oi2)-Dv]],tri=oi2===oin?tri0:THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-    for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];P.push(...Wp(sa,...m2),...Wp(sb,...m2),...Wp(sb,...n2),...Wp(sa,...m2),...Wp(sb,...n2),...Wp(sa,...n2))}
-    for(const c of tri)for(const sx of[sa,sb])P.push(...Wp(sx,...prof[c[0]]),...Wp(sx,...prof[c[1]]),...Wp(sx,...prof[c[2]]))}}
-  // the underside of the deck between the tails reads as painted boards, not roofing
-  if(!elev)for(const f of tailSplit(r,B,faces,runs,rakes).out)for(let i=1;i+1<f.length;i++)for(const p2 of[f[0],f[i],f[i+1]])P.push(p2[0],p2[2]-TDECK-.004,p2[1]);
-  return P};
+ const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK});
  const tailMat=()=>m===MAT.color?m.extTrim:MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
  const rakeTrim=joinedRakeTrim(cutaway&&!elev?[]:M.roofs);
  const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
@@ -16066,11 +15630,11 @@ function frameOrtho(){if(!R3)return;const b=buildingBounds(),o=R3.ortho;if(!b)re
 // selection highlight swaps materials on the built meshes, so clicking something never rebuilds the model
 // the roofs a selected roof is tied to, either way: shown in a paler blue instead of spelled out in the panel
 function roofLinks(id){const r=RF(id),out=new Set();if(!r)return out;const ids=q=>[q.join,...(q.joins2||[]).map(j=>j.id)].filter(Boolean);for(const x of ids(r))out.add(x);for(const q of M.roofs)if(q!==r&&ids(q).includes(id))out.add(q.id);out.delete(id);return out}
-let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){if(EVcap||!hidden3d())render3();return}hlBuiltFor=key;const LINKS=!exDialog&&propPage!=='Materials'&&sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
+let hlBuiltFor=null;function applyHL(force){if(!R3||!R3.m)return;const m=R3.m,key=sel?sel.kind+'|'+sel.id+'|'+(sel.part||''):'';if(!force&&key===hlBuiltFor){if(EVcap||!hidden3d())render3();return}hlBuiltFor=key;const LINKS=!exDialog&&!showingMaterials()&&sel&&sel.kind==='roof'?roofLinks(sel.id):new Set();
  const {sections,inPorch}=porchHighlight(sel);
  const porch=sections.size>0;
  // Keep the original part visible in blue without its merged surface competing for depth.
- const previewFinish=!!exDialog||propPage==='Materials'&&!!insp.querySelector('.prop-tabs')||!!typeEdit;
+ const previewFinish=!!exDialog||showingMaterials()&&!!insp.querySelector('.prop-tabs')||!!typeEdit;
  const selected=t=>t&&sel&&!previewFinish&&(
   groupHas(t)||
   (sel.kind===t.kind&&sel.id===t.id&&(t.kind!=='foundationPart'||sel.part===t.part))||
@@ -18817,7 +18381,7 @@ function runAct(a,source){
  if(a==='finishes'){
   const rooms=(whole3D()?LVL().flatMap((_,i)=>levelArr(i,'rooms').map(r=>({r,i}))):M.rooms.map(r=>({r,i:curLv}))).filter(({r})=>!r.porch);
   if(!rooms.length){toast('Make a room first, then set its finishes');return}
-  const choose=r=>{setTool('select');sel={kind:'room',id:r.id};propPage='Design';changedSel()};
+  const choose=r=>{setTool('select');sel={kind:'room',id:r.id};resetInspectorPage();changedSel()};
   const current=rooms.find(({r})=>['room','roomFloor'].includes(sel?.kind)&&sel.id===r.id);
   if(current||rooms.length===1){choose((current||rooms[0]).r);return}
   const rect=(source?.offsetWidth?source:$('#ribbon')).getBoundingClientRect();
@@ -19982,6 +19546,17 @@ const {
  merge3d
 }=createSceneBatching({
  kitchenPart,mergeByPart,porchSection
+});
+const {
+ fix3d
+}=createFixtureGeometry({
+ model:()=>M,MAT,boxUV,cabinetFrontBuilder,cabinetMaterial,dir,finishTex,fixFrame,polished,showerFinish,showerSettings,showerSizes,tileMaterial,tileLooks,W
+});
+const {
+ layoutInspector,propSection,showingMaterials,resetInspectorPage
+}=createInspectorLayout({
+ model:()=>M,refreshHighlight:()=>{if(R3&&!hidden3d())applyHL(true)},
+ insp,esc,fmt,LVL,RF,DM,PORCH_PARTS,porchSection,selectedDormerLevel,segHTML,bindSeg,porchGroup,porchSig,porchStep,porchWings,exDeck,porchMain,porchHeightControl,hipControls,interiorPaintFields,exteriorPages,sxClose
 });
 // ── Embedding API for a host app (ArchRender): load a project, read it back, and take over saving ──
 window.HouseStudio={version:1,

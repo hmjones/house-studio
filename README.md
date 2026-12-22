@@ -12,6 +12,9 @@ There is no build step. Open `index.html` in a browser or serve the project dire
 - `src/foundation.js` computes supports, footprint, porch returns and footing geometry.
 - `src/interior-materials.js` generates tile and oak textures. `src/tile-editor.js` handles their tile controls.
 - `src/scene-batching.js` combines meshes and lines while keeping the original geometry available for selection.
+- `src/roof-framing.js` builds rafter tails and rake framing. Wall and room bounds are shared only within a single scene build.
+- `src/fixture-geometry.js` builds bathroom fixtures and fireplaces using the current model and material settings.
+- `src/inspector-layout.js` arranges the properties panel and tracks the active tab. Field handlers stay with the editor.
 - `vendor/`: three.js and the PDF/SVG helpers it loads
 - `WORKLOG.md`: running notes on what changed and why
 - `tests/`: browser checks driven by Playwright

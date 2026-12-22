@@ -120,7 +120,13 @@ const {chromium}=require('playwright')
   assert.notEqual(await run("R3.m.frame.color.getHexString()"),'435345')
   await click('[aria-label="Close materials"]')
   await run("sel={kind:'roof',id:M.roofs.find(r=>!r.porchOf).id};changedSel()")
+  // A new selection resets the page. Refreshing the same roof keeps its finish controls open.
+  const activePage=()=>page.locator('#insp .prop-tabs button[aria-pressed="true"]').innerText()
+  assert.equal(await activePage(),'Design')
   await tab()
+  await run('renderInsp();applyHL(true)')
+  assert.equal(await activePage(),'Materials')
+  assert.equal(await page.locator('#insp .prop-page:visible').count(),1)
   await click('#insp [data-finish^="roofFinish:"]')
   await choose('Standing seam')
   // Copper on the main roof carries through to its linked dormer, leaving the entry gable alone.
