@@ -51,6 +51,9 @@ function skyVisibility(T,renderer,scene,sky){
   return new T.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)
  });
  const uniforms={refined:{value:!!sky},sunDrift:{value:new T.Vector2(1.55,1.25)},dayOn:{value:true},skyReady:{value:!!sky},shadeAtlas:{value:atlas.depthTexture},rays:{value:directions},skyMatrix:{value:transforms}};
+ uniforms.inside={value:false};
+ uniforms.roomCenter={value:new T.Vector3()};
+ uniforms.roomWindows={value:[new T.Vector4(),new T.Vector4(),new T.Vector4()]};
  function bake(center,size){
   const camera=new T.OrthographicCamera(-size/2,size/2,size/2,-size/2,.1,2*size);
   const prev=renderer.getRenderTarget(),old=scene.overrideMaterial,shadows=renderer.shadowMap.enabled;
@@ -72,6 +75,24 @@ function skyVisibility(T,renderer,scene,sky){
  return {uniforms,bake}
 }
 const occlusion=`
+ uniform bool inside;
+ uniform vec3 roomCenter;
+ uniform vec4 roomWindows[3];
+ // Broad sources approximate diffuse light from the window openings.
+ // A soft ceiling bounce keeps faces turned away from the windows legible.
+ vec3 roomLight(vec3 pos,vec3 n){
+  vec3 delta=roomCenter-pos;
+  float bounce=clamp(dot(n,delta)/sqrt(dot(delta,delta)+9.),0.,1.);
+  vec3 light=vec3(.96,.94,.91)*(.88+.62*bounce);
+  for(int i=0;i<3;i++){
+   vec4 win=roomWindows[i];
+   vec3 d=win.xyz-pos;
+   float d2=dot(d,d);
+   float incidence=max(0.,dot(n,d)*inversesqrt(d2+2.));
+   light+=vec3(.91,.96,1.)*win.w*(.27+1.65*incidence)/(1.+.034*d2);
+  }
+  return light;
+ }
  uniform bool dayOn,skyReady,refined;
  uniform sampler2D shadeAtlas;
  uniform mat4 skyMatrix[9];
@@ -223,7 +244,9 @@ function dapple(m,bake,ground=false){
       wallFill+=directionalLights[0].color*.048*returnLight*(1.-access);
      #endif
      vec3 floorFill=vec3(.47)*pow(1.-access,2.);
-     reflectedLight.indirectDiffuse*=vec3(access)+mix(wallFill,floorFill,up);
+     vec3 skyFill=vec3(access)+mix(wallFill,floorFill,up);
+     if(inside)skyFill=mix(skyFill,roomLight(gardenPos,wn),1.-smoothstep(22.,45.,distance(cameraPosition,gardenPos)));
+     reflectedLight.indirectDiffuse*=skyFill;
     }`).replace('#include <opaque_fragment>',`
     if(dayOn){vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);${relief}
      ${ground?'outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),.68);':''}
@@ -345,11 +368,12 @@ function glazing(R3,surface,noise,uniforms){
  R3.m.glass.transparent=true;
  surface(R3.m.glass,'garden-glass',noise+`
   uniform sampler2D grove,skyLight;
+  uniform bool inside;
   uniform vec3 gardenCenter,gradePoint;
  `,'',`
   vec3 eye=normalize(hsP-cameraPosition),pane=normalize(hsN);
   float incidence=clamp(abs(dot(eye,pane)),0.,1.);
-  vec3 ray=reflect(eye,pane);
+  vec3 ray=inside?eye:reflect(eye,pane);
   vec2 pos=hsP.xz-gardenCenter.xz;
   float h=hsP.y-gradePoint.y;
   vec3 parkRay=normalize(ray+vec3(pos.x,h+2.,pos.y)/62.);
@@ -378,7 +402,8 @@ function glazing(R3,surface,noise,uniforms){
   env+=vec3(.045,.056,.070)*smoothstep(-.08,.28,parkRay.y);
   diffuseColor.a=1.-.16*incidence*incidence;
   outgoingLight=room*(1.-fresnel)+env*fresnel;
- `,{...uniforms,gardenCenter:{value:R3.sun.target.position},gradePoint:{value:R3.ground.position}});
+  if(inside){outgoingLight=env*2.8+vec3(.12,.145,.17);diffuseColor.a=.92;}
+ `,{inside:{value:false},...uniforms,gardenCenter:{value:R3.sun.target.position},gradePoint:{value:R3.ground.position}});
  R3.m.glass.needsUpdate=true
 }
 // Only the glass samples the panorama in the editor. Keep its own ground and sky.
@@ -406,7 +431,7 @@ export async function editorDaylight(R3,surface,noise,editor){
   prepare(bounds,top,build){
    if(!bounds)return;
    if(glass!==R3.m.glass){
-    glazing(R3,surface,noise,{grove:{value:map},skyLight:{value:field}});
+    glazing(R3,surface,noise,{grove:{value:map},skyLight:{value:field},inside:bake.uniforms.inside});
     glass=R3.m.glass
    }
    const {x0,x1,y0,y1}=bounds,base=R3.ground.position.y;
@@ -421,7 +446,18 @@ export async function editorDaylight(R3,surface,noise,editor){
     for(const m of [].concat(o.userData.base||o.material))if(m&&m!==glass)dapple(m,bake)
    })
   },
-  enable(on,moving){bake.uniforms.refined.value=!moving;bake.uniforms.dayOn.value=on;panel.visible(on)},
+  enable(on,moving,zone){
+   const u=bake.uniforms;
+   u.refined.value=!moving;u.dayOn.value=on;panel.visible(on);
+   u.inside.value=!!zone;
+   if(!zone)return;
+   u.roomCenter.value.set(zone.x,zone.top-1.5,zone.y);
+   u.roomWindows.value.forEach((v,i)=>{
+    const w=zone.windows[i];
+    if(w)v.set(w.x,w.z,w.y,Math.min(1.65,Math.sqrt(w.size/22)));
+    else v.set(0,0,0,0)
+   })
+  },
   refine(build){
    const needsDetail=!bake.uniforms.refined.value;
    bake.uniforms.refined.value=true;

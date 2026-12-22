@@ -13731,6 +13731,66 @@ function colorContacts(){
   for(const o of hidden)o.visible=true
  }
 }
+// Collect daylight sources once per build. The camera can cross room and
+// level boundaries without resampling openings or rebuilding any meshes.
+function interiorZones(li,H){
+ const base=lvZ(li),sources=[];
+ for(const o of M.openings){
+  if(o.type!=='window')continue;
+  const g=openingGeo(o);if(!g||!isExtW(g.w))continue;
+  sources.push({x:g.c.x,y:g.c.y,z:base+(o.sill||0)+o.h*.57,size:o.w*o.h})
+ }
+ for(const dm of DORS()){
+  const g=dormerGeo(dm);if(!g||dormerLevel(g)!==li)continue;
+  const depth=dormerReach(dm,g,M.walls,li),back=g.toW(0,depth,0);
+  sources.push({x:dm.x,y:dm.y,z:g.hP+g.curb+dm.h/2,size:dm.w*dm.h,
+   dormer:{x:back[0],y:back[1],contains:(x,y)=>{
+    const dx=x-dm.x,dy=y-dm.y,q=-(dx*g.d.x+dy*g.d.y);
+    return q>=0&&q<=depth&&Math.abs(dx*g.u.x+dy*g.u.y)<g.W/2
+   }}})
+ }
+ for(const r of M.rooms)if(!r.porch)for(const q of RRECTS(r)){
+  const x=q.x+q.w/2,y=q.y+q.h/2;
+  const dist=s=>Math.hypot(Math.max(0,Math.abs(s.x-x)-q.w/2),Math.max(0,Math.abs(s.y-y)-q.h/2));
+  const windows=sources.filter(s=>dist(s.dormer||s)<1).sort((a,b)=>b.size-a.size);
+  R3.zones.push({q,base,top:base+H,x,y,windows})
+ }
+}
+// A joined gable can carry its low eave past the return wall into the
+// room alongside it. Trim only the overhang strip, preserving the valley.
+function roomEaveFaces(r,faces){
+ if(!r.join||r.type!=='gable'||!LVL()[r.onLv||0])return faces;
+ const li=r.onLv||0;
+ const axis=r.ridge==='y'?0:1,k=axis?'y':'x';
+ const parts=levelArr(li,'rooms').filter(room=>!room.porch&&room.ceil!=='vault').flatMap(RRECTS);
+ for(const q of parts){
+  const lo=q[k],hi=lo+(axis?q.h:q.w);
+  const side=Math.abs(hi-r[k+'0'])<.55?-1:Math.abs(lo-r[k+'1'])<.55?1:0;
+  if(!side)continue;
+  const a=!axis&&side>0?Math.max(q.x,r.x1):q.x,b=!axis&&side<0?Math.min(q.x+q.w,r.x0):q.x+q.w;
+  const c=axis&&side>0?Math.max(q.y,r.y1):q.y,d=axis&&side<0?Math.min(q.y+q.h,r.y0):q.y+q.h;
+  if(b<=a||d<=c)continue;
+  const cuts=[[-1,0,a],[1,0,-b],[0,-1,c],[0,1,-d]];
+  faces=faces.flatMap(f=>{
+   if(f.every(p=>p[2]>lvZ(li)+lvH(li)+(r.th||.75))||
+      cuts.some(([x,y,z])=>f.every(p=>x*p[0]+y*p[1]+z>=-1e-7)))return [f];
+   let rest=f;const out=[];
+   for(const [x,y,z] of cuts){
+    const keep=clipPoly(rest,-x,-y,-z);
+    if(parea(keep)>1e-7){keep.side=f.side;keep.inner=f.inner;out.push(keep)}
+    rest=clipPoly(rest,x,y,z);
+    if(rest.length<3)break
+   }
+   return out
+  })
+ }
+ return faces
+}
+function indoorView(){
+ const {x,y,z}=R3.persp.position;
+ return R3.zones?.find(({q,base,top,windows})=>y>base-.1&&y<top&&
+  ((x>=q.x&&x<=q.x+q.w&&z>=q.y&&z<=q.y+q.h)||windows.some(w=>w.dormer?.contains(x,z))))
+}
 function liveColor(){
  return !INK&&LOOK==='color'&&view3.mode==='3d'&&!view3.cut&&!EVcap&&!hidden3d()
 }
@@ -13871,6 +13931,7 @@ function interiorCutaway(){
  return ['cab','bath','furn','ilight'].includes(tool)||['cab','cabgrp','fix','furn'].includes(sel?.kind)||interiorSelected()
 }
 function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
+ if(!elev)R3.zones=[];
  const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[],upperCorners=[],sweepSteps=[];
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
@@ -13921,7 +13982,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const md=8/36,n=Math.max(1,Math.round((b-a+2*extra)/md)),w=n*md;
   return {md,n,w,s0:(a+b-w)/2}
  };
- BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=interiorCutaway()&&!elev;// Lift off the floors above the placement plane.
+ BLOCKED=new Set();let winParts,doorParts,shutParts;const CUT0=interiorCutaway()&&!elev&&!R3.roomCamera;// Lift off the floors for overhead editing only.
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
@@ -14093,19 +14154,57 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   }
  }
  TAG=null;
- /* baseboards and crown round each room, floors in each room's finish, and ceilings that have a finish of their own */
+ if(!elev)interiorZones(LI,H0);
+ // Clip horizontal ceilings to the underside of the roof, preserving
+ // dormer openings and stairwells. Roof faces use world elevations.
+ const ceilingCuts=STAIRS().filter(s=>s.lv===LI).flatMap(stairRects);
+ const lowFaces=[];
+ if(!elev&&!CUT0&&M.rooms.some(r=>!r.porch&&r.ceil!=='vault')){
+  for(const roof of M.roofs){
+   if(roof.porchOf||(roof.onLv||0)>LI)continue;
+   for(const f of dormerHoleFaces(roof,roomEaveFaces(roof,roofFaces(roof).faces),false)){
+    if(f.inner)continue;
+    const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
+    const poly=clipPoly(f,pl.a,pl.b,pl.c-(roof.th||.75)-LVZ-H0);
+    if(poly.length<3||parea(poly)<1e-7||!poly.some(p=>p[2]>LVZ))continue;
+    lowFaces.push(poly.map(([x,y])=>[x,y]))
+   }
+  }
+ }
+ /* baseboards and crown round each room, floors and finished ceilings */
  if(!elev||true){const TR=TRIM();for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const baseZ=LI===0&&groundFloorType(r,FDN())==='slab'?roomFloor(r,LI).top:0,bst=r.base||TR.base,cst=r.crown||TR.crown,bh=TR.bh/12,ch=TR.ch/12;
    const blocks=[];for(const c of CABS())if(isU(c)?cuCat(c)!=='upper'&&inRm(r,cuBody(c).x,cuBody(c).y):c.room===r.id&&(c.layer==='base'||c.layer==='tall'||c.layer==='island'))for(const R of cabRects(c))blocks.push(R);
    for(const f of FIX())if(f.room===r.id||inRm(r,f.x,f.y)){const{P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})}
    for(const run of roomFaceRuns(r,true)){let segs=[[run.a,run.b]];const K=(a,b)=>[a===run.a?run.kA:0,b===run.b?run.kB:0];
-    for(const o of M.openings){if(!run.w||o.wallId!==run.w.id||o.type==='window'||(o.rec&&o.id!==run.door?.id))continue;const g=openingGeo(o);if(!g)continue;const c=run.s(g.c),half=baseOpeningHalf(o,run.w,TR);segs=subtract(segs,c-half,c+half)}
+    for(const o of M.openings){if(!run.w||o.wallId!==run.w.id||(o.type==='window'&&o.sill>=baseZ+bh)||(o.rec&&o.id!==run.door?.id))continue;const g=openingGeo(o);if(!g)continue;const c=run.s(g.c),half=baseOpeningHalf(o,run.w,TR);segs=subtract(segs,c-half,c+half)}
     /* cabinets, tubs and the fireplace standing against this face: the base stops at them */
     let bsegs=segs;for(const R of blocks){const cs=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>({x,y})),ds=cs.map(p=>(p.x-run.A.x)*run.n.x+(p.y-run.A.y)*run.n.y);if(Math.min(...ds)>.35||Math.max(...ds)<-.05)continue;const ts=cs.map(run.s);bsegs=subtract(bsegs,Math.min(...ts)-.02,Math.max(...ts)+.02)}
     if(bst!=='none')for(const[a,b]of bsegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,baseProf(bst,bh),...K(a,b)),m.frame,0,baseZ,0,0,false,'trim');
     if(cst!=='none'&&r.ceil!=='vault'){let csegs=segs.length?[[run.a,run.b]]:[];for(const R of blocks)if(R.fp&&(r.fpCeil||false)){const ts=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>run.s({x,y}));csegs=subtract(csegs,Math.min(...ts),Math.max(...ts))}for(const[a,b]of csegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,crownProf(cst,ch,H-.005),...K(a,b)),m.frame,0,0,0,0,false,'trim')}}
-   /* the ceiling, when it has a finish: a plane at the wall top, then beams, a coffered grid, or a tray's lowered border */
-   const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&cf!=='drywall'&&!elev){const rects=RRECTS(r);for(const q of rects){const tn=edgeHalf?0:0,x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H-.004,along=q.w>=q.h;
-     const pm=cf==='beadboard'||cf==='shiplap'?finishTex({kind:'lap',color:'#f3f2ee',exp:cf==='beadboard'?3:7},false):m.wall,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y1,x1,z,y0,x0,z,y0,x0,z,y1,x1,z,y1],3));const uv=(x,y)=>along?[y,x]:[x,y];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y1),...uv(x1,y0),...uv(x0,y0),...uv(x0,y1),...uv(x1,y1)],2));g.computeVertexNormals();add(g,pm,0,0,0,0,false,false);
+   const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&!elev&&!CUT0){for(const q of RRECTS(r)){
+     const x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H0-.004,along=q.w>=q.h;
+     const pm=cf==='beadboard'||cf==='shiplap'?finishTex({kind:'lap',color:'#f3f2ee',exp:cf==='beadboard'?3:7},false):m.wall;
+     const pos=[],uv=[];
+     for(const p of entryFloorPieces(q,ceilingCuts)){
+      let faces=[[[p.x,p.y,z],[p.x+p.w,p.y,z],[p.x+p.w,p.y+p.h,z],[p.x,p.y+p.h,z]]];
+      const cuts=lowFaces.filter(ring=>!ring.every(v=>v[0]<=x0)&&!ring.every(v=>v[0]>=x1)&&!ring.every(v=>v[1]<=y0)&&!ring.every(v=>v[1]>=y1));
+      if(cuts.length){
+       // Subtract the complete set before triangulation. At near-coincident
+       // valleys retry on a coarser grid if the boolean cannot close a ring.
+       const trim=digits=>{
+        const snap=path=>path.map(loop=>loop.map(pt=>pt.map(v=>+v.toFixed(digits))));
+        return cutRoofFaces(faces,cuts[0],(surface,first)=>polygonClipping.difference(snap(surface),snap(first),...cuts.slice(1).map(ring=>snap([ring]))))
+       };
+       try{faces=trim(6)}catch{try{faces=trim(4)}catch(err){console.warn('Ceiling cut failed',r.id,err);continue}}
+      }
+      for(const f of faces)for(let j=2;j<f.length;j++)for(const [x,y] of [f[0],f[j-1],f[j]]){
+       pos.push(x,z,y);uv.push(along?y:x,along?x:y)
+      }
+     }
+     if(!pos.length)continue;
+     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+     add(g,pm,0,0,0,0,false).userData.ceiling=true;
+     if(cf==='drywall')continue;
      const bm=cf==='beams'?(MAT['beamW']||(MAT.beamW=new THREE.MeshStandardMaterial({color:new THREE.Color(r.beamC||'#6e4c34').convertSRGBToLinear(),roughness:.8}))):m.frame;
      if(cf==='beams'){const span=along?q.h:q.w,L=along?q.w:q.h,n=Math.max(1,Math.round(L/4.5));for(let i=1;i<n;i++){const t=(along?x0:y0)+L*i/n;if(along)add(new THREE.BoxGeometry(.5,.62,span),bm,t,H-.31,(y0+y1)/2,0,true,'trim');else add(new THREE.BoxGeometry(span,.62,.5),bm,(x0+x1)/2,H-.31,t,0,true,'trim')}}
      if(cf==='coffered'){const nx=Math.max(2,Math.round(q.w/4.5)),ny=Math.max(2,Math.round(q.h/4.5));for(let i=0;i<=nx;i++){const t=x0+q.w*i/nx,w2=(i===0||i===nx)?.35:.45;add(new THREE.BoxGeometry(w2,.45,q.h),bm,Math.min(x1-w2/2,Math.max(x0+w2/2,t)),H-.225,(y0+y1)/2,0,true,'trim')}for(let j=0;j<=ny;j++){const t=y0+q.h*j/ny,w2=(j===0||j===ny)?.35:.45;add(new THREE.BoxGeometry(q.w,.45,w2),bm,(x0+x1)/2,H-.225,Math.min(y1-w2/2,Math.max(y0+w2/2,t)),0,true,'trim')}}
@@ -14380,6 +14479,11 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   for(let i=0;i<k;i++){const p=poly[i],q=poly[(i+1)%k],F=[p.x,z0,p.y,q.x,z0,q.y,q.x,z1,q.y,p.x,z0,p.y,q.x,z1,q.y,p.x,z1,p.y];
    if((onA(p)&&onA(q))||(onB(p)&&onB(q))){const RN=onA(p)?WF.runs:WF.runsB,a=us(p),b=us(q),lo=Math.min(a,b),hi=Math.max(a,b),P=t=>{const f=(t-a)/((b-a)||1);return{x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f}};let cuts=[lo,hi];for(const[r0,r1]of RN)for(const c of[r0,r1])if(c>lo&&c<hi)cuts.push(c);cuts=[...new Set(cuts)].sort((x,y)=>x-y);if(a>b)cuts.reverse();
     for(let i=0;i<cuts.length-1;i++){const c0=cuts[i],c1=cuts[i+1],mid=(c0+c1)/2,p2=P(c0),q2=P(c1),F2=[p2.x,z0,p2.y,q2.x,z0,q2.y,q2.x,z1,q2.y,p2.x,z0,p2.y,q2.x,z1,q2.y,p2.x,z1,p2.y];if(RN.some(([r0,r1])=>mid>r0&&mid<r1)){X.push(...F2);const l=finishU(c0),r=finishU(c1),bot=finishV(z0),top=finishV(z1);UV.push(l,bot,r,bot,r,top,l,bot,r,top,l,top)}else V.push(...F2)}}
+   else if(WF?.reverseD!=null&&Math.abs(us(p)-us(q))<.001&&(us(p)<-.001||us(p)>len(WF.w)+.001)&&
+    M.rooms.some(r=>!r.porch&&inRm(r,(p.x+q.x)/2,(p.y+q.y)/2))){
+    // The end of a porch pier can form part of an adjacent interior wall.
+    V.push(...F)
+   }
    else if(WF?.returns?.some(e=>Math.abs(us(p)-e.s)<.0001&&Math.abs(us(q)-e.s)<.0001)){
     const a=dOf(p),b=dOf(q),bot=finishV(z0),top=finishV(z1);
     X.push(...F);UV.push(a,bot,b,bot,b,top,a,bot,b,top,a,top)
@@ -15424,7 +15528,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const tailMat=()=>m===MAT.color?m.extTrim:MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
  const rakeTrim=joinedRakeTrim(cutaway&&!elev?[]:M.roofs);
  const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
- for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,F0,elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75,rakeTrim.get(r)));TAG=null}
+ for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,roomEaveFaces(r,F0),elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75,rakeTrim.get(r)));TAG=null}
  // gutters and downspouts
  {const FDg=fdnCalc(),zg=FDg?-FDg.F.ffh:0;
   for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.gutter||r.gutter==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};
@@ -15513,7 +15617,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  }
  // Keep the exact cut surfaces to temporarily close the old opening during a drag.
  const ALLF=[],ALLE=[],dormerCuts=new Map();
- for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roofWallClip(r,F01,B),faces=dormerHoleFaces(r,F00,elev,elev?null:(id,face)=>{
+ for(const r of (cutaway&&!elev?[]:M.roofs)){TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F01}=roofFaces(r),F00=roomEaveFaces(r,roofWallClip(r,F01,B)),faces=dormerHoleFaces(r,F00,elev,elev?null:(id,face)=>{
     if(!dormerCuts.has(id))dormerCuts.set(id,new Map());
     const cuts=dormerCuts.get(id);
     if(!cuts.has(r))cuts.set(r,[]);
@@ -15938,7 +16042,7 @@ function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandl
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- const color=liveColor();R3.daylight?.enable(color&&!solo,camOnly===true);colorFrame(color&&camOnly===true);
+ const color=liveColor();R3.daylight?.enable(color&&!solo,camOnly===true,color&&indoorView());colorFrame(color&&camOnly===true);
  try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color)R3.refine=setTimeout(settleColor,190)}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}

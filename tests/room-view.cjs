@@ -60,6 +60,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   await page.click('#pb [data-k="lv:1"]')
   assert.ok(await run('curLv===1&&!R3.roomCamera&&hidden3d()'))
  }
+ // Default drywall closes a new room without covering stairs or vaults.
+ const ceilings=await run(`(()=>{
+  setMode('plan');M=blankModel();curLv=0;M.wallH=9;ensureTypes();
+  const normal=addRoom(0,0,20,20,'Flat'),vault=addRoom(20,0,10,20,'Vault');
+  vault.ceil='vault';STAIRS().push({id:'st',lv:0,x:8,y:16,w:3,dir:'n',shape:'straight'});
+  LOOK='color';INK=false;R3STALE=true;setMode('3d');
+  const hits=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,1,z),new THREE.Vector3(0,1,0))
+   .intersectObjects(MESHES(R3.group),false).filter(h=>h.object.userData.ceiling);
+  const flat=hits(3,5)[0];R3.persp.position.set(3,5,5);
+  return [flat?.object.userData.tag.id===normal.id,Math.round(flat?.point.y),hits(8,14).length,hits(23,5).length,!!indoorView()]
+ })()`)
+ assert.deepEqual(ceilings,[true,9,0,0,true])
  assert.deepEqual(errors,[])
  console.log('Room view passed')
  }finally{await browser.close()}
