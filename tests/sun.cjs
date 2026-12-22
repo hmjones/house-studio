@@ -32,7 +32,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const render=window.check('R3.renderer')
   const original=render.render
   render.render=function(...args){
-   if(window.check('R3.sunMoving')){frames.push(performance.now());times.push(window.check('R3.sun.position.x'))}
+   if(window.check('R3.sunMoving')&&!render.getRenderTarget()&&args[0]===window.check('R3.scene')){
+    frames.push(performance.now());times.push(window.check('R3.sun.position.x'))
+   }
    return original.apply(this,args)
   }
   window.report=()=>{render.render=original;return [frames,times]}

@@ -83,13 +83,13 @@ const occlusion=`
  vec3 roomLight(vec3 pos,vec3 n){
   vec3 delta=roomCenter-pos;
   float bounce=clamp(dot(n,delta)/sqrt(dot(delta,delta)+9.),0.,1.);
-  vec3 light=vec3(.96,.94,.91)*(.88+.62*bounce);
+  vec3 light=vec3(.98,.965,.94)*(.86+.52*bounce);
   for(int i=0;i<3;i++){
    vec4 win=roomWindows[i];
    vec3 d=win.xyz-pos;
    float d2=dot(d,d);
    float incidence=max(0.,dot(n,d)*inversesqrt(d2+2.));
-   light+=vec3(.91,.96,1.)*win.w*(.27+1.65*incidence)/(1.+.034*d2);
+   light+=vec3(.96,.98,1.)*win.w*(.32+2.25*incidence)/(1.+.032*d2);
   }
   return light;
  }
@@ -446,9 +446,9 @@ export async function editorDaylight(R3,surface,noise,editor){
     for(const m of [].concat(o.userData.base||o.material))if(m&&m!==glass)dapple(m,bake)
    })
   },
-  enable(on,moving,zone){
+  enable(on,zone){
    const u=bake.uniforms;
-   u.refined.value=!moving;u.dayOn.value=on;panel.visible(on);
+   u.refined.value=true;u.dayOn.value=on;panel.visible(on);
    u.inside.value=!!zone;
    if(!zone)return;
    u.roomCenter.value.set(zone.x,zone.top-1.5,zone.y);

@@ -99,7 +99,7 @@ const {chromium}=require('playwright')
   assert.ok(pixels.shaded>100&&pixels.lit===0,JSON.stringify(pixels))
   assert.equal(pixels.error,0)
   assert.equal(pixels.restored,true)
-  // Orbit at high DPI. Only the main pass should run until the last movement settles.
+  // Orbit at high DPI. Every frame includes depth, contact mask and composite.
   const orbit=await run(`(()=>{
     const {renderer:r,contacts,persp:c,controls}=R3,build=BUILDN
     r.setPixelRatio(2);R3.userMoved=true
@@ -114,8 +114,8 @@ const {chromium}=require('playwright')
       shadow:r.shadowMap.needsUpdate,draws:r.info.render.calls,triangles:r.info.render.triangles}
     }finally{r.render=paint}
   })()`)
-  assert.equal(orbit.frames,4)
-  assert.equal(orbit.refined,false)
+  assert.equal(orbit.frames,16)
+  assert.equal(orbit.refined,true)
   assert.equal(orbit.scheduled,true)
   assert.equal(orbit.rebuilt,false)
   assert.equal(orbit.shadow,false)

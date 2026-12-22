@@ -3275,7 +3275,7 @@ function bindRoomFloor(r){
   const b=snapshot();r.slabOffset=d.rel<0?-d.v:d.v;commit(b)
  }
 }
-const FLOOR_FIN={oak:['#b48b5f','Oak'],white:['#d2b993','White oak'],walnut:['#6c4d37','Walnut'],gray:['#a39b90','Gray wood'],tile:['#dcdad5','Light tile'],slate:['#5b5e62','Slate tile'],marble:['#ecebe7','Marble'],checker:['#ecebe7','Checkerboard'],carpet:['#c8c1b3','Carpet'],concrete:['#a9a7a2','Concrete']};
+const FLOOR_FIN={oak:['#b48b5f','Oak'],white:['#deccba','White oak'],walnut:['#6c4d37','Walnut'],gray:['#a39b90','Gray wood'],tile:['#dcdad5','Light tile'],slate:['#5b5e62','Slate tile'],marble:['#ecebe7','Marble'],checker:['#ecebe7','Checkerboard'],carpet:['#c8c1b3','Carpet'],concrete:['#a9a7a2','Concrete']};
 const CEIL_FIN=[['drywall','Drywall'],['beadboard','Beadboard'],['shiplap','Shiplap'],['beams','Exposed beams'],['coffered','Coffered'],['tray','Tray']];
 /* a casing set round an opening: legs from zb up, a head across; o2 is the center across the wall of this side's casing */
 function casingSet(box,F,s0,s1,zb,z1,o2,style,cw,CT){if(style==='none')return;const sg=Math.sign(o2)||1,pr=(w,d,z0,z1b,a,b)=>box(a,b,z0,z1b,F,d,o2+sg*(CT/2+d/2),true);
@@ -3390,7 +3390,45 @@ function trimSweep(A,B,n,prof,kA=0,kB=0){const sh=new THREE.Shape(prof.map(([q,z
 function baseProf(st,h){if(st==='cap')return[[0,0],[.05,0],[.05,h-.09],[.072,h-.07],[.072,h],[0,h]];if(st==='colonial')return[[0,0],[.06,0],[.06,h*.6],[.045,h*.72],[.035,h*.9],[.02,h],[0,h]];return[[0,0],[.05,0],[.05,h],[0,h]]}
 function crownProf(st,c,H){if(st==='stepped')return[[0,H-c],[.06,H-c],[.06,H-c*.42],[.1,H-c*.42],[c*.45,H-.04],[c*.45,H],[0,H]];if(st==='cove'){const p=[[0,H-c]];for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;p.push([c*.7*(1-Math.cos(a)),H-c+c*Math.sin(a)])}p.push([0,H]);return p}return[[0,H-c],[.03,H-c],[.05,H-c*.9],[c*.68,H-.08],[c*.72,H-.03],[c*.72,H],[0,H]]}
 /* floor materials, drawn on a canvas; one tile covers tw by th feet */
+const woodFloor=k=>['oak','white','walnut','gray'].includes(k);
+// Map all boards to plan coordinates, even across stair cuts and thresholds.
+function floorBox(x,y,w,h,depth,finish,room){
+ const geo=boxUV(w,depth,h),uv=geo.attributes.uv;
+ if(woodFloor(finish)){
+  const pos=geo.attributes.position;
+  for(let i=8;i<12;i++)uv.setXY(i,x+w/2+pos.getX(i),-y-h/2-pos.getZ(i))
+ }else if(room)for(let i=8;i<12;i++)uv.setXY(i,uv.getX(i)+x-room.x,uv.getY(i)+room.y+room.h-y-h);
+ return geo
+}
+// Wrap each board's grain and staggered end joint together across the tile.
+function oakBoards(c,W,H,rnd){
+ const image=c.createImageData(W,H),data=image.data,pw=64;
+ for(let x=0;x<W;x+=pw){
+  let start=Math.floor(rnd()*H),remaining=H;
+  for(let count=2+(rnd()<.45?1:0);count;count--){
+   const len=count===1?remaining:Math.round(remaining/count+(rnd()-.5)*210);
+   const shade=(rnd()-.5)*17,tint=(rnd()-.5)*6,phase=rnd()*6.28,kx=12+rnd()*40,ky=len*rnd(),knot=rnd()<.32;
+   const crown=rnd()<.55,center=rnd()*pw,drift=rnd()*10-5;
+   for(let j=0;j<len;j++){
+    const row=((start+j)%H)*W+x,v=j/len,dy=(j-ky)*.46;
+    const wave=drift*v+2*Math.sin(j*.011+phase)+.43*Math.sin(j*.049+phase);
+    for(let i=0;i<pw;i++){
+     const dx=i-kx,r2=dx*dx+dy*dy,u=i+wave+(knot?dx*55/(r2+16):0);
+     const ring=crown?Math.sqrt((u-center)**2+18+v*470):u;
+     const band=Math.sin(1.24*ring+.8*Math.sin(.67*u+phase)+.15*Math.sin(j*.07));
+     const grain=band*3-24*Math.max(0,band-.62)+2*Math.sin(2.9*u+phase)+3*Math.sin(.26*ring);
+     const tone=shade+grain+(rnd()-.5)*11-(knot?58/(1+r2*.12):0)-(i===0||j===0?23:i===1||j===1?-6:0);
+     const a=4*(row+i);
+     data[a]=222+tone;data[a+1]=204+tone+tint*.45;data[a+2]=186+tone+tint;data[a+3]=255
+    }
+   }
+   start+=len;remaining-=len
+  }
+ }
+ c.putImageData(image,0,0)
+}
 const FLT={};function floorMat(k,rot,slab=false){
+ if(woodFloor(k))rot=false;
  const key=k+'|'+(rot?1:0)+(slab?'|slab':'');if(FLT[key])return FLT[key];
  const F=FLOOR_FIN[k];if(!F)return null;
  // The usual linework bias can push a slab behind the ground at oblique
@@ -3400,15 +3438,17 @@ const FLT={};function floorMat(k,rot,slab=false){
   return FLT[key]=mat
  }
  const col=F[0];let tw=4,th=8,PX=96;
+ if(k==='white'){tw=16*8/12;th=16}else if(woodFloor(k))tw=10*5/12;
  if(k==='tile'||k==='slate'){tw=4;th=4}else if(k==='marble'||k==='checker'){tw=2;th=2}else if(k==='carpet'||k==='concrete'){tw=6;th=6;PX=40}
  const cv=document.createElement('canvas');cv.width=tw*PX;cv.height=th*PX;const c=cv.getContext('2d'),W=cv.width,Hh=cv.height;let s=11;const rnd=()=>{s=(s*16807)%2147483647;return(s-1)/2147483646};const sh=(hex,f)=>{const n=parseInt(hex.slice(1),16),r=Math.min(255,(n>>16)*f)|0,g=Math.min(255,((n>>8)&255)*f)|0,b=Math.min(255,(n&255)*f)|0;return`rgb(${r},${g},${b})`};
  c.fillStyle=col;c.fillRect(0,0,W,Hh);
- if(['oak','white','walnut','gray'].includes(k)){const pw=5/12*PX,n=Math.round(W/pw);for(let i=0;i<n;i++){let y=-rnd()*Hh;while(y<Hh){const L=(2+rnd()*4)*PX;c.fillStyle=sh(col,.9+rnd()*.2);c.fillRect(i*pw,y,pw,L);c.strokeStyle='rgba(0,0,0,.22)';c.lineWidth=1;c.strokeRect(i*pw+.5,y+.5,pw-1,L-1);y+=L}}}
+ if(k==='white')oakBoards(c,W,Hh,rnd);
+ else if(woodFloor(k)){const pw=5/12*PX,n=Math.round(W/pw);for(let i=0;i<n;i++){let y=-rnd()*Hh;while(y<Hh){const L=(2+rnd()*4)*PX;c.fillStyle=sh(col,.9+rnd()*.2);c.fillRect(i*pw,y,pw,L);c.strokeStyle='rgba(0,0,0,.22)';c.lineWidth=1;c.strokeRect(i*pw+.5,y+.5,pw-1,L-1);y+=L}}}
  else if(k==='tile'||k==='slate'){const t=2*PX;for(let x=0;x<W;x+=t)for(let y=0;y<Hh;y+=t/2){c.fillStyle=sh(col,.95+rnd()*.1);c.fillRect(x+1,y+1,t-2,t/2-2)}c.strokeStyle='rgba(0,0,0,.25)';for(let x=0;x<=W;x+=t){c.beginPath();c.moveTo(x,0);c.lineTo(x,Hh);c.stroke()}for(let y=0;y<=Hh;y+=t/2){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}}
  else if(k==='marble'||k==='checker'){const t=PX;for(let x=0;x<W;x+=t)for(let y=0;y<Hh;y+=t){const odd=((x/t)+(y/t))%2===1;c.fillStyle=k==='checker'&&odd?'#2b2c2e':sh(col,.97+rnd()*.05);c.fillRect(x,y,t,t);if(k==='marble'){c.strokeStyle='rgba(120,120,120,.25)';c.beginPath();c.moveTo(x+rnd()*t,y);c.bezierCurveTo(x+rnd()*t,y+t*.3,x+rnd()*t,y+t*.6,x+rnd()*t,y+t);c.stroke()}}c.strokeStyle='rgba(0,0,0,.2)';for(let x=0;x<=W;x+=t){c.beginPath();c.moveTo(x,0);c.lineTo(x,Hh);c.stroke()}for(let y=0;y<=Hh;y+=t){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}}
  else{for(let i=0;i<W*Hh/40;i++){c.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?0:255},${rnd()<.5?0:255},.035)`;c.fillRect(rnd()*W,rnd()*Hh,2,2)}}
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);if(rot){tx.rotation=Math.PI/2}tx.anisotropy=4;if(THREE.SRGBColorSpace)tx.colorSpace=THREE.SRGBColorSpace;
- return FLT[key]=new THREE.MeshStandardMaterial({map:tx,roughness:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})}
+ return FLT[key]=new THREE.MeshStandardMaterial({map:tx,roughness:k==='white'?.49:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})}
 let TRIMUI=false;
 function trimPanelHTML(){const T=TRIM();return`<div class="eyeb">House trim, every room and opening</div>
  <div class="f"><label>Casing</label>${segHTML('tcas',CASE_STY,T.casing)}</div>
@@ -13654,7 +13694,7 @@ function colorMaterials(m){
     vec3(.25,.275,.28)*rim+vec3(.072,.069,.058)*sparkle;
  `)
 }
-// Refine the last frame once, after the orbit/edit has settled. The live
+// Apply contact shading to every Color frame, including camera motion. The live
 // canvas already retains its color for exports. A depth-only pass lets us
 // darken contacts without a second lit render or a floating-point framebuffer.
 function makeContactPass(w,h){
@@ -13836,8 +13876,10 @@ function settleColor(){
  const redraw=!!R3.fullRatio;
  colorFrame(false);
  if(!liveColor())return;
- if(R3.daylight?.refine(BUILDN)||redraw)R3.renderer.render(R3.scene,R3.persp);
- colorContacts()
+ if(R3.daylight?.refine(BUILDN)||redraw){
+  R3.renderer.render(R3.scene,R3.persp);
+  colorContacts()
+ }
 }
 function colorLighting(on){
  const {renderer,sun,hemi}=R3;
@@ -14014,7 +14056,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
  if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI),deck=floorDepthIn(LI)/12;
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=boxUV(q.x1-q.x0,deck,q.y1-q.y0);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
+  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,rm?.floor);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
   else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:deck,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
   /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
  {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
@@ -14095,8 +14137,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    // Keep the slab continuous to the threshold when it meets the garage door.
    const cuts=floorCuts.filter(c=>c.threshold==null||floor.top>c.threshold+.001);
    for(const q of RRECTS(r))for(const p of entryFloorPieces(q,cuts)){
-    const geo=boxUV(p.w,floor.depth,p.h);
-    if(p!==r){const uv=geo.attributes.uv;for(let i=8;i<12;i++)uv.setXY(i,uv.getX(i)+p.x-r.x,uv.getY(i)+r.y+r.h-p.y-p.h)}
+    const geo=floorBox(p.x,p.y,p.w,p.h,floor.depth,floor.finish,r);
+
     add(geo,mat,p.x+p.w/2,floor.top-floor.depth/2,p.y+p.h/2,0,false)
    }
   }
@@ -16075,8 +16117,8 @@ function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandl
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- const color=liveColor();R3.daylight?.enable(color&&!solo,camOnly===true,color&&indoorView());colorFrame(color&&camOnly===true);
- try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color)R3.refine=setTimeout(settleColor,190)}}
+ const color=liveColor();R3.daylight?.enable(color&&!solo,color&&indoorView());colorFrame(color&&camOnly===true);
+ try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color){colorContacts();R3.refine=setTimeout(settleColor,190)}}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}
 $('#lookbtn').setAttribute('aria-pressed',LOOK==='color');
@@ -19232,8 +19274,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  handles.setAttribute('class','model-grips');handles.setAttribute('aria-hidden','true');
  canvas.after(handles);
  let hot=null,targets=[],lastMarkup='',liveInput=null;
- // Hover only changes the SVG grips. Redrawing WebGL would erase the
- // settled contact shadows and restart refinement on every pointer move.
+ // Hover only changes SVG grips. Avoid a full lighting pass on pointer moves.
  const setHot=g=>{
   const key=g?.key??null;
   if(hot===key)return;

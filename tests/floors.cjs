@@ -170,6 +170,17 @@ const {chromium}=require('playwright')
      .map(q=>[q.a,q.b,q.base])
    })()`),[[0,28,-2.5]])
   }
+  // Adjoining rooms and cut pieces use one plank grid, even across plan zero.
+  assert.ok(await run(`['white','oak','walnut','gray'].every(k=>{
+    if(floorMat(k,true)!==floorMat(k,false)||floorMat(k,true,true).map!==floorMat(k,false).map)return false;
+    return [[-8,-4,6,13],[-2,-4,15,6],[-2,2,4,7]].every(([x,y,w,h])=>{
+      const g=floorBox(x,y,w,h,.5,k),{uv,position:p}=g.attributes;
+      for(let i=8;i<12;i++){
+        if(uv.getX(i)!==x+w/2+p.getX(i)||uv.getY(i)!==-(y+h/2+p.getZ(i)))return false
+      }
+      return true
+    })
+  })`))
   assert.deepEqual(errors,[])
   console.log('Room floors, wall offsets, shared transitions, garage thresholds, finishes and persistence passed')
  }finally{await browser.close()}
