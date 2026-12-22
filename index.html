@@ -149,12 +149,7 @@ button,input,select{font:inherit;color:inherit}
 .view{position:relative;flex:1;min-height:0;background:var(--ge9eaec);overflow:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #viewRoom{width:100%;justify-content:center;margin:0 0 14px}
-#roomView{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:var(--soft);color:var(--ink)}
-#roomLook{position:absolute;inset:0;cursor:grab;touch-action:none;outline:none}
-#roomLook:active{cursor:grabbing}
-#roomView .roomBar{position:absolute;display:flex;gap:12px;align-items:center;border-radius:24px;padding:5px 16px 5px 5px;background:var(--panel,#fff);box-shadow:0 2px 16px #0002;font-size:13px;max-width:calc(100% - 32px)}
-#roomTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#roomView .roomHint{bottom:20px;left:50%;transform:translateX(-50%);width:max-content}
+
 .vcap{position:absolute;left:16px;bottom:16px;max-width:calc(100% - 32px);padding:8px 14px;border-radius:16px;background:var(--panel);font-size:12px;line-height:1.4;color:var(--ink);pointer-events:none}
 .ev{position:absolute;inset:0;background:var(--gffffff);touch-action:none;user-select:none;-webkit-user-select:none}.ev[hidden]{display:none}.ev svg.evd{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}.ev.drag svg.evd{cursor:grabbing}
 .evst{position:absolute;left:50%;top:16px;transform:translateX(-50%);font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
@@ -781,11 +776,6 @@ html.dark #insp{background:var(--panel)}
     <section class="insp" id="insp"></section>
   </aside>
 </div>
-<dialog id="roomView" aria-labelledby="roomTitle">
- <div id="roomLook" tabindex="0" autofocus aria-label="Drag or use arrow keys to look around"></div>
- <div class="roomBar" style="top:16px;left:16px"><button class="btn" id="roomBack">← Back</button><strong id="roomTitle"></strong></div>
- <div class="roomBar roomHint"><button class="btn" id="roomReset">Reset view</button><span>Drag to look around · Scroll to zoom</span></div>
-</dialog>
 <div class="toast" id="toast" role="status"></div>
 <div class="modal" id="modal" hidden><div><h3>Send to ArchRender</h3><p>In the product, this hands the model straight to ArchRender for a photoreal render of the exterior or any room. This prototype stops here.</p><div style="text-align:right"><button class="btn dark" id="mclose">Got it</button></div></div></div>
 <script src="vendor/supabase.js"></script>
@@ -10152,7 +10142,7 @@ $('#zoom3').onclick=e=>{
  if(btn.dataset.scale){
   const t=R3.controls.target;R3.userMoved=true;
   R3.persp.position.sub(t).multiplyScalar(+btn.dataset.scale).add(t);R3.controls.update()
- }else{R3.userMoved=false;build3d()}
+ }else{leaveRoomCamera();R3.userMoved=false;build3d()}
  render3()
 };
 function update3dHint(){
@@ -13300,7 +13290,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(sel.kind==='room'){const r=M.rooms.find(x=>x.id===sel.id);if(!r){sel=null;return renderInsp()}
   const floor=roomFloor(r);
   insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
-  <button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button>
+  <div class="acts"><button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button></div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>
   <div class="f"><label>Plan label</label>${segHTML('rtagdetail',[['auto','Automatic'],['name','Name only'],['view','Use view settings']],r.tagDetail||'auto')}</div>
@@ -13371,7 +13361,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
   const r=canvas.getBoundingClientRect();
   if(!r.width||!r.height||(width===r.width&&height===r.height))return false;
   width=r.width;height=r.height;
-  renderer.setSize(width,height,false);R3.persp.aspect=width/height;R3.persp.updateProjectionMatrix();
+  renderer.setSize(width,height,false);persp.aspect=width/height;persp.updateProjectionMatrix();
   return true
  };
  new ResizeObserver(()=>{if(!hidden3d()&&R3.resize()){if(exteriorLab)render3(true);else build3d()}}).observe(canvas)}
@@ -13794,7 +13784,7 @@ function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return
  if(k==='color'){m.extTrim.roughness=.65;colorMaterials(m)}
  return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
-const hidden3d=()=>$('#app').classList.contains('m-plan')&&!$('#roomView').open;
+const hidden3d=()=>$('#app').classList.contains('m-plan');
 const schedule3d=()=>{clearTimeout(t3);t3=setTimeout(()=>{t3=null;if(hidden3d()&&R3){R3STALE=true;elevSync();return}build3d()},60)};
 // roof faces are worked out once per build, not on every height lookup
 
@@ -13872,6 +13862,7 @@ function queueDormerPreview(){
  if(!dormerRAF)dormerRAF=requestAnimationFrame(previewDormer)
 }
 function build3d(){
+ if(R3?.roomCamera&&!R3.userMoved){leaveRoomCamera();R3.userMoved=false}
  build3dMain();
  if(DG&&tool==='dormer'&&view3.mode==='3d')previewDormer()
 }
@@ -16031,86 +16022,86 @@ $('#footingsbtn').onclick=()=>{
  build3d()
 };
 cutBarInit();$('#cutbtn').onclick=()=>{view3.cut=!view3.cut;if(view3.cut&&view3.cutH==null)view3.cutH=4;$('#cutbtn').setAttribute('aria-pressed',view3.cut);schedule3d()};
-$('#vseg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;view3.mode=v;$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+$('#vseg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;leaveRoomCamera();view3.mode=v;$('#vseg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  update3dHint();if(R3)R3.controls.enabled=v==='3d';build3d()});
 
 /* ------------------------------------------------------------------ wiring */
-// Keep the orbit camera and plan transform untouched while looking around.
-function visitRoom(room){
- const dialog=$('#roomView'),look=$('#roomLook'),canvas=$('#gl');
- if(!R3)return toast('Room view needs WebGL');
- if(dialog.open)return;
- const prior={camera:R3.persp,moved:R3.userMoved,view:{...view3},sel,INK,LOOK};
- const floor=roomFloor(room),base=lvZ(curLv)+(floor.type==='slab'?floor.top:0);
- const cam=prior.camera.clone(),events=new AbortController(),opts={signal:events.signal};
- const fill=new THREE.PointLight(0xfff8ef,1,0,1);
- let frame=0,dragging=null,startYaw=0;
- function leave(){
-  events.abort();cancelAnimationFrame(frame);colorFrame(false);R3.scene.remove(fill);
-  $('#view').prepend(canvas);dialog.close();
-  R3.persp=prior.camera;R3.userMoved=prior.moved;
-  Object.assign(view3,prior.view);sel=prior.sel;INK=prior.INK;LOOK=prior.LOOK;
-  R3.resize();
-  if(hidden3d()){R3STALE=true;inkApply()}else build3d()
+// Room entry is a viewpoint in the normal editor. OrbitControls continues
+// to own the camera, including pointer gestures and object picking.
+function leaveRoomCamera(){
+ const saved=R3?.roomCamera;if(!saved)return;
+ const {persp,controls}=R3;
+ saved.events.abort();cancelAnimationFrame(saved.frame);
+ R3.roomCamera=null;
+ persp.position.copy(saved.position);controls.target.copy(saved.target);
+ persp.near=saved.near;persp.fov=saved.fov;
+ controls.maxPolarAngle=saved.polar;controls.panSpeed=saved.panSpeed;
+ persp.updateProjectionMatrix();R3.userMoved=saved.moved;controls.update()
+}
+function roomMovement(state){
+ const {persp,controls}=R3,keys=new Set(),opts={signal:state.events.signal};
+ const forward=new THREE.Vector3(),delta=new THREE.Vector3();
+ let last=0;
+ function stop(){keys.clear();cancelAnimationFrame(state.frame);state.frame=0}
+ function move(now){
+  state.frame=0;
+  if(!keys.size||tool!=='select'||!whole3D()||!controls.enabled)return stop();
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  persp.getWorldDirection(forward);forward.y=0;forward.normalize();
+  const along=keys.has('w')-keys.has('s'),side=keys.has('d')-keys.has('a');
+  delta.set(-forward.z*side,keys.has('e')-keys.has('q'),forward.x*side)
+   .addScaledVector(forward,along).normalize().multiplyScalar(6*dt);
+  persp.position.add(delta);controls.target.add(delta);controls.update();
+  state.frame=requestAnimationFrame(move)
  }
- function paint(){
-  if(!frame)frame=requestAnimationFrame(()=>{frame=0;render3(true)})
- }
- function reset(){
-  cam.rotation.set(-.12,startYaw,0,'YXZ');cam.fov=72;cam.updateProjectionMatrix();paint()
- }
- function turn(dx,dy){
-  cam.rotation.y+=dx;cam.rotation.x=Math.max(-1.5,Math.min(1.5,cam.rotation.x+dy));paint()
- }
- $('#roomTitle').textContent=room.name||'Room';
- dialog.prepend(canvas);dialog.showModal();
- $('#roomBack').addEventListener('click',leave,opts);
- $('#roomReset').addEventListener('click',reset,opts);
- dialog.addEventListener('cancel',e=>{e.preventDefault();leave()},opts);
  window.addEventListener('keydown',e=>{
-  e.stopImmediatePropagation();
-  if(e.key==='Escape'){e.preventDefault();leave();return}
-  const step={ArrowLeft:[.09,0],ArrowRight:[-.09,0],ArrowUp:[0,.09],ArrowDown:[0,-.09]}[e.key];
-  if(step){e.preventDefault();turn(...step)}
+  if(e.ctrlKey||e.metaKey||e.altKey||tool!=='select'||!controls.enabled||
+   e.target.closest?.('input,textarea,select,[contenteditable],dialog,[role="dialog"]'))return;
+  const key=e.key.toLowerCase();if(!/^[wasdqe]$/.test(key))return;
+  e.preventDefault();e.stopImmediatePropagation();keys.add(key);
+  if(!state.frame){last=performance.now();state.frame=requestAnimationFrame(move)}
  },{...opts,capture:true});
- look.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0)return;
-  look.setPointerCapture(e.pointerId);dragging=e
- },opts);
- look.addEventListener('lostpointercapture',()=>{dragging=null},opts);
- look.addEventListener('pointermove',e=>{
-  if(dragging?.pointerId!==e.pointerId)return;
-  const scale=cam.fov*Math.PI/180/look.clientHeight;
-  turn((e.clientX-dragging.clientX)*scale,(e.clientY-dragging.clientY)*scale);dragging=e
- },opts);
- look.addEventListener('wheel',e=>{
-  e.preventDefault();cam.fov=Math.max(32,Math.min(90,cam.fov+e.deltaY*(e.deltaMode?1:.04)));
-  cam.updateProjectionMatrix();paint()
- },{...opts,passive:false});
- try{
-  clearTimeout(t3);t3=null;sel=null;INK=false;LOOK='color';
-  Object.assign(view3,{mode:'3d',cut:false,footings:false});
-  R3.userMoved=true;R3.persp=cam;cam.near=.05;
-  R3.resize();cam.aspect=canvas.clientWidth/canvas.clientHeight;
-  // Start inside a real room rectangle, even for L-shaped floor plans.
-  const q=RRECTS(room).slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0];
-  const x=q.x+q.w/2,z=q.y+q.h/2;
-  const reach=Math.min(10,Math.max(3,Math.min(q.w,q.h)*.7));
-  fill.position.set(x,base+6.25,z);fill.intensity=reach*1.6;fill.distance=reach*2.5;
-  R3.scene.add(fill);
-  cam.position.set(x,base+5.25,z);reset();build3dMain();
-  // Prefer a long sightline from clear floor over standing in furniture.
-  const down=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,6);
-  for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1],[0,1],[0,-1],[1,0],[-1,0]]){
-   down.ray.origin.set(x+u*Math.max(0,q.w/2-2),base+5.75,z+v*Math.max(0,q.h/2-2));
-   const hit=down.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.visible);
-   if(hit&&hit.point.y>base+.35)continue;
-   cam.position.copy(down.ray.origin);cam.position.y=base+5.25;
-   if(cam.position.x!==x||cam.position.z!==z)startYaw=Math.atan2(cam.position.x-x,cam.position.z-z);
-   break
-  }
-  reset()
- }catch(err){leave();throw err}
+ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()),opts);
+ window.addEventListener('blur',stop,opts);
+ document.addEventListener('focusin',stop,opts)
+}
+function visitRoom(room){
+ if(!R3)return toast('Room view needs WebGL');
+ const floor=roomFloor(room),base=lvZ(curLv)+(floor.type==='slab'?floor.top:0);
+ const q=RRECTS(room).slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0];
+ const x=q.x+q.w/2,z=q.y+q.h/2;
+ elevLeave();sel=null;setTool('select',false);
+ if(view3.mode!=='3d')$('#vseg [data-v="3d"]').click();
+ if(view3.cut){view3.cut=false;$('#cutbtn').setAttribute('aria-pressed',false);R3STALE=true}
+ setMode('3d');applyHL(true);
+ const {persp,controls}=R3;
+ const state=R3.roomCamera={position:persp.position.clone(),target:controls.target.clone(),
+  near:persp.near,fov:persp.fov,polar:controls.maxPolarAngle,panSpeed:controls.panSpeed,
+  moved:R3.userMoved,events:new AbortController(),frame:0};
+ R3.userMoved=true;persp.near=.05;persp.fov=68;persp.updateProjectionMatrix();
+ controls.maxPolarAngle=Math.PI-.01;controls.panSpeed=2;
+ // Prefer a long sightline from clear floor over standing in furniture.
+ const down=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,6);
+ const ahead=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(),0,2);
+ const meshes=MESHES(R3.group);
+ const eye=new THREE.Vector3(x,base+5.25,z);
+ const offsets=[[1,1],[-1,1],[1,-1],[-1,-1],[0,1],[0,-1],[1,0],[-1,0]];
+ search:for(const inset of [3.5,2])for(const [u,v] of offsets){
+  down.ray.origin.set(x+u*Math.max(0,q.w/2-inset),base+5.75,z+v*Math.max(0,q.h/2-inset));
+  if(down.ray.origin.x===x&&down.ray.origin.z===z)continue;
+  const hit=down.intersectObjects(meshes,false)[0];
+  if(hit&&hit.point.y>base+.35)continue;
+  ahead.ray.origin.copy(down.ray.origin);ahead.ray.origin.y=eye.y;
+  ahead.ray.direction.subVectors(eye,ahead.ray.origin).normalize();
+  if(ahead.intersectObjects(meshes,false).length)continue;
+  eye.copy(ahead.ray.origin);break search
+ }
+ const aim=new THREE.Vector3(x-eye.x,0,z-eye.z);
+ if(!aim.lengthSq())aim.z=-1;
+ aim.normalize().y=-.12;
+ persp.position.copy(eye);controls.target.copy(eye).addScaledVector(aim,2.5);
+ controls.update();roomMovement(state);
+ toast('WASD to move · Q/E down and up · Fit model to return outside')
 }
 let focusRoom=null;
 function focus3(){if(!R3||view3.mode!=='3d')return;const c=sel&&(sel.kind==='cab'?CB(sel.id):sel.kind==='fix'?FX(sel.id):null),r=c&&(RM(c.room)||roomAtPt(c));if(!r||focusRoom===r.id)return;focusRoom=r.id;
@@ -18648,7 +18639,7 @@ function runAct(a,source){
  if(a==='render'){$('#renderbtn').click();return}}
 $('#ribbon').addEventListener('click',e=>{const b=e.target.closest('.tool');if(!b)return;if(b.dataset.soon)return toast(`${b.dataset.soon} is on the roadmap`);if(b.dataset.act)return runAct(b.dataset.act,b)});
 function vmTop(){const md=document.querySelector('.model');if(md)document.documentElement.style.setProperty('--vmtop',md.getBoundingClientRect().top+12+'px')}addEventListener('resize',vmTop);
-function setMode(m){T3.cancelPorch?.();if(tool==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
+function setMode(m){leaveRoomCamera();T3.cancelPorch?.();if(tool==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
  if(m==='3d'&&!whole3D()){
   porchPlane=null;
   if(fdnView&&sel?.kind==='fdn'){sel=null;applyHL()}
