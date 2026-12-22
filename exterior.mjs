@@ -25,7 +25,6 @@ const panorama=`
 // Project the same broken sunlight across the walls, roof and lawn.
 const canopy=`
  uniform vec2 sunDrift;
- uniform bool refined;
  varying vec3 gardenPos;
  float treeRand(vec2 q){vec3 a=fract(q.xyx*vec3(.1031,.11369,.13787));a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);}
  float canopyNoise(vec2 p){
@@ -35,14 +34,9 @@ const canopy=`
  }
  float underTrees(){
   vec2 p= gardenPos.xz-gardenPos.y*sunDrift;
-  float n=canopyNoise(p*.07)*.55+canopyNoise(p*.22)*.24+canopyNoise(p*.57)*.14+canopyNoise(p*1.2)*.07;
-  // Project smaller clusters through the canopy near the edge of the shade.
-  if(refined){
-   float leaves=canopyNoise(p*2.7)*.085+canopyNoise(p*5.3)*.045-.065;
-   n+=leaves*(1.-smoothstep(.25,.85,length(fwidth(p))*3.));
-  }
+  float n=canopyNoise(p*.07)*.58+canopyNoise(p*.22)*.26+canopyNoise(p*.57)*.11+canopyNoise(p*1.2)*.05;
   float tree=smoothstep(26.,55.,length(p*vec2(.8,1.)));
-  return mix(1.,.055,smoothstep(.525,.67,n+.20*tree));
+  return mix(1.,.07,smoothstep(.52,.68,n+.20*tree));
  }
 `;
 // Bake visibility to the sky once per model. A depth atlas keeps occlusion
@@ -78,7 +72,7 @@ function skyVisibility(T,renderer,scene,sky){
  return {uniforms,bake}
 }
 const occlusion=`
- uniform bool dayOn,skyReady;
+ uniform bool dayOn,skyReady,refined;
  uniform sampler2D shadeAtlas;
  uniform mat4 skyMatrix[9];
  uniform vec3 rays[9];
@@ -89,9 +83,7 @@ const occlusion=`
   vec3 side=cross(n,tangent);
   // Keep each tap on the receiver plane so spreading the shade does not
   // introduce self-shadowing at grazing angles.
-  // A near and a far tap per direction while navigating. Restore the full
-  // spiral before capturing the stationary frame for diffuse reflection.
-  int samples=refined?12:2;
+  int samples=refined?12:3;
   for(int j=0;j<9;j++){
    float w=max(0.,dot(n,rays[j]));
    weight+=w;
@@ -230,9 +222,8 @@ function dapple(m,bake,ground=false){
       float returnLight=max(0.,dot(wn,sunDir))*max(0.,sunDir.y);
       wallFill+=directionalLights[0].color*.048*returnLight*(1.-access);
      #endif
-     vec3 floorFill=vec3(${ground?'.12':'.47'})*pow(1.-access,2.);
+     vec3 floorFill=vec3(.47)*pow(1.-access,2.);
      reflectedLight.indirectDiffuse*=vec3(access)+mix(wallFill,floorFill,up);
-     ${ground?'reflectedLight.indirectDiffuse*=1.-.42*(1.-access);':''}
     }`).replace('#include <opaque_fragment>',`
     if(dayOn){vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);${relief}
      ${ground?'outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),.68);':''}
