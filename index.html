@@ -13891,7 +13891,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const wall=W(o.wallId),entry=recGeo(o,wall,recH()),deck=entry&&entryDeck(wall,entry);
   if(deck)landings.set(o.id,deck)
  }
- for(const r of M.rooms){if(LI>0&&!r.porch)continue;TAG={kind:r.porch?'pdeck':'room',id:r.id};if(r.porch){const deck=exDeck(porchMain(r)||r).value.pattern,dk=MAT['deck'+(elev?1:0)]||(MAT['deck'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff'}):new THREE.MeshStandardMaterial({color:new THREE.Color('#bdb6aa').convertSRGBToLinear(),roughness:.95}));/* with a brick or stone base the rowlock border is the edge of the floor: the deck stops where it starts, so the two never share a surface */const fc=(FDN().face||'parged'),ins=fc==='brick'||fc==='stone'?7/12:0,entries=[...landings.values()].filter(e=>e.r===r),op=k=>{
+ for(const r of M.rooms){if(LI>0&&!r.porch)continue;TAG={kind:r.porch?'pdeck':'room',id:r.id};if(r.porch){const deck=exDeck(porchMain(r)||r).value.pattern,dk=elev?(MAT.deck1??=new THREE.MeshBasicMaterial({color:'#ffffff'})):
+   // Hex material colors are already converted to linear light by Three.
+   m===MAT.color?(m.deck??=new THREE.MeshStandardMaterial({color:'#bdb6aa',roughness:.95})):
+   (MAT.deck0??=new THREE.MeshStandardMaterial({color:new THREE.Color('#bdb6aa').convertSRGBToLinear(),roughness:.95}));/* with a brick or stone base the rowlock border is the edge of the floor: the deck stops where it starts, so the two never share a surface */const fc=(FDN().face||'parged'),ins=fc==='brick'||fc==='stone'?7/12:0,entries=[...landings.values()].filter(e=>e.r===r),op=k=>{
    if(entries.some(e=>e.side===k))return 0;
    if(LI===0&&foundation){
     const q=foundation.skirts.find(q=>q.rooms.includes(r.id)&&q.o[k[0]]===(k[1]==='0'?-1:1));

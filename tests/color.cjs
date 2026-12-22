@@ -133,6 +133,8 @@ const {chromium}=require('playwright')
   await page.locator('#lookbtn').click()
   await settled()
   assert.equal(await run("liveColor()&&R3.ground.visible&&R3.sun.castShadow&&localStorage.getItem('houseStudio.ink')==='0'"),true)
+  // Limit the cast on upward-facing surfaces while keeping daylight slightly cool.
+  assert.ok(await run("R3.hemi.color.b/R3.hemi.color.r<=1.3"))
   // Beadboard shares a texture with siding but only the porch gets sheltered lighting.
   assert.deepEqual(await run(`(()=>{
    M=blankModel();curLv=0;ensureTypes();sel=null;addRoom(-16,-9,32,18,'Living')
@@ -143,6 +145,7 @@ const {chromium}=require('playwright')
    return [ceiling.material!==finishTex({kind:'lap',color:'#f3f1ec',exp:3.5},false),
     d.getZ(0)===20,d.getW(0)>d.getW(2),d.getW(2)===0]
   })()`),[true,true,true,true])
+  assert.equal(await run("R3.m.deck.color.getHexString()"),'bdb6aa')
   await settled()
   await run("view3.mode='front';build3dMain()")
   assert.equal(await run("!R3.refine&&R3.m===mats(true)&&R3.renderer.toneMappingExposure===.95"),true)

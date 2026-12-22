@@ -91,7 +91,7 @@ const occlusion=`
      float delta=a.z-texture2D(shadeAtlas,uv+offset).r;
      shade+=smoothstep(.0004,.0025,delta);
     }
-    blocked+=w*shade*.25;;
+    blocked+=w*shade*.25;
    }
   }
   return 1.-.82*blocked/max(.8,weight);
@@ -124,9 +124,13 @@ function dapple(m,bake,ground=false){
      reflectedLight.directDiffuse*=canopyLight;
      reflectedLight.directSpecular*=canopyLight;
      float access=skyAccess(wn);
-     // Approximate warm reflected light from sunlit ground on sheltered faces.
-     vec3 bounce=vec3(.21,.137,.074)*(1.-access)*(1.-max(wn.y,0.));
-     reflectedLight.indirectDiffuse*=vec3(access)+bounce;
+     // Warm ground reflection on walls, softer neutral fill from adjacent
+     // surfaces on sheltered steps and floors. Compress the individual sky
+     // samples in deep shade without lifting fully exposed surfaces.
+     float up=max(wn.y,0.);
+     vec3 wallFill=vec3(.165,.15,.14)*(1.-access);
+     vec3 floorFill=vec3(.49,.47,.44)*pow(1.-access,2.);
+     reflectedLight.indirectDiffuse*=vec3(access)+mix(wallFill,floorFill,up);
     }`).replace('#include <opaque_fragment>',`
     if(dayOn){vec3 n=inverseTransformDirection(normal,viewMatrix);${relief}
      ${ground?'outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),.68);':''}
@@ -238,7 +242,7 @@ function daylight(R3,focus,size){
   sun.target.position.copy(focus);
   sun.position.copy(focus).addScaledVector(new window.THREE.Vector3(1.55,1,1.25).normalize(),size*2);
   sun.color.setRGB(1,.713,.41);sun.intensity=6.2;
-  hemi.color.setRGB(.48,.666,1);hemi.groundColor.setRGB(.77,.65,.44);hemi.intensity=1.62;
+  hemi.color.setRGB(.64,.71,.80);hemi.groundColor.setRGB(.77,.65,.44);hemi.intensity=1.62;
   renderer.toneMappingExposure=.94;R3.shDirty=true;
 }
 function glazing(R3,surface,noise,uniforms){
