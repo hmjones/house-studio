@@ -679,6 +679,20 @@ html.dark #insp{background:var(--panel)}
 .ex-link:hover{color:var(--ink);text-decoration:underline}
 #fbtop-default{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .ex-dialog{position:fixed;inset:0 12px 0 auto;margin:auto 0;width:min(354px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);padding:0;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 46px #1c160f24,0 2px 9px #1c160f12;font-size:13px;line-height:1.4}
+.ex-dialog.trim-settings{width:min(462px,calc(100vw - 24px))}
+.trim-settings .ex-icon{font-size:22px}
+.trim-settings section{margin-bottom:18px}
+.trim-label{font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;min-height:25px}
+.trim-profiles{display:grid;grid-template-columns:repeat(var(--count),1fr);gap:5px}
+.trim-profile{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--mut);cursor:pointer;border-radius:8px;border:1px solid var(--line);padding:8px 0;min-width:0}
+.trim-profile svg{width:42px}
+.trim-profile:hover{background:var(--inset)}
+.trim-profile[aria-pressed=true]{color:var(--ink);border-color:#4169ef;background:#4169ef14}
+.trim-profile[aria-pressed=true] svg{color:#5479ed}
+.trim-dims{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.trim-settings .trim-dims label{display:grid;gap:5px;margin:10px 0 0;color:var(--mut);min-width:0}
+.trim-settings .trim-dims input{width:100%;max-width:none;color:var(--ink);height:34px}
+@media(max-width:440px){.trim-profiles{grid-template-columns:repeat(3,1fr)}}
 .ex-dialog::backdrop{background:transparent}
 .ex-heading{position:sticky;top:0;z-index:1;background:var(--panel);display:flex;gap:8px;align-items:center;padding:17px 16px 12px;border-bottom:1px solid var(--line)}
 .ex-heading div{flex:1;min-width:0}
@@ -3192,11 +3206,16 @@ function colBuild(q,fl,top,sz,capH,sty,ctx){const{add,m,elev}=ctx,F=m.extTrim,E=
  if(sty==='chamfer'){const b0=Math.min(1.1,H*.15),t0=Math.min(.9,H*.12),z1=H-capT-t0,cr=(sz/2)/Math.cos(Math.PI/8);box(sz+.17,0,.5);box(sz,.5,b0);add(new THREE.CylinderGeometry(cr*.98,cr*.98,z1-b0,8,1),F,X,fl+(b0+z1)/2,Y,Math.PI/8,true,E);box(sz,z1,H-capT);if(capT)box(sz+.25,H-capT,H);return}
  box(sz+.17,0,.6);box(sz,.6,H-capH);if(capH)box(sz+.25,H-capH,H)}
 /* ── interior finishes: casing, baseboard and crown for the house (a room can set its own base and crown), and a floor and ceiling per room ── */
-const TRIMDEF={casing:'craftsman',cw:3.5,base:'cap',bh:5.25,crown:'none',ch:5.25};
-const TRIM=()=>({...TRIMDEF,...(M.trim||{})});
-const CASE_STY=[['flat','Flat'],['craftsman','Craftsman'],['colonial','Colonial'],['victorian','Victorian, with blocks'],['none','None, drywall returns']];
-const BASE_STY=[['flat','Flat'],['cap','With a cap'],['colonial','Colonial'],['none','None']];
-const CROWN_STY=[['none','None'],['simple','Crown'],['stepped','Craftsman, stepped'],['cove','Cove']];
+const TRIMDEF={casing:'craftsman',cw:3.5,ct:.75,base:'cap',bh:5.25,bt:.75,crown:'none',ch:5.25,cp:3.75};
+function TRIM(r){
+ const t={...TRIMDEF,...M.trim,...r?.trim};
+ if(r?.base)t.base=r.base;
+ if(r?.crown)t.crown=r.crown;
+ return t
+}
+const CASE_STY=[['flat','Flat'],['craftsman','Craftsman'],['colonial','Colonial'],['victorian','Victorian'],['none','None']];
+const BASE_STY=[['flat','Flat'],['cap','Capped'],['colonial','Colonial'],['step','Stepped'],['ogee','Ogee'],['none','None']];
+const CROWN_STY=[['none','None'],['simple','Classic'],['stepped','Stepped'],['cove','Cove']];
 // Ground-floor construction belongs to the room, independently of its surface finish.
 // Use the walls of this footprint, never a room name or a door on a different building.
 const groundFloorType=(r,F)=>r.floorType||(F.type==='slab'?'slab':'framed');
@@ -3321,8 +3340,8 @@ const frameHalfDepth=.15,jambStock=.75/12,windowReveal=3/16/12;
 const windowCasingInset=jambStock-windowReveal;
 // Reference the sheathing plane regardless of the visible finish or air space.
 const windowFrameCenter=(face,ty)=>ty?.fn==='ext'?face-veneerIn(ty)/12-.1:face-.2;
-function windowInterior(box,mat,a,b,z0,z1,E,fo){
- const tr=TRIM(),cw=tr.cw/12,cased=tr.casing!=='none';
+function windowInterior(box,mat,a,b,z0,z1,E,fo,tr=TRIM()){
+ const ct=tr.ct/12,cw=tr.cw/12,cased=tr.casing!=='none';
  const depth=E+fo-frameHalfDepth,center=-E+depth/2;
  const left=a+windowCasingInset,right=b-windowCasingInset;
  const stool=cased&&z0>jambStock,seat=stool?z0+jambStock:z0;
@@ -3336,11 +3355,11 @@ function windowInterior(box,mat,a,b,z0,z1,E,fo){
   else box(a+jambStock,b-jambStock,z0,z0+.02,mat,depth,center,true)
  }
  if(!cased)return;
- casingSet(box,mat,left,right,seat,z1-windowCasingInset,-E-.03,tr.casing,cw,.06);
+ casingSet(box,mat,left,right,seat,z1-windowCasingInset,-E-ct/2,tr.casing,cw,ct);
  if(stool){
-  const horn=cw+1/12,projection=1.5/12;
+  const horn=cw+1/12,projection=ct+.75/12;
   box(left-horn,right+horn,z0,seat,mat,projection,-E-projection/2,true);
-  box(left-cw,right+cw,Math.max(tr.base==='none'?0:tr.bh/12,z0-cw),z0,mat,.06,-E-.03,true)
+  box(left-cw,right+cw,Math.max(tr.base==='none'?0:tr.bh/12,z0-cw),z0,mat,ct,-E-ct/2,true)
  }
 }
 function baseOpeningHalf(o,w,tr){
@@ -3350,10 +3369,10 @@ function baseOpeningHalf(o,w,tr){
  const inset=o.type==='window'?windowCasingInset:o.type==='door'?doorCasingInset(!o.rec&&isMasonry(ty)):0;
  return half+Math.max(0,tr.cw/12+(tr.casing==='victorian'?.02:0)-inset)
 }
-function passageCasing(G,w,box,shp,finish){
- const tr=TRIM(),cw=tr.cw/12,depth=.083;
- if(tr.casing==='none')return;
+function passageCasing(G,w,box,shp,finish,settings){
  for(const sign of [-1,1]){
+  const tr=settings(sign),cw=tr.cw/12,depth=tr.ct/12;
+  if(tr.casing==='none')continue;
   const off=sign*(w.t+depth)/2,mat=finish(sign);
   if(!G.rise){
    casingSet(box,mat,G.a,G.b,0,G.apex,off,tr.casing,cw,depth);
@@ -3442,8 +3461,23 @@ function roomFaceRuns(r,trimRecesses=false,onlyWall=null){
 function trimSweep(A,B,n,prof,kA=0,kB=0){const sh=new THREE.Shape(prof.map(([q,z])=>new THREE.Vector2(q,z))),L=Math.hypot(B.x-A.x,B.y-A.y),u={x:(B.x-A.x)/L,y:(B.y-A.y)/L};const g=new THREE.ExtrudeGeometry(sh,{depth:L,bevelEnabled:false}).toNonIndexed(),P=g.attributes.position;
  /* kA, kB: how far each end slides along the run per foot out from the wall, so two runs meet on a mitre */
  for(let i=0;i<P.count;i++){const q=P.getX(i),z=P.getY(i),t0=P.getZ(i),t=t0<L/2?t0+kA*q:t0+kB*q;P.setXYZ(i,A.x+u.x*t+n.x*q,z,A.y+u.y*t+n.y*q)}g.deleteAttribute('normal');g.computeVertexNormals();return g}
-function baseProf(st,h){if(st==='cap')return[[0,0],[.05,0],[.05,h-.09],[.072,h-.07],[.072,h],[0,h]];if(st==='colonial')return[[0,0],[.06,0],[.06,h*.6],[.045,h*.72],[.035,h*.9],[.02,h],[0,h]];return[[0,0],[.05,0],[.05,h],[0,h]]}
-function crownProf(st,c,H){if(st==='stepped')return[[0,H-c],[.06,H-c],[.06,H-c*.42],[.1,H-c*.42],[c*.45,H-.04],[c*.45,H],[0,H]];if(st==='cove'){const p=[[0,H-c]];for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;p.push([c*.7*(1-Math.cos(a)),H-c+c*Math.sin(a)])}p.push([0,H]);return p}return[[0,H-c],[.03,H-c],[.05,H-c*.9],[c*.68,H-.08],[c*.72,H-.03],[c*.72,H],[0,H]]}
+function baseProf(st,h,t=.75/12){
+ if(st==='step')return [[0,0],[t,0],[t,h*.71],[t*.72,h*.71],[t*.72,h*.88],[t*.44,h*.88],[t*.44,h],[0,h]];
+ if(st==='ogee'){
+  const p=[[0,0],[t,0],[t,h*.72],[t*.9,h*.72]];
+  for(let i=0;i<=12;i++){const f=i/12;p.push([t*(.55+.35*Math.cos(f*Math.PI)),h*(.76+.2*f)])}
+  return [...p,[.2*t,h],[0,h]]
+ }
+ const p=baseSection(st,h);
+ return p.map(([x,y])=>[x*t/(st==='cap'?.072:st==='colonial'?.06:.05),y])
+}
+function baseSection(st,h){if(st==='cap')return[[0,0],[.05,0],[.05,h-.09],[.072,h-.07],[.072,h],[0,h]];if(st==='colonial')return[[0,0],[.06,0],[.06,h*.6],[.045,h*.72],[.035,h*.9],[.02,h],[0,h]];return[[0,0],[.05,0],[.05,h],[0,h]]}
+function crownProf(st,c,H,projection){
+ const points=crownSection(st,c,H);
+ const width=Math.max(...points.map(p=>p[0]));
+ return projection?points.map(([x,y])=>[x*projection/width,y]):points
+}
+function crownSection(st,c,H){if(st==='stepped')return[[0,H-c],[.06,H-c],[.06,H-c*.42],[.1,H-c*.42],[c*.45,H-.04],[c*.45,H],[0,H]];if(st==='cove'){const p=[[0,H-c]];for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;p.push([c*.7*(1-Math.cos(a)),H-c+c*Math.sin(a)])}p.push([0,H]);return p}return[[0,H-c],[.03,H-c],[.05,H-c*.9],[c*.68,H-.08],[c*.72,H-.03],[c*.72,H],[0,H]]}
 /* floor materials, drawn on a canvas; one tile covers tw by th feet */
 const woodFloor=k=>['oak','white','walnut','gray'].includes(k);
 // Map all boards to plan coordinates, even across stair cuts and thresholds.
@@ -3505,15 +3539,83 @@ const FLT={};function floorMat(k,rot,slab=false){
  else{for(let i=0;i<W*Hh/40;i++){c.fillStyle=`rgba(${rnd()<.5?0:255},${rnd()<.5?0:255},${rnd()<.5?0:255},.035)`;c.fillRect(rnd()*W,rnd()*Hh,2,2)}}
  const tx=new THREE.CanvasTexture(cv);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1/tw,1/th);if(rot){tx.rotation=Math.PI/2}tx.anisotropy=4;if(THREE.SRGBColorSpace)tx.colorSpace=THREE.SRGBColorSpace;
  return FLT[key]=new THREE.MeshStandardMaterial({map:tx,roughness:k==='white'?.49:k==='marble'||k==='tile'?.35:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})}
-let TRIMUI=false;
-function trimPanelHTML(){const T=TRIM();return`<div class="eyeb">House trim, every room and opening</div>
- <div class="f"><label>Casing</label>${segHTML('tcas',CASE_STY,T.casing)}</div>
- <div class="f"><label>Casing width</label>${segHTML('tcw',[[2.5,'2 1/2"'],[3.5,'3 1/2"'],[4.5,'4 1/2"'],[5.5,'5 1/2"']],T.cw)}</div>
- <div class="f"><label>Baseboard</label>${segHTML('tbase',BASE_STY,T.base)}</div>
- <div class="f"><label>Base height</label>${segHTML('tbh',[[3.5,'3 1/2"'],[5.25,'5 1/4"'],[7.25,'7 1/4"'],[9.25,'9 1/4"']],T.bh)}</div>
- <div class="f"><label>Crown</label>${segHTML('tcrown',CROWN_STY,T.crown)}</div>
- <div class="f"><label>Crown size</label>${segHTML('tch',[[3.5,'3 1/2"'],[5.25,'5 1/4"'],[7.25,'7 1/4"']],T.ch)}</div>`}
-function bindTrimPanel(){const set=(k,v)=>{M.trim={...(M.trim||{}),[k]:v}};bindSeg('tcas',v=>set('casing',v));bindSeg('tcw',v=>set('cw',+v));bindSeg('tbase',v=>set('base',v));bindSeg('tbh',v=>set('bh',+v));bindSeg('tcrown',v=>set('crown',v));bindSeg('tch',v=>set('ch',+v))}
+// Section silhouettes use the same profiles as the 3D sweeps.
+function trimIcon(kind,key){
+ let shape='';
+ if(key==='none')shape='<path d="M12 24L32 4" fill="none"/>';
+ else if(kind==='casing'){
+  const head=key==='craftsman'?'<path d="M6 3H39V5H6Z M8 5H39V13H8Z"/>':'<path d="M10 5H39V12H10Z"/>';
+  shape=head+'<path d="M10 12H17V27H10Z"/>';
+  if(key==='colonial')shape+='<path d="M12 27V7H39" fill="none"/>';
+  if(key==='victorian')shape+='<rect x="9" y="4" width="9" height="9"/><circle cx="13.5" cy="8.5" r="2"/><path d="M13 13V27M15 13V27"/>'
+ }else{
+  const base=kind==='base',p=base?baseProf(key,1,.22):crownProf(key,1,1,.8);
+  shape='<polygon points="'+p.map(([x,y])=>[(base?14:10)+x*(base?68:30),26-24*y].join(',')).join(' ')+'"/>'
+ }
+ return '<svg aria-hidden="true" viewBox="0 0 44 30" stroke="currentColor" stroke-width="1.2" fill="currentColor" fill-opacity=".14" stroke-linejoin="round">'+shape+'</svg>'
+}
+function trimSettings(room){
+ sxClose();
+ const dlg=document.createElement('dialog'),draft={...(room?room.trim:M.trim)};
+ if(room?.base)draft.base=room.base;
+ if(room?.crown)draft.crown=room.crown;
+ const defaults=room?TRIM():TRIMDEF;
+ dlg.className='ex-dialog trim-settings';dlg.setAttribute('aria-labelledby','trim-title');
+ document.body.append(dlg);
+ function close(){dlg.close();dlg.remove()}
+ dlg.oncancel=e=>{e.preventDefault();close()};dlg.onkeydown=e=>e.stopPropagation();
+ function draw(){
+  const t={...defaults,...draft};
+  dlg.innerHTML='<div class="ex-heading"><div><small>'+esc(room?room.name:'Project defaults')+'</small><h3 id="trim-title">'+(room?'Room trim':'House trim')+'</h3></div></div><form class="ex-content"></form>';
+  const cancel=exButton('×',close,'ex-icon');cancel.setAttribute('aria-label','Cancel');dlg.firstChild.append(cancel);
+  const form=dlg.lastChild;
+  function section(kind,title,options,fields){
+   const block=document.createElement('section'),heading=document.createElement('div'),choices=document.createElement('div'),dims=document.createElement('div');
+   heading.className='trim-label';heading.textContent=title;
+   const keys=[kind,...fields.map(f=>f[0])];
+   const reset=exButton(room?'Use house':'Reset',()=>{for(const k of keys)delete draft[k];draw()});
+   reset.hidden=!keys.some(k=>k in draft);heading.append(reset);
+   choices.className='trim-profiles';choices.style.setProperty('--count',options.length);
+   for(const [key,label] of options){
+    const btn=exButton('',()=>{
+     if(!form.reportValidity())return;
+     draft[kind]=key;draw()
+    },'trim-profile');
+    btn.dataset.profile=kind;btn.dataset.value=key;
+    btn.setAttribute('aria-pressed',key===t[kind]);
+    btn.innerHTML=trimIcon(kind,key)+'<span>'+label+'</span>';choices.append(btn)
+   }
+   dims.className='trim-dims';dims.hidden=t[kind]==='none';
+   for(const [key,label,min,max] of fields){
+    const wrap=document.createElement('label'),input=document.createElement('input');
+    wrap.textContent=label;input.type='text';input.id='trim-'+key;input.value=fmtIn(t[key]);input.disabled=dims.hidden;
+    input.onfocus=()=>input.select();
+    input.oninput=()=>{
+     const v=parseIn(input.value);
+     if(!(v>=min&&v<=max))return input.setCustomValidity('Enter '+fmtIn(min)+' to '+fmtIn(max));
+     input.setCustomValidity('');draft[key]=Math.round(v*16)/16;reset.hidden=false
+    };
+    input.onchange=()=>{if(input.validity.valid)input.value=fmtIn(draft[key]??t[key])};
+    wrap.append(input);dims.append(wrap)
+   }
+   block.append(heading,choices,dims);form.append(block)
+  }
+  section('base','Baseboard',BASE_STY,[['bh','Height',2,18],['bt','Thickness',.25,2]]);
+  section('casing','Door, window and passage casing',CASE_STY,[['cw','Width',1,12],['ct','Thickness',.25,2]]);
+  section('crown','Crown molding',CROWN_STY,[['ch','Height',2,18],['cp','Projection',.5,18]]);
+  const help=document.createElement('p');help.className='ex-help';
+  help.textContent='Enter inches as decimals or fractions, like 5 1/2. '+(room?'Unchanged settings follow the house.':'Room overrides stay in place.');
+  const apply=document.createElement('button');apply.className='ex-apply';apply.textContent=room?'Apply to this room':'Apply house trim';
+  form.append(help,apply);
+  form.onsubmit=e=>{
+   e.preventDefault();const before=snapshot(),target=room||M;
+   if(room){delete room.base;delete room.crown}
+   if(Object.keys(draft).length)target.trim=draft;else delete target.trim;
+   close();commit(before)
+  }
+ }
+ draw();dlg.showModal()
+}
 /* ── site: the lot, its setbacks and street side, driveways, a north arrow and a fall across the lot ── */
 const SITE=()=>M.site||(M.site={});
 function lotGrade(x,y){const S=SITE(),L=S.lot;if(!L||!S.fall)return 0;const d=S.slope||'y0',t=d==='y0'?(y-L.y0)/(L.y1-L.y0):d==='y1'?(L.y1-y)/(L.y1-L.y0):d==='x0'?(x-L.x0)/(L.x1-L.x0):(L.x1-x)/(L.x1-L.x0);/* d is the high side: the ground falls S.fall feet from there to the far side */return -S.fall*Math.max(-.5,Math.min(1.5,t))}
@@ -11532,7 +11634,7 @@ function organizeInspector(){
   }else move('#dtl,#dtz,#dtp',details)
  }else if(k==='room'){
   const start=[...insp.children].find(el=>el.matches('.eyeb')&&el.textContent==='Finishes');
-  for(let el=start;el;){const next=el.nextElementSibling;materials.append(el);if(el.querySelector(TRIMUI?'#tch':'#rfinall'))break;el=next}
+  for(let el=start;el;){const next=el.nextElementSibling;materials.append(el);if(el.querySelector('#room-trim'))break;el=next}
   move('#rmeas',details)
  }else if((k==='opening'||k==='dwin')&&!find('#passageHead')){
   move('#osa,#oux,#ouy,#ogx,#ogy,#dsa,#dux,#dgx,#dgy,#ohdr,#osil,.masonry-note,[id^=ouh],[id^=ougy]',details)
@@ -13531,10 +13633,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${r.porch?'':`<div class="eyeb">Finishes</div>
   <div class="f"><label>Floor finish</label>${segHTML('rflr',roomFloorOptions(floor.type==='slab'),r.floor||'')}</div>
   ${r.ceil!=='vault'?`<div class="f"><label>Ceiling finish</label>${segHTML('rcf',CEIL_FIN,r.ceilF||'drywall')}</div>`:''}
-  <div class="f"><label>Baseboard</label>${segHTML('rbase',[['','House ('+(BASE_STY.find(x=>x[0]===TRIM().base)||['',''])[1]+')'],...BASE_STY],r.base||'')}</div>
-  <div class="f"><label>Crown</label>${segHTML('rcrown',[['','House ('+(CROWN_STY.find(x=>x[0]===TRIM().crown)||['',''])[1]+')'],...CROWN_STY],r.crown||'')}</div>
-  <div class="acts"><button class="btn" id="rtrimall">House trim…</button><button class="btn" id="rfinall">Use finish on this level</button></div>
-  ${TRIMUI?trimPanelHTML():''}`}
+  <div class="acts"><button class="btn" id="rfinall">Use floor finish on this level</button></div>
+  <div class="eyeb">Interior trim</div>
+  <div class="acts"><button class="btn" id="room-trim">Room trim…</button><button class="btn" id="rtrimall">House trim…</button></div>`}
   ${r.seed?'':`<p class="note" style="color:var(--mut)">This room was drawn on its own, so it stays put when walls move. Click inside the walls with the Room tool to make one that follows them.</p>`}
   ${(()=>{const LR=curLv>0?lowRoofsOver(r):[];if(!LR.length)return'';return`<p class="note" style="color:var(--mut)">The ${esc(LR.map(q=>q.name).join(' and '))} ${LR.length>1?'are':'is'} under 5' over much of this room, so there's no real room here yet. Set ${LR.length>1?'them':'it'} on this level's walls to make a full story, or shorten those walls to make knee walls first.</p><div class="acts"><button class="btn" id="lroof">Set the roof on ${esc(LVL()[curLv].name)} walls</button></div>`})()}
   ${(()=>{const HM=curLv>0&&!lowRoofsOver(r).length?headroomMap():null,R=HM&&HM[r.id];if(!R||!(R.a[0]+R.a[1]>.5))return'';const use=R.tot-R.a[0],p7=use>0?Math.round(R.a[2]/use*100):0;
@@ -13551,8 +13652,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    r.roomUse=v
   });
   bindSeg('rtagdetail',v=>{if(v==='auto')delete r.tagDetail;else r.tagDetail=v});
-  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});for(const id of ['rflr','roomFinish'])bindSeg(id,v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});bindSeg('rbase',v=>{if(v)r.base=v;else delete r.base});bindSeg('rcrown',v=>{if(v)r.crown=v;else delete r.crown});
-  if($('#rtrimall'))$('#rtrimall').onclick=()=>{TRIMUI=!TRIMUI;renderInsp()};if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=r.floor||floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindTrimPanel();bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
+  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});for(const id of ['rflr','roomFinish'])bindSeg(id,v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});
+  if($('#rtrimall')){$('#rtrimall').onclick=()=>trimSettings();$('#room-trim').onclick=()=>trimSettings(r)}if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=r.floor||floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
 
 /* ------------------------------------------------------------------ 3D */
@@ -14220,11 +14321,14 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const paintSpans=new Map();
  const hasTrim=m===MAT.color&&M.rooms.some(r=>r.trimColor);
  const roomTrim=r=>m===MAT.color&&r?.trimColor?finishTex({kind:'paint',color:r.trimColor},false):m.frame;
+ const openingRoom=(o,side=-1)=>{
+  const wall=o?.wallId&&W(o.wallId);if(!wall)return null;
+  const u=dir(wall),n={x:-u.y,y:u.x},d=side*extSide(wall,n)*(wall.t/2+.12);
+  return roomAtPt({x:wall.a.x+u.x*o.s+n.x*d,y:wall.a.y+u.y*o.s+n.y*d})
+ };
  const openingTrim=(o,side=-1)=>{
   if(!hasTrim||!o?.wallId)return m.frame;
-  const wall=W(o.wallId);if(!wall)return m.frame;
-  const u=dir(wall),n={x:-u.y,y:u.x},d=side*extSide(wall,n)*(wall.t/2+.12);
-  return roomTrim(roomAtPt({x:wall.a.x+u.x*o.s+n.x*d,y:wall.a.y+u.y*o.s+n.y*d}))
+  return roomTrim(openingRoom(o,side))
  };
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
@@ -14414,7 +14518,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   }
  }
  /* baseboards and crown round each room, floors and finished ceilings */
- if(!elev||true){const TR=TRIM();for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const baseZ=LI===0&&groundFloorType(r,FDN())==='slab'?roomFloor(r,LI).top:0,bst=r.base||TR.base,cst=r.crown||TR.crown,bh=TR.bh/12,ch=TR.ch/12;
+ if(!elev||true){for(const r of M.rooms){if(r.porch)continue;const TR=TRIM(r);TAG={kind:'room',id:r.id};const baseZ=LI===0&&groundFloorType(r,FDN())==='slab'?roomFloor(r,LI).top:0,bst=TR.base,cst=TR.crown,bh=TR.bh/12,ch=TR.ch/12;
    const blocks=[];for(const c of CABS())if(isU(c)?cuCat(c)!=='upper'&&inRm(r,cuBody(c).x,cuBody(c).y):c.room===r.id&&(c.layer==='base'||c.layer==='tall'||c.layer==='island'))for(const R of cabRects(c))blocks.push(R);
    for(const f of FIX())if(f.room===r.id||inRm(r,f.x,f.y)){const{P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})}
    const trimMat=roomTrim(r);
@@ -14428,8 +14532,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     for(const o of M.openings){if(!run.w||o.wallId!==run.w.id||(o.type==='window'&&o.sill>=baseZ+bh)||(o.rec&&o.id!==run.door?.id))continue;const g=openingGeo(o);if(!g)continue;const c=run.s(g.c),half=baseOpeningHalf(o,run.w,TR);segs=subtract(segs,c-half,c+half)}
     /* cabinets, tubs and the fireplace standing against this face: the base stops at them */
     let bsegs=segs;for(const R of blocks){const cs=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>({x,y})),ds=cs.map(p=>(p.x-run.A.x)*run.n.x+(p.y-run.A.y)*run.n.y);if(Math.min(...ds)>.35||Math.max(...ds)<-.05)continue;const ts=cs.map(run.s);bsegs=subtract(bsegs,Math.min(...ts)-.02,Math.max(...ts)+.02)}
-    if(bst!=='none')for(const[a,b]of bsegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,baseProf(bst,bh),...K(a,b)),trimMat,0,baseZ,0,0,false,'trim');
-    if(cst!=='none'&&r.ceil!=='vault'){let csegs=segs.length?[[run.a,run.b]]:[];for(const R of blocks)if(R.fp&&(r.fpCeil||false)){const ts=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>run.s({x,y}));csegs=subtract(csegs,Math.min(...ts),Math.max(...ts))}for(const[a,b]of csegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,crownProf(cst,ch,H-.005),...K(a,b)),trimMat,0,0,0,0,false,'trim')}}
+    if(bst!=='none')for(const[a,b]of bsegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,baseProf(bst,bh,TR.bt/12),...K(a,b)),trimMat,0,baseZ,0,0,false,'trim');
+    if(cst!=='none'&&r.ceil!=='vault'){let csegs=segs.length?[[run.a,run.b]]:[];for(const R of blocks)if(R.fp&&(r.fpCeil||false)){const ts=[[R.x0,R.y0],[R.x1,R.y0],[R.x1,R.y1],[R.x0,R.y1]].map(([x,y])=>run.s({x,y}));csegs=subtract(csegs,Math.min(...ts),Math.max(...ts))}for(const[a,b]of csegs)if(b-a>.08)add(trimSweep(run.P(a),run.P(b),run.n,crownProf(cst,ch,H-.005,TR.cp/12),...K(a,b)),trimMat,0,0,0,0,false,'trim')}}
    const cf=r.ceilF||'drywall';if(r.ceil!=='vault'&&!elev&&!CUT0){for(const q of RRECTS(r)){
      const x0=q.x,y0=q.y,x1=q.x+q.w,y1=q.y+q.h,z=H0-.004,along=q.w>=q.h;
      const pm=cf==='beadboard'||cf==='shiplap'?finishTex({kind:'lap',color:'#f3f2ee',exp:cf==='beadboard'?3:7},false):m.wall;
@@ -14872,7 +14976,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   }
   // casing: legs up to the head, the head across both with a small ear, inner edges flush with the door so each edge reads as one line
   {const cas=(o2,cw)=>{box(s0-cw,s0,0,z1,F,CT,o2,true);box(s1,s1+cw,0,z1,F,CT,o2,true);box(s0-cw-.04,s1+cw+.04,z1,z1+HE,F,CT+.03,o2+Math.sign(o2)*.015,true)};// the head stands a little proud of the legs, so the joint reads
-   const wi=W(o.wallId),ext=wi&&isExtW(wi),TR=TRIM();for(const k of[1,-1]){if(t.fam==='garage'&&k===-1)continue;if(MS&&k===1)continue;const inside=k===-1||!ext;if(inside&&t.fam!=='garage'){casingSet(box,openingTrim(o,k),s0,s1,0,z1,k*(T/2+CT/2),TR.casing,TR.cw/12,CT);continue}cas(k*(T/2+CT/2),exteriorCasingWidth(t))}}
+   const wi=W(o.wallId),ext=wi&&isExtW(wi);for(const k of[1,-1]){if(t.fam==='garage'&&k===-1)continue;if(MS&&k===1)continue;const inside=k===-1||!ext;if(inside&&t.fam!=='garage'){const TR=TRIM(openingRoom(o,k)),ct=TR.ct/12;casingSet(box,openingTrim(o,k),s0,s1,0,z1,k*(T+ct)/2,TR.casing,TR.cw/12,ct);continue}cas(k*(T/2+CT/2),exteriorCasingWidth(t))}}
   const W2=s1-s0,mid=(s0+s1)/2;let zt=z1;
   if(t.tr){zt=z1-t.tr;box(s0,s1,zt-.06,zt,F,T*.9,off,true);box(s0,s1,zt,z1,G,.02,off);const n=Math.max(2,Math.round(W2/1.2));for(let i=1;i<n;i++){const c=s0+W2*i/n;box(c-.03,c+.03,zt,z1,F,.08,off,true)}zt-=.06}
   switch(t.fam){
@@ -14998,7 +15102,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      SH(shapes,cx,mmat('rs'+f.color+k,shadeHex(f.color,k)),MS.V+.03,E-MS.V/2+.015,ed)
     })
    }else{SH(ring(R,R+CW),cx,F,.09,E+.045,ed);SH(ring(R+CW,R+CW+.07),cx,F,.14,E+.07,ed)}
-   {const TR=TRIM(),cw=TR.cw/12,rad=R-windowCasingInset;if(TR.casing!=='none')SH(ring(rad,rad+cw),cx,openingTrim(o),.06,-E-.03,ed)}
+   {const TR=TRIM(openingRoom(o)),cw=TR.cw/12,ct=TR.ct/12,rad=R-windowCasingInset;if(TR.casing!=='none')SH(ring(rad,rad+cw),cx,openingTrim(o),ct,-E-ct/2,ed)}
    return}
   const uw=(b-a)/ux,uh=(z1-z0)/uy;
   const sash=(s0,s1,q0,q1,off,bot,GY=gy,GX=gx)=>{box(s0,s1,q0+(bot||SW)*.5,q1-SW*.5,m.glass,.02,off);
@@ -15022,7 +15126,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   box(a-CW-.06,b+CW+.06,z1,z1+.42,F,.12,E+.06,ed);box(a-CW-.12,b+CW+.12,z1+.42,z1+.5,F,.2,E+.1,ed);
   box(a-CW-.1,b+CW+.1,z0-.16,z0,F,T*.5+.3,E+.15-T*.25,ed);box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)}
   // interior trim
-  windowInterior(box,openingTrim(o),a,b,z0,z1,E,fo)};
+  windowInterior(box,openingTrim(o),a,b,z0,z1,E,fo,TRIM(openingRoom(o)))};
  const renderJoins=()=>{
   if(!LI)return joins();
   const layout=stackedGableJoins(joins(),M.walls,bearingWalls(LI-1),GEP);
@@ -15154,7 +15258,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     if(o.type==='opening'){
      TAG={kind:'opening',id:o.id};
      const G=passageGeo(o);
-     if(casedPassage(wty))passageCasing(G,w,wallBox,shp,side=>openingTrim(o,side));
+     if(casedPassage(wty))passageCasing(G,w,wallBox,shp,side=>openingTrim(o,side),side=>TRIM(openingRoom(o,side)));
      if(hdrOf(o,wty)!=='none'&&(o.header!=='soldier'||wty?.finish.kind==='brick')){
       const detail=masonryDetails(o,wty)||{V:Math.min(w.t,.25),hdr:o.header,ty:wty};
       masonryHead(G.a,G.b,G.apex,wallBox,w.t/2,detail)
@@ -19010,7 +19114,7 @@ function runAct(a,source){
   const rect=(source?.offsetWidth?source:$('#ribbon')).getBoundingClientRect();
   ctxMenu(rect.left,rect.bottom+4,rooms.map(({r,i})=>({label:whole3D()&&LVL().length>1?LVL()[i].name+' · '+r.name:r.name,fn:()=>choose(r)})));return
  }
- if(a==='trim'){setTool('select');const rm=sel&&sel.kind==='room'?M.rooms.find(r=>r.id===sel.id):M.rooms.find(r=>!r.porch);if(!rm){toast('Make a room first, then set its finishes');return}sel={kind:'room',id:rm.id};TRIMUI=true;changedSel();toast('House trim is at the bottom of the panel');return}
+ if(a==='trim'){trimSettings();return}
  if(a==='lotsel'){if(!SITE().lot){setTool('lot');toast('Drag out the lot first');return}sel={kind:'lot',id:'lot'};changedSel();return}
  if(a==='addlevel'){addLevel();return}
  if(a==='autoroof'){if(!M.walls.length)return toast('Draw some walls first');const bb=bbox(),b=snapshot();const r=addRoofRect(bb.x0,bb.y0,bb.x1,bb.y1,'hip');sel={kind:'roof',id:r.id};commit(b);return}

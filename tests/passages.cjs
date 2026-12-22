@@ -246,7 +246,8 @@ const {chromium}=require('playwright')
     changed();setMode('3d');build3dMain();`)
   for(const [style,profile] of [['craftsman','square'],['flat','round'],['colonial','seg'],['victorian','ellipse'],['none','square']]){
    const result=await run(`(()=>{
-    M.trim={casing:'${style}',cw:3.5};M.openings[0].passage='${profile}';changed();build3dMain();
+    M.trim={casing:'${style}',cw:3.5};M.rooms[1].trim={cw:5.5,ct:1,bt:.875,bh:7.25,base:'ogee'};
+    M.openings[0].passage='${profile}';changed();build3dMain();
     R3.group.updateMatrixWorld(true);const boxes=[];R3.group.traverse(o=>{
     if(!o.isMesh||o.userData.merged)return;
     const tag=o.userData.tag;if(!['room','opening'].includes(tag?.kind))return;
@@ -265,6 +266,7 @@ const {chromium}=require('playwright')
      return {ends,trim}
     })
    })()`)
+   if(style!=='none')assert.notDeepEqual(result[0].ends,result[1].ends)
    for(const {ends,trim} of result){
     if(style==='none'){
      assert.deepEqual(trim,[])
