@@ -33,7 +33,10 @@ const {chromium}=require('playwright')
   assert.equal(await run("R3.scene.background.isColor&&R3.scene.background.equals(new THREE.Color(BG3D()))&&R3.sun.intensity>5&&!R3.daylight.refine(BUILDN)"),true)
   assert.match(await run("R3.m.roof.customProgramCacheKey()"),/^house-cedar-garden/)
   assert.equal(await run("R3.m.roof.polygonOffset"),false,'Color roof joins must use true surface depth')
-  assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-glazing')
+  // The fallback shader has already rendered while the panoramas load.
+  // Reusing its key leaves the real windows on procedural noise.
+  assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-garden-glass')
+  assert.equal(await run("R3.renderer.properties.get(R3.m.glass).uniforms.grove.value.isTexture"),true)
   assert.match(await run("R3.m.entry.customProgramCacheKey()"),/^house-oak-garden/)
   assert.equal(await run("JSON.stringify(WTS().map(t=>t.finish))"),colors)
   // Cursor and grip feedback live outside the WebGL canvas. They must never

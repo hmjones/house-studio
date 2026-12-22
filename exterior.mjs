@@ -242,16 +242,44 @@ function daylight(R3,focus,size){
   renderer.toneMappingExposure=.94;R3.shDirty=true;
 }
 function glazing(R3,surface,noise,uniforms){
-  surface(R3.m.glass,'glazing',noise+panorama,'',`
-   vec3 eye=normalize(hsP-cameraPosition);
-   vec3 ray=reflect(eye,normalize(hsN));
-   ray.y+=.003*(fb(hsP.xz*2.+hsP.y)-.5);
-   vec3 reflection=viewOfPark(normalize(ray),.85);
-   float rim=pow(1.-min(1.,abs(dot(eye,normalize(hsN)))),3.);
-   outgoingLight=reflection*(.165+.57*rim)+vec3(.008,.013,.017)+vec3(.028,.015,.006)*fb(hsP.xz*.62+hsP.y*.08);
-  `,uniforms);
-  R3.m.glass.needsUpdate=true;
-
+ // A finite tree line gives neighboring windows different views of the same
+ // landscape. Project from world position so reflections span divided lights.
+ surface(R3.m.glass,'garden-glass',noise+`
+  uniform sampler2D grove,skyLight;
+  uniform vec3 gardenCenter,gradePoint;
+ `,'',`
+  vec3 eye=normalize(hsP-cameraPosition),pane=normalize(hsN);
+  float incidence=clamp(abs(dot(eye,pane)),0.,1.);
+  vec3 ray=reflect(eye,pane);
+  vec2 pos=hsP.xz-gardenCenter.xz;
+  float h=hsP.y-gradePoint.y;
+  vec3 parkRay=normalize(ray+vec3(pos.x,h+2.,pos.y)/62.);
+  parkRay.y+=.0014*(fb(hsP.xz*.9+hsP.y*.6)-.5);
+  float angle=atan(parkRay.x,-parkRay.z)*.15915494;
+  vec2 uv=vec2(fract(3.*angle+.22),.5+asin(clamp(parkRay.y,-1.,1.))*.86);
+  vec3 trees=pow(textureLod(grove,uv,.78).rgb,vec3(2.2));
+  float luma=dot(trees,vec3(.24,.66,.10));
+  float skyMask=max(smoothstep(.42,.78,trees.b),smoothstep(.39,.58,parkRay.y));
+  vec3 leaves=mix(trees,vec3(luma),.64)*vec3(.74,.91,.92);
+  leaves*=.42+.58*smoothstep(-.02,.12,parkRay.y);
+  vec3 sky=mix(vec3(.86,.91,1.),vec3(.31,.52,.82),smoothstep(.04,.86,parkRay.y));
+  vec2 skyUV=vec2(fract(angle+.94),.55+.32*max(parkRay.y,0.));
+  vec3 clouds=textureLod(skyLight,skyUV,1.2).rgb;
+  sky*=.54+.56*clouds*clouds;
+  vec3 env=mix(leaves,sky,skyMask);
+  #if NUM_DIR_LIGHTS > 0
+   vec3 sunRay=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+   float facing=max(0.,dot(ray,sunRay));
+   vec3 tint=directionalLights[0].color/6.2;
+   env*=mix(vec3(.88,.96,1.),tint,.38);
+   env+=tint*(.22*pow(facing,12.)+2.4*pow(facing,480.))*(.12+.88*skyMask);
+  #endif
+  float fresnel=.22+.62*pow(1.-incidence,4.);
+  vec3 room=vec3(.013,.020,.025)+vec3(.015,.010,.005)*fb(hsP.xz*.52+hsP.y*.06);
+  env+=vec3(.045,.056,.070)*smoothstep(-.08,.28,parkRay.y);
+  outgoingLight=room*(1.-fresnel)+env*fresnel;
+ `,{...uniforms,gardenCenter:{value:R3.sun.target.position},gradePoint:{value:R3.ground.position}});
+ R3.m.glass.needsUpdate=true
 }
 // Only the glass samples the panorama in the editor. Keep its own ground and sky.
 export async function editorDaylight(R3,surface,noise,editor){
