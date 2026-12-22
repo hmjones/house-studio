@@ -92,13 +92,14 @@ const bar=page.locator('#ai')
  await run(`AR.on=true;AR.ok=true;AR.sb={functions:{invoke:async (_,options)=>{
    if(options.body.check)return {data:{available:true}}
    window.archPrompt=options.body.messages.at(-1).content
-   return {data:{reply:"Review",ops:[{op:archPrompt.endsWith("invalid")?"bogus":"set",name:"Preview"}]}}
+   return {data:{reply:"Renamed the house.",ops:[{op:archPrompt.endsWith("invalid")?"bogus":"set",name:"Preview"}]}}
  }}}`)
  await page.keyboard.press('Escape')
  await bar.locator('.aib').click()
- await page.waitForFunction(()=>HSAI.AI.cloud)
  await request('Rename the design')
  assert.ok(await run("archPrompt.includes('dormers')&&M.name!=='Preview'"))
+ assert.match(await bar.innerText(),/Nothing applied yet/)
+ assert.doesNotMatch(await bar.innerText(),/Renamed the house/)
  await bar.locator('[data-cancel]').click()
  await request('invalid')
  assert.equal(await bar.locator('[data-apply]').count(),0)

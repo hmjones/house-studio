@@ -19781,7 +19781,7 @@ function mount(){const st=document.createElement('style');st.textContent=css;doc
  addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='j'){e.preventDefault();AI.open?AI.inp.focus():openBar()}});
  document.addEventListener('pointerdown',e=>{if(AI.open&&!AI.busy&&!el.contains(e.target)&&!AI.inp.value.trim())closeBar()},true);
  paint()}
-function openBar(){syncProject();AI.open=true;AI.el.classList.add('open');paint();requestAnimationFrame(()=>AI.inp.focus());checkArchitect()}
+function openBar(){syncProject();AI.open=true;AI.el.classList.add('open');paint();requestAnimationFrame(()=>AI.inp.focus());AI.ready=checkArchitect()}
 async function checkArchitect(){
  if(!AR.on||!AR.ok||!AR.sb||AI.cloud)return;
  try{
@@ -19862,7 +19862,7 @@ Rules:
 - Plain words, no em dashes, feet and inches like 3'-6".
 
 Answer with only this JSON:
-{"reply":"one or two short sentences","changes":["short past-tense line per change, like \\"Added a 3'-0\\" door from the hall to the bedroom\\""],"ops":[ ... ]}`}
+{"reply":"one or two short sentences, use future tense for proposed edits","changes":["short description per change"],"ops":[ ... ]}`}
 
 // ---------------------------------------------------------------- running the operations
 const num=(v,d)=>{const n=+v;return Number.isFinite(n)?n:d};
@@ -20055,6 +20055,8 @@ async function ask(q){
   for(const t of AI.turns.slice(-7,-1))msgs.push({role:t.role,content:t.content});
   msgs.push({role:'user',content:'Current design\n'+JSON.stringify(d)+'\nRequest: '+q});
   let res;
+  if(AR.on)await AI.ready;
+  if(ctl.signal.aborted)return note('Stopped.');
   if(AR.on&&AI.cloud){
    if(!AR.ok||!AR.sb)throw Error('Sign in to ArchRender to use AI Architect.');
    const {data,error}=await AR.sb.functions.invoke('studio-architect',{body:{messages:msgs},signal:ctl.signal});
@@ -20066,7 +20068,8 @@ async function ask(q){
   if(project!==PID||level!==curLv||state!==snapshot())return note('The plan changed. Please ask again.');
   const ops=res?.ops??[];
   if(!Array.isArray(ops)||ops.length>32||!ops.every(validStep))return note('That request uses an unsupported tool or value. No changes made.');
-  const reply=String(res?.reply||'Review the proposed changes.');
+  // A model may describe its plan in the past tense before the user approves it.
+  const reply=ops.length?'Proposed changes · Nothing applied yet.':String(res?.reply||'No changes proposed.');
   if(ops.length)AI.pending={ops,state};
   say(reply,ops.map(o=>describe(o,d)),null,JSON.stringify({reply,ops}))
  }catch(e){note(ctl.signal.aborted?'Stopped.':String(e.message||'Unable to complete the request.'))}
