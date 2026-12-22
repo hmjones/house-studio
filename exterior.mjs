@@ -50,7 +50,7 @@ function skyVisibility(T,renderer,scene,sky){
   const y=(i+.55)/9,r=Math.sqrt(1-y*y),a=i*2.39996;
   return new T.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)
  });
- const uniforms={sunDrift:{value:new T.Vector2(1.55,1.25)},dayOn:{value:true},skyReady:{value:!!sky},shadeAtlas:{value:atlas.depthTexture},rays:{value:directions},skyMatrix:{value:transforms}};
+ const uniforms={refined:{value:!!sky},sunDrift:{value:new T.Vector2(1.55,1.25)},dayOn:{value:true},skyReady:{value:!!sky},shadeAtlas:{value:atlas.depthTexture},rays:{value:directions},skyMatrix:{value:transforms}};
  function bake(center,size){
   const camera=new T.OrthographicCamera(-size/2,size/2,size/2,-size/2,.1,2*size);
   const prev=renderer.getRenderTarget(),old=scene.overrideMaterial,shadows=renderer.shadowMap.enabled;
@@ -72,31 +72,117 @@ function skyVisibility(T,renderer,scene,sky){
  return {uniforms,bake}
 }
 const occlusion=`
- uniform bool dayOn,skyReady;
+ uniform bool dayOn,skyReady,refined;
  uniform sampler2D shadeAtlas;
  uniform mat4 skyMatrix[9];
  uniform vec3 rays[9];
  float skyAccess(vec3 n){
   if(!skyReady)return 1.;
   float blocked=0.,weight=0.;
+  vec3 tangent=normalize(cross(n,abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+  vec3 side=cross(n,tangent);
+  // Keep each tap on the receiver plane so spreading the shade does not
+  // introduce self-shadowing at grazing angles.
+  int samples=refined?12:3;
   for(int j=0;j<9;j++){
    float w=max(0.,dot(n,rays[j]));
    weight+=w;
    vec3 a=(skyMatrix[j]*vec4(gardenPos+n*.12,1.)).xyz*.5+.5;
    if(w>.0&&min(a.x,a.y)>.002&&max(a.x,a.y)<.998){
     vec2 uv=(vec2(float(j%3),float(j/3))+a.xy)/3.;
+    vec3 tx=(skyMatrix[j]*vec4(tangent,0.)).xyz*.5;
+    vec3 ty=(skyMatrix[j]*vec4(side,0.)).xyz*.5;
+    vec2 turn=vec2(rays[j].x,rays[j].z);
     float shade=0.;
-    for(int k=0;k<4;k++){
-     vec2 offset=(vec2(float(k%2),float(k/2))-.5)*.00054;
-     float delta=a.z-texture2D(shadeAtlas,uv+offset).r;
-     shade+=smoothstep(.0004,.0025,delta);
+    for(int k=0;k<samples;k++){
+     float radius=(float(k)+.5)/float(samples);
+     vec3 d=(tx*turn.x+ty*turn.y)*radius*1.25;
+     // Do not sample the next view across an atlas boundary.
+     vec2 tap=clamp(a.xy+d.xy,vec2(.001),vec2(.999));
+     float delta=a.z+d.z-texture2D(shadeAtlas,uv+(tap-a.xy)/3.).r;
+     shade+=smoothstep(.0004,.003,delta);
+     turn=mat2(-.737369,-.67549,.67549,-.737369)*turn;
     }
-    blocked+=w*shade*.25;
+    blocked+=w*shade/float(samples);
    }
   }
-  return 1.-.82*blocked/max(.8,weight);
+  return 1.-.77*blocked/max(.8,weight);
  }
 `;
+// One linear texture per finish. RG encodes the tangent slope, B the
+// roughness, A the small-scale occlusion inside joints. Build once on upload.
+const details=new WeakMap();
+function finishDetail(source,kind){
+ if(details.has(source))return details.get(source);
+ const T=window.THREE,cv=source.image,w=cv.width,h=cv.height;
+ const pixels=cv.getContext('2d').getImageData(0,0,w,h).data;
+ const height=new Float32Array(w*h),data=new Uint8Array(w*h*4);
+ const brick=kind==='brick'||kind==='rowlock',row=kind==='rowlock';
+ const wood=kind==='lap'||kind==='bb',roof=kind==='roof';
+ const bw=w/(row?12:8),bh=h/(row?1:12);
+ const clamp=v=>Math.min(1,Math.max(0,v));
+ for(let y=0;y<h;y++){
+  const offset=Math.floor((y+.5)/bh)%2*bw*.5;
+  const dy=row?100:bh*.5-Math.abs((y+.5)%bh-bh*.5);
+  for(let x=0;x<w;x++){
+   const i=y*w+x,j=4*i;
+   const value=(pixels[j]+2*pixels[j+1]+pixels[j+2])/1020;
+   let depth=value,rough=.86,ao=1;
+   if(brick){
+    // Same running bond and 0.34-inch joint as finishTex, independent of paint.
+    const dx=bw*.5-Math.abs((x+.5+offset)%bw-bw*.5);
+    const edge=clamp((Math.min(dx,dy)-1.55)/3.35);
+    depth=1.75*edge*edge*(3-2*edge)+value*.64;
+    rough=.96-.13*edge;ao=.83+.17*edge
+   }else if(wood){
+    depth=value*1.8;rough=.6
+   }else{
+    depth=value*(roof?3.5:2.4);rough=roof?.76:.87
+   }
+   height[i]=depth;
+   data[j+2]=255*clamp(rough+.18*(.55-value));
+   data[j+3]=255*ao
+  }
+ }
+ for(let y=0;y<h;y++){
+  const prev=((y+h-1)%h)*w,next=((y+1)%h)*w;
+  for(let x=0;x<w;x++){
+   const i=y*w+x,j=4*i;
+   const dx=height[x===0?i+w-1:i-1]-height[x===w-1?i-w+1:i+1];
+   const dy=height[next+x]-height[prev+x];
+   const scale=127/Math.sqrt(4+dx*dx+dy*dy);
+   data[j]=Math.round(128+dx*scale);data[j+1]=Math.round(128+dy*scale)
+  }
+ }
+ const tex=new T.DataTexture(data,w,h);
+ tex.flipY=true;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;
+ tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+ tex.generateMipmaps=tex.needsUpdate=true;
+ source.addEventListener('dispose',()=>{tex.dispose();details.delete(source)});
+ details.set(source,tex);return tex
+}
+function detailShader(shader,kind,map){
+ const roof=!!shader.uniforms.shakes;
+ const source=roof?shader.uniforms.shakes.value:map;
+ if(!source?.image?.getContext||(!roof&&!['brick','rowlock','stone','lap','bb','shingle'].includes(kind)))return;
+ shader.uniforms.finishDetail={value:finishDetail(source,roof?'roof':kind)};
+ shader.fragmentShader='uniform sampler2D finishDetail;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+  #include <normal_fragment_maps>
+  vec2 detailUV=${roof?'course/vec2(11.,8.67)':'vMapUv'};
+  vec4 finishTexel=texture2D(finishDetail,detailUV);
+  // Use the real surface gradients, including mirrored UVs and swept roofs.
+  vec3 dxP=dFdx(-vViewPosition),dyP=dFdy(-vViewPosition);
+  vec2 dxUV=dFdx(detailUV),dyUV=dFdy(detailUV);
+  vec3 tx=cross(dyP,normal),ty=cross(normal,dxP);
+  vec3 tangent=tx*dxUV.x+ty*dyUV.x,bitangent=tx*dxUV.y+ty*dyUV.y;
+  if(dayOn${roof?'&&face.y>.08':''}){
+   vec2 slope=finishTexel.rg*2.-vec2(256./255.);
+   normal=normalize(normal+faceDirection*(slope.x*tangent*inversesqrt(max(1e-18,dot(tangent,tangent)))+
+    slope.y*bitangent*inversesqrt(max(1e-18,dot(bitangent,bitangent)))));
+   roughnessFactor=finishTexel.b;
+   diffuseColor.rgb*=finishTexel.a;
+  }`)
+}
 function dapple(m,bake,ground=false){
  if(bake.coated?.has(m)||!m.isMeshStandardMaterial)return;
  const original=m.onBeforeCompile,key=m.customProgramCacheKey();
@@ -114,12 +200,13 @@ function dapple(m,bake,ground=false){
  `:'';
  m.onBeforeCompile=function(shader,renderer){
   original.call(this,shader,renderer);Object.assign(shader.uniforms,bake.uniforms);
+  detailShader(shader,kind,m.map);
   shader.vertexShader='varying vec3 gardenPos;\n'+shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\ngardenPos=(modelMatrix*vec4(transformed,1.)).xyz;');
   shader.fragmentShader=canopy+occlusion+shader.fragmentShader.replace('#include <lights_fragment_end>',
    `#include <lights_fragment_end>
     if(dayOn){
-     vec3 wn=inverseTransformDirection(normal,viewMatrix);
+     vec3 wn=inverseTransformDirection(nonPerturbedNormal,viewMatrix);
      float canopyLight=${ground?'1.-.26*(1.-underTrees())*(1.-smoothstep(85.,190.,distance(gardenPos,cameraPosition)))':'underTrees()'};
      reflectedLight.directDiffuse*=canopyLight;
      reflectedLight.directSpecular*=canopyLight;
@@ -129,10 +216,16 @@ function dapple(m,bake,ground=false){
      // samples in deep shade without lifting fully exposed surfaces.
      float up=max(wn.y,0.);
      vec3 wallFill=vec3(.165,.15,.14)*(1.-access);
+     #if NUM_DIR_LIGHTS > 0
+      // Approximate diffuse return from sunlit ground. Keep the sky neutral.
+      vec3 sunDir=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+      float returnLight=max(0.,dot(wn,sunDir))*max(0.,sunDir.y);
+      wallFill+=directionalLights[0].color*.048*returnLight*(1.-access);
+     #endif
      vec3 floorFill=vec3(.47)*pow(1.-access,2.);
      reflectedLight.indirectDiffuse*=vec3(access)+mix(wallFill,floorFill,up);
     }`).replace('#include <opaque_fragment>',`
-    if(dayOn){vec3 n=inverseTransformDirection(normal,viewMatrix);${relief}
+    if(dayOn){vec3 n=inverseTransformDirection(nonPerturbedNormal,viewMatrix);${relief}
      ${ground?'outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.2126,.7152,.0722))),.68);':''}
     }
     #include <opaque_fragment>`);
@@ -249,6 +342,7 @@ function daylight(R3,focus,size){
 function glazing(R3,surface,noise,uniforms){
  // A finite tree line gives neighboring windows different views of the same
  // landscape. Project from world position so reflections span divided lights.
+ R3.m.glass.transparent=true;
  surface(R3.m.glass,'garden-glass',noise+`
   uniform sampler2D grove,skyLight;
   uniform vec3 gardenCenter,gradePoint;
@@ -282,6 +376,7 @@ function glazing(R3,surface,noise,uniforms){
   float fresnel=.22+.62*pow(1.-incidence,4.);
   vec3 room=vec3(.013,.020,.025)+vec3(.015,.010,.005)*fb(hsP.xz*.52+hsP.y*.06);
   env+=vec3(.045,.056,.070)*smoothstep(-.08,.28,parkRay.y);
+  diffuseColor.a=1.-.16*incidence*incidence;
   outgoingLight=room*(1.-fresnel)+env*fresnel;
  `,{...uniforms,gardenCenter:{value:R3.sun.target.position},gradePoint:{value:R3.ground.position}});
  R3.m.glass.needsUpdate=true
@@ -303,6 +398,7 @@ export async function editorDaylight(R3,surface,noise,editor){
   sun.color.setRGB(1,.37+.343*warm+.21*high,.13+.28*warm+.41*high);
   sun.intensity=2.7+3.5*warm-1.15*high;
   hemi.intensity=1.08+.54*warm+.22*high;
+  R3.renderer.toneMappingExposure=.94+.08*(1-warm)-.06*high;
   bake.uniforms.sunDrift.value.set(x,z).multiplyScalar(1/Math.tan(h));
   R3.shDirty=true
  });
@@ -325,9 +421,11 @@ export async function editorDaylight(R3,surface,noise,editor){
     for(const m of [].concat(o.userData.base||o.material))if(m&&m!==glass)dapple(m,bake)
    })
   },
-  enable(on){bake.uniforms.dayOn.value=on;panel.visible(on)},
+  enable(on,moving){bake.uniforms.refined.value=!moving;bake.uniforms.dayOn.value=on;panel.visible(on)},
   refine(build){
-   if(build!==generation||bake.uniforms.skyReady.value)return false;
+   const needsDetail=!bake.uniforms.refined.value;
+   bake.uniforms.refined.value=true;
+   if(build!==generation||bake.uniforms.skyReady.value)return needsDetail;
    bake.bake(focus,size*1.04);bake.uniforms.skyReady.value=true;
    return true
   }

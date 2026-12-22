@@ -37,6 +37,10 @@ const {chromium}=require('playwright')
   // Reusing its key leaves the real windows on procedural noise.
   assert.equal(await run("R3.m.glass.customProgramCacheKey()"),'house-garden-glass')
   assert.equal(await run("R3.renderer.properties.get(R3.m.glass).uniforms.grove.value.isTexture"),true)
+  assert.equal(await run("R3.m.glass.transparent"),true)
+  assert.equal(await run("R3.renderer.properties.get(R3.m.roof).uniforms.finishDetail.value.isDataTexture"),true)
+  const refined=()=>run("R3.renderer.properties.get(R3.m.roof).uniforms.refined.value")
+  assert.equal(await refined(),true)
   assert.match(await run("R3.m.entry.customProgramCacheKey()"),/^house-oak-garden/)
   assert.equal(await run("JSON.stringify(WTS().map(t=>t.finish))"),colors)
   // Cursor and grip feedback live outside the WebGL canvas. They must never
@@ -82,7 +86,8 @@ const {chromium}=require('playwright')
     const {renderer:r,scene:s}=R3,gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     const read=()=>{const a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
     const after=read()
-    render3(true)
+    // Hold sky sampling at settled quality to isolate contact shading.
+    r.render(s,R3.persp)
     const before=read()
     let shaded=0,lit=0
     for(let i=0;i<after.length;i+=4){
@@ -105,15 +110,18 @@ const {chromium}=require('playwright')
      for(let j=0;j<4;j++){c.position.x+=.25;controls.update()}
      window.sameContactTargets=()=>target===R3.contacts.target&&mask===R3.contacts.mask
      return {frames:n,ratio:r.getPixelRatio(),scheduled:!!R3.refine,rebuilt:BUILDN!==build,
+      refined:r.properties.get(R3.m.roof).uniforms.refined.value,
       shadow:r.shadowMap.needsUpdate,draws:r.info.render.calls,triangles:r.info.render.triangles}
     }finally{r.render=paint}
   })()`)
   assert.equal(orbit.frames,4)
+  assert.equal(orbit.refined,false)
   assert.equal(orbit.scheduled,true)
   assert.equal(orbit.rebuilt,false)
   assert.equal(orbit.shadow,false)
   assert.ok(orbit.ratio<2)
   await settled()
+  assert.equal(await refined(),true)
   assert.equal(await run("R3.renderer.getPixelRatio()===2&&window.sameContactTargets()"),true)
   await run('R3.renderer.setPixelRatio(1);sel={kind:"roof",id:M.roofs[0].id};changedSel()')
   const highlighted=()=>run("(()=>{let count=0;R3.group.traverseVisible(o=>{if(o.material===R3.m.selRoof)count++});return count})()")

@@ -13567,13 +13567,13 @@ function makeContactPass(w,h){
     float radius=min(96.,3.25*focal/(-p.z));
     vec2 dir=vec2(cos(phase),sin(phase));
     float occlusion=0.;
-    const int count=20;
+    const int count=32;
     for(int j=0;j<count;j++){
      float t=(float(j)+.5)/float(count);
      vec2 uv=vUv+pixel*floor(dir*(1.5+t*t*radius)+.5);
      vec3 d=positionAt(uv)-p;
      float dl=length(d);
-     occlusion+=max(dot(d,n)/max(.004,dl)-.064,0.)*(1.-smoothstep(.23,3.8,dl));
+     occlusion+=max(dot(d,n)/max(.004,dl)-.058,0.)*(1.-smoothstep(.20,3.8,dl))*(1.+.36*(1.-smoothstep(.04,.55,dl)));
      dir=mat2(-.737369,-.67549,.67549,-.737369)*dir;
     }
     gl_FragColor=vec4(vec3(exp(-1.55*occlusion/float(count))),1.);
@@ -15839,7 +15839,7 @@ function render3(camOnly){if(!R3||R3.building)return;if(R3.updHandle)R3.updHandl
  if(solo)R3.group.traverse(o=>{
   if(o.visible&&(o.isMesh||o.isLine||o.isSprite)&&!o.userData.footing){o.visible=false;hidden.push(o)}
  });
- const color=liveColor();R3.daylight?.enable(color&&!solo);colorFrame(color&&camOnly===true);
+ const color=liveColor();R3.daylight?.enable(color&&!solo,camOnly===true);colorFrame(color&&camOnly===true);
  try{if(INK&&view3.mode==='3d')inkRender(R3.persp);else{R3.renderer.render(R3.scene,view3.mode==='3d'?R3.persp:R3.ortho);if(CUTON&&!solo)pocheRender();if(color)R3.refine=setTimeout(settleColor,190)}}
  finally{for(const o of hidden)o.visible=true}
  cutBarSync();if(SWE)drawSweepUI();if(CPE)chopDraw()}
