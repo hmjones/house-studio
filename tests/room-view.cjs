@@ -77,6 +77,27 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   return [flat?.object.userData.tag.id===normal.id,Math.round(flat?.point.y),hits(8,14).length,hits(23,5).length,!!indoorView()]
  })()`)
  assert.deepEqual(ceilings,[true,9,0,0,true])
+ // Decorative ceiling members stay against the ceiling and out of the vaulted room.
+ const details=await run(`(()=>{
+  const room=M.rooms[0],original=room.ceilF;
+  try{
+   return ['drywall','beams','coffered','tray'].map(finish=>{
+    room.ceilF=finish;
+    let owner,count=0,valid=true;
+    buildRoomFinishes({M,LI:0,LVZ:0,H:9,H0:9,m:MAT.color,roomTrim:()=>MAT.color.frame,
+     paintSpans:new Map(),tag:t=>{owner=t},add:(g,mat,x,y,z)=>{
+      if(g.isBoxGeometry||g.type==='BoxGeometry'){
+       count++;
+       valid&&=owner.id===room.id&&Math.abs(y+g.parameters.height/2-9)<1e-6
+      }
+      g.dispose();
+      return {userData:{}}
+     }});
+    return [count,valid,owner]
+   })
+  }finally{room.ceilF=original}
+ })()`)
+ assert.deepEqual(details,[0,3,10,4].map(count=>[count,true,null]))
  // Check the two finished wall depths and frame setbacks in the sample house.
  const windows=await run(`(()=>{
   M.trim={casing:'flat',cw:3.5};
