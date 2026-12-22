@@ -32,7 +32,9 @@ const {chromium}=require('playwright')
    await page.mouse.move(x+40,y)
    await page.mouse.move(x,y)
    await page.waitForSelector('[data-bath-preview]')
-   const ghost=await run('fixGhost')
+   // Alignment guides belong to the preview only. Verify they aren't saved.
+   const {guides,...ghost}=await run('fixGhost')
+   assert.ok(Array.isArray(guides))
    assert.equal(ghost.kind,kind)
    assert.equal(await run('FIX().length'),0)
    await page.mouse.click(x,y)
@@ -62,6 +64,21 @@ const {chromium}=require('playwright')
    })()`)
    assert(count>=5,kind)
   }
+  const tiles=await run(`(()=>{
+   const f=fixPlace('tileshower',{x:0,y:-7});
+   return ['medium','large'].map(tileSize=>{
+    M.interior={tileSize,shower:'#889911',grout:'#334455'};
+    let tile=0,grout=0;
+    fix3d(f,{mc:c=>c,add:(g,m)=>{
+     if(m===M.interior.shower)tile++;
+     if(m===M.interior.grout)grout++;
+     g.dispose()
+    }});
+    return {tile,grout}
+   })
+  })()`)
+  assert.ok(tiles[0].tile>tiles[1].tile&&tiles[1].tile>0)
+  assert.ok(tiles.every(t=>t.grout===3))
   assert.deepEqual(errors,[])
   console.log('Bath picker, roomless plan previews, placement, undo, 3D preview and fixture meshes passed')
  }finally{await browser.close()}

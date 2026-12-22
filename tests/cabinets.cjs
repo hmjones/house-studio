@@ -15,6 +15,14 @@ const {cuStyle, cuHardware, cabTiles, cuProfile} = Function('M', 'CGRP',
 )(model, () => ({island: {hw: 'bar'}}))
 
 assert.equal(cuStyle({grp:'island'}).doorHW, 'bar')
+assert.equal(cuStyle({}).finish,'white')
+assert.equal(cuStyle({grp:'island'}).finish,'whiteOak')
+model.cabFinish='sage'
+assert.equal(cuStyle({}).finish,'sage')
+assert.equal(cuStyle({grp:'island'}).finish,'whiteOak')
+model.interior={island:'kitchen'}
+assert.equal(cuStyle({grp:'island'}).finish,'sage')
+assert.equal(cuStyle({grp:'island',details:{finish:'ink'}}).finish,'ink')
 assert.equal(cuStyle({}).drawerHW, 'knob')
 model.cabStyle.drawerHW = 'pull'
 const style = cuStyle({})

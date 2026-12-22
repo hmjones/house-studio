@@ -703,6 +703,8 @@ html.dark #insp{background:var(--panel)}
 .ex-recent button:hover{outline:1px solid var(--ink);outline-offset:1px}
 .ex-colors{display:flex;align-items:center;gap:6px}
 .ex-colors label{flex:1}
+.ex-dialog .int-chip{display:block;margin-left:auto;width:22px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1px #80808044}
+.ex-dialog .int-chip+select{width:45%}
 .ex-dialog input[type=color]{width:54px;height:33px;padding:2px;cursor:pointer}
 .ex-colors input::-webkit-color-swatch-wrapper{padding:0}
 .ex-colors input::-webkit-color-swatch{border:1px solid #0001;border-radius:6px}
@@ -3187,9 +3189,22 @@ const CROWN_STY=[['none','None'],['simple','Crown'],['stepped','Craftsman, stepp
 // Ground-floor construction belongs to the room, independently of its surface finish.
 // Use the walls of this footprint, never a room name or a door on a different building.
 const groundFloorType=(r,F)=>r.floorType||(F.type==='slab'?'slab':'framed');
+function roomFinish(r,slab=false){
+ const key=r.floor||(slab?'concrete':M.interior?.floor);
+ if(key==='hardwood')return M.interior?.hardwood||'white';
+ if(key==='ceramic')return M.interior?.tile||'tile';
+ return key||''
+}
+function roomFloorOptions(slab){
+ const label=k=>FLOOR_FIN[k]?.[1]||'Plain';
+ return [['',slab?'Bare concrete':'House · '+label(roomFinish({}))],
+  ['hardwood','Hardwood · '+label(roomFinish({floor:'hardwood'}))],
+  ['ceramic','Tile · '+label(roomFinish({floor:'ceramic'}))],
+  ...Object.entries(FLOOR_FIN).map(([k,v])=>[k,v[1]])]
+}
 function roomFloor(r,li=curLv){
  const F=FDN(),type=li>0?'framed':groundFloorType(r,F);
- if(type!=='slab')return {type,finish:r.floor||'',top:.12,depth:.12+F.fd};
+ if(type!=='slab')return {type,finish:roomFinish(r),top:.12,depth:.12+F.fd};
  const doors=[];
  for(const o of M.openings){
   if(!garageDoor(o))continue;
@@ -3198,7 +3213,7 @@ function roomFloor(r,li=curLv){
   if(inRm(r,c.x+n.x*d,c.y+n.y*d)!==inRm(r,c.x-n.x*d,c.y-n.y*d))doors.push(openingBottom(o))
  }
  const mixed=doors.some(z=>Math.abs(z-doors[0])>.001);
- return {type,finish:r.floor||'concrete',depth:r.slabThickness||4/12,top:r.slabOffset??(doors.length?Math.min(...doors):0),doors:doors.length,mixed}
+ return {type,finish:roomFinish(r,true),depth:r.slabThickness||4/12,top:r.slabOffset??(doors.length?Math.min(...doors):0),doors:doors.length,mixed}
 }
 // Datum heights are relative to the current level. Resolve both sides along
 // the wall so a change in floor does not pull an adjoining room down with it.
@@ -3401,11 +3416,11 @@ function floorBox(x,y,w,h,depth,finish,room){
  return geo
 }
 // Wrap each board's grain and staggered end joint together across the tile.
-function oakBoards(c,W,H,rnd){
+function oakBoards(c,W,H,rnd,cabinet=false){
  const image=c.createImageData(W,H),data=image.data,pw=64;
  for(let x=0;x<W;x+=pw){
   let start=Math.floor(rnd()*H),remaining=H;
-  for(let count=2+(rnd()<.45?1:0);count;count--){
+  for(let count=cabinet?1:2+(rnd()<.45?1:0);count;count--){
    const len=count===1?remaining:Math.round(remaining/count+(rnd()-.5)*210);
    const shade=(rnd()-.5)*17,tint=(rnd()-.5)*6,phase=rnd()*6.28,kx=12+rnd()*40,ky=len*rnd(),knot=rnd()<.32;
    const crown=rnd()<.55,center=rnd()*pw,drift=rnd()*10-5;
@@ -3417,7 +3432,8 @@ function oakBoards(c,W,H,rnd){
      const ring=crown?Math.sqrt((u-center)**2+18+v*470):u;
      const band=Math.sin(1.24*ring+.8*Math.sin(.67*u+phase)+.15*Math.sin(j*.07));
      const grain=band*3-24*Math.max(0,band-.62)+2*Math.sin(2.9*u+phase)+3*Math.sin(.26*ring);
-     const tone=shade+grain+(rnd()-.5)*11-(knot?58/(1+r2*.12):0)-(i===0||j===0?23:i===1||j===1?-6:0);
+     const figure=cabinet?grain*1.85+5*Math.sin(.43*ring+phase):grain;
+     const tone=shade+figure+(rnd()-.5)*11-(knot?58/(1+r2*.12):0)-(cabinet?0:i===0||j===0?23:i===1||j===1?-6:0);
      const a=4*(row+i);
      data[a]=222+tone;data[a+1]=204+tone+tint*.45;data[a+2]=186+tone+tint;data[a+3]=255
     }
@@ -4386,7 +4402,7 @@ function chimRecenter(c){const S=c.shape;if(!S)return;const sx=(S.R[0][0]-S.L[0]
  c.w=S.L[0][0]+S.R[0][0];c.d=S.F[0][0]+S.B[0][0]}
 const CHTOPM=new Map();function chimTop(c){const rk=JSON.stringify(M.roofs)+'|'+(M.dormers?M.dormers.length:0),key=c.x+','+c.y+','+(c.extra||0);if(CHTOPM.rk!==rk){CHTOPM.clear();CHTOPM.rk=rk}const hit=CHTOPM.get(key);if(hit!=null)return hit;const v=chimTop0(c);CHTOPM.set(key,v);return v}
 function chimTop0(c){let top=RPL({})+3;for(let dx=-10;dx<=10;dx+=1)for(let dy=-10;dy<=10;dy+=1){if(dx*dx+dy*dy>100)continue;const h=roofFaceAt(c.x+dx,c.y+dy);if(h)top=Math.max(top,h.h+2)}return Math.ceil((top+(c.extra||0))*4)/4}
-const SAMPLE_V=3;function sample(){M={sampleV:SAMPLE_V,name:'Cambridge',walls:[],openings:[],rooms:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'sage',cabTop:'marble'};
+const SAMPLE_V=3;function sample(){M={sampleV:SAMPLE_V,name:'Cambridge',walls:[],openings:[],rooms:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'white',cabTop:'marble'};
  // after the Cambridge cottage: 34' x 51' first floor, front-facing gables, a side-gable main roof with a shed dormer, a back porch
  const R=[['Primary bedroom',2,6,13,13],['Primary bath',2,19,7,7],['Closet',2,26,7,6],['Hall',9,19,6,13],['Bath',2,32,13,8],['Bedroom',2,40,13,11],
   ['Kitchen',15,12,19,9.5],['Eating area',19,21.5,15,8.5],['Living room',19,30,15,16],['Stair hall',15,21.5,4,24.5]];
@@ -4644,7 +4660,7 @@ function moveSeg(id,d){const w=W(id);if(!w||!d)return true;
    Runs hang off a room edge (n/e/s/w), so they follow the walls when rooms change size.
    Rules: 24" base, 12" uppers at 54", 36" counter, 3" module steps, fillers at ends,
    bases stop at doors, uppers and talls stop at doors and windows, earlier runs own the corners. */
-const FIN={white:['#efede6','White'],greige:['#cdc6b8','Greige'],sage:['#a3ab95','Sage'],navy:['#2f3b52','Navy'],ink:['#2e3135','Ink'],oak:['#b98f5f','Oak'],walnut:['#6b4b35','Walnut']};
+const FIN={white:['#f6f2e9','Warm white'],whiteOak:['#d5bb9c','White oak'],greige:['#cdc6b8','Greige'],sage:['#a3ab95','Sage'],navy:['#2f3b52','Navy'],ink:['#2e3135','Ink'],oak:['#b98f5f','Oak'],walnut:['#6b4b35','Walnut']};
 const TOPS={marble:['#eeece6','Marble'],quartz:['#f4f3ef','White quartz'],granite:['#3d3e40','Dark granite'],soap:['#4b4e52','Soapstone'],concrete:['#a9a7a2','Concrete'],butcher:['#b88c5c','Butcher block']};
 const CABS=()=>M.cabs||(M.cabs=[]);
 const RM=id=>M.rooms.find(r=>r.id===id);
@@ -4688,10 +4704,16 @@ const CAB_K={base:[['cab','Door base'],['drawers','Drawer base'],['sink','Sink b
 const CAB_DEF={cab:3,drawers:1.5,sink:3,dw:2,trash:1.5,range:2.5,fridge:3,open:2,filler:.25,glass:2.5,pantry:2,oven:2.5};
 const CABSTY=()=>({cons:'full',door:'shaker',hw:'pull',metal:'brass',crown:'crown',...(M.cabStyle||{})});
 const CU_HARDWARE=[['knob','Knob'],['pull','Pull'],['bar','Long pull'],['none','None']];
+function cabinetFinish(group){
+ const kitchen=M.cabFinish||'white';
+ if(!group)return kitchen;
+ const finish=group.finish||M.interior?.island||'whiteOak';
+ return finish==='kitchen'?kitchen:finish
+}
 function cuStyle(c){
  const s=CABSTY(),group=c.grp&&CGRP()[c.grp],local=c.details||{};
  const hw=group?.hw||s.hw;
- return {...s,finish:M.cabFinish||'white',...group,
+ return {...s,...group,finish:cabinetFinish(group),
   doorHW:group?.doorHW||group?.hw||s.doorHW||hw,drawerHW:group?.drawerHW||group?.hw||s.drawerHW||hw,
   pairAt:group?.pairAt||s.pairAt||30,...local}
 }
@@ -5989,6 +6011,7 @@ function light3d(l,ctx){
  }
 }
 
+const showerSizes={medium:[12,6],square:[12,12],large:[24,12]};
 const FIXDEF={toilet:{w:1.67,d:2.33,name:'Toilet'},vanity:{w:3,d:1.83,name:'Vanity'},
  tiletub:{w:5,d:2.5,name:'Tub with tiled walls'},
  tubshower:{w:5,d:2.5,name:'Tub/shower insert'},
@@ -6496,7 +6519,7 @@ function cuGrpInsp(gid){const gs=CGRP()[gid],set=CUN().filter(c=>c.grp===gid);if
  insp.innerHTML=`<h4>Island</h4><div class="sub">${set.length} cabinet${set.length===1?'':'s'} · top ${fmt(Math.max(...xs)-Math.min(...xs))} × ${fmt(Math.max(...ys)-Math.min(...ys))}</div>
  ${islandFields(gs)}
  <div class="island-mats"><div class="eyeb">This island</div>
- ${localFinish('isFinish','Cabinet finish',FIN,gs.finish)}
+ ${kitchenField('isFinish','Cabinet finish',[['','Island default'],['kitchen','Match kitchen'],...Object.entries(FIN).map(([k,v])=>[k,v[1]])],gs.finish||'')}
  ${localFinish('isTop','Countertop',TOPS,gs.counter)}
  ${kitchenField('isMetal','Hardware finish',[['','Match kitchen'],['brass','Brass'],['black','Black'],['nickel','Nickel']],gs.metal||'')}</div>
  <div class="island-build"><div class="eyeb">This island</div>
@@ -6539,7 +6562,7 @@ function cabSVG(c,on,ghost){if(isU(c))return cuSVG(c,on,ghost);const ink=on||gho
 /* 3D */
 
 // bath fixtures in 3D: simple, quiet forms in porcelain, stone and chrome
-function fix3d(f,ctx){const{add,m,mc}=ctx,{P,f:fd}=fixFrame(f),ry=-Math.atan2(fixFrame(f).u.y,fixFrame(f).u.x),por=mc('#f4f3ef'),chrome=mc('#b9bdc2'),dark=mc('#c9ccd0'),body=mc(((FIN[M.cabFinish||'white']||['#f1efe9'])[0])),top=mc(((TOPS[M.cabTop||'marble']||['#eeece6'])[0]));
+function fix3d(f,ctx){const{add,m,mc}=ctx,{P,f:fd}=fixFrame(f),ry=-Math.atan2(fixFrame(f).u.y,fixFrame(f).u.x),por=mc('#f4f3ef'),chrome=mc('#b9bdc2'),dark=mc('#c9ccd0'),body=cabinetMaterial(M.cabFinish,m,mc),top=mc(((TOPS[M.cabTop||'marble']||['#eeece6'])[0]));
  const box=(s0,s1,d0,d1,z0,z1,mat)=>{const c=P((s0+s1)/2,(d0+d1)/2);add(new THREE.BoxGeometry(s1-s0,z1-z0,d1-d0),mat,c.x,(z0+z1)/2,c.y,ry,true,'trim')};
  const cyl=(sc,dc,rs,rd,z0,z1,mat,edges)=>{const g=new THREE.CylinderGeometry(1,1,z1-z0,40);g.scale(rs,1,rd);const c=P(sc,dc);add(g,mat,c.x,(z0+z1)/2,c.y,ry,true,edges?'trim':false)};
  const W2=f.w/2,D=f.d;
@@ -6561,7 +6584,7 @@ function fix3d(f,ctx){const{add,m,mc}=ctx,{P,f:fd}=fixFrame(f),ry=-Math.atan2(fi
  else if(['tiletub','tubshower','tileshower'].includes(f.kind)){
   const shower=f.kind==='tileshower',insert=f.kind==='tubshower';
   const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:8);
-  const grout=mc('#a6a49d'),tile=mc('#ebe9e3'),metal=mc('#494a49');
+  const grout=mc(M.interior?.grout||'#a6a49d'),tile=mc(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3'),metal=mc('#494a49');
   if(shower){
    box(-W2,W2,0,D,0,base,por);box(-W2,W2,D-.22,D,base,.34,tile);
    cyl(0,D/2,.14,.14,base,base+.01,metal);
@@ -6592,7 +6615,8 @@ function fix3d(f,ctx){const{add,m,mc}=ctx,{P,f:fd}=fixFrame(f),ry=-Math.atan2(fi
    const start=side ? .08 : -W2,end=side?D:W2;
    surround(backing,side?backing:start,end,base,H,insert?por:grout,side);
    if(insert)continue;
-   const cols=Math.max(1,Math.round(end-start)),rows=Math.max(1,Math.round((H-base)*2));
+   const [tw,th]=showerSizes[M.interior?.tileSize]||showerSizes.medium;
+   const cols=Math.max(1,Math.round((end-start)*12/tw)),rows=Math.max(1,Math.round((H-base)*12/th));
    const dx=(end-start)/cols,dz=(H-base)/rows;
    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
     const x=start+dx*i,z=base+dz*j;
@@ -6768,7 +6792,32 @@ function islandDetail(T,gs,body,top,add){
  const backProfile=gs.back==='reed'?'reed':gs.back==='frame'?style:'slab';
  if(miter||backProfile!=='slab')finish(false,a,b,c,-1,backProfile,Math.max(1,Math.round((b-a)/2.25)),miter)
 }
-function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuStyle(c),fin=FIN[S.finish]||FIN.white,body=mc(fin[0]),top=mc((TOPS[gs?.counter||M.cabTop||'marble']||TOPS.marble)[0]),steel=mc('#b9bdc2'),dark=mc('#2b2e32'),plaster=mc('#ecebe6'),metal=mc(HW_COL[S.metal]||HW_COL.brass),glassM=c.t==='glass'?(m.cabGlass??=new THREE.MeshStandardMaterial({color:'#879ba4',transparent:true,opacity:.24,roughness:.13,depthWrite:false})):m.glass;
+// Cabinet stock uses unjointed grain. Map rails and drawer fronts along their length.
+function cabinetMaterial(key,m,mc){
+ return key==='whiteOak'&&m===MAT.color?cabinetOak():mc((FIN[key]||FIN.white)[0])
+}
+function cabinetOak(){
+ if(MAT.cabinetOak)return MAT.cabinetOak;
+ const cv=document.createElement('canvas');cv.width=512;cv.height=1024;
+ let seed=79;
+ oakBoards(cv.getContext('2d'),512,1024,()=> (seed=seed*16807%2147483647)/2147483647,true);
+ const map=new THREE.CanvasTexture(cv);
+ map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=4;
+ return MAT.cabinetOak=new THREE.MeshStandardMaterial({color:'#f6e8d8',map,roughness:.52,side:THREE.DoubleSide})
+}
+function cabinetUV(geo,x,y,z){
+ const {position:p,normal:n}=geo.attributes;
+ if(!n)return;
+ if(!geo.attributes.uv)geo.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(p.count*2),2));
+ const uv=geo.attributes.uv;
+ const dims=geo.parameters,horizontal=dims?.width>dims?.height;
+ for(let i=0;i<p.count;i++){
+  const a=p.getX(i),b=p.getY(i),d=p.getZ(i),face=Math.abs(n.getX(i))>.7?d:a;
+  const u=horizontal?b:face,v=horizontal?face:b;
+  uv.setXY(i,(Math.abs(n.getY(i))>.7?d:u)*.21+x*.31+z*.19,(Math.abs(n.getY(i))>.7?a:v)*.16+y*.16+x*.09)
+ }
+}
+function cab3d(c,ctx){const{add,lines,m,H,mc}=ctx,gs=c.grp&&CGRP()[c.grp],S=cuStyle(c),body=cabinetMaterial(S.finish,m,mc),top=mc((TOPS[gs?.counter||M.cabTop||'marble']||TOPS.marble)[0]),steel=mc('#b9bdc2'),dark=mc('#2b2e32'),plaster=mc('#ecebe6'),metal=mc(HW_COL[S.metal]||HW_COL.brass),glassM=c.t==='glass'?(m.cabGlass??=new THREE.MeshStandardMaterial({color:'#879ba4',transparent:true,opacity:.24,roughness:.13,depthWrite:false})):m.glass;
  const boxW=(G,p,q,d0,d1,z0,z1,mat,edges)=>{const L=q-p,D=d1-d0,hh=z1-z0;if(L<.005||D<.005||hh<.005)return;const c0=cabPt(G,(p+q)/2,(d0+d1)/2);add(new THREE.BoxGeometry(L,hh,D),mat,c0.x,z0+hh/2,c0.y,-Math.atan2(G.u.y,G.u.x),true,edges?'trim':false)};
  const FT=.0625,GP=.0104,FW=.125,RL=(S.rail||2.25)/12;/* 3/4" fronts, 1/8" reveals, 1 1/2" face frame, 2 1/4" shaker rails */
  /* one front: the slab, its door style, and hardware; d is the face it sits proud of */
@@ -10720,7 +10769,7 @@ function exRow(s,label,open,exp){
 }
 function exPalette(){
  const b=document.createElement('button');b.type='button';b.className='ex-palette';
- b.innerHTML='<i></i><span><strong>Project materials</strong><small>Exterior finishes</small></span>';
+ b.innerHTML='<i></i><span><strong>Project materials</strong><small>Interior and exterior finishes</small></span>';
  for(const k of ['brick','roof','lap','stone'])b.firstChild.append(exSample(exProject(k).value));
  b.onclick=()=>openFinishes();return b
 }
@@ -10852,15 +10901,19 @@ function openFinishes(initial){
  function libraryTabs(parent,s,restorePreview){
   const nav=document.createElement('div'),standard=document.createElement('div'),library=document.createElement('div');
   nav.className='ex-coat ex-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','Material source');
-  const builtIn=exButton(s?'Standard':'Project materials',()=>{show(false);restorePreview?.()},'');
+  const builtIn=exButton(s?'Standard':'Exterior',()=>{show(false);restorePreview?.()},'');
   const mine=exButton('My Materials',()=>show(true),'');
-  nav.append(builtIn,mine);parent.append(nav,standard,library);
+  const inside=!s&&document.createElement('div');
+  const tab=inside&&exButton('Interior',()=>show(false,true),'');
+  nav.append(builtIn);if(tab)nav.append(tab);nav.append(mine);parent.append(nav,standard,library);
+  if(inside){parent.append(inside);interiorPalette(inside)}
   let request=0;
-  async function show(saved){
+  async function show(saved,interior=false){
    const serial=++request;
    clear();
-   standard.hidden=saved;library.hidden=!saved;
-   builtIn.setAttribute('aria-pressed',!saved);mine.setAttribute('aria-pressed',saved);
+   standard.hidden=saved||interior;library.hidden=!saved;
+   if(inside){inside.hidden=!interior;tab.setAttribute('aria-pressed',interior)}
+   builtIn.setAttribute('aria-pressed',!saved&&!interior);mine.setAttribute('aria-pressed',saved);
    if(!saved)return;
    const status=exHint('Loading materials…');status.setAttribute('role','status');
    library.replaceChildren(status);
@@ -10944,8 +10997,46 @@ function openFinishes(initial){
   body.append(save,note);
   if(record)body.append(remove)
  }
+ function interiorPalette(body){
+  const draft={...M.interior},kitchen={cabFinish:M.cabFinish||'white',cabTop:M.cabTop||'marble'};
+  function section(title){
+   const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div)
+  }
+  function field(key,title,options,fallback,store=draft){
+   const label=document.createElement('label'),control=document.createElement(options?'select':'input');
+   label.textContent=title;control.id='int-'+key;
+   if(options){
+    for(const [id,[,name]] of Object.entries(options))control.add(new Option(name,id));
+    control.value=store[key]??fallback;
+    const swatch=document.createElement('i');swatch.className='int-chip';
+    const update=()=>swatch.style.background=options[control.value]?.[0]||'transparent';
+    if(options[control.value]?.[0]){label.append(swatch);update();control.oninput=update}
+   }else{control.type='color';control.value=store[key]||fallback}
+   control.onchange=()=>store[key]=control.value;
+   label.append(control);body.append(label)
+  }
+  section('Cabinetry');
+  field('cabFinish','Cabinets',FIN,'white',kitchen);
+  field('island','Islands',{...FIN,kitchen:[null,'Match kitchen']},'whiteOak');
+  field('cabTop','Counters',TOPS,'marble',kitchen);
+  section('Walls and floors');
+  field('paint','Wall paint',null,'#f1f2f3');
+  field('floor','Default floor',{'':[null,'Plain'],hardwood:[null,'Hardwood'],ceramic:[null,'Tile'],carpet:[null,'Carpet'],concrete:[null,'Concrete']},'');
+  const finishes=keys=>Object.fromEntries(keys.map(k=>[k,FLOOR_FIN[k]]));
+  field('hardwood','Hardwood',finishes(['white','oak','walnut','gray']),'white');
+  field('tile','Floor tile',finishes(['tile','slate','marble','checker']),'tile');
+  const help=document.createElement('p');help.className='ex-help';
+  help.textContent='Choose Hardwood or Tile in a room to follow these finishes. Individual finishes and bare slabs stay as set.';body.append(help);
+  section('Showers and tub surrounds');
+  field('shower','Wall tile',null,'#ebe9e3');
+  field('grout','Grout',null,'#a6a49d');
+  field('tileSize','Tile size',Object.fromEntries(Object.entries(showerSizes).map(([k,[w,h]])=>[k,[null,w+'″ × '+h+'″']])),'medium');
+  body.append(exButton('Apply interior finishes',()=>close({set(){
+   Object.assign(M,kitchen);M.interior=draft
+  }}),'ex-apply'))
+ }
  function palette(){
-  const body=libraryTabs(header('Materials','Exterior finishes',initial?()=>picker(initial):null));
+  const body=libraryTabs(header('Materials','Project finishes',initial?()=>picker(initial):null));
   body.innerHTML='<p class="ex-help">Choose a finish to update all linked surfaces. Individual overrides stay in place.</p>';
   for(const [title,keys]of [['Siding and trim',['trim','shutters','lap','bb','shingle','stucco','paint']],['Masonry',['brick','stone','parged']],['Roof and porch',['roof','deck']]]){
    const div=document.createElement('div');div.className='ex-divider';div.textContent=title;body.append(div);
@@ -11120,7 +11211,7 @@ function exteriorPages(materials,k,pr,whole){
   if(o&&o.shut&&o.shut!=='none'&&shutterHost(o,W(o.wallId)))add(exProject('shutters'),'Project shutters');
   if(k==='dwin'||o&&W(o.wallId)&&isExtW(W(o.wallId)))add(exProject('trim'),'Project exterior trim')
  }else if(k==='ppost'||k==='post'||materials.querySelector('.ex-row')&&['wall','roof','gable','dgroup','dormer','dwall','room','pbeam','pbracket','prail'].includes(k))add(exProject('trim'),'Project exterior trim');
- if(materials.querySelector('.ex-row'))materials.append(exPalette())
+ if(materials.querySelector('.ex-row')||['room','fix','cabgrp','cab'].includes(k))materials.append(exPalette())
 }
 let typeEdit=null;
 // a wall section drawn to scale: exterior on top, interior below
@@ -13362,11 +13453,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>
   <div class="f"><label>Plan label</label>${segHTML('rtagdetail',[['auto','Automatic'],['name','Name only'],['view','Use view settings']],r.tagDetail||'auto')}</div>
   <div class="f2"><div class="f"><label>Area</label><span class="val">${fmtA(roomArea(r))}${dormerAreas()[r.id]?' with the dormer':''}</span></div><div class="f"><label>Measured to</label>${segHTML('rmeas',[['net','Inside faces'],['gross','Wall centers']],M.areaMode||'net')}</div></div>
+  ${r.porch?'':'<div class="f"><label>Floor finish</label>'+segHTML('roomFinish',roomFloorOptions(floor.type==='slab'),r.floor||'')+'</div>'}
   ${roomFloorHTML(r,floor)}
   <div class="f"><label>Ceiling shape</label>${segHTML('rceil',[['flat',`Flat at ${fs(M.wallH)}`],['vault','Vaulted, follows the roof']],r.ceil==='vault'?'vault':'flat')}</div>
   ${r.ceil==='vault'?`<p class="note" style="color:var(--mut)">The inside walls around this room rise to the roof and stop under its slope.</p>`:''}
   ${r.porch?'':`<div class="eyeb">Finishes</div>
-  <div class="f"><label>Floor finish</label>${segHTML('rflr',[['',floor.type==='slab'?'Bare concrete':'Plain'],...Object.entries(FLOOR_FIN).map(([k,v])=>[k,v[1]])],r.floor||'')}</div>
+  <div class="f"><label>Floor finish</label>${segHTML('rflr',roomFloorOptions(floor.type==='slab'),r.floor||'')}</div>
   ${r.ceil!=='vault'?`<div class="f"><label>Ceiling finish</label>${segHTML('rcf',CEIL_FIN,r.ceilF||'drywall')}</div>`:''}
   <div class="f"><label>Baseboard</label>${segHTML('rbase',[['','House ('+(BASE_STY.find(x=>x[0]===TRIM().base)||['',''])[1]+')'],...BASE_STY],r.base||'')}</div>
   <div class="f"><label>Crown</label>${segHTML('rcrown',[['','House ('+(CROWN_STY.find(x=>x[0]===TRIM().crown)||['',''])[1]+')'],...CROWN_STY],r.crown||'')}</div>
@@ -13388,8 +13480,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    r.roomUse=v
   });
   bindSeg('rtagdetail',v=>{if(v==='auto')delete r.tagDetail;else r.tagDetail=v});
-  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});bindSeg('rflr',v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});bindSeg('rbase',v=>{if(v)r.base=v;else delete r.base});bindSeg('rcrown',v=>{if(v)r.crown=v;else delete r.crown});
-  if($('#rtrimall'))$('#rtrimall').onclick=()=>{TRIMUI=!TRIMUI;renderInsp()};if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindTrimPanel();bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
+  $('#rname').onchange=e=>{const b=snapshot();r.name=e.target.value.trim()||r.name;commit(b)};bindSeg('rmeas',v=>{M.areaMode=v});for(const id of ['rflr','roomFinish'])bindSeg(id,v=>{if(v)r.floor=v;else delete r.floor});bindSeg('rcf',v=>{if(v==='drywall')delete r.ceilF;else r.ceilF=v});bindSeg('rbase',v=>{if(v)r.base=v;else delete r.base});bindSeg('rcrown',v=>{if(v)r.crown=v;else delete r.crown});
+  if($('#rtrimall'))$('#rtrimall').onclick=()=>{TRIMUI=!TRIMUI;renderInsp()};if($('#rfinall'))$('#rfinall').onclick=()=>{const b=snapshot();for(const x of M.rooms)if(!x.porch){if(floor.finish)x.floor=r.floor||floor.finish;else delete x.floor}commit(b);toast('Floor finish applied to this level')};bindTrimPanel();bindSeg('rceil',v=>{if(v==='vault')r.ceil='vault';else delete r.ceil});$('#del').onclick=delSel}}
 function bindSeg(id,fn){const el=document.getElementById(id);if(el)el.onclick=e=>{const v=e.target.dataset.v;if(v===undefined)return;const b=snapshot();fn(v);commit(b)};return{}}
 
 /* ------------------------------------------------------------------ 3D */
@@ -14001,6 +14093,7 @@ function interiorCutaway(){
 }
 function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
  if(!elev)R3.zones=[];
+ const paint=m===MAT.color&&M.interior?.paint?finishTex({kind:'paint',color:M.interior.paint},false):m.wall;
  const foundation=fdnCalc(),ventHatches=new Map(),ventCuts=new Map(),raisedWalls=[],upperCorners=[],sweepSteps=[];
  if(m===MAT.color){
   for(const dispose of exPreviewCleanup.splice(0))dispose();
@@ -14009,7 +14102,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   m.shutterGroove.color.copy(m.shutter.color).multiplyScalar(.55)
  }
  while(G.children.length){const c=G.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
- const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges&&m.edge.visible){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);if(kitchenPart(TAG))ed.userData.tag=TAG;GT.add(ed)}return me};
+ const isSel=()=>TAG&&sel&&sel.kind===TAG.kind&&sel.id===TAG.id;R3.m=m;const add=(geo,mat,x,y,z,ry=0,shadow=true,edges=false)=>{if(mat&&mat===MAT.cabinetOak)cabinetUV(geo,x,y,z);const me=new THREE.Mesh(geo,mat);me.userData.base=mat;me.userData.tag=TAG;me.position.set(x,y,z);me.rotation.y=ry;me.castShadow=shadow&&!elev;me.receiveShadow=!elev;GT.add(me);if(edges&&m.edge.visible){const ed=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edges==='trim'?m.trim:m.edge);ed.position.copy(me.position);ed.rotation.copy(me.rotation);if(kitchenPart(TAG))ed.userData.tag=TAG;GT.add(ed)}return me};
  let ATTF=null;const lines=(pts,roofAt=roofUnder)=>{/* a wall that rises to the roof has no top edge of its own at the old height: the roof line is its top */
   if(ATTF&&ATTF()){const k=[];for(let i=0;i<pts.length;i+=6){const HH=M.wallH,ya=pts[i+1],yb=pts[i+4],ta=Math.abs(ya-HH)<.01,tb=Math.abs(yb-HH)<.01;if(ta&&tb)continue;const s6=pts.slice(i,i+6);for(const j of[0,3])if(Math.abs(s6[j+1]-HH)<.01){const ru=roofAt(s6[j],s6[j+2],.5);if(ru!=null)s6[j+1]=ru-.02}k.push(...s6)}pts=k}
   if(GT!==G)for(let i=0;i<pts.length;i+=3){const ru=roofAt(pts[i],pts[i+2],.5);if(ru!=null&&pts[i+1]>ru-.02)pts[i+1]=ru-.02}const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));GT.add(new THREE.LineSegments(g2,m.edge))};
@@ -14056,7 +14149,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
  // upper floors: a floor system under each room
  if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI),deck=floorDepthIn(LI)/12;
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,rm?.floor);add(eg,(!elev&&rm&&rm.floor&&floorMat(rm.floor,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
+  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const finish=rm&&roomFinish(rm),eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,finish);add(eg,(!elev&&finish&&floorMat(finish,rm.h>rm.w))||m.floor,c.x,-deck/2,c.y,0,true)}
   else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:deck,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
   /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
  {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
@@ -14603,6 +14696,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    }}}
   const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute([...V,...X],3));
   g2.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V.length/3*2).fill(0),...UV],2));g2.computeVertexNormals();
+  if(mat===m.wall)mat=paint;
   if(X.length&&WF.mat){g2.addGroup(0,V.length/3,0);g2.addGroup(V.length/3,X.length/3,1);add(g2,[mat,WF.mat],0,0,0)}else add(g2,mat,0,0,0)};
  // Detailed window: per mulled unit a frame with a stop bead, sashes with a wider bottom rail and a sticking bead,
  // two-part muntins, then exterior casing, a head block with drip cap, a projecting sill and apron, and interior casing with stool.
@@ -14898,7 +14992,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    // with the same outward normal as the surrounding wall surface.
    const ord=sd*xs>0?[0,1,2]:[0,2,1];
    for(const t of tri)for(const j of ord){const q=P[t[j]];V.push(w.a.x+u.x*q[0]+n.x*d,q[1],w.a.y+u.y*q[0]+n.y*d);U.push(finishU(q[0]),finishV(q[1]))}
-   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();const openingTag=TAG;TAG={kind:'wall',id:w.id};add(g,sd>0&&WF&&WF.mat&&!elev?WF.mat:m.wall,0,0,0);TAG=openingTag};
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();const openingTag=TAG;TAG={kind:'wall',id:w.id};add(g,sd>0&&WF&&WF.mat&&!elev?WF.mat:paint,0,0,0);TAG=openingTag};
   // openings that overlap along the wall (a window stacked over another) are built as one group: the wall fills every gap between them
   /* in elevation a round window is drawn standing just proud of an uncut wall, so the drawing shows the circle and nothing of the square hole behind it */
   const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(!o.cutOnly&&RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,wty,MS,shp,true)}
@@ -15227,15 +15321,15 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const kitchen=(units)=>{
    for(const c of units){TAG={kind:'cab',id:c.id,li:LI};cab3d(c,{add,lines,m,H,mc})}
    /* counters over the base cabinets that stand together, island tops with their legs and end panels, and crowns along the wall cabinets */
-   {const fin=FIN[M.cabFinish||'white']||FIN.white,body=mc(fin[0]);
-    for(const T of cuTops()){const gs=T.grp&&CGRP()[T.grp],body=mc((FIN[gs?.finish]||fin)[0]),top=mc((TOPS[gs?.counter]||TOPS[M.cabTop]||TOPS.marble)[0]);TAG=T.grp?{kind:'cabgrp',id:T.grp,li:LI}:{kind:'ctop',id:T.set[0].id,li:LI};for(const g of cuExtrude(T.F,T.loops,2.875,3))add(g,top,0,0,0,0,true,'trim');
+   {
+    for(const T of cuTops()){const gs=T.grp&&CGRP()[T.grp],body=cabinetMaterial(cabinetFinish(gs),m,mc),top=mc((TOPS[gs?.counter]||TOPS[M.cabTop]||TOPS.marble)[0]);TAG=T.grp?{kind:'cabgrp',id:T.grp,li:LI}:{kind:'ctop',id:T.set[0].id,li:LI};for(const g of cuExtrude(T.F,T.loops,2.875,3))add(g,top,0,0,0,0,true,'trim');
      const sq=(x,y,r)=>[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]];
      if(gs)islandDetail(T,gs,body,top,add);
      for(const[x,y]of T.legs){if(gs&&gs.leg==='turned'){for(const g of cuExtrude(T.F,[sq(x,y,.146)],2.46,2.875))add(g,body,0,0,0,0,true,'trim');
       const pr=[[0,0],[.08,0],[.09,.23],[.13,.25],[.143,.29],[.13,.33],[.095,.36],[.095,.42],[.12,.44],[.12,.47],[.09,.49],[.12,2.03],[.102,2.12],[.08,2.16],[.095,2.22],[.127,2.25],[.127,2.29],[.10,2.31],[.105,2.38],[.14,2.41],[.14,2.46],[0,2.46]].map(([r,z])=>new THREE.Vector2(r,z)),lg=new THREE.LatheGeometry(pr,20),q=cabPt(T.F,x,y);add(lg,body,q.x,0,q.y,0,true,'trim')}
       else for(const g of cuExtrude(T.F,[sq(x,y,.146)],0,2.875))add(g,body,0,0,0,0,true,'trim')}
     }
-    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id,li:LI};add(C.geo,mc(FIN[C.finish]?.[0]||FIN.white[0]),0,0,0,0,true,'trim')}}
+    for(const C of cuCrowns()){TAG={kind:'ctop',id:C.id,li:LI};add(C.geo,cabinetMaterial(C.finish,m,mc),0,0,0,0,true,'trim')}}
   };
   kitchen(CABS());
   if(!elev&&!EVcap){
@@ -15872,7 +15966,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};
   const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),
    mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(exWallType(DTY.sty).finish,false),
-   /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=elev?m.wall:finishTex({kind:'paint',color:'#f1f2f3'},false),inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
+   /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=paint,inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
    // An empty plan is a drawing datum, not a new dormer floor.
    planLv=dormerLevel(G3),floorLv=planLv>dormerHostLevel(G3)&&!levelArr(planLv,'walls').length&&!levelArr(planLv,'rooms').length?dormerHostLevel(G3):planLv,
    FZ=lvZ(floorLv),qW=dormerReach(dm,G3,levelArr(floorLv,'walls'),floorLv),qE=Math.max(tF+.3,Math.min(D,qW+.2)),qFl=Math.max(tF+.3,qW+.4),
@@ -16568,7 +16662,7 @@ function saveSoon(){clearTimeout(saveT);const el=$('#saved');if(el)el.textConten
 // Finish a pending local edit when refresh beats the autosave timer.
 // An idle tab must not write an older copy over another tab's changes.
 addEventListener('pagehide',()=>{if(saveT)saveNow()});
-const blankModel=()=>({name:'Untitled house',walls:[],openings:[],rooms:[],dims:[],notes:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'sage',cabTop:'marble'});
+const blankModel=()=>({name:'Untitled house',walls:[],openings:[],rooms:[],dims:[],notes:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'white',cabTop:'marble'});
 function openProject(id){if(CL.on)return cloudOpen(id);saveNow();const st=loadStore(),p=st.projects[id];if(!p)return;PID=id;M=JSON.parse(p.data);st.current=id;putStore(st);hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})}
 function newProject(fromSample){saveNow();PID=newPID();CL.snapAt=0;if(fromSample)sample();else M=blankModel();hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});if(!fromSample)setTool('room')}
 /* credits and usage: read from the ArchRender profile, shown in the studio's own style */
@@ -20137,7 +20231,7 @@ Operations you can use (only these, with these fields):
 - {"op":"trim","id":"opening id","passage":"square|round|seg|ellipse","shutters":"none|board|louvered"} Only changed fields. Passage shape only on type opening. Arches automatically remove headers. Shutters fit the opening.
 - {"op":"fridge","id":"individual fridge cabinet id","paneled":true} counter depth, matching upper and appliance pulls.
 - {"op":"delete","id":"..."}  any room, wall, opening, cabinet, fixture, furniture, stair or roof id. Deleting a room keeps its walls; delete those too if the space should go
-- {"op":"set","name":"...","wallHeight":9,"cabinetFinish":"white|greige|sage|ink","countertop":"marble|soap|butcher"}  only the fields to change
+- {"op":"set","name":"...","wallHeight":9,"cabinetFinish":"white|whiteOak|greige|sage|navy|ink|oak|walnut","countertop":"marble|soap|butcher"}  only the fields to change
 
 Door types: ${doors}.
 
