@@ -129,7 +129,7 @@ function dapple(m,bake,ground=false){
      // samples in deep shade without lifting fully exposed surfaces.
      float up=max(wn.y,0.);
      vec3 wallFill=vec3(.165,.15,.14)*(1.-access);
-     vec3 floorFill=vec3(.49,.47,.44)*pow(1.-access,2.);
+     vec3 floorFill=vec3(.47)*pow(1.-access,2.);
      reflectedLight.indirectDiffuse*=vec3(access)+mix(wallFill,floorFill,up);
     }`).replace('#include <opaque_fragment>',`
     if(dayOn){vec3 n=inverseTransformDirection(normal,viewMatrix);${relief}
@@ -242,7 +242,8 @@ function daylight(R3,focus,size){
   sun.target.position.copy(focus);
   sun.position.copy(focus).addScaledVector(new window.THREE.Vector3(1.55,1,1.25).normalize(),size*2);
   sun.color.setRGB(1,.713,.41);sun.intensity=6.2;
-  hemi.color.setRGB(.64,.71,.80);hemi.groundColor.setRGB(.77,.65,.44);hemi.intensity=1.62;
+  // Keep the sky neutral on shaded horizontal faces. Sunlight supplies warmth.
+  hemi.color.setRGB(.70,.70,.70);hemi.groundColor.setRGB(.71,.66,.60);hemi.intensity=1.62;
   renderer.toneMappingExposure=.94;R3.shDirty=true;
 }
 function glazing(R3,surface,noise,uniforms){

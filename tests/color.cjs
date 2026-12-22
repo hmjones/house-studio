@@ -133,8 +133,8 @@ const {chromium}=require('playwright')
   await page.locator('#lookbtn').click()
   await settled()
   assert.equal(await run("liveColor()&&R3.ground.visible&&R3.sun.castShadow&&localStorage.getItem('houseStudio.ink')==='0'"),true)
-  // Limit the cast on upward-facing surfaces while keeping daylight slightly cool.
-  assert.ok(await run("R3.hemi.color.b/R3.hemi.color.r<=1.3"))
+  // Shaded horizontal surfaces should receive neutral sky light.
+  assert.ok(await run("R3.hemi.color.r===R3.hemi.color.g&&R3.hemi.color.g===R3.hemi.color.b"))
   // Beadboard shares a texture with siding but only the porch gets sheltered lighting.
   assert.deepEqual(await run(`(()=>{
    M=blankModel();curLv=0;ensureTypes();sel=null;addRoom(-16,-9,32,18,'Living')

@@ -13495,7 +13495,7 @@ function porchCeilingMaterial(m,base,g,rm,runs,height){
    shader.vertexShader='attribute vec4 openingDistance; varying vec4 porchDepth;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nporchDepth=openingDistance;');
    shader.fragmentShader='varying vec4 porchDepth;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
     float exposureFromSides=min(1.,dot(exp(-2.2*porchDepth),vec4(.76)));
-    reflectedLight.indirectDiffuse*=mix(vec3(.14,.16,.21),vec3(.39,.45,.58),exposureFromSides);`)
+    reflectedLight.indirectDiffuse*=mix(vec3(.145,.155,.17),vec3(.40,.43,.47),exposureFromSides);`)
   }
  }
  return m.porchCeiling
@@ -13657,7 +13657,7 @@ function settleColor(){
 function colorLighting(on){
  const {renderer,sun,hemi}=R3;
  renderer.toneMappingExposure=on?.92:.95;
- hemi.color.set(on?0xe4efff:0xffffff);
+ hemi.color.set(on?0xdadada:0xffffff);
  hemi.groundColor.set(on?0xcfb995:0xc9c1b2);
  hemi.intensity=on?1.78:(view3.mode==='3d'?.8:1)*Math.PI;
  sun.color.set(on?0xfff1da:0xffffff);
