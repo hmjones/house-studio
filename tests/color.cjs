@@ -85,18 +85,26 @@ const {chromium}=require('playwright')
   const pixels=await run(`(()=>{
     const {renderer:r,scene:s}=R3,gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     const read=()=>{const a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
-    const after=read()
+    const final=read(),pass=R3.contacts
     // Hold sky sampling at settled quality to isolate contact shading.
     r.render(s,R3.persp)
     const before=read()
-    let shaded=0,lit=0
+    r.autoClear=false
+    try{r.render(pass.composite,pass.camera)}finally{r.autoClear=true}
+    const after=read()
+    let shaded=0,lit=0,changed=0,peak=0
     for(let i=0;i<after.length;i+=4){
       if(before[i]-after[i]>3)shaded++
       if(after[i]-before[i]>3)lit++
+      const delta=Math.abs(final[i]-after[i])
+      if(delta>2)changed++
+      peak=Math.max(peak,delta)
     }
-    return {shaded,lit,error:gl.getError(),restored:s.overrideMaterial===null&&r.getRenderTarget()===null&&r.autoClear}
+    return {shaded,lit,changed,peak,batches:pass.bounce.uniforms.batch.value,error:gl.getError(),restored:s.overrideMaterial===null&&r.getRenderTarget()===null&&r.autoClear}
   })()`)
   assert.ok(pixels.shaded>100&&pixels.lit===0,JSON.stringify(pixels))
+  assert.equal(pixels.batches,4)
+  assert.ok(pixels.changed>100&&pixels.peak<=24,JSON.stringify(pixels))
   assert.equal(pixels.error,0)
   assert.equal(pixels.restored,true)
   // Orbit at high DPI. Only the main pass should run until the last movement settles.
