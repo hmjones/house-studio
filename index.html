@@ -148,6 +148,13 @@ button,input,select{font:inherit;color:inherit}
 .mh .seg{background:rgba(240,241,242,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(0,0,0,.06);padding:4px}.mh .seg button{height:32px;padding:0 14px;font-size:13px}
 .view{position:relative;flex:1;min-height:0;background:var(--ge9eaec);overflow:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#viewRoom{width:100%;justify-content:center;margin:0 0 14px}
+#roomView{width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:var(--soft);color:var(--ink)}
+#roomLook{position:absolute;inset:0;cursor:grab;touch-action:none;outline:none}
+#roomLook:active{cursor:grabbing}
+#roomView .roomBar{position:absolute;display:flex;gap:12px;align-items:center;border-radius:24px;padding:5px 16px 5px 5px;background:var(--panel,#fff);box-shadow:0 2px 16px #0002;font-size:13px;max-width:calc(100% - 32px)}
+#roomTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roomView .roomHint{bottom:20px;left:50%;transform:translateX(-50%);width:max-content}
 .vcap{position:absolute;left:16px;bottom:16px;max-width:calc(100% - 32px);padding:8px 14px;border-radius:16px;background:var(--panel);font-size:12px;line-height:1.4;color:var(--ink);pointer-events:none}
 .ev{position:absolute;inset:0;background:var(--gffffff);touch-action:none;user-select:none;-webkit-user-select:none}.ev[hidden]{display:none}.ev svg.evd{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}.ev.drag svg.evd{cursor:grabbing}
 .evst{position:absolute;left:50%;top:16px;transform:translateX(-50%);font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
@@ -774,6 +781,11 @@ html.dark #insp{background:var(--panel)}
     <section class="insp" id="insp"></section>
   </aside>
 </div>
+<dialog id="roomView" aria-labelledby="roomTitle">
+ <div id="roomLook" tabindex="0" autofocus aria-label="Drag or use arrow keys to look around"></div>
+ <div class="roomBar" style="top:16px;left:16px"><button class="btn" id="roomBack">← Back</button><strong id="roomTitle"></strong></div>
+ <div class="roomBar roomHint"><button class="btn" id="roomReset">Reset view</button><span>Drag to look around · Scroll to zoom</span></div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 <div class="modal" id="modal" hidden><div><h3>Send to ArchRender</h3><p>In the product, this hands the model straight to ArchRender for a photoreal render of the exterior or any room. This prototype stops here.</p><div style="text-align:right"><button class="btn dark" id="mclose">Got it</button></div></div></div>
 <script src="vendor/supabase.js"></script>
@@ -1276,9 +1288,14 @@ function clearAt(x,y,lv){const z0=lvZ(lv),DM=HDM||[];for(const q of DM)if(inPoly
 let HDM=null,HDC=null;const inPoly=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
 /* the headroom of each room on this floor, on a half-foot grid: [class 0 under 5', 1 from 5' to 7', 2 from 7' up] runs per row, plus the floor area in each */
 function headroomMap(){if(curLv<1)return null;const key=JSON.stringify([curLv,hist.length,fut.length,M.rooms.map(r=>[r.x,r.y,r.w,r.h,r.ext||0]),M.roofs.length]);if(HDC&&HDC.key===key)return HDC.v;
+ // Room properties can request this grid outside the plan's roof cache.
+ const priorCache=ROOFC;
+ try{
+ ROOFC??=new Map();
  HDM=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv||!cutsDormer(G))continue;const q=dormerReach(dm,G),W2=G.W/2;HDM.push([G.toW(-W2,-.5,0),G.toW(W2,-.5,0),G.toW(W2,q,0),G.toW(-W2,q,0)].map(p=>[p[0],p[1]]))}
  const st=.5,out={};let any=false;for(const rm0 of M.rooms){if(rm0.porch)continue;const R={runs:[],a:[0,0,0],tot:0};for(const rm of RRECTS(rm0)){for(let y=rm.y+st/2;y<rm.y+rm.h;y+=st){let cur=null;for(let x=rm.x+st/2;x<rm.x+rm.w;x+=st){const h=clearAt(x,y,curLv),k=h==null||h>=7?2:h>=5?1:0;if(h!=null)any=true;R.a[k]+=st*st;R.tot+=st*st;if(cur&&cur.k===k&&Math.abs(cur.x1-(x-st/2))<1e-6)cur.x1=x+st/2;else{cur={k,x0:x-st/2,x1:x+st/2,y0:y-st/2,y1:y+st/2};R.runs.push(cur)}}}}out[rm0.id]=R}
- HDM=null;const v=any?out:null;HDC={key,v};return v}
+ const v=any?out:null;HDC={key,v};return v
+ }finally{HDM=null;ROOFC=priorCache}}
 /* knee walls: inside an upper-floor room, along each line where the roof underside comes down to height h */
 function addKneeWalls(rm,h){const z0=lvZ(curLv),segs=[];const ity=(WTS().find(t=>t.fn==='int')||{}).id,inset=.05;
  for(const RR of RRECTS(rm)){const box=[[-1,0,RR.x],[1,0,-(RR.x+RR.w)],[0,-1,RR.y],[0,1,-(RR.y+RR.h)]];
@@ -13249,6 +13266,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
  if(sel.kind==='room'){const r=M.rooms.find(x=>x.id===sel.id);if(!r){sel=null;return renderInsp()}
   const floor=roomFloor(r);
   insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
+  <button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>
   <div class="f"><label>Plan label</label>${segHTML('rtagdetail',[['auto','Automatic'],['name','Name only'],['view','Use view settings']],r.tagDetail||'auto')}</div>
@@ -13272,6 +13290,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="del">Remove room label</button></div><p class="note">Walls stay when you remove a room. Select a wall to delete it.</p>`;
   if($('#lroof'))$('#lroof').onclick=()=>{const b=snapshot();for(const q of lowRoofsOver(r))q.onLv=curLv;commit(b);toast('The roof now sits on the walls up here')};
   if($('#kwadd'))$('#kwadd').onclick=()=>{const h=parseLen($('#kwh').value);if(!(h>=2&&h<=8)){toast("Knee walls run 2' to 8'");return}const b=snapshot(),n=addKneeWalls(r,h);if(n){commit(b);toast(`${n} knee wall${n>1?'s':''} added at ${fmt(h)}`)}else toast('No sloped roof comes down that low over this room')};
+  $('#viewRoom').onclick=()=>visitRoom(r);
   bindRoomFloor(r);
   bindSeg('ruse',v=>{
    if(r.name===r.roomUse||/^Room( \d+)?$/.test(r.name))r.name=v;
@@ -13318,7 +13337,7 @@ function init3d(){if(!window.THREE){$('#view').insertAdjacentHTML('beforeend','<
   const r=canvas.getBoundingClientRect();
   if(!r.width||!r.height||(width===r.width&&height===r.height))return false;
   width=r.width;height=r.height;
-  renderer.setSize(width,height,false);persp.aspect=width/height;persp.updateProjectionMatrix();
+  renderer.setSize(width,height,false);R3.persp.aspect=width/height;R3.persp.updateProjectionMatrix();
   return true
  };
  new ResizeObserver(()=>{if(!hidden3d()&&R3.resize()){if(exteriorLab)render3(true);else build3d()}}).observe(canvas)}
@@ -13741,7 +13760,7 @@ function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return
  if(k==='color'){m.extTrim.roughness=.65;colorMaterials(m)}
  return m}
 let t3=null,TAG=null,R3STALE=false;// the 3D scene is only rebuilt while it is on screen; plan and elevation views catch it up when 3D opens
-const hidden3d=()=>$('#app').classList.contains('m-plan');
+const hidden3d=()=>$('#app').classList.contains('m-plan')&&!$('#roomView').open;
 const schedule3d=()=>{clearTimeout(t3);t3=setTimeout(()=>{t3=null;if(hidden3d()&&R3){R3STALE=true;elevSync();return}build3d()},60)};
 // roof faces are worked out once per build, not on every height lookup
 
@@ -15982,6 +16001,83 @@ $('#vseg').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;
  update3dHint();if(R3)R3.controls.enabled=v==='3d';build3d()});
 
 /* ------------------------------------------------------------------ wiring */
+// Keep the orbit camera and plan transform untouched while looking around.
+function visitRoom(room){
+ const dialog=$('#roomView'),look=$('#roomLook'),canvas=$('#gl');
+ if(!R3)return toast('Room view needs WebGL');
+ if(dialog.open)return;
+ const prior={camera:R3.persp,moved:R3.userMoved,view:{...view3},sel,INK,LOOK};
+ const floor=roomFloor(room),base=lvZ(curLv)+(floor.type==='slab'?floor.top:0);
+ const cam=prior.camera.clone(),events=new AbortController(),opts={signal:events.signal};
+ const fill=new THREE.PointLight(0xfff8ef,1,0,1);
+ let frame=0,dragging=null,startYaw=0;
+ function leave(){
+  events.abort();cancelAnimationFrame(frame);colorFrame(false);R3.scene.remove(fill);
+  $('#view').prepend(canvas);dialog.close();
+  R3.persp=prior.camera;R3.userMoved=prior.moved;
+  Object.assign(view3,prior.view);sel=prior.sel;INK=prior.INK;LOOK=prior.LOOK;
+  R3.resize();
+  if(hidden3d()){R3STALE=true;inkApply()}else build3d()
+ }
+ function paint(){
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;render3(true)})
+ }
+ function reset(){
+  cam.rotation.set(-.12,startYaw,0,'YXZ');cam.fov=72;cam.updateProjectionMatrix();paint()
+ }
+ function turn(dx,dy){
+  cam.rotation.y+=dx;cam.rotation.x=Math.max(-1.5,Math.min(1.5,cam.rotation.x+dy));paint()
+ }
+ $('#roomTitle').textContent=room.name||'Room';
+ dialog.prepend(canvas);dialog.showModal();
+ $('#roomBack').addEventListener('click',leave,opts);
+ $('#roomReset').addEventListener('click',reset,opts);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();leave()},opts);
+ window.addEventListener('keydown',e=>{
+  e.stopImmediatePropagation();
+  if(e.key==='Escape'){e.preventDefault();leave();return}
+  const step={ArrowLeft:[.09,0],ArrowRight:[-.09,0],ArrowUp:[0,.09],ArrowDown:[0,-.09]}[e.key];
+  if(step){e.preventDefault();turn(...step)}
+ },{...opts,capture:true});
+ look.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  look.setPointerCapture(e.pointerId);dragging=e
+ },opts);
+ look.addEventListener('lostpointercapture',()=>{dragging=null},opts);
+ look.addEventListener('pointermove',e=>{
+  if(dragging?.pointerId!==e.pointerId)return;
+  const scale=cam.fov*Math.PI/180/look.clientHeight;
+  turn((e.clientX-dragging.clientX)*scale,(e.clientY-dragging.clientY)*scale);dragging=e
+ },opts);
+ look.addEventListener('wheel',e=>{
+  e.preventDefault();cam.fov=Math.max(32,Math.min(90,cam.fov+e.deltaY*(e.deltaMode?1:.04)));
+  cam.updateProjectionMatrix();paint()
+ },{...opts,passive:false});
+ try{
+  clearTimeout(t3);t3=null;sel=null;INK=false;LOOK='color';
+  Object.assign(view3,{mode:'3d',cut:false,footings:false});
+  R3.userMoved=true;R3.persp=cam;cam.near=.05;
+  R3.resize();cam.aspect=canvas.clientWidth/canvas.clientHeight;
+  // Start inside a real room rectangle, even for L-shaped floor plans.
+  const q=RRECTS(room).slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0];
+  const x=q.x+q.w/2,z=q.y+q.h/2;
+  const reach=Math.min(10,Math.max(3,Math.min(q.w,q.h)*.7));
+  fill.position.set(x,base+6.25,z);fill.intensity=reach*1.6;fill.distance=reach*2.5;
+  R3.scene.add(fill);
+  cam.position.set(x,base+5.25,z);reset();build3dMain();
+  // Prefer a long sightline from clear floor over standing in furniture.
+  const down=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,6);
+  for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1],[0,1],[0,-1],[1,0],[-1,0]]){
+   down.ray.origin.set(x+u*Math.max(0,q.w/2-2),base+5.75,z+v*Math.max(0,q.h/2-2));
+   const hit=down.intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.visible);
+   if(hit&&hit.point.y>base+.35)continue;
+   cam.position.copy(down.ray.origin);cam.position.y=base+5.25;
+   if(cam.position.x!==x||cam.position.z!==z)startYaw=Math.atan2(cam.position.x-x,cam.position.z-z);
+   break
+  }
+  reset()
+ }catch(err){leave();throw err}
+}
 let focusRoom=null;
 function focus3(){if(!R3||view3.mode!=='3d')return;const c=sel&&(sel.kind==='cab'?CB(sel.id):sel.kind==='fix'?FX(sel.id):null),r=c&&(RM(c.room)||roomAtPt(c));if(!r||focusRoom===r.id)return;focusRoom=r.id;
  const t=new THREE.Vector3(r.x+r.w/2,2.5,r.y+r.h/2),d=Math.max(r.w,r.h)*1.7+8,dirv=new THREE.Vector3(.3,1.15,.7).normalize();R3.controls.target.copy(t);R3.persp.position.copy(t.clone().add(dirv.multiplyScalar(d)));R3.persp.lookAt(t);R3.controls.update();R3.userMoved=true}
