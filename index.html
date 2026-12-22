@@ -782,7 +782,62 @@ html.dark #insp{background:var(--panel)}
 <script src="vendor/polygon-clipping.umd.min.js"></script>
 <script>/* three.js r187 with its controls, exporter and SVG renderer bundled in. The app works in sRGB numbers itself, as it did on r147, so automatic colour management stays off */THREE.ColorManagement.enabled=false</script>
 <script>
-{
+const architectHost='https://app.archrender.ai';
+function isLocalStudio(origin){
+ try{
+  const u=new URL(origin);
+  return u.origin===origin&&['http:','https:'].includes(u.protocol)&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)
+ }catch{return false}
+}
+// The signed-in window runs only the Architect relay. No project loads, sync,
+// credentials or arbitrary Supabase calls are exposed to the local editor.
+if(location.origin===architectHost&&new URLSearchParams(location.search).has('localArchitect')){
+ const local=new URLSearchParams(location.search).get('localArchitect');
+ const page=document.createElement('main');
+ page.style.cssText='max-width:440px;margin:10vh auto;padding:28px;color:var(--ink);line-height:1.55';
+ page.innerHTML='<h2>AI Architect</h2><p role="status"></p><button class="btn dark" hidden>Connect Gemini</button>';
+ document.body.replaceChildren(page);
+ document.documentElement.classList.remove('argate');
+ const status=page.querySelector('p'),button=page.querySelector('button');
+ status.textContent='Checking your ArchRender account…';
+ const start=async()=>{
+  if(!window.opener||!isLocalStudio(local)){status.textContent='Open this window from AI Architect in your local Studio.';return}
+  const {data}=await AR.sb.functions.invoke('studio-architect',{body:{check:true}});
+  if(!data?.available){status.textContent='Gemini is unavailable. Close this window and reconnect with a Studio admin account.';return}
+  const owner=AR.user.id;
+  status.textContent='Allow '+local+' to use Gemini with your ArchRender account? When you send a request, Gemini receives your prompt, recent conversation, current plan and selection. Projects stay on this device.';
+  button.hidden=false;
+  button.onclick=()=>{
+   button.disabled=true;
+   const channel=new MessageChannel(),port=channel.port1;
+   let active=null;
+   function disconnect(){
+    active?.abort();port.postMessage({closed:true});port.close();window.close()
+   }
+   AR.sb.auth.onAuthStateChange((event,session)=>{
+    if(event==='SIGNED_OUT'||session?.user?.id!==owner)disconnect()
+   });
+   port.onmessage=async({data})=>{
+    const {id,messages,cancel}=data||{};
+    if(cancel){if(active?.id===id)active.abort();return}
+    if(!Number.isSafeInteger(id)||!Array.isArray(messages))return;
+    if(active){port.postMessage({id,error:429});return}
+    const ctl=active=new AbortController();ctl.id=id;
+    try{
+     const {data:result,error}=await AR.sb.functions.invoke('studio-architect',{body:{messages},signal:ctl.signal});
+     if(error?.context?.status===401||error?.context?.status===403)return disconnect();
+     port.postMessage(error?{id,error:error.context?.status||500}:{id,result})
+    }catch{port.postMessage({id,error:500})}finally{active=null}
+   };
+   window.opener.postMessage('studio-architect-connected',local,[channel.port2]);
+   status.textContent='Connected to '+local+'. Keep this window open while you use AI Architect. You can return to your local plan.';
+   button.textContent='Disconnect';button.disabled=false;button.onclick=disconnect;
+   window.opener.focus()
+  }
+ };
+ AR.boot=()=>start().catch(()=>{status.textContent='Unable to connect. Close this window and try again.'});
+ if(AR.ok)AR.boot()
+}else{
 /* ------------------------------------------------------------------ helpers */
 const $=s=>document.querySelector(s);
 const uid=p=>p+Math.random().toString(36).slice(2,9);
@@ -19782,6 +19837,49 @@ function mount(){const st=document.createElement('style');st.textContent=css;doc
  document.addEventListener('pointerdown',e=>{if(AI.open&&!AI.busy&&!el.contains(e.target)&&!AI.inp.value.trim())closeBar()},true);
  paint()}
 function openBar(){syncProject();AI.open=true;AI.el.classList.add('open');paint();requestAnimationFrame(()=>AI.inp.focus());AI.ready=checkArchitect()}
+let relayWindow,relayPort,relayTimer,relayRequest,serial=0;
+function disconnectGemini(message=''){
+ clearInterval(relayTimer);
+ relayPort?.close();relayPort=null;
+ if(relayWindow&&!relayWindow.closed)relayWindow.close();
+ relayWindow=null;AI.cloud=false;AI.connectionNote=message;
+ relayRequest?.reject(Error('Gemini disconnected. Please reconnect.'));
+ AI.inp.placeholder='Try “Set Roof 5 sweep to 60%”';
+ paint()
+}
+function connectGemini(){
+ if(AR.on||!isLocalStudio(location.origin))return;
+ relayWindow=window.open(architectHost+'/studio/?localArchitect='+encodeURIComponent(location.origin),'_blank','popup,width=470,height=510');
+ if(!relayWindow)return disconnectGemini('Allow pop-ups for this site and try again.');
+ AI.connectionNote='Finish connecting in the ArchRender window.';
+ relayTimer=setInterval(()=>{if(relayWindow?.closed)disconnectGemini(relayPort?'Connection closed.':'Sign in to ArchRender in this browser, then reconnect.')},750);
+ paint()
+}
+addEventListener('message',e=>{
+ if(!relayWindow||relayPort||e.source!==relayWindow||e.origin!==architectHost||
+    e.data!=='studio-architect-connected'||!e.ports[0])return;
+ relayPort=e.ports[0];
+ relayPort.onmessage=({data})=>{
+  if(data.closed)return disconnectGemini('Reconnect to use Gemini.');
+  if(relayRequest&&relayRequest.id===data.id)relayRequest.resolve({data:data.result,error:data.error?{context:{status:data.error}}:null})
+ };
+ // Do not forward local-only conversations when connecting.
+ AI.turns=[];AI.pending=null;AI.cloud=true;AI.connectionNote='';
+ AI.inp.placeholder='Ask Gemini about your design';openBar()
+});
+function askRelay(messages,signal){
+ if(relayWindow?.closed){disconnectGemini();throw Error('Reconnect to use Gemini.')}
+ const id=++serial,port=relayPort;
+ return new Promise((resolve,reject)=>{
+  function finish(fn,value){
+   clearTimeout(timer);signal.removeEventListener('abort',stop);relayRequest=null;fn(value)
+  }
+  function stop(){port.postMessage({id,cancel:true});finish(reject,Error('Stopped.'))}
+  const timer=setTimeout(()=>disconnectGemini('Connection timed out.'),60000);
+  relayRequest={id,resolve:v=>finish(resolve,v),reject:e=>finish(reject,e)};
+  signal.addEventListener('abort',stop,{once:true});port.postMessage({id,messages})
+ })
+}
 async function checkArchitect(){
  if(!AR.on||!AR.ok||!AR.sb||AI.cloud)return;
  try{
@@ -20057,9 +20155,9 @@ async function ask(q){
   let res;
   if(AR.on)await AI.ready;
   if(ctl.signal.aborted)return note('Stopped.');
-  if(AR.on&&AI.cloud){
-   if(!AR.ok||!AR.sb)throw Error('Sign in to ArchRender to use AI Architect.');
-   const {data,error}=await AR.sb.functions.invoke('studio-architect',{body:{messages:msgs},signal:ctl.signal});
+  if(AI.cloud){
+   if(!relayPort&&(!AR.ok||!AR.sb))throw Error('Sign in to ArchRender to use AI Architect.');
+   const {data,error}=relayPort?await askRelay(msgs,ctl.signal):await AR.sb.functions.invoke('studio-architect',{body:{messages:msgs},signal:ctl.signal});
    if(error)throw Error(error.context?.status===429?'Please wait a moment before asking again.':'AI Architect could not connect. Check your session and try again.');
    res=data
   }else if(AI.fn)res=await AI.fn.json(msgs,{signal:ctl.signal,cache:false,modelTier:'default'});
@@ -20118,7 +20216,10 @@ function paint(thinking){if(!AI.el)return;const c=AI.card;AI.btn.disabled=!AI.bu
   if(AI.pending&&!AI.busy)h+='<div class="aim"><div class="row"><button type="button" data-apply>Apply changes</button><button type="button" data-cancel>Discard</button></div></div>';
   if(AI.busy)h+=`<div class="aim"><span class="think"><i></i>Working on it</span></div>`}
  if(AI.cloud)h+='<div class="aim">Requests share the current plan and selection with Gemini. Review edits before applying.</div>';
+ if(!AR.on&&isLocalStudio(location.origin))h+=`<div class="aim">${esc(AI.connectionNote||'')}<div class="row"><button type="button" data-gemini ${AI.busy?'disabled':''}>${relayPort?'Disconnect Gemini':relayWindow?'Cancel connection':'Connect Gemini'}</button></div></div>`;
  c.innerHTML=h;c.hidden=false;
+ const connect=c.querySelector('[data-gemini]');
+ if(connect)connect.onclick=()=>relayWindow?disconnectGemini():connectGemini();
  c.querySelectorAll('.aisg button').forEach(b=>b.onclick=()=>ask(b.textContent));
  const ok=c.querySelector('[data-apply]');if(ok)ok.onclick=accept;
  const cancel=c.querySelector('[data-cancel]');if(cancel)cancel.onclick=()=>{AI.pending=null;note('Discarded.')};

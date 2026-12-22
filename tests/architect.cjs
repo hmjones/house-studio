@@ -88,13 +88,54 @@ const bar=page.locator('#ai')
  }
  await request('List the dormers')
  assert.equal(await bar.locator('[data-apply]').count(),0)
+ // Exercise the cross-origin popup with a simulated signed-in Studio. The
+ // local page never receives the account session and no live service is used.
+ const context=page.context()
+ await context.route('**/*',route=>{
+  const url=new URL(route.request().url())
+  if(url.origin!=='https://app.archrender.ai')return route.abort()
+  if(url.pathname==='/studio/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('index.html','utf8')})
+  if(url.pathname==='/studio/vendor/supabase.js')return route.fulfill({contentType:'text/javascript',body:`
+   const user={id:'admin'}
+   window.supabase={createClient:()=>({
+    auth:{getSession:async()=>({data:{session:{user}}}),onAuthStateChange:fn=>window.logout=()=>fn('SIGNED_OUT')},
+    from(table){if(table!=='user_roles')throw Error(table);return this},
+    select(){return this},eq(){return this},maybeSingle:async()=>({data:{role:'admin'}}),
+    functions:{invoke:async (fn,{body})=>{
+     if(fn!=='studio-architect')throw Error(fn)
+     if(body.check)return {data:{available:true}}
+     window.received=body.messages
+     return {data:{reply:'Proposed',ops:[{op:'set',name:'Relay preview'}]}}
+    }}
+   })}`})
+  if(/^\/studio\/vendor\/[\w.-]+$/.test(url.pathname))return route.fulfill({path:url.pathname.slice(8)})
+  return route.fulfill({status:204})
+ })
+ const popup=page.waitForEvent('popup')
+ await bar.getByText('Connect Gemini',{exact:true}).click()
+ const auth=await popup
+ auth.setDefaultTimeout(5000)
+ await auth.getByRole('button',{name:'Connect Gemini'}).click()
+ await page.waitForFunction(()=>HSAI.AI.cloud)
+ assert.equal(await run("!AR.on&&!AR.sb&&!CL.on"),true)
+ await request('Preview a new name')
+ assert.equal(await auth.evaluate(()=>received.length),2)
+ assert.ok(await auth.evaluate(()=>received[1].content.includes('dormers')))
+ assert.equal(await bar.locator('[data-apply]').count(),1)
+ assert.notEqual(await run('M.name'),'Relay preview')
+ await bar.locator('[data-cancel]').click()
+ await auth.evaluate(()=>window.logout()).catch(()=>{})
+ await page.waitForFunction(()=>!HSAI.AI.cloud)
+ assert.equal(await bar.locator('[data-gemini]').innerText(),'Connect Gemini')
+ await context.unroute('**/*')
+ console.log('Local popup, session isolation, proposal review and disconnect passed')
  // Verify hosted proposals and rejection of unknown tools without contacting any service.
  await run(`AR.on=true;AR.ok=true;AR.sb={functions:{invoke:async (_,options)=>{
    if(options.body.check)return {data:{available:true}}
    window.archPrompt=options.body.messages.at(-1).content
    return {data:{reply:"Renamed the house.",ops:[{op:archPrompt.endsWith("invalid")?"bogus":"set",name:"Preview"}]}}
  }}}`)
- await page.keyboard.press('Escape')
+ await bar.locator('input').press('Escape')
  await bar.locator('.aib').click()
  await request('Rename the design')
  assert.ok(await run("archPrompt.includes('dormers')&&M.name!=='Preview'"))
