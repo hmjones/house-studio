@@ -142,6 +142,30 @@ const {chromium}=require('playwright')
   assert.equal(runs[0].length,1)
   assert.ok(runs[0][0][0]<-7&&runs[0][0][1]>7)
   assert.equal(runs[1].length,2)
+  // Tub across the top glass, short return against the right side.
+  await run(`M=blankModel();curLv=0;ensureTypes();setMode('plan');setTool('select');
+   addWallSeg({x:-.1875,y:-6},{x:-.1875,y:6.1875},.375,'wt-int4');
+   addWallSeg({x:-.1875,y:6.1875},{x:4.1875,y:6.1875},.375,'wt-int4');
+   addWallSeg({x:4.1875,y:6.1875},{x:4.1875,y:4.1875},.375,'wt-int4');
+   addWallSeg({x:4.1875,y:4.1875},{x:9,y:4.1875},.375,'wt-int4');
+   M.fix=[{id:'stall',kind:'tileshower',rot:3,w:6,d:4,x:2,y:3},
+    {id:'tub',kind:'freetub',rot:3,w:5,d:2.5,x:1.6,y:-3}];
+   sel={kind:'fix',id:'stall'};changed();fit();changedSel()`)
+  const placement=()=>run(`(()=>{const {manual,door:d}=showerEnclosure(FX('stall'));
+   return [manual,d.label,d.ends[d.sign===1?0:1],d.clash,d.offset]})()`)
+  assert.deepEqual(await placement(),[false,'Right','Bottom',false,0])
+  await page.locator('[data-shower-side] circle').click()
+  assert.deepEqual(await placement(),[true,'Top','Left',true,0])
+  await page.locator('#fxhinge .sxb').click()
+  await page.locator('#fxhinge [aria-selected=false]').click()
+  await page.locator('#fxoffset').fill('6"')
+  await page.locator('#fxoffset').press('Tab')
+  assert.deepEqual(await placement(),[true,'Top','Right',true,.5])
+  await page.locator('#fxdoor .sxb').click()
+  await page.locator('#fxdoor [data-v=auto]').click()
+  assert.deepEqual(await placement(),[false,'Right','Bottom',false,0])
+  await run('undo()')
+  assert.deepEqual(await placement(),[true,'Top','Right',true,.5])
   assert.deepEqual(errors,[])
   console.log('Bath picker, roomless plan previews, placement, undo, 3D preview and fixture meshes passed')
  }finally{await browser.close()}

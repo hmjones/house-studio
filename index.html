@@ -841,7 +841,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
-<script src="src/fixture-geometry.js?v=050af88e63"></script>
+<script src="src/fixture-geometry.js?v=48bc66be54"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=f249ffcb44"></script>
 <script src="src/interior-materials.js?v=2bf045b6b1"></script>
@@ -6164,6 +6164,22 @@ function placeFix(p){
  fixGhost=null;setTool('select',false);sel={kind:'fix',id:f.id};commit(b)
 }
 function addFix(o){const f={id:uid('x'),...o};FIX().push(f);return f}
+function showerDoorFields(f){
+ if(f.kind!=='tileshower'||typeof showerEnclosure!=='function')return '';
+ const {door,choices,manual}=showerEnclosure(f);
+ if(!door)return '<p class="note">No glass panel wide enough for a door.</p>';
+ const sides=[['auto','Auto · '+door.label],...choices.map(d=>[d.key,d.label+' · '+fmt(d.run.b-d.run.a)])];
+ if(manual)sides[0][1]='Auto';
+ return `<div class="f"><label>Shower door</label>${segHTML('fxdoor',sides,manual?door.key:'auto')}</div>
+ <div class="f"><label>Hinge end</label>${segHTML('fxhinge',[[1,door.ends[0]],[-1,door.ends[1]]],door.sign)}</div>
+ ${door.limit>.01?`<div class="f"><label for="fxoffset">Door offset</label><input type="text" id="fxoffset" value="${esc(fmt(door.offset))}"></div>`:''}
+ ${door.clash?'<p class="note">The door swing intersects a wall or fixture.</p>':''}`
+}
+function setShowerDoor(f,key){
+ const d=showerEnclosure(f).choices.find(d=>d.key===key);
+ if(d)f.showerDoor={key,sign:d.sign,offset:0};
+ else delete f.showerDoor
+}
 // plan symbol, drawn in clean linework
 function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFrame(f),ink=on||ghost?'#2f55d4':'#2a2b2e',fill=ghost?'rgba(47,85,212,.2)':'#fbfbfa',sw=ghost?2:on?1.4:1,W2=f.w/2,D=f.d;
  const poly=(pts,fl=fill,st=ink,w=sw,x='')=>`<polygon points="${pts.map(q=>{const S=project(q);return N(S.x)+','+N(S.y)}).join(' ')}" fill="${fl}" stroke="${st}" stroke-width="${w}" ${x}/>`;
@@ -6179,13 +6195,26 @@ function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFr
  else if(f.kind==='fireplace'){g+=rect(-W2,W2,0,D,fill,ink,sw)+rect(-Math.min(W2-.6,1.6),Math.min(W2-.6,1.6),0,D*.6,'#d9d9d6',ink,.8)+rect(-W2-.25,W2+.25,D,D+1.5,'none',ink,.7,'stroke-dasharray="4 3"')}
  // A stale fixture script must not prevent the rest of the plan from drawing.
  if(f.kind==='tileshower'&&typeof showerEnclosure==='function'){
-  const {runs,door}=showerEnclosure(f);
+  const {runs,door,choices}=showerEnclosure(f);
   for(const r of runs){
    const panel=(a,b,n,m,color)=>poly([[a,n],[b,n],[b,m],[a,m]].map(([t,h])=>P(...r.point(t,h))),color,ink,.65);
    g+=panel(r.a,r.b,0,r.solid?.08:.115,'none');
    if(door?.run===r){
     const {hinge,latch,sign}=door;
+    const pt=(s,n)=>{const p=project(P(...r.point(s,n)));return N(p.x)+' '+N(p.y)};
+    const arc=Array.from({length:25},(_,i)=>{
+     const a=i*Math.PI/48;
+     return pt(hinge+(latch-hinge)*Math.cos(a),.09-Math.abs(latch-hinge)*Math.sin(a))
+    });
+    g+=`<g pointer-events="none" stroke="${door.clash&&on?'#cb5428':ink}" fill="none"><path d="M${arc.join('L')}" stroke-dasharray="4 3" stroke-width=".8"/><path d="M${pt(hinge,.09)}L${arc.at(-1)}" stroke-width="1.1"/></g>`;
     g+=panel(hinge,latch,.035,.14,fill)+panel(hinge,hinge+sign*.13,.02,.16,ink)+panel(latch-sign*.27,latch-sign*.15,-.04,.14,ink)
+   }
+   if(on&&!ghost&&!PRINT&&door?.run!==r){
+    const choice=choices.find(d=>d.run===r);
+    if(choice){
+     const p=project(P(...r.point((r.a+r.b)/2,.1)));
+     g+=`<g transform="translate(${N(p.x)} ${N(p.y)})" data-shower-side="${choice.key}"><g class="ks"><title>Move door to ${choice.label.toLowerCase()} glass</title><circle r="7" fill="white" stroke="${ink}" stroke-width="1.6"/><path pointer-events="none" d="M-3 0H3M0 -3V3" stroke="${ink}" stroke-width="1.5"/></g></g>`
+    }
    }
   }
  }else if(['tiletub','tubshower'].includes(f.kind)){
@@ -10445,7 +10474,11 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(t.dataset.cgrp){const was=sel&&sel.kind==='cabgrp'&&sel.id===t.dataset.cgrp;sel={kind:'cabgrp',id:t.dataset.cgrp};if(was){const base={};for(const c of CUN())if(c.grp===sel.id)base[c.id]={x:c.x,y:c.y};drag={type:'cgmove',id:sel.id,start:p,base,before:snapshot(),moved:false,d:[0,0]}}changedSel();return}
  {const lg=t.closest&&t.closest('[data-light]');if(lg){const id=lg.dataset.light,was=sel&&sel.kind==='light'&&sel.id===id;sel={kind:'light',id};if(was&&LT(id))drag={type:'lightmove',id,start:p,s0:LT(id).s,x0:LT(id).x,y0:LT(id).y,before:snapshot(),moved:false};changedSel();return}}
  {const fu=t.closest&&t.closest('[data-furn]');if(fu){const id=fu.dataset.furn,was=sel&&sel.kind==='furn'&&sel.id===id,f=FU(id);sel={kind:'furn',id};if(was&&f)drag={type:'furnmove',id,start:p,o0:{x:f.x,y:f.y},before:snapshot(),moved:false};changedSel();return}}
- {const fg=t.closest&&t.closest('[data-fix]');if(fg){const id=fg.dataset.fix,was=sel&&sel.kind==='fix'&&sel.id===id,f=FX(id);sel={kind:'fix',id};if(was&&f)drag={type:'fixmove',id,start:p,offset:['tileshower','shower'].includes(f.kind)?{x:f.x-p.x,y:f.y-p.y}:null,before:snapshot(),moved:false};changedSel();return}}
+ {const fg=t.closest&&t.closest('[data-fix]');if(fg){const id=fg.dataset.fix,was=sel&&sel.kind==='fix'&&sel.id===id,f=FX(id);sel={kind:'fix',id};
+ if(was&&f&&t.closest('[data-shower-side]')){
+  const b=snapshot();setShowerDoor(f,t.closest('[data-shower-side]').dataset.showerSide);commit(b);return
+ }
+ if(was&&f)drag={type:'fixmove',id,start:p,offset:['tileshower','shower'].includes(f.kind)?{x:f.x-p.x,y:f.y-p.y}:null,before:snapshot(),moved:false};changedSel();return}}
  if(t.dataset.dwall){const id=t.dataset.dwall,[did,part]=id.split(':'),was=sel&&sel.kind==='dwall'&&sel.id===id;sel={kind:'dwall',id,dm:did};if(was)drag={type:'dpart',id:did,op:part[0],sd:part[0]==='s'?(+part.slice(1)||1):0,sid:id,start:p,before:snapshot(),moved:false,k:0};changedSel();return}
  if(t.dataset.dorm){sel={kind:'dgroup',id:t.dataset.dorm};changedSel();return}
  if(t.dataset.roof){sel={kind:'roof',id:t.dataset.roof};changedSel();return}
@@ -12666,12 +12699,23 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label>Type</label>${segHTML('fxk',Object.entries(FIXDEF).map(([k,v])=>[k,v.name]),f.kind)}</div>
   <div class="f"><label for="fxw">Width</label><input type="text" id="fxw" value="${esc(fmt(f.w))}"></div>
   <div class="f"><label for="fxd">Depth</label><input type="text" id="fxd" value="${esc(fmt(f.d))}"></div>
+  ${showerDoorFields(f)}
   ${f.kind==='vanity'?`<div class="f"><label>Cabinet finish</label>${segHTML('fxfinish',Object.entries(FIN).map(([k,v])=>[k,v[1]]),f.finish||'whiteOak')}</div>
   <div class="f"><label>Mirror</label>${segHTML('fxmirror',[['arch','Arched'],['none','None']],f.mirror||'arch')}</div>
   <div class="f"><label>Sinks</label>${segHTML('fxs',[[1,'One'],[2,'Two']],f.sinks||(f.w>=5?2:1))}</div>`:''}
    ${f.kind==='fireplace'?`<div class="f"><label>Style</label>${segHTML('fxfp',FP_STY,f.fp||'mantel')}</div>`:''}
   <div class="acts">${f.kind==='freetub'?'<button class="btn" id="fxr">Rotate</button>':''}<button class="btn" id="del">Delete</button></div>`;
   const ed=fn=>{const b2=snapshot();fn();commit(b2)};
+  if($('#fxdoor')){
+   const {door}=showerEnclosure(f);
+   bindSeg('fxdoor',key=>setShowerDoor(f,key));
+   bindSeg('fxhinge',sign=>{f.showerDoor={key:door.key,sign:+sign,offset:0}});
+   if($('#fxoffset'))$('#fxoffset').onchange=e=>{
+    const offset=parseLen(e.target.value);
+    if(!(offset>=0&&offset<=door.limit+EPS)){toast('Maximum offset '+fmt(door.limit));return renderInsp()}
+    ed(()=>{f.showerDoor={key:door.key,sign:door.sign,offset}})
+   }
+  }
   bindSeg('fxk',v=>{const D2=FIXDEF[v];f.kind=v;f.w=D2.w;f.d=D2.d;delete f.sinks;const g=fixPlace(v,{x:f.x,y:f.y},v==='freetub'?{w:D2.w,d:D2.d,rot:f.rot}:null);if(g)Object.assign(f,g)});
   if(['tileshower','shower','tiletub'].includes(f.kind)){
    const actions=$('#del').parentElement;

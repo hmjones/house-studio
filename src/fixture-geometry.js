@@ -15,7 +15,19 @@ function showerEnclosure(f){
   for(const wall of model().walls){
    const h=wall.t/2;
    if(Math.abs(outside(wall.a)-h)>.055||Math.abs(outside(wall.b)-h)>.055)continue;
-   const s=along(wall.a),t=along(wall.b),lo=Math.max(0,Math.min(s,t)),hi=Math.min(length,Math.max(s,t));
+   // A return ending at a perpendicular wall continues to its finished face.
+   const cap=p=>{
+    let extra=0;
+    for(const other of model().walls){
+     if(other===wall||Math.abs(along(other.a)-along(other.b))>.01)continue;
+     if([other.a,other.b].some(q=>Math.hypot(p.x-q.x,p.y-q.y)<.01))extra=Math.max(extra,other.t/2)
+    }
+    return extra
+   };
+   const s=along(wall.a),t=along(wall.b);
+   if(Math.max(s,t)<0||Math.min(s,t)>length)continue;
+   const lo=Math.max(0,Math.min(s,t)-cap(s<t?wall.a:wall.b));
+   const hi=Math.min(length,Math.max(s,t)+cap(s<t?wall.b:wall.a));
    if(hi<=lo)continue;
    let parts=[[lo,hi]];
    for(const o of model().openings||[]){
@@ -38,18 +50,53 @@ function showerEnclosure(f){
   }
   add(start,length,false)
  });
- let door,best=-Infinity;
- runs.forEach((r,i)=>{
-  if(r.solid)return;
-  const prev=runs.at(i-1),next=runs[(i+1)%runs.length],len=r.b-r.a;
-  const score=(len>=2.5?20:0)+(prev.solid||next.solid?6:0)+(r.side===2?4:0)+Math.min(3,len);
-  if(score<=best)return;
-  best=score;
-  const sign=prev.solid||!next.solid?1:-1;
-  const hinge=(sign>0?r.a:r.b)+sign*((prev.solid||next.solid)?.08:.18);
-  door={run:r,sign,hinge,latch:hinge+sign*Math.min(2.5,len-.28)}
- });
- return {runs,door:door&&door.run.b-door.run.a>.6?door:null}
+ // Express each obstruction in door coordinates. An outward swing sweeps
+ // a quarter circle, so test the nearest point of each fixture footprint.
+ function blocked(r,hinge,sign,width){
+  const p=P(...r.point(hinge)),q=P(...r.point(hinge+sign)),out=P(...r.point(hinge,-1));
+  const along=v=>(v.x-p.x)*(q.x-p.x)+(v.y-p.y)*(q.y-p.y);
+  const across=v=>(v.x-p.x)*(out.x-p.x)+(v.y-p.y)*(out.y-p.y);
+  const hit=(a,b,h=0)=>{
+   const x=along(a),y=across(a),X=along(b),Y=across(b);
+   if(Math.max(x,X)+h<.01||Math.max(y,Y)+h<.01)return false;
+   return Math.hypot(Math.max(0,Math.min(x,X)-h),Math.max(0,Math.min(y,Y)-h))<width
+  };
+  for(const item of model().fix||[]){
+   if(item===f||item.id&&item.id===f.id)continue;
+   const frame=fixFrame(item);
+   if(hit(frame.P(-item.w/2,0),frame.P(item.w/2,item.d)))return true
+  }
+  return model().walls.some(w=>hit(w.a,w.b,w.t/2))
+ }
+ const options=[];
+ for(const [i,r] of runs.entries()){
+  const len=r.b-r.a;
+  if(r.solid||len<1.5)continue;
+  const prev=runs.at(i-1),next=runs[(i+1)%runs.length];
+  const p=P(...r.point(r.a)),q=P(...r.point(r.b)),out=P(...r.point(r.a,-1));
+  const horizontal=Math.abs(q.x-p.x)>Math.abs(q.y-p.y);
+  const label=horizontal?(out.y<p.y?'Top':'Bottom'):(out.x<p.x?'Left':'Right');
+  const ends=horizontal?(p.x<q.x?['Left','Right']:['Right','Left']):(p.y<q.y?['Top','Bottom']:['Bottom','Top']);
+  const key=r.side+'-'+runs.slice(0,i).filter(t=>!t.solid&&t.side===r.side).length;
+  const width=Math.min(2.5,len-.28);
+  const make=(sign,shift=0)=>{
+   const support=sign>0?prev:next;
+   const inset=support.solid?.08:.18;
+   const limit=Math.max(0,len-width-inset-.1),offset=Math.min(limit,Math.max(0,shift));
+   const hinge=(sign>0?r.a:r.b)+sign*(inset+offset);
+   const clash=blocked(r,hinge,sign,width);
+   const score=(width>=2.49?20:0)+(support.solid?6:0)+(r.side===2?4:0)+Math.min(3,len)-(clash?100:0);
+   return {run:r,key,label,ends,sign,hinge,latch:hinge+sign*width,score,clash,offset,limit}
+  };
+  const a=make(1),b=make(-1);
+  options.push({choice:b.score>a.score?b:a,make})
+ }
+ const choices=options.map(o=>o.choice);
+ const manual=options.find(o=>o.choice.key===f.showerDoor?.key);
+ const door=manual?manual.make(f.showerDoor.sign===-1?-1:1,f.showerDoor.offset||0):
+  choices.reduce((best,d)=>!best||d.score>best.score?d:best,null);
+ return {runs,door,choices,manual:!!manual}
+
 }
 function fix3d(f,ctx){
  const M=model();
