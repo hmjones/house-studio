@@ -203,20 +203,28 @@ const {chromium}=require('playwright')
       return true
     })
   })`))
-  // The area schedule uses all levels, including extensions and upper porches.
-  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(0,0,10,10,'Main');
-   addRoom(10,0,10,10,'Garage');M.rooms[1].ext=[{x:20,y:0,w:2,h:3}];
-   addLevel();M.rooms=[{id:'bed',name:'Bedroom',x:0,y:0,w:8,h:9},
-    {id:'deck',name:'Deck',porch:true,x:8,y:0,w:4,h:5}];sel=null;renderInsp()`)
+  // Outside dimensions 21 + 7.125" by 11 + 7.125". Split at x=10,
+  // counting the partition and the unlabeled space on the left.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(0,0,10,11,'Main');
+   addRoom(10,0,11,11,'Garage');M.rooms.shift();
+   for(const w of M.walls)w.type='wt-lap';ensureTypes();
+   addLevel();M.rooms=[];M.walls=[];addRoom(0,0,8,9,'Bedroom');
+   for(const w of M.walls)w.type='wt-lap';ensureTypes();
+   M.rooms.push({id:'deck',name:'Deck',porch:true,x:8,y:0,w:4,h:5});sel=null;renderInsp()`)
   const totals=()=>run('houseAreas().totals')
-  assert.deepEqual(await totals(),{heated:172,garage:106,porch:20,total:298})
+  // The deck starts at the outside face. Full wall thickness is 7.125".
+  const t=7.125/12
+  const expected={heated:Math.round((10+t/2)*(11+t))+Math.round((8+t)*(9+t)),
+   garage:Math.round((11+t/2)*(11+t)),porch:Math.round((4-t/2)*5)}
+  expected.total=expected.heated+expected.garage+expected.porch
+  assert.deepEqual(await totals(),expected)
   assert.equal(await page.locator('.area-summary tbody tr').count(),2)
   await run('switchLevel(0)')
-  assert.deepEqual(await totals(),{heated:172,garage:106,porch:20,total:298})
-  assert.deepEqual(await run('areaSchedule().unc'),[['LEVEL 1 GARAGE',106],['LEVEL 2 PORCHES',20]])
-  await run("sel={kind:'room',id:M.rooms[1].id};renderInsp()")
+  assert.deepEqual(await totals(),expected)
+  assert.deepEqual(await run('areaSchedule().unc'),[['LEVEL 1 GARAGE',expected.garage],['LEVEL 2 PORCHES',expected.porch]])
+  await run("sel={kind:'room',id:M.rooms[0].id};renderInsp()")
   await select('rarea','heated')
-  assert.deepEqual(await totals(),{heated:278,garage:0,porch:20,total:298})
+  assert.deepEqual(await totals(),{...expected,heated:expected.heated+expected.garage,garage:0})
   // The ceiling, upper deck and guard must share one stair layout per build.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Main');
    addLevel();addRoom(-10,-12,20,24,'Upper');

@@ -8327,47 +8327,124 @@ function collectDormerAreas(onRoom,i=curLv){const out={};for(const dm of DORS())
   out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw);
   onRoom?.(rm,dm,G,q)
  }return out}
-const roomArea=(r,DA,gross,cuts)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r,cuts));
+const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
 
-// Use wall centers for the house schedule, independent of room label settings.
 function areaGroup(r){
  if(r.porch)return 'porch';
  if(['garage','heated','porch'].includes(r.areaGroup))return r.areaGroup;
  return /garage/i.test(r.name)?'garage':'heated'
 }
-function houseAreas(){
- const totals={heated:0,garage:0,porch:0,total:0};
- const rows=withPlanRoofs(()=>planLevels().map((l,i)=>{
-  const row={name:l.name,heated:0,garage:0,porch:0,total:0};
-  const da=collectDormerAreas(null,i);
-  const rooms=levelArr(i,'rooms'),hasPorch=rooms.some(r=>r.porch);
-  const cuts=[];
-  if(levelArr(i,'openings').some(o=>o.type==='door'&&o.rec||hasPorch&&o.type==='opening')){
-   const lv=i===curLv?null:enterLevel(i);
-   try{
-    cuts.push(...recCuts());
-    // A recessed passage can extend beyond the porch rectangle. Count
-    // that bay once, even if a room was detected inside it.
-    for(const {faces} of passagePorches().values()){
-     const coords=k=>faces.filter(f=>f.axis===k).map(f=>f.wall.a[k]).sort((a,b)=>a-b);
-     const [x,x1]=coords('x'),[y,y1]=coords('y');
-     for(const p of entryFloorPieces({x,y,w:x1-x,h:y1-y},cuts)){
-      row.porch+=p.w*p.h;
-      cuts.push({x0:p.x,x1:p.x+p.w,y0:p.y,y1:p.y+p.h})
-     }
+// Gross areas are independent of plan visibility, label measurements and room detection.
+function footprintAreas(){
+ const pc=polygonClipping,round=x=>Math.round(x*1e6)/1e6;
+ const ring=points=>[points.map(p=>[round(p.x),round(p.y)])];
+ const box=(x,y,X,Y)=>ring([{x,y},{x:X,y},{x:X,y:Y},{x,y:Y}]);
+ const rect=r=>box(r.x,r.y,r.x+r.w,r.y+r.h);
+ const union=ps=>ps.length?pc.union(...ps):[];
+ const area=multi=>multi.reduce((sum,p)=>sum+p.reduce((t,r,i)=>{
+  let n=0;
+  for(let j=1;j<r.length;j++)n+=r[j-1][0]*r[j][1]-r[j][0]*r[j-1][1];
+  return t+(i?-1:1)*Math.abs(n)/2
+ },0),0);
+ // The wall union has a hole for each enclosed space. Retain the outside
+ // ring of each building, ignoring detached walls and unused gable pieces.
+ const walls=roomBoundaries().map((w,i)=>({...w,id:'area'+i})).filter(w=>len(w)>EPS);
+ const layout=wallJoins(walls);
+ const simple=[],garageDormers=[];
+ const shells=union(walls.map(w=>ring(joinedShape(w,layout)))).filter(p=>p.length>1).map(p=>[p[0]]);
+ const bays=[],decks=[],passages=[],garages=[],dormers=[];
+ for(const r of M.rooms){
+  if(r.porch){decks.push(...RRECTS(r).map(rect));continue}
+  // Legacy plans may have standalone room rectangles without enclosing walls.
+  if(!shells.length)simple.push(...RRECTS(r).map(rect));
+  if(areaGroup(r)==='garage')garages.push(...RRECTS(r));
+  if(areaGroup(r)==='porch')bays.push(...RRECTS(r))
+ }
+ for(const {faces} of passagePorches().values()){
+  const limits=k=>faces.filter(f=>f.axis===k).map(f=>{
+   const w=f.wall,front=faces[0].wall,back=faces[1].wall;
+   if(w===back)return w.a[k]+Math.sign(front.a[k]-w.a[k])*w.t/2;
+   const opposite=faces.find(g=>g.axis===k&&g!==f).wall;
+   return w.a[k]+Math.sign(w.a[k]-opposite.a[k])*w.t/2
+  }).sort((a,b)=>a-b);
+  const [x,X]=limits('x'),[y,Y]=limits('y');
+  passages.push(box(x,y,X,Y))
+ }
+ for(const dm of DORS()){
+  const g=dormerGeo(dm);
+  if(!g||dormerLevel(g)!==curLv||!cutsDormer(g))continue;
+  const q=dormerReach(dm,g),[px,py]=g.toW(0,q+.4,0);
+  const room=M.rooms.find(r=>!r.porch&&inRm(r,px,py));
+  if(!room&&!shells.some(([loop])=>inPoly(loop,px,py)))continue;
+  const point=(side,d)=>{const [x,y]=g.toW(side*g.W/2,d,0);return {x,y}};
+  const poly=ring([point(-1,0),point(1,0),point(1,q),point(-1,q)]);
+  dormers.push(poly);
+  if(room&&areaGroup(room)==='garage')garageDormers.push(poly)
+ }
+ const footprint=union([...shells,...simple,...dormers]);
+ // Extend a category only toward nearby outside faces. Shared partitions
+ // stay on the room centerline. The second pass fills mitered corners.
+ const reach=Math.max(0,...walls.map(w=>w.t));
+ function outside(rs){
+  const parts=rs.map(r=>[r.x,r.y,r.x+r.w,r.y+r.h]);
+  for(const k of [0,1]){
+   const j=1-k,source=parts.slice();
+   for(const [loop] of shells)for(let i=1;i<loop.length;i++){
+    const a=loop[i-1],b=loop[i];
+    if(a[k]!==b[k])continue;
+    const sign=Math.sign(b[j]-a[j])*(k===0?1:-1);
+    for(const p of source){
+     const edge=p[k+(sign>0?2:0)],gap=(a[k]-edge)*sign;
+     if(gap<=1e-6||gap>reach+.00001)continue;
+     // At a return the exterior face starts one wall thickness beyond
+     // the centerline. Carry the strip through that corner to the room.
+     const start=Math.min(a[j],b[j]),end=Math.max(a[j],b[j]);
+     if(p[j]>=end||p[j+2]<=start)continue;
+     const lo=p[j]<start-reach?start:p[j],hi=p[j+2]>end+reach?end:p[j+2];
+     if(hi-lo<=1e-6)continue;
+     const strip=[];
+     strip[k]=Math.min(edge,a[k]);strip[k+2]=Math.max(edge,a[k]);
+     strip[j]=lo;strip[j+2]=hi;parts.push(strip)
     }
-   }finally{if(lv)exitLevel(lv)}
+   }
   }
-  for(const r of rooms)row[areaGroup(r)]+=roomArea(r,da,true,cuts);
-  // Sum the displayed category values so rows, columns and sheets agree.
+  return parts.map(p=>box(...p))
+ }
+ // Attached decks often start at a wall center. That overlap belongs to
+ // the enclosed space. Only recessed outdoor bays cut into the footprint.
+ const recess=union([...passages,...outside(bays),...recCuts().map(c=>box(c.x0,c.y0,c.x1,c.y1))]);
+ const covered=recess.length?pc.difference(footprint,recess):footprint;
+ const porch=pc.difference(union([...decks,...recess]),covered);
+ const garageMask=union([...outside(garages),...garageDormers]);
+ const garage=garageMask.length?area(pc.intersection(covered,garageMask)):0;
+ return {heated:Math.max(0,area(covered)-garage),garage,porch:area(porch)}
+}
+let areaCache;
+function houseAreas(){
+ const key=snapshot()+'|'+curLv;
+ if(areaCache?.key===key)return areaCache.result;
+ const totals={heated:0,garage:0,porch:0,total:0};
+ const model=M,active=curLv,levels=planLevels().map((l,i)=>i===active?{...l,...Object.fromEntries(LKEYS.map(k=>[k,M[k]||[]])),h:M.wallH}:l);
+ const rows=levels.map((l,i)=>{
+  // Read virtual gables, knee walls and dormers in their own plan context
+  // without navigating, stashing edits, or modifying the saved project.
+  let values;
+  try{
+   curLv=i;
+   M={...model,levels,curLv:i,wallH:l.h,...Object.fromEntries(LKEYS.map(k=>[k,l[k]||[]]))};
+   values=withPlanRoofs(footprintAreas)
+  }finally{M=model;curLv=active}
+  const row={name:l.name,total:0};
   for(const k of ['heated','garage','porch']){
-   row[k]=Math.round(row[k]);
-   row.total+=row[k]
+   row[k]=Math.round(values[k]);
+   row.total+=row[k];totals[k]+=row[k]
   }
-  for(const k of Object.keys(totals))totals[k]+=row[k];
+  totals.total+=row.total;
   return row
- }));
- return {rows,totals}
+ });
+ const result={rows,totals};
+ areaCache={key,result};
+ return result
 }
 function areaSchedule(){
  const cond=[],unc=[];
@@ -8386,7 +8463,7 @@ function areaSummary(){
  <thead><tr><th>Level</th><th>Heated</th><th>Garage</th><th>Porches</th><th>Total</th></tr></thead>
  <tbody>${rows.map((r,i)=>`<tr><th scope="row">${esc(r.name||'Level '+(i+1))}</th>${cells(r)}</tr>`).join('')}</tbody>
  <tfoot><tr><th scope="row">House</th>${cells(totals)}</tr></tfoot></table></div>
- <p class="note">Based on drawn rooms, measured to wall centers.</p>`
+ <p class="note">Outside wall faces, including partitions. Shared walls split at center.</p>`
 }
 
 /* a dormer's walls in plan, as wall pieces: the front wall either side of the window and the two side walls, running up the roof to the
@@ -9541,7 +9618,7 @@ function entryFloorPieces(q,cuts){
  });
  return pieces
 }
-function recArea(r,C=recCuts()){if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
+function recArea(r){const C=recCuts();if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
 function recInspHTML(o){const w=W(o.wallId),G=o.rec&&recGeo(o,w,recH());return`<div class="f"><label>Entry</label>${segHTML('orec',[['flush','In the wall'],['rec','Recessed']],o.rec?'rec':'flush')}</div>
   ${G?`<div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><div class="f"><label for="orecw">Opening width</label><input type="text" id="orecw" value="${esc(fmt(G.W))}"></div>${G.W<G.requested-.001?`<p class="note" style="color:var(--muted)">Limited to ${esc(fmt(G.W))} here. Move the door farther from the junction to restore ${esc(fmt(G.requested))}.</p>`:""}<div class="f"><label for="orech2">Opening height</label><input type="text" id="orech2" value="${esc(fmt(G.apex))}"></div><div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div>`:''}`}
 function bindRecInsp(o){bindSeg('orec',v=>{if(v==='rec')o.rec={d:2,head:(o.rec&&o.rec.head)||'square'};else delete o.rec});bindSeg('orech',v=>{if(o.rec)o.rec.head=v});
