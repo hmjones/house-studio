@@ -49,6 +49,22 @@ const {chromium}=require('playwright')
    const x=w.a.x,fx=f.x;moveSeg(w.id,1);return [w.a.x-x,f.x-fx]
   })()`)
   assert(Math.abs(side[0])>.99&&Math.abs(side[0]-side[1])<1e-6)
+  // Off-grid wall faces should win over rounding for placement and dragging.
+  assert.equal(await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();addRoom(-6.07,-7.11,12,14,'Bath')
+   const room=M.rooms[0]
+   for(const sx of [-1,1])for(const sy of [-1,1]){
+    const x=room.x+(sx>0?room.w:0)-sx*edgeHalf(room,sx>0?'e':'w')
+    const y=room.y+(sy>0?room.h:0)-sy*edgeHalf(room,sy>0?'s':'n')
+    const rot=sx>0?1:3
+    for(const [dy,keep] of [[2.2,null],[1.4,{w:4,d:3,rot}]]){
+     const f=fixPlace('tileshower',{x:x-sx*1.5,y:y-sy*dy},keep,[])
+     if(f.rot!==rot||Math.abs(f.x+sx*1.5-x)>1e-6||Math.abs(f.y+sy*2-y)>1e-6)return false
+    }
+    if(fixPlace('tileshower',{x:0,y:y-sy},{w:4,d:3,rot}).rot!==(sy>0?2:0))return false
+   }
+   return true
+  })()`),true)
   if(process.argv[2]){
    const model=JSON.parse(fs.readFileSync(process.argv[2])).model
    await run('M='+JSON.stringify(model)+";curLv=0;sel=null;ensureTypes();changed();fit()")

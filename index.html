@@ -6087,14 +6087,31 @@ function fixPlace(kind,p,keep,guides){
  if(!room&&kind!=='freetub')return null;let w=keep&&keep.w||D.w,d=keep&&keep.d||D.d;
  if(kind==='freetub'){const rot=keep?keep.rot||0:(room&&room.w<room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,...roomCenterFit(p,{x:snp(p.x),y:snp(p.y)},room,guides),room:room?.id}}
  const ds={n:p.y-room.y,s:room.y+room.h-p.y,w:p.x-room.x,e:room.x+room.w-p.x};let e='n';for(const k in ds)if(ds[k]<ds[e])e=k;
- const rot={n:0,e:1,s:2,w:3}[e],hz=e==='n'||e==='s',half=k=>room.sides?.[k]?.half??edgeHalf(room,k),h=half(e),lo=hz?room.x:room.y,hi=hz?room.x+room.w:room.y+room.h,hl=half(hz?'w':'n'),hh=half(hz?'e':'s'),a0=lo+hl,a1=hi-hh,span=a1-a0;
+ const half=k=>room.sides?.[k]?.half??edgeHalf(room,k);
+ const shower=kind==='tileshower'||kind==='shower',reach=.35;
+ if(shower){
+  // Compare the footprint to finished faces. At a corner both walls can
+  // support the shower, so prefer the existing back over a 90 degree flip.
+  const face={};for(const k of 'nesw')face[k]=ds[k]-half(k);
+  const x=face.w<face.e?'w':'e',y=face.n<face.s?'n':'s';
+  const fits=(back,side)=>face[back]<=d/2+reach&&face[side]<=w/2+reach;
+  const keepSide='nesw'[keep?.rot];
+  if(keepSide===x&&fits(x,y)||keepSide===y&&fits(y,x))e=keepSide;
+  else e=face[x]<face[y]?x:y;
+ }
+ const rot={n:0,e:1,s:2,w:3}[e],hz=e==='n'||e==='s',h=half(e),lo=hz?room.x:room.y,hi=hz?room.x+room.w:room.y+room.h,hl=half(hz?'w':'n'),hh=half(hz?'e':'s'),a0=lo+hl,a1=hi-hh,span=a1-a0;
  // an alcove tub or a shower runs wall to wall when the room is close to its length
  if(['tub','shower','tiletub','tubshower','tileshower'].includes(kind)&&!keep&&span>=4.4&&span<=6.2)w=span;
  if(span<1)return null;
  w=Math.min(w,span);
- const clr=kind==='toilet'?1.25-w/2:0;let c=(hz?p.x:p.y);c=Math.round(c*4)/4;c=Math.max(a0+w/2+Math.max(0,clr),Math.min(a1-w/2-Math.max(0,clr),c));if(span<=w+.01)c=(a0+a1)/2;
+ const clr=kind==='toilet'?1.25-w/2:0,pos=hz?p.x:p.y,low=a0+w/2,high=a1-w/2;
+ let c=Math.max(low+Math.max(0,clr),Math.min(high-Math.max(0,clr),Math.round(pos*4)/4));
+ // Give exact corner contact priority over the grid and center guides.
+ const corner=shower&&(pos<=low+reach||pos>=high-reach);
+ if(span<=w+.01)c=(a0+a1)/2;
+ else if(corner)c=pos<(low+high)/2?low:high;
  const back=e==='n'?room.y+h:e==='s'?room.y+room.h-h:e==='w'?room.x+h:room.x+room.w-h,fd=FIXF[rot],cx=hz?c:back+fd.x*d/2,cy=hz?back+fd.y*d/2:c;
- if(guides&&Math.abs((hz?p.x:p.y)-(a0+a1)/2)<=centerReach()&&span>=w+2*Math.max(0,clr)){
+ if(!corner&&guides&&Math.abs(pos-(a0+a1)/2)<=centerReach()&&span>=w+2*Math.max(0,clr)){
   const point=v=>hz?{x:v,y:cy}:{x:cx,y:v},mid=point((a0+a1)/2);
   guides.push({a:point(a0),b:point(a1),c:mid,label:'Wall center'});
   return{kind,w,d,rot,...mid,room:room.id}
@@ -10386,7 +10403,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(t.dataset.cgrp){const was=sel&&sel.kind==='cabgrp'&&sel.id===t.dataset.cgrp;sel={kind:'cabgrp',id:t.dataset.cgrp};if(was){const base={};for(const c of CUN())if(c.grp===sel.id)base[c.id]={x:c.x,y:c.y};drag={type:'cgmove',id:sel.id,start:p,base,before:snapshot(),moved:false,d:[0,0]}}changedSel();return}
  {const lg=t.closest&&t.closest('[data-light]');if(lg){const id=lg.dataset.light,was=sel&&sel.kind==='light'&&sel.id===id;sel={kind:'light',id};if(was&&LT(id))drag={type:'lightmove',id,start:p,s0:LT(id).s,x0:LT(id).x,y0:LT(id).y,before:snapshot(),moved:false};changedSel();return}}
  {const fu=t.closest&&t.closest('[data-furn]');if(fu){const id=fu.dataset.furn,was=sel&&sel.kind==='furn'&&sel.id===id,f=FU(id);sel={kind:'furn',id};if(was&&f)drag={type:'furnmove',id,start:p,o0:{x:f.x,y:f.y},before:snapshot(),moved:false};changedSel();return}}
- {const fg=t.closest&&t.closest('[data-fix]');if(fg){const id=fg.dataset.fix,was=sel&&sel.kind==='fix'&&sel.id===id,f=FX(id);sel={kind:'fix',id};if(was&&f)drag={type:'fixmove',id,start:p,before:snapshot(),moved:false};changedSel();return}}
+ {const fg=t.closest&&t.closest('[data-fix]');if(fg){const id=fg.dataset.fix,was=sel&&sel.kind==='fix'&&sel.id===id,f=FX(id);sel={kind:'fix',id};if(was&&f)drag={type:'fixmove',id,start:p,offset:['tileshower','shower'].includes(f.kind)?{x:f.x-p.x,y:f.y-p.y}:null,before:snapshot(),moved:false};changedSel();return}}
  if(t.dataset.dwall){const id=t.dataset.dwall,[did,part]=id.split(':'),was=sel&&sel.kind==='dwall'&&sel.id===id;sel={kind:'dwall',id,dm:did};if(was)drag={type:'dpart',id:did,op:part[0],sd:part[0]==='s'?(+part.slice(1)||1):0,sid:id,start:p,before:snapshot(),moved:false,k:0};changedSel();return}
  if(t.dataset.dorm){sel={kind:'dgroup',id:t.dataset.dorm};changedSel();return}
  if(t.dataset.roof){sel={kind:'roof',id:t.dataset.roof};changedSel();return}
@@ -10503,7 +10520,7 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;drag.guides=[];if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot,drag.guides);f.x=g.x;f.y=g.y}else{f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12}drawMovingItems()}return}
  if(drag&&drag.type==='dpart'){const dm=DM(drag.id),G=dm&&dormerGeo(dm);if(!G)return;const ax=drag.op==='s'?{x:G.u.x*drag.sd,y:G.u.y*drag.sd}:{x:G.d.x,y:G.d.y},raw=(p.x-drag.start.x)*ax.x+(p.y-drag.start.y)*ax.y;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const k=Math.round(raw*12)/12;
   if(k!==drag.k){const last=M;M=JSON.parse(drag.before);const msg=dormerPartMove(drag.id,drag.op,drag.sd,k);if(msg==null)M=last;else{drag.k=k;toast(msg)}/* the move is measured from where the drag began, so the axis is read from the dormer as it was */drag.start=drag.start;sel={kind:'dwall',id:drag.sid,dm:drag.id};schedule3d()}draw();return}
- if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;drag.guides=[];const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot},drag.guides);if(g){Object.assign(f,g);drawMovingItems();schedule3d()}}return}
+ if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;drag.guides=[];const o=drag.offset,g=fixPlace(f.kind,o?{x:p.x+o.x,y:p.y+o.y}:p,{w:f.w,d:f.d,rot:f.rot},drag.guides);if(g){Object.assign(f,g);drawMovingItems();schedule3d()}}return}
  if(drag&&drag.type==='objmove'){const o=drag.get();if(o){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;const pair=sel?.kind==='post'&&dragAlignment(drag,sel,{x:dx,y:dy},e);
    o.x=Math.round((drag.o0.x+dx)*4)/4;o.y=Math.round((drag.o0.y+dy)*4)/4;if(pair)o[pair.s.ax]=drag.o0[pair.s.ax]+pair.delta;draw();schedule3d()}return}
  if(drag&&(drag.type==='cabrot'||drag.type==='cgrot')){const ctr=drag.type==='cabrot'?drag.mid:drag.ctr,a=Math.atan2(p.y-ctr.y,p.x-ctr.x);let th=a-drag.a0;const st=e.shiftKey?Math.PI/180:Math.PI/12;th=Math.round(th/st)*st;if(!drag.moved&&Math.abs(th)<1e-6)return;if(th===drag.th)return;drag.moved=true;
