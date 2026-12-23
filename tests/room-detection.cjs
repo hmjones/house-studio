@@ -100,6 +100,15 @@ const {chromium}=require('playwright')
   assert.deepEqual(await run('[M.rooms.length,M.walls.length,SEPS().length]'),[1,4,0])
   assert.equal(await run("detectRooms({x:0,y:0})"),'has')
   assert.equal(await run("M.rooms=[];M.walls.pop();changed();detectRooms({x:0,y:0})"),null)
+  // The top wall sets the side strip's edge. Its lower neighbor has no
+  // wall there and must meet the strip instead of leaving a 3-inch slot.
+  assert.deepEqual(await run(`(()=>{
+   const G={R:.25,nx:24,x0:0,y0:0,boundaries:[{a:{x:1.75,y:0},b:{x:1.75,y:2},t:.375}]}
+   const cells=[]
+   for(let y=0;y<24;y++)for(let x=y<8?8:0;x<(y<16?20:16);x++)cells.push(y*G.nx+x)
+   const pieces=roomsForCells(G,cells)
+   return [pieces.find(p=>p.x0===0).x1,pieces.find(p=>p.y0===4).x0]
+  })()`),[1.75,1.75])
   // A short closet return trims only a strip of the adjoining bath.
   await load()
   assert.deepEqual(await run(`(()=>{

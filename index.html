@@ -1126,7 +1126,7 @@ function cellsToRects(G,cells,keepRoomEdges=false){const{R,x0,y0,nx}=G,on=new Se
  }
  /* the grid leaves thin slivers along wall ends and corners: fold away anything under a foot across */
  return rects.filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1)}
-function snapRectToWalls(r,boundaries){const o={...r},tol=w=>w.t/2+.75;
+function snapRectToWalls(r,boundaries,free){const o={...r},tol=w=>w.t/2+.75;
  const ed=(k,v,lo,hi,vert)=>{let best=null,bd=1e9,overlaps=false;for(const w of boundaries){const wv=Math.abs(w.a.x-w.b.x)<EPS,wh=Math.abs(w.a.y-w.b.y)<EPS;if(vert?!wv:!wh)continue;const c=vert?w.a.x:w.a.y,d=Math.abs(c-v);if(d>tol(w))continue;
    const a=Math.min(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x),b=Math.max(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x);
    if(b+w.t<lo-.5||a-w.t>hi+.5)continue;
@@ -1134,9 +1134,24 @@ function snapRectToWalls(r,boundaries){const o={...r},tol=w=>w.t/2+.75;
    // a wall actually running beside the flooded cells, even if thicker.
    const spans=Math.min(hi,b)-Math.max(lo,a)>EPS;
    if(overlaps&&!spans||spans===overlaps&&d>=bd)continue;
-   overlaps=spans;bd=d;best=c}return best==null?Math.round(v*4)/4:best};
+   overlaps=spans;bd=d;best=c}if(best==null)free[k]=true;return best==null?Math.round(v*4)/4:best};
  o.x0=ed('x0',r.x0,r.y0,r.y1,true);o.x1=ed('x1',r.x1,r.y0,r.y1,true);o.y0=ed('y0',r.y0,r.x0,r.x1,false);o.y1=ed('y1',r.y1,r.x0,r.x1,false);return o}
-function roomsForCells(G,cells){let rs=cellsToRects(G,cells,true).map(r=>snapRectToWalls(r,G.boundaries)).filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1);
+function roomsForCells(G,cells){
+ const grid=cellsToRects(G,cells,true),free=grid.map(()=>({}));
+ const fitted=grid.map((r,i)=>snapRectToWalls(r,G.boundaries,free[i]));
+ // A wall can snap the long side of an internal seam while the shorter
+ // neighbor only sees open space. Keep their original shared edge intact.
+ for(const [end,start,lo,hi] of [['x1','x0','y0','y1'],['y1','y0','x0','x1']]){
+  for(let i=0;i<grid.length;i++)for(let j=0;j<grid.length;j++){
+   const a=grid[i],b=grid[j];
+   if(Math.abs(a[end]-b[start])>EPS||Math.min(a[hi],b[hi])-Math.max(a[lo],b[lo])<=EPS)continue;
+   const left=fitted[i],right=fitted[j],gap=right[start]-left[end];
+   if(gap<=EPS||gap>G.R+EPS)continue;
+   if(free[j][start])right[start]=left[end];
+   else if(free[i][end])left[end]=right[start]
+  }
+ }
+ let rs=fitted.filter(r=>r.x1-r.x0>=1&&r.y1-r.y0>=1);
  /* a space that is really one rectangle with a jog in the grid comes out as one */
  rs.sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));const keep=[];for(const r of rs){if(keep.some(k=>r.x0>=k.x0-.05&&r.x1<=k.x1+.05&&r.y0>=k.y0-.05&&r.y1<=k.y1+.05))continue;keep.push(r)}return keep}
 function roomShape(rs){
