@@ -820,6 +820,8 @@ html.dark #insp{background:var(--panel)}
 <script>if(AR.on){try{AR.sb=supabase.createClient(AR.url,AR.key);AR.sb.auth.getSession().then(({data})=>{const ss=data&&data.session;if(!ss){location.replace('/auth?redirect='+encodeURIComponent(location.pathname+location.search));return}AR.user=ss.user;/* admin only until launch: anyone else goes back to the app */return AR.sb.from('user_roles').select('role').eq('user_id',ss.user.id).eq('role','admin').maybeSingle().then(({data:ad,error})=>{if(error||!ad){location.replace('/');return}AR.ok=true;if(AR.boot)AR.boot()})}).catch(()=>location.replace('/'))}catch(e){document.documentElement.classList.remove('argate')}}</script>
 <script src="vendor/three.r187.min.js"></script>
 <script src="vendor/polygon-clipping.umd.min.js"></script>
+<script src="src/roof-edges.js"></script>
+<script src="src/wall-roof-cuts.js"></script>
 <script src="src/dormer-geometry.js"></script>
 <script src="src/exterior-details.js"></script>
 <script src="src/opening-geometry.js"></script>
@@ -13867,124 +13869,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  // restart the running bond. Wall geometry still uses its local coordinates.
  const finishU=s=>WF?.masonry?WF.axisSign*(s+WF.axisStart):s;
  const finishV=z=>WF?.masonry?z+LVZ:z;
- const profile=wallRoofProfile(LI),carried=new Map(),passageWalls=new Map(),eaveReturns=new Map(),sweepReturns=new Map(),higherEaves=new Map();
- // Close the upper wall beneath the connecting gable. Sample the roof at
- // the wall only, so neither the room nor the wall extends across the gap.
- if(LI>0)for(const r of M.roofs){
-  if(!r.join||r.porchOf||r.type!=='gable'||(r.onLv||0)>=LI)continue;
-  for(const d of roofClipDs(r))if(d.passageWall){
-   if(!passageWalls.has(d.passageWall))passageWalls.set(d.passageWall,[]);
-   passageWalls.get(d.passageWall).push(r)
-  }
- }
- for(const r of M.roofs){
-  if((r.onLv||0)!==LI)continue;
-  // A lowered sweep can cross a return or an interior partition even
-  // without a wall link. Include the valley beyond the drawn footprint.
-  // Only the final roof faces decide where to cut the wall.
-  if(r.connection==='swept'&&plateOff(r,oppositeRoofSide(r.high||'y0'))<-.001){
-   const {B,faces}=roofFaces(r);
-   if(B.extension?.swept){
-    const pts=faces.flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
-    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-    for(const w of M.walls){
-     const {a,b,t,id}=w;
-     if(w.topFixed||Math.max(a.x,b.x)+t<x0||Math.min(a.x,b.x)-t>x1||
-        Math.max(a.y,b.y)+t<y0||Math.min(a.y,b.y)-t>y1)continue;
-     // A higher eave still needs its supporting wall above the lower roof.
-     const eave=wallEave(w);
-     const p=B.extension,k=eave?.k;
-     const join=eave&&eave.r.type==='shed'&&[p.a,p.b].includes(k)&&
-      B.Ts.find(t=>t.valley&&t.side===oppositeRoofSide(k)&&t.T.id===eave.r.join);
-     if(join&&RPL(eave.r)+plateOff(eave.r,k)>RPL(r)+plateOff(r,p.low)+.01){
-      higherEaves.set(id,[eave.r]);
-      const axis=p.low[0],corner=Math.min(p.sg*a[axis],p.sg*b[axis])*p.sg;
-      if(Math.abs(corner-eave.r[p.high])<t+.01)
-       sweepSteps.push({r,p,k,w,host:join.T,upper:eave.r,finish:exWallType(WT(w.type),w).finish})
-     }
-     if(!sweepReturns.has(id))sweepReturns.set(id,[]);
-     sweepReturns.get(id).push(r)
-    }
-   }
-  }
-  // A lower gable's side wall can end on the centerline of a taller
-  // wall, just beyond its own roof footprint. Keep that short return
-  // under the lower slope even when the wall has no height override.
-  if((r.type==='gable'||r.type==='hip')&&r.join&&!r.porchOf){
-   const B=roofBase(r),k=B.side;
-   // At a gable end the host owns the seam, but the perpendicular
-   // return still stops at the underside of its own roof. Sample just
-   // inside the wing so a raised matching eave keeps its actual height.
-   const seam=r.__atEnd&&B.T&&(B.T.onLv||0)===LI;
-   if((seam||(r.type==='gable'&&!r.__atEnd&&(B.T?.onLv||0)>LI))&&endSides(B).includes(k)){
-    const ax=k[0],sign=k[1]==='1'?1:-1;
-    for(const s of crossSides(B))for(const {w} of eaveWalls(r,s).ws){
-     const d=[w.a,w.b].map(p=>sign*(p[ax]-r[k]));
-     if(Math.min(...d)<0&&Math.abs(Math.max(...d))<=w.t+.01)
-      eaveReturns.set(w.id,{r,B,seam})
-    }
-   }
-  }
-  const b=roofBearing(r);
-  if(!b)continue;
-  const raw=b.back?roofFacesRaw(r):null;
-  // Each curved hip slope is convex. Its highest band plane at a point
-  // gives the surface there. Only then take the lowest of the slopes.
-  const groups=new Map();
-  for(const face of raw?.faces||[]){
-   const plane=plane3(face[0],face[1],face[2]);if(!plane)continue;
-   const key=sweptHip(r)&&face.side||face;
-   if(!groups.has(key))groups.set(key,[]);
-   groups.get(key).push(plane)
-  }
-  const slopes=[...groups.values()];
-  for(const id of b.walls)carried.set(id,{r,slopes})
- }
- // A miter on a return extends a few inches inside the house. Sample
- // its own roof there, so the corner cannot jump up to the main roof.
- // A short roof's side overhang also touches the main wall just past
- // each mitre. Keep that roof out of both shoulders' clipping profiles.
- const infills=[...projectionInfill(LI)],shoulders=new Map();
- for(const {roof,flanks} of infills)if(roof)for(const w of flanks){
-  if(!shoulders.has(w.id))shoulders.set(w.id,new Set());
-  shoulders.get(w.id).add(roof)
- }
- for(const [id,excluded] of shoulders)shoulders.set(id,wallRoofProfile(LI,excluded));
- const ruF=(x,y,min,inF)=>{
-  const roofs=passageWalls.get(WF?.w.id);
-  if(roofs&&!WF.w.topFixed){
-   const z=roofUnder(x,y,wallPlate(WF.w,LI),roofs);
-   if(z!=null)return z
-  }
-  const support=carried.get(WF?.w.id);
-  if(support?.slopes.length){
-   const {r:wing,slopes}=support;
-   const px=Math.min(wing.x1-.001,Math.max(wing.x0+.001,x));
-   const py=Math.min(wing.y1-.001,Math.max(wing.y0+.001,y));
-   let top=Infinity;
-   for(const slope of slopes){
-    let height=-Infinity;
-    for(const p of slope)height=Math.max(height,p.a*px+p.b*py+p.c);
-    top=Math.min(top,height)
-   }
-   const z=top-(wing.th||0)-lvZ(LI);
-   if(Number.isFinite(z))return z
-  }
-  const z=(shoulders.get(WF?.w.id)||profile)(x,y,min,inF),end=eaveReturns.get(WF?.w.id);
-  if(end){
-   const {r,B}=end,q=B.alongX?y:x;
-   if(end.seam){
-    const k=B.side,sg=k[1]==='0'?1:-1,v=B.E[k];
-    if(((B.alongX?x:y)-v)*sg>.001)return z;
-    const at=v+sg*.002;
-    const cap=roofUnder(B.alongX?at:x,B.alongX?y:at,0,[r]);
-    return cap==null?z:Math.min(z??Infinity,cap)
-   }
-   const cap=gableTop(r,B,q)-(r.th||0)-lvZ(LI);
-   return Math.min(z??Infinity,cap)
-  }
-  return z
- };
+ const {carried,passageWalls,eaveReturns,sweepReturns,higherEaves,infills,heightAt}=createWallRoofCuts({
+  M,LI,sweepSteps,wallRoofProfile,roofClipDs,plateOff,oppositeRoofSide,roofFaces,wallEave,RPL,
+  exWallType,WT,roofBase,endSides,crossSides,eaveWalls,roofBearing,roofFacesRaw,plane3,sweptHip,
+  projectionInfill,roofUnder,wallPlate,lvZ,gableTop
+ });
+ const ruF=(x,y,min,inF)=>heightAt(WF?.w,x,y,min,inF);
  const GEP=gableEndPlanes(),autoTop=w=>!w.topFixed&&(!(w.ht>0)||Math.abs(w.ht-H0)<.001||carried.has(w.id)),
   ATT=new Set(LI>0?M.walls.filter(w=>autoTop(w)&&gableAttached(w,LI,GEP)||passageWalls.has(w.id)&&!w.topFixed).map(w=>w.id):[]),VLT=vaultWalls(LI),/* outside walls with the roof's eave over them: the inside face runs up to the sloped ceiling, so the wall top never shows as a ledge (except across a wall dormer, whose face takes over there) */WDE=[],WDZ=[],WDQ=[],WDB=DORS().filter(d=>d.wall).map(dm=>{const G=dormerGeo(dm);if(!G?.wall||dormerHostLevel(G)!==LI)return null;
   const {top,half}=G.wallJoin;
@@ -14787,105 +14677,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    TAG=null}}
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
- // where a gable has no rake overhang, the boxed eave ends in a shaped end panel (a pork chop) or a bird box
- for(const r of (cutaway&&!elev?[]:M.roofs)){if(r.type!=='gable'||!r.eend||r.eend==='none'||(r.tails&&r.tails!=='none')||(r.rov==null?r.ov:r.rov)>.05)continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B}=roofFaces(r),F=B.F||B.E,th=r.th||.75,PT=[],PR=[];
-  const pr=(A,prof,Wp,w0,w1)=>{const tri=THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];A.push(...Wp(w0,...m2),...Wp(w1,...m2),...Wp(w1,...n2),...Wp(w0,...m2),...Wp(w1,...n2),...Wp(w0,...n2))}for(const c of tri)for(const w of[w0,w1])A.push(...Wp(w,...prof[c[0]]),...Wp(w,...prof[c[1]]),...Wp(w,...prof[c[2]]))};
-  for(const q of runs){if(q.ov<.2)continue;const m=q.m,zE=q.z,zs=zE-th,ov=q.ov,Wp=(s2,o,h)=>[(q.ax?q.v:s2)+q.o.x*o,h,(q.ax?s2:q.v)+q.o.y*o];
-   // the eave box gets a level soffit, so its end reads as the classic chop
-   pr(PT,[[-ov,zE+m*ov-th],[0,zs],[-ov,zs]],Wp,q.a,q.b);
-   if(r.eend==='bird')for(const[k,dir]of[[(q.ax?'y':'x')+'0',-1],[(q.ax?'y':'x')+'1',1]]){if(Math.abs(B.E[k]-F[k])>.5||Math.abs((dir<0?q.a:q.b)-B.E[k])>.05)continue;const s0=F[k]+dir*rakeProud(r,F,k);// against the finished face, brick included
-    // a small box that wraps the corner onto the gable wall, capped with its own little roof sloping away from the wall
-    const P2=ov*.8,Lr=ov+.9,cm=.5,Wb=(o,t,h)=>Wp(s0+dir*t,o,h);
-    pr(PT,[[0,zs],[P2,zs],[P2,zE],[0,zE+P2*cm]],(o,t,h)=>Wb(o,t,h),-Lr,0);
-    pr(PR,[[-.04,zE+P2*cm+.02],[P2+.06,zE-.04],[P2+.06,zE+.04],[-.04,zE+P2*cm+.1]],(o,t,h)=>Wb(o,t,h),-Lr-.04,.06)}
-   // boxed eave end: a wide rake board runs down the gable and flares into a flat panel that closes the end of the eave box, with a quarter-round lower edge
-   // boxed eave end: a wide rake board down the gable, and a flat panel under it, shaped in the editor, closing the end of the eave box
-   if(r.eend==='chop')for(const[k,dir]of[[(q.ax?'y':'x')+'0',-1],[(q.ax?'y':'x')+'1',1]]){const C=chopEnd(r,q,B,F,k,dir);if(!C)continue;const s0=C.s0,rk=C.rk;
-    pr(PT,[...rk.map(([a,h])=>[a,h-.02]),...rk.slice().reverse().map(([a,h])=>[a,h-.02-C.BW])],Wp,s0+dir*.06,s0-dir/12);
-    pr(PT,chopPoly(C,chopShape(r,C)),Wp,s0+dir*.06,s0-dir/12);
-    pr(PT,[[-ov,zE+m*ov-th],[0,zs],[-ov,zs]],Wp,s0+dir*.06,s0-dir/12);// the panel always closes the end of the eave box, even where the drawn shape is narrower
-}}
-  const mk=(A,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.computeVertexNormals();add(g,mt,0,0,0,0,true,false)};
-  mk(PT,m.extTrim);mk(PR,coveringMaterial(m,exRoof(r).value));TAG=null}
- // exposed rafter tails under the eaves
  const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK});
- const tailMat=()=>m===MAT.color?m.extTrim:MAT['tailD'+(elev?1:0)]||(MAT['tailD'+(elev?1:0)]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color('#e9e4d8').convertSRGBToLinear(),roughness:.85,side:THREE.DoubleSide}));
- const rakeTrim=joinedRakeTrim(cutaway&&!elev?[]:M.roofs);
- const tailMesh=P=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,tailMat(),0,0,0,0,true,false)};
- for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.tails||r.tails==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};const{B,faces:F0}=roofFaces(r),faces=dormerHoleFaces(r,roomEaveFaces(r,F0),elev);tailMesh(buildTails(r,B,faces,runs,rakeEdges(r),r.th||.75,rakeTrim.get(r)));TAG=null}
- // gutters and downspouts
- {const zg=foundation?-foundation.F.ffh:0;
-  for(const r of (cutaway&&!elev?[]:M.roofs)){if(!r.gutter||r.gutter==='none')continue;const runs=eaveRuns(r);if(!runs.length)continue;TAG={kind:'roof',id:roofOwner(r),rid:r.id};
-   const half=r.gutter==='half',col=r.guc||'#f3f1ec',key='gut'+col+(elev?1:0),mat=MAT[key]||(MAT[key]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).convertSRGBToLinear(),roughness:.45,metalness:half&&col==='#b8734a'?.35:.15,side:THREE.DoubleSide}));
-   const I=1/12,P=[];// one geometry per roof
-   // the profile across the gutter: o out from the fascia, h down from the top
-   const prof=half?(()=>{const n=elev?6:14,R=3*I,c=3.1*I,pts=[];for(let i=0;i<=n;i++){const t=Math.PI+Math.PI*i/n;pts.push([c+R*Math.cos(t),R*Math.sin(t)])}pts.push([6.35*I,.05*I],[6.4*I,.25*I],[6.2*I,.35*I]);pts.unshift([.1*I,.25*I]);return pts})()
-    :[[0,.15*I],[0,-4.5*I],[3.4*I,-4.5*I],[3.9*I,-4.3*I],[4.2*I,-3.6*I],[4.4*I,-2.9*I],[4.9*I,-2.5*I],[5*I,-1.6*I],[5*I,-.5*I],[5.4*I,-.3*I],[5.4*I,.05*I]].map(([o,h])=>[o,h]);
-   const t=.03*I*8,inner=prof.map((p,i)=>{const a=prof[Math.max(0,i-1)],b=prof[Math.min(prof.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;return[p[0]-dy/L*t,p[1]+dx/L*t]}),loop=[...prof,...inner.reverse()];
-   const W=Math.max(...prof.map(p=>p[0])),dep=-Math.min(...prof.map(p=>p[1])),caps=THREE.ShapeUtils.triangulateShape(loop.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-   const ends=runs.map(q=>[q.ax?{x:q.v,y:q.a}:{x:q.a,y:q.v},q.ax?{x:q.v,y:q.b}:{x:q.b,y:q.v}]);
-   runs.forEach((q,ri)=>{const zt=q.z-.05,dirv=q.ax?{x:0,y:1}:{x:1,y:0};let a=q.a,b=q.b;
-    // where two runs meet at an outside corner, each carries on past the corner so they lap
-    const meets=pt=>runs.some((q2,j)=>j!==ri&&Math.abs(q2.z-q.z)<.05&&ends[j].some(e=>Math.hypot(e.x-pt.x,e.y-pt.y)<.05));
-    const pa=q.ax?{x:q.v,y:a}:{x:a,y:q.v},pb=q.ax?{x:q.v,y:b}:{x:b,y:q.v},ma=meets(pa),mb=meets(pb);if(ma)a-=W;if(mb)b+=W;
-    const Wp=(s2,o,h)=>{const x=(q.ax?q.v:s2)+q.o.x*o,y=(q.ax?s2:q.v)+q.o.y*o;return[x,zt+h,y]};
-    for(let i=0;i<loop.length;i++){const m2=loop[i],n2=loop[(i+1)%loop.length];P.push(...Wp(a,...m2),...Wp(b,...m2),...Wp(b,...n2),...Wp(a,...m2),...Wp(b,...n2),...Wp(a,...n2))}
-    for(const c of caps)for(const s2 of[a,b])P.push(...Wp(s2,...loop[c[0]]),...Wp(s2,...loop[c[1]]),...Wp(s2,...loop[c[2]]));
-    // downspouts: near the ends of the run, landing on the wall just past the corner; one on a short run, both ends on a long one
-    const L=q.b-q.a,inset=Math.min(L/2,q.ov+.45),cand=[];const addAt=(s2,end)=>{if(end==='a'&&ma&&ri>runs.findIndex((q2,j)=>j!==ri&&ends[j].some(e=>Math.hypot(e.x-pa.x,e.y-pa.y)<.05)))return;if(end==='b'&&mb&&ri>runs.findIndex((q2,j)=>j!==ri&&ends[j].some(e=>Math.hypot(e.x-pb.x,e.y-pb.y)<.05)))return;cand.push(s2)};
-    if(L>30){addAt(q.a+inset,'a');addAt(q.b-inset,'b')}else if(L>4)addAt(ma&&!mb?q.b-inset:q.a+inset,ma&&!mb?'b':'a');
-    const sr=half?1.5*I:0,sw=2*I,sd=3*I;
-    const seg=(A,B)=>{const dx=B[0]-A[0],dy=B[1]-A[1],dz=B[2]-A[2],Lg=Math.hypot(dx,dy,dz);if(Lg<.01)return;const g=half&&!elev?new THREE.CylinderGeometry(sr,sr,Lg+(half?sr*.6:.02),12,1,true):new THREE.BoxGeometry(half?sr*2:(q.ax?sd:sw),Lg+.02,half?sr*2:(q.ax?sw:sd));const gg=g.index?g.toNonIndexed():g;
-     const qn=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx/Lg,dy/Lg,dz/Lg));gg.applyQuaternion(qn);gg.translate((A[0]+B[0])/2,(A[1]+B[1])/2,(A[2]+B[2])/2);P.push(...gg.attributes.position.array)};
-    for(const s2 of cand){const oc=W*.5,zo=zt-dep,top=Wp(s2,oc,-dep),x0=top[0],y0=top[2];
-     // a lower roof under the outlet takes the water; otherwise the spout tucks back to the wall and runs to grade
-     let below=null;for(const r2 of M.roofs){if(r2===r)continue;for(const f of roofFaces(r2).faces){let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const A=f[i],B=f[j];if((A[1]>y0)!==(B[1]>y0)&&x0<(B[0]-A[0])*(y0-A[1])/(B[1]-A[1])+A[0])c=!c}if(!c)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;const z=pl.a*x0+pl.b*y0+pl.c;if(z<zo-.4&&(below==null||z>below))below=z}}
-     const pts=[[top[0],zo+.05,top[2]],[top[0],zo-.35,top[2]]];
-     if(below!=null){const h=below+.25;pts.push([top[0],h,top[2]]);const k=Wp(s2,oc+.45,below+.08-zt);pts.push([k[0],below+.08,k[2]])}
-     else{const ow=-q.ov+(half?sr:sd/2)+.06,run=oc-ow,z1=zo-.35-run;if(run>.15){const w1=Wp(s2,ow,0);pts.push([w1[0],z1,w1[2]])}const w2=Wp(s2,Math.min(ow,oc),0);pts.push([w2[0],zg+.75,w2[2]]);const k=Wp(s2,Math.min(ow,oc)+.55,0);pts.push([k[0],zg+.22,k[2]])}
-     for(let i=0;i+1<pts.length;i++)seg(pts[i],pts[i+1]);
-     if(half&&!elev)for(let i=1;i+1<pts.length;i++){const g=new THREE.SphereGeometry(sr,10,6).toNonIndexed();g.translate(...pts[i]);P.push(...g.attributes.position.array)}}});
-   if(P.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();add(g,mat,0,0,0,0,true,false)}}
-  TAG=null}
- // Below the valley, the lower sweep stops at the host eave. Close
- // that exposed edge and turn the siding back to the taller wall.
- if(!cutaway||elev)for(const {r,p,k,w,corner,front,host,upper,finish} of sweepSteps){
-  if(corner==null)continue;
-  const sign=k[1]==='1'?1:-1;
-  const joined=roofFaces(upper).B.sweepValley===p.high;
-  const edge=joined?front:roofFaces(host).B.E[k];
-  if(!joined&&sign*(front-edge)<=0)continue;
-  const V=[],uv=[],pt=(u,v)=>p.i?[v,u]:[u,v];
-  const panel=(side,a,b)=>{
-   const sample=q=>{
-    const [x,y]=side?pt(corner,q):pt(q,edge);
-    const low=roofFaceAt(...pt(side?corner:q,side?q:edge+sign*.002),r.id);
-    const high=roofFaceAt(x,y,upper.id)||(!side&&roofFaceAt(...pt(q,edge-sign*.002),host.id));
-    if(!low||!high)return null;
-    return {x,y,q,base:low.h-.025,top:Math.max(low.h-.025,high.h-.04)}
-   };
-   const n=Math.ceil(Math.abs(b-a)*6);
-   let prev=sample(a);
-   for(let i=1;i<=n;i++){
-    const next=sample(a+(b-a)*i/n);
-    if(prev&&next&&(prev.top>prev.base||next.top>next.base)){
-     const forward=(p.i?-1:1)*(side?p.sg:sign)*(b-a)>0;
-     const [l,h]=forward?[prev,next]:[next,prev];
-     for(const [v,z] of [[l,l.base],[h,h.base],[h,h.top],[l,l.base],[h,h.top],[l,l.top]]){
-      V.push(v.x,z,v.y);uv.push(v.q,z)
-     }
-    }
-    prev=next
-   }
-  };
-  panel(false,p.start,corner);if(!joined)panel(true,edge,front);
-  if(!V.length)continue;
-  TAG={kind:'wall',id:w.id};
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-  add(g,elev?m.wall:finishTex(finish,false),0,0,0)
- }
+ const {tailMesh,runsFor}=buildRoofEdges({
+  m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
+  chopPoly,chopShape,coveringMaterial,exRoof,buildTails,joinedRakeTrim,dormerHoleFaces,
+  roomEaveFaces,rakeEdges,plane3,roofFaceAt,finishTex,
+  roofs:cutaway&&!elev?[]:M.roofs,tag:value=>{TAG=value}
+ });
  // A finish belongs to the roof. Apply the same panel geometry to the house,
  // porch and dormers after their faces have been trimmed to the final outline.
  function roofSkin(V,faces,E,cover,curvedHip=false){
@@ -14906,7 +14704,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const cuts=dormerCuts.get(id);
     if(!cuts.has(r))cuts.set(r,[]);
     cuts.get(r).push(face)
-   }),TR=r.tails&&r.tails!=='none'?eaveRuns(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
+   }),TR=r.tails&&r.tails!=='none'?runsFor(r):[],{V,L:LN,TE}=TR.length?(()=>{// with exposed tails the slab stops at the wall line; past it only the deck runs out over the tails
    return tailSlab(B,faces,TR,rakeEdges(r),r.th)})():slab(faces,r.th,B.E);if(!V.length)continue;for(const f of faces){const pl=plane3(f[0],f[1],f[2]);if(pl)ALLF.push({f,pl})}ALLE.push(...TE);
   const finish=exRoof(r).value;
   // Give matching continuations one Lines finish, keeping the roof IDs

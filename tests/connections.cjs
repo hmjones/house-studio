@@ -394,6 +394,29 @@ const {chromium}=require('playwright')
    return [first,second,roofBase(shed).E.x0,roofBase(shed).E.x1]
   })()`)
   assert.deepEqual(valleys,[true,true,-1,11])
+  // A downspout should discharge onto the highest lower roof. Moving that
+  // roof away should restore the full drop to grade on the next build.
+  const drops=await run(`(()=>{
+   const source={id:'upper',gutter:'half',z:9},lower={z:5},overhead={z:14};
+   return [5,7,null].map(z=>{
+    lower.z=z;
+    let bottom=Infinity,calls=0;
+    const {runsFor}=buildRoofEdges({
+     roofs:z===null?[source,overhead]:[source,lower,overhead],
+     MAT:{},sweepSteps:[],elev:true,plane3,roofOwner:r=>r.id,tag:()=>{},
+     joinedRakeTrim:()=>new Map(),
+     eaveRuns:()=>{calls++;return [{a:0,b:12,v:0,z:12,ov:1,o:{x:0,y:1}}]},
+     roofFaces:r=>({faces:[[[0,-2,r.z],[12,-2,r.z],[12,2,r.z],[0,2,r.z]]]}),
+     add:(g,mat)=>{
+      g.computeBoundingBox();bottom=g.boundingBox.min.y;
+      g.dispose();mat.dispose()
+     }
+    });
+    runsFor(source);
+    return [Math.round(bottom),calls]
+   })
+  })()`)
+  assert.deepEqual(drops,[[5,1],[7,1],[0,1]])
   assert.deepEqual(errors,[])
   console.log('Joined shed transitions passed')
  }finally{await browser.close()}

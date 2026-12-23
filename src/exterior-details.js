@@ -1,34 +1,6 @@
 function createExteriorDetails({
  porchRuns,porchHouseSide,roofUnder,exFrame,porchMain,mmatC,beamGeo,bracketLayout,drawPorchBracket,finishTex,porchCeilingMaterial,isExtW,WT,exWallType,roofFaces,plane3,MAT,porchPosts,ppostId,POSTS,porchRails,porchHasColumns,postRoofUnder,colStyleOf,colBuild,CHIMS,chimTop,exChimney,chimShapeOf,chimAt
 }){
-// The same planes are sampled along both side walls. Keep this cache local
-// to the porch so edits to nearby roofs always rebuild the intersections.
-function roofSampler(roofs){
- let surfaces;
- return ({x,y})=>{
-  if(!surfaces){
-   surfaces=[];
-   for(const roof of roofs)for(const face of roofFaces(roof).faces){
-    if(face.length<3)continue;
-    const plane=plane3(face[0],face[1],face[2]);
-    if(plane)surfaces.push({face,plane,depth:(roof.th||.75)+.1})
-   }
-  }
-  let oz=null,oth=.75;
-  for(const {face,plane,depth} of surfaces){
-   let inside=false;
-   for(let i=0,j=face.length-1;i<face.length;j=i++){
-    const a=face[i],b=face[j];
-    if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside
-   }
-   if(!inside)continue;
-   const z=plane.a*x+plane.b*y+plane.c;
-   if(oz==null||z>oz){oz=z;oth=depth}
-  }
-  return {oz,oth}
- }
-}
-
 function buildPorches({M,LI,m,elev,add,tag}){
  // columns: base, shaft and cap, from the floor up to the roof underside
  // porches: a header around the open sides at the plate (or under a lower roof), on columns
@@ -56,7 +28,7 @@ function buildPorches({M,LI,m,elev,add,tag}){
    g.setAttribute('position',new THREE.Float32BufferAttribute([x0,z,y0,x1,z,y0,x1,z,y1,x0,z,y0,x1,z,y1,x0,z,y1],3));const uv=(x,y)=>alongX?[x,y]:[y,x];g.setAttribute('uv',new THREE.Float32BufferAttribute([...uv(x0,y0),...uv(x1,y0),...uv(x1,y1),...uv(x0,y0),...uv(x1,y1),...uv(x0,y1)],2));g.computeVertexNormals();add(g,porchCeilingMaterial(m,cm,g,rm,runs,z),0,0,0,0,false,false)}
   /* a shed porch roof climbs toward the house: above the side beams, siding closes the triangle up to the roof */
   if(rm.roof==='shed'&&mine.length&&hs){const ew=M.walls.find(w=>isExtW(w)),ty=ew&&WT(ew.type),fmat=elev?m.wall:ty&&ty.finish?finishTex(exWallType(ty,ew).finish,false):m.wall,th=Math.min(sz,.45);
-   const sampleRoof=roofSampler(M.roofs.filter(q=>!mine.includes(q)&&q.type!=='flat'));
+   const sampleRoof=createRoofSampler(M.roofs.filter(q=>!mine.includes(q)&&q.type!=='flat'),roofFaces,plane3);
    for(const run of runs){if((run.k[0]==='y')===(hs[0]==='y'))continue;const P=[],U=[],N3=60;const ux=run.ux,uy=run.uy,nx=-uy,ny=ux;
     const pt=(s2,z,o)=>{const q=run.P(s2);return[q.x+nx*o,z,q.y+ny*o]};let prev=null;
     /* past the house wall it carries on up the slope of the house roof until the porch roof meets it, closing the whole gap between the two roofs */
@@ -64,7 +36,7 @@ function buildPorches({M,LI,m,elev,add,tag}){
     const PV=[null,null],SS=[];for(let i=0;i<=NN;i++)SS.push(sA+(sB-sA)*i/NN);/* a sample right at the house wall's face, so the siding meets it */const sF=houseAtA?run.a-dh(pA):run.b+dh(pB),inw=houseAtA?.03:-.03;SS.push(sF);SS.sort((x,y)=>x-y);
     for(const sv of SS){const s2=sv,qe=run.P(s2===sF?s2+inw:s2),q=run.P(s2),beyond=dh(qe)<-.01,/* only past the house wall's line: up to it the wall stands on the beam as before */ru=roofUnder(qe.x,qe.y,0,mine),top=ru==null?(beyond?null:t):Math.max(beyond?-1e9:t,ru-.05);if(top==null){PV[0]=PV[1]=null;continue}const base=beyond?-1e9:t;
      /* a house roof under the porch roof here: past the wall the porch wall stands on it; over the porch, its eave is open below, so siding closes from the beam up to the soffit as well as from the roof up */
-     const {oz,oth}=sampleRoof(qe);
+     const {height:oz,depth:oth}=sampleRoof(qe);
      const bands=[null,null];if(beyond){const lo=Math.min(top,Math.max(base,oz==null?base:oz));if(!(lo<-1e8||top<=lo+.02))bands[1]=[lo,top]}
      else if(oz==null||oz<=base+.02)bands[0]=[base,top];else{const sb=Math.min(top,oz-oth);if(sb>base+.02)bands[0]=[base,sb];if(oz<top-.02)bands[1]=[oz,top]}
      for(let k=0;k<2;k++){const bd2=bands[k];if(!bd2){PV[k]=null;continue}const cur={s2,lo:bd2[0],top:bd2[1]},prev=PV[k];
