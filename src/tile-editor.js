@@ -65,7 +65,7 @@ function tileEditor(title,field,owner,projectEdit=null){
   select('Shape','shape',{square:'Square',rectangle:'Rectangle',hex:'Hexagon',round:'Penny round'},d.shape);
   select('Pattern','pattern',tileLayouts[d.shape],d.pattern);
   const sizes=tileSizes[d.shape].filter(s=>!['3x8','6x9'].includes(s)||!['basket','herring'].includes(d.pattern));
-  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('â€³ Ã— ')+'â€³'])),d.size);
+  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('\u2033 \u00d7 ')+'\u2033'])),d.size);
   function color(label,id){
    const input=document.createElement('input');input.type='color';input.value=d[id];
    let frame;
