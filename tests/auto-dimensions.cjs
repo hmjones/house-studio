@@ -30,6 +30,7 @@ const {chromium}=require('playwright')
   const manual=await run('JSON.stringify(DIMS())')
   await page.click('[data-tab=annotate]')
   await page.click('[data-act=auto-dimension]')
+  await page.locator('#ctx').getByText(/^(Add|Regenerate) exterior dimensions/).click()
   await pause()
   const rows=await run('autoDimensions()')
   const framing=await run(`(()=>{
@@ -84,6 +85,31 @@ const {chromium}=require('playwright')
   await run("pbGo('lv:0');fit()")
   assert.equal(await run('autoDimensions().length'),rows.length)
   if(!process.argv[2]){assert.deepEqual(errors,[]);return}
+  await page.click('[data-tab=annotate]')
+  await page.click('[data-act=auto-dimension]')
+  await page.locator('#ctx').getByText('Add interior dimensions').click()
+  const interior=await run("autoDimensions().filter(d=>d.kind==='interior')")
+  assert.ok(interior.some(d=>d.dir==='h')&&interior.some(d=>d.dir==='v'))
+  assert.equal(new Set(interior.map(d=>d.id)).size,interior.length)
+  assert.ok(await run(`autoDimensions().filter(d=>d.kind==='interior').every(d=>{
+   const k=d.dir==='h'?'x':'y'
+   return [d.a,d.b].every((p,i)=>{
+    const w=W(p.key),f=dimensionFrame(w)
+    return Math.abs(p[k]-w.a[k]-(isExtW(w)?(i?1:-1)*f.outer:f.center))<1e-6
+   })
+  })`))
+  assert.equal(await run("JSON.stringify(DIMS())"),manual)
+  assert.equal(await run("capturePlan(0,false,()=>[.25,'']).g.match(/data-dim=\"auto-interior-/g).length"),interior.length)
+  const id=interior[0].id
+  await run(`sel={kind:'dim',id:'${id}'};changedSel();delSel()`)
+  assert.equal(await run('autoDimensions().length'),rows.length+interior.length-1)
+  await run('undo();duplicatePlan(pbCur(),false)')
+  assert.equal(await run('autoDimensions().length'),0)
+  await run("pbGo('lv:0');duplicatePlan(pbCur(),true)")
+  assert.equal(await run('autoDimensions().length'),rows.length+interior.length)
+  await run("pbGo('lv:0');setAutoDimensions(false,true)")
+  assert.equal(await run('autoDimensions().length'),rows.length)
+  console.log('Checked',interior.length,'interior dimensions')
   for(const s of [10,18,36]){
    await run(`view.s=${s};viewFast()`)
    assert.ok(await run(`[...svg.querySelectorAll('.rlab')].every(l=>
