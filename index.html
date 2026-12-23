@@ -104,6 +104,7 @@ button,input,select{font:inherit;color:inherit}
 #plan-vis-bar [data-vis=done],#plan-vis-bar [data-vis=restore]{background:#3156da;color:white}
 #plan-vis-bar[hidden],.stage:is(.elev,.sheet) :is(#plan-eye,#plan-vis-bar){display:none}
 #cut-slider{width:100%;padding:0;margin:0 0 9px;accent-color:#3156da;cursor:ew-resize}
+.drawing-view #copy-plan{width:100%;border-radius:8px;margin:8px 0 4px}
 .drawing-view h5.range-title{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 #plan-visibility{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 #plan-visibility summary{cursor:pointer;font-size:13px;font-weight:500;padding:4px 0}
@@ -5376,24 +5377,17 @@ function addLight(g){
   LIGHTS().push(l);return l
  }
  const l={id:uid('lt'),wallId:g.wallId,s:g.s,type:LTOOL.type,size:LTOOL.size,fin:LTOOL.fin,src:LTOOL.src,z:g.z??ltDefZ(LTOOL.type,LTOOL.size)};LIGHTS().push(l);return l}
-function lightSVG(l,on,ghost){const F=lightFrame(l);if(!F)return'';const{u,o,c}=F,{W:Wd,P}=ltDims(l),t=LTY(l.type),ink=on||ghost?'#2f55d4':'#2a2b2e',sw=on?1.4:1;
- const pt=(a,b)=>{const q=toS({x:c.x+u.x*a+o.x*b,y:c.y+u.y*a+o.y*b});return N(q.x)+','+N(q.y)};let g=`<g ${ghost?'opacity=".7"':`data-light="${l.id}" style="cursor:pointer"`}>`;
- if(t.ceiling){
-  const q=toS(c),R=Math.max(4,Wd*view.s/2),r=R*.64;
-  const ring=t.id==='vc-ring',square=t.id==='vc-darlana';
-  const outline=square?`<rect x="-${R}" y="-${R}" width="${2*R}" height="${2*R}"/>`:`<circle r="${R}"/>`;
-  const detail=ring?`<circle r="${r}" fill="none"/>`+Array.from({length:6},(_,i)=>`<circle cx="${R*.84}" r="${R*.14}" transform="rotate(${i*60})"/>`).join(''):
-   `<path d="M-${r} -${r}L${r} ${r}M-${r} ${r}L${r} -${r}"/>`;
-  return g+`<g transform="translate(${N(q.x)} ${N(q.y)}) rotate(${-(l.angle||0)})" stroke="${ink}" stroke-width="${sw}" fill="${ghost?'#426eed18':'#fff'}" ${ghost?'stroke-dasharray="4 2"':''}>${outline}${detail}<circle r="${Math.max(1.4,R*.12)}" fill="${ink}"/></g></g>`
- }
- const hit=`<polygon points="${pt(-Wd/2-.3,0)} ${pt(Wd/2+.3,0)} ${pt(Wd/2+.3,P+.3)} ${pt(-Wd/2-.3,P+.3)}" fill="transparent" stroke="none" data-light="${l.id}"/>`;
- if(t.fam==='goose'||t.id==='vc-bryant'){const R=Wd/2,q=toS({x:c.x+o.x*(P-R),y:c.y+o.y*(P-R)});g+=`<line x1="${pt(0,0).split(',')[0]}" y1="${pt(0,0).split(',')[1]}" x2="${N(q.x)}" y2="${N(q.y)}" stroke="${ink}" stroke-width="${sw*1.6}"/><circle cx="${N(q.x)}" cy="${N(q.y)}" r="${N(R*view.s)}" fill="${ghost?'rgba(47,85,212,.06)':'#fff'}" stroke="${ink}" stroke-width="${sw}"${ghost?' stroke-dasharray="4 3"':''}/><circle cx="${N(q.x)}" cy="${N(q.y)}" r="${N(Math.max(1.5,R*view.s*.18))}" fill="none" stroke="${ink}" stroke-width="${sw*.8}"/>`}
- else if(t.id==='vc-picture'){
-  g+=`<path d="M${pt(0,0)}L${pt(0,P)}" stroke="${ink}" stroke-width="${sw*1.6}"/><polygon points="${pt(-Wd/2,P-.2)} ${pt(Wd/2,P-.2)} ${pt(Wd/2,P)} ${pt(-Wd/2,P)}" fill="#fff" stroke="${ink}" stroke-width="${sw}"/>`
- }
- else{const b0=t.id==='box'?0:.12;g+=`<polygon points="${pt(-Wd/2,b0)} ${pt(Wd/2,b0)} ${pt(Wd/2,P)} ${pt(-Wd/2,P)}" fill="${ghost?'rgba(47,85,212,.06)':'#fff'}" stroke="${ink}" stroke-width="${sw}"${ghost?' stroke-dasharray="4 3"':''}/>`;if(b0)g+=`<polygon points="${pt(-.12,0)} ${pt(.12,0)} ${pt(.12,b0)} ${pt(-.12,b0)}" fill="${ink}" stroke="none"/>`;
-  const m=toS({x:c.x+o.x*(b0+P)/2,y:c.y+o.y*(b0+P)/2}),r=Math.max(2,Math.min(Wd,P-b0)*view.s*.22);g+=`<circle cx="${N(m.x)}" cy="${N(m.y)}" r="${N(r)}" fill="none" stroke="${ink}" stroke-width="${sw*.8}"/>`}
- return g+(ghost?'':hit)+'</g>'}
+// Electrical drawings use a crossed circle for a ceiling outlet and a
+// wall-facing half circle for a wall outlet. Symbol size is independent of fixture size.
+function lightSVG(l,on,ghost){
+ const frame=lightFrame(l);if(!frame)return '';
+ const q=toS(frame.c),ceiling=ceilingLight(l),r=PRINT?DPI*.075:Math.max(6,Math.min(14,view.s*.44));
+ const angle=ceiling?0:Math.atan2(-frame.o.x,frame.o.y)*180/Math.PI;
+ const kind=ceiling?'ceiling':'wall',ink=on||ghost?'#2f55d4':'#111214';
+ const symbol=ceiling?'<circle r="8"/><path d="M-8 -8L8 8M-8 8L8 -8"/>':
+  '<path d="M-9 0H9A9 9 0 0 1 -9 0ZM0 0V12M-11 0H11"/>';
+ return `<g data-symbol="${kind}" ${ghost?'pointer-events="none" opacity=".7"':`data-light="${esc(l.id)}" style="cursor:pointer"`} transform="translate(${N(q.x)} ${N(q.y)}) rotate(${angle}) scale(${r/8})" fill="#fff" stroke="${ink}" stroke-width="${on?2.5:1.6}"><title>${esc(LTY(l.type).name)}</title>${symbol}<circle cy="${ceiling?0:5}" r="12" fill="transparent" stroke="none"/></g>`
+}
 // The thumbnail sheet is rendered from light3d by tests/lanterns.cjs --thumbs.
 const lightCards=[...SJ_LIGHTS,...LTYPES.filter(t=>!t.collection)];
 function lightPanel(l,placed){
@@ -7342,7 +7336,7 @@ function alignPt(p,k,from,skip,tol){let best=null,bd=tol;const pts=[];for(const 
 
 
 /* ------------------------------------------------------------------ dimensions */
-const DIMS=()=>fdnView?(M.foundationDims||=[]):(M.dims||=[]),DMN=id=>DIMS().find(d=>d.id===id);let dimD=null,dimSnap=null;
+const DIMS=()=>fdnView?(M.foundationDims||=[]):(planDetails().dims||=[]),DMN=id=>DIMS().find(d=>d.id===id);let dimD=null,dimSnap=null;
 const isExtW=w=>{const t=WT(w.type);return t?t.fn==='ext':w.t>=.45};
 const DTO=()=>({ext:'frame',int:'center',...(M.dimTo||{})});
 // perpendicular offsets from the wall line that dimensions measure to: exterior walls to the framing or the finish, interior walls to the centerline or the faces
@@ -7471,7 +7465,7 @@ function dimRefPt(r,edges){if(!r)return null;
  if(r.o){const o=M.openings.find(x=>x.id===r.o),w=o&&W(o.wallId);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x};return{x:w.a.x+u.x*(o.s+o.w*r.k)+n.x*r.off,y:w.a.y+u.y*(o.s+o.w*r.k)+n.y*r.off}}
  if(r.w){const w=W(r.w);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x},B=r.e?w[r.e]:w.a,al=r.e?r.t:Math.max(-w.t/2,Math.min(len(w)+w.t/2,r.s));return{x:B.x+u.x*al+n.x*r.off,y:B.y+u.y*al+n.y*r.off}}return null}
 function splitWallDimensions(w,next,split){
- for(const d of M.dims||[])for(const p of [d.a,d.b]){
+ for(const list of [M.dims,...Object.values(M.planViews||{}).filter(v=>v.lv===curLv).map(v=>v.dims)])for(const d of list||[])for(const p of [d.a,d.b]){
   const r=p?.r;
   if(r?.w!==w.id)continue;
   if(r.e==='b')r.w=next.id;
@@ -8275,12 +8269,12 @@ function scheduleOpen(){let el=$('#sched');if(el){el.remove();return}const S=sch
  el=document.createElement('div');el.id='sched';el.setAttribute('role','dialog');el.setAttribute('aria-label','Door and window schedule');
  const row=c=>`<tr>${c.map(x=>`<td>${x}</td>`).join('')}</tr>`;
  el.innerHTML=`<div class="sc-card"><div class="sc-head"><div><div class="sc-k">Schedule</div><h3>${esc(M.name||'House')}: doors and windows</h3></div><span class="sp"></span>
-  <label class="sc-tog"><input type="checkbox" id="sctags" ${drawingOptions('plan:'+curLv).showTags?'checked':''}> Tags on ${esc(LVL()[curLv].name)}</label><button class="btn" id="sccsv">Export CSV</button><button class="btn btn-k" id="scx">Done</button></div>
+  <label class="sc-tog"><input type="checkbox" id="sctags" ${drawingOptions(planKey()).showTags?'checked':''}> Tags on ${esc(LVL()[curLv].name)}</label><button class="btn" id="sccsv">Export CSV</button><button class="btn btn-k" id="scx">Done</button></div>
   <div class="sc-body"><h4>Doors <span>${S.doors.reduce((n,g)=>n+g.qty,0)}</span></h4>${S.doors.length?`<table><thead><tr><th>Mark</th><th>Qty</th><th>Size (W × H)</th><th>Type</th><th>Level</th></tr></thead><tbody>${S.doors.map(g=>row([`<b>${g.mark}</b>`,g.qty,sz(g.w,g.h),(g.ext?'Exterior, ':'Interior, ')+g.tn,esc(g.lvs.join(', '))])).join('')}</tbody></table>`:'<p class="note">No doors yet.</p>'}
   <h4>Windows <span>${S.wins.reduce((n,g)=>n+g.qty,0)}</span></h4>${S.wins.length?`<table><thead><tr><th>Mark</th><th>Qty</th><th>Size (W × H)</th><th>Type</th><th>Lites</th><th>Sill</th><th>Level</th></tr></thead><tbody>${S.wins.map(g=>row([`<b>${g.mark}</b>`,g.qty,sz(g.w,g.h),winDesc(g),(g.st==='dh'?`${g.gx} × ${g.gyt}`:`${g.gx} × ${g.gy}`),g.sill==null?'In dormer':fmt(g.sill),esc(g.lvs.join(', '))])).join('')}</tbody></table>`:'<p class="note">No windows yet.</p>'}
   <p class="note">Sizes are the unit size. Identical units share a mark, and the marks match the tags on the plan.</p></div></div>`;
  document.body.appendChild(el);el.onclick=e=>{if(e.target===el)el.remove()};$('#scx').onclick=()=>el.remove();
- $('#sctags').onchange=e=>setDrawingOption('plan:'+curLv,'showTags',e.target.checked);
+ $('#sctags').onchange=e=>setDrawingOption(planKey(),'showTags',e.target.checked);
  $('#sccsv').onclick=()=>{const q=v=>`"${String(v).replace(/"/g,'""')}"`,L=[['Kind','Mark','Qty','Width','Height','Type','Lites','Sill','Level'].join(',')];
   for(const g of S.doors)L.push(['Door',g.mark,g.qty,fmt(g.w),fmt(g.h),(g.ext?'Exterior, ':'Interior, ')+g.tn,'','',g.lvs.join('; ')].map(q).join(','));
   for(const g of S.wins)L.push(['Window',g.mark,g.qty,fmt(g.w),fmt(g.h),winDesc(g),`${g.gx} x ${g.st==='dh'?g.gyt:g.gy}`,g.sill==null?'Dormer':fmt(g.sill),g.lvs.join('; ')].map(q).join(','));
@@ -8952,7 +8946,7 @@ const bindHead=dm=>{
 };
 
 /* ------------------------------------------------------------------ text notes */
-const NOTES=()=>M.notes||(M.notes=[]),NT=id=>NOTES().find(n=>n.id===id),NSZ={s:10.5,m:12.5,l:16};
+const NOTES=()=>(planDetails().notes||=[]),NT=id=>NOTES().find(n=>n.id===id),NSZ={s:10.5,m:12.5,l:16};
 function notesSVG(){let g='';for(const n of NOTES()){if(!planShows('note',n.id))continue;const on=itemSelected('note',n.id),P=toS(n),fsz=NSZ[n.size||'m'],lines=String(n.text||'').split('\n');
   g+=`<g data-note="${n.id}" style="cursor:${on?'move':'pointer'}">`;const wmax=Math.max(...lines.map(l=>l.length))*fsz*.56+8,hh=lines.length*fsz*1.3+6;
   g+=`<rect x="${N(P.x-4)}" y="${N(P.y-fsz-2)}" width="${N(wmax)}" height="${N(hh)}" rx="4" fill="${on?'rgba(47,85,212,.07)':'transparent'}" stroke="${on?'#2f55d4':'none'}" stroke-width="1" data-note="${n.id}"/>`;
@@ -9768,15 +9762,55 @@ const PLAN_SYMBOLS=`<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" marke
 <pattern id="chimh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f4f3f0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#1d1e20" stroke-width="1"/></pattern>`;
 // Settings use the same drawing keys as view-specific annotations. Legacy
 // project preferences supply defaults until a particular view overrides them.
-const planKey=()=>fdnView?'plan:fdn':'plan:'+curLv;
+// Standard plans use the original level arrays. Additional views own only drawing data.
+let activePlan='';
+const extraPlan=k=>/^pv:[a-zA-Z0-9_-]+$/.test(k)?M.planViews?.[k]:null;
+const levelPlan=k=>/^(lv|el):[0-9]+$/.test(k)||!!extraPlan(k);
+const planLevel=k=>extraPlan(k)?.lv??Number(k.slice(3));
+const electricalKey=k=>k.startsWith('el:')||!!extraPlan(k)?.electrical;
+const planId=()=>!fdnView&&activePlan&&levelPlan(activePlan)&&planLevel(activePlan)===curLv?activePlan:'lv:'+curLv;
+const electricalPlan=()=>!fdnView&&electricalKey(planId());
+const drawingKey=k=>'plan:'+(k.startsWith('lv:')?k.slice(3):k);
+const planKey=()=>fdnView?'plan:fdn':drawingKey(planId());
+const planTitle=k=>extraPlan(k)?.name??((planLevels()[planLevel(k)]?.name||'Level')+(electricalKey(k)?' Electrical':''));
+function planDetails(){
+ const k=planId();
+ if(k.startsWith('lv:'))return M;
+ return (M.planViews??={})[k]??={lv:curLv,electrical:true}
+}
+function duplicatePlan(k,details){
+ const before=snapshot(),lv=planLevel(k),key='pv:'+uid('v'),src=drawingKey(k),dst=drawingKey(key);
+ const copy=x=>JSON.parse(JSON.stringify(x)),views=M.planViews??={},base=planTitle(k)+' copy';
+ let name=base,i=2;while(Object.values(views).some(v=>v.name===name))name=base+' '+i++;
+ const v=views[key]={name,lv,electrical:electricalKey(k),dims:[],notes:[]};
+ const opts=(M.viewSettings??={})[dst]=copy(drawingOptions(src)),ids=new Map();
+ if(details){
+  for(const field of ['dims','notes']){
+   const list=k.startsWith('lv:')?levelArr(lv,field):views[k]?.[field]||[];
+   v[field]=copy(list);
+   for(const obj of v[field]){const kind=field==='dims'?'dim':'note',id=uid(kind);ids.set(kind+':'+obj.id,kind+':'+id);obj.id=id}
+  }
+  for(const n of (M.enotes||[]).filter(n=>n.view===src))M.enotes.push({...copy(n),id:uid('en'),view:dst})
+ }else opts.showTags=false;
+ for(const field of ['hidden','shown'])if(opts.visibility?.[field])opts.visibility[field]=opts.visibility[field].flatMap(x=>/^(dim|note):/.test(x)?ids.get(x)||[]:x);
+ recordChange(before);pbGo(key);return key
+}
+function removePlan(k){
+ delete M.planViews?.[k];delete M.viewSettings?.[drawingKey(k)];
+ if(M.enotes)M.enotes=M.enotes.filter(n=>n.view!==drawingKey(k));
+ for(const sh of SHEETS())sh.views=sh.views.filter(v=>v.k!==k);
+ if(activePlan===k){activePlan='';if(curTab()==='electrical')showTab('layout',false);sel=null;EV.sel=null;EV.draft=null;dimD=null;dimSnap=null}
+}
+function copyActions(k){return [{label:'Duplicate',fn:()=>duplicatePlan(k,false)},{label:'Duplicate with detailing',fn:()=>duplicatePlan(k,true)}]}
 let cutPreview=null;
 const planCut=()=>cutPreview??M.viewSettings?.[planKey()]?.cutHeight??4;
 const planCutZ=()=>lvZ(curLv)+planCut();
 function drawingOptions(key){
+ const electric=key.startsWith('plan:')&&electricalKey(key.slice(5));
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
   roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
-  levels:true,slopes:true,shadows:false,...M.viewSettings?.[key]}
+  levels:true,slopes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
  if(drawingOptions(key)[field]===value)return;
@@ -10022,7 +10056,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // grid
  const s=view.s,step=s>=10?1:s>=4?4:8,fine=step*s,ox=((view.tx%(fine*1))+fine)%fine,oy=((view.ty%fine)+fine)%fine,maj=step*4*s,mx=((view.tx%maj)+maj)%maj,my=((view.ty%maj)+maj)%maj;
  if(!PR)g+=`<defs><pattern id="gf" width="${N(fine)}" height="${N(fine)}" patternUnits="userSpaceOnUse" x="${N(ox)}" y="${N(oy)}"><circle cx="0" cy="0" r=".8" fill="#c4c6ca"/></pattern><pattern id="gm" width="${N(maj)}" height="${N(maj)}" patternUnits="userSpaceOnUse" x="${N(mx)}" y="${N(my)}"><circle cx="0" cy="0" r="1.25" fill="#b3b5ba"/></pattern></defs><rect width="100%" height="100%" fill="url(#gf)"/><rect width="100%" height="100%" fill="url(#gm)"/>`;
- if(fdnView){g+=fdnPlanSVG(FD);g+=planDimensionsSVG();if(PR)g+=annSVG('plan:'+(fdnView?'fdn':curLv),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';return}
+ if(fdnView){g+=fdnPlanSVG(FD);g+=planDimensionsSVG();if(PR)g+=annSVG(planKey(),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';return}
+ const electric=electricalPlan(),muted='<g opacity=".34" data-electrical-background="">';
+ if(electric)g+=muted;
  // the site: lot, setbacks, driveways (under everything else)
  if(curLv===0)g+=sitePlanSVG();
  const range=drawingOptions(planKey()),height=planCut(),toFloor=range.depth==='floor',visibleWalls=[],projections=[];
@@ -10067,7 +10103,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // Floor symbols stay on the normal plan. Cut only isolates the structure.
  if(toFloor){
  g+=PR?floorItemsSVG():'<g id="floor-items">'+floorItemsSVG()+'</g>';
- for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
+
  }
  if(tool==='cab'&&cabGhost){
   if(cabGhost.island){
@@ -10088,9 +10124,10 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    for(const h of HO)for(const sd of[-1,1]){const t=sd*h.ti,A=toS(h.P(t,h.qIn-e-.02)),B2=toS(h.P(t,h.qEnd));HL+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${PR?'#111214':'#1d1e20'}" stroke-width="${PR?2.2:3.2}" stroke-linecap="square"/>`}}
   const HMA=HO.length?' mask="url(#dhole)"':'';
   let de='';
-  if(PR)for(const w of visibleWalls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
-  if(PR)for(const pc of DP)if(pc.gableId)de+='M'+pc.poly.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
+  if(PR||electric)for(const w of visibleWalls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
+  if(PR||electric)for(const pc of DP)if(pc.gableId||electric&&pc.dm&&!pc.win&&!pc.hole&&!pc.corner)de+='M'+pc.poly.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
   g+=HM+planWallCut(d,{mask:HMA,jambs:HL,exterior:de});
+  if(electric)g+='</g>'+planWallCut(de,{mask:HMA,exterior:de})+muted;
   for(const st of STAIRS())if(planShows('stair',st.id)&&(st.lv===curLv||st.lv===curLv-1))g+=stairPlanSVG(st);
   for(const c of CHIMS()){if(!planShows('chim',c.id))continue;const on=itemSelected('chim',c.id),A=toS({x:c.x-c.w/2,y:c.y-c.d/2});g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(c.w*view.s)}" height="${N(c.d*view.s)}" fill="url(#chimh)" stroke="${on?'#2f55d4':'#1d1e20'}" stroke-width="${on?2.5:1.4}" data-chim="${c.id}" style="cursor:${on?'move':'pointer'}"/>`}
   const porchMark=(rm,kind,attr='stroke',id=rm.id,color='#1d1e20')=>{
@@ -10126,7 +10163,12 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   g+=`<polygon data-opening-above="${o.id}" points="${P([off(p0,d),off(p1,d),off(p1,-d),off(p0,-d)])}" fill="none" stroke="#62666b" stroke-dasharray="5 4" pointer-events="none"/>`
  }
  const planOpenings=M.openings.filter(planOpeningVisible);
- for(const o of planOpenings)g+=openingSVG(o,itemSelected('opening',o.id)?'on':'');
+ if(electric)g+='</g>';
+ for(const o of planOpenings){
+  const on=itemSelected('opening',o.id),dim=electric&&!on&&!isExtW(W(o.wallId));
+  g+=(dim?muted:'')+openingSVG(o,on?'on':'')+(dim?'</g>':'')
+ }
+ if(electric)g+=muted;
  for(const o of planOpenings)g+=`<polygon points="${(()=>{const q=openingGeo(o);if(!q)return'';const RG=o.type==='door'&&o.rec&&recGeo(o,q.w,recH());if(RG){const xs=extSide(q.w,q.n),P2=(s2,e)=>({x:q.w.a.x+q.u.x*s2+q.n.x*xs*e,y:q.w.a.y+q.u.y*s2+q.n.y*xs*e});return P([P2(RG.a,q.w.t/2+.3),P2(RG.b,q.w.t/2+.3),P2(RG.b,RG.eb-RG.tb-.1),P2(RG.a,RG.eb-RG.tb-.1)])}const h=q.w.t/2+.3;const off=(p,k)=>({x:p.x+q.n.x*k,y:p.y+q.n.y*k});return P([off(q.p0,h),off(q.p1,h),off(q.p1,-h),off(q.p0,-h)])})()}" fill="transparent" data-open="${o.id}"/>`;
  if(ghost)g+=`<g opacity=".7" pointer-events="none">${openingSVG(ghost,'on')}</g>`+planOpeningGuide(ghost);
  // roofs (overhead, dashed)
@@ -10194,18 +10236,22 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   }
   g+='</g>'}
  // overall dims
- g+=notesSVG();if(!planSession().only&&(tool==='select'||tool==='roof'||curTab()==='roof'))g+=bareSVG();
+ if(electric)g+='</g>';
+ g+=notesSVG();if(!electric&&!planSession().only&&(tool==='select'||tool==='roof'||curTab()==='roof'))g+=bareSVG();
  for(const o of M.openings){if(!planShows('opening',o.id)||!BLOCKED.has(o.id))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},h=w.t/2+.35,c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},P=[[-.5,-1],[.5,-1],[.5,1],[-.5,1]].map(([a,b])=>toS({x:c.x+u.x*o.w*a+n.x*h*b,y:c.y+u.y*o.w*a+n.y*h*b}));
   g+=`<polygon points="${P.map(q=>N(q.x)+','+N(q.y)).join(' ')}" fill="rgba(214,58,47,.12)" stroke="#d63a2f" stroke-width="1.4" stroke-dasharray="4 3" pointer-events="none"/>`}
  g+=planDimensionsSVG();
  for(const sc of SECS())if(planShows('section',sc.id))if(!sc.room||(sc.li||0)===curLv)g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id);if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
  /* tags over the dimensions, each in a clear patch, so a dimension or extension line running through one breaks around it */g+=tagsSVG();
+ if(electric){
+ for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
+ }
  // selection extras
  if(sel&&sel.kind==='wall'){const w=W(sel.id);if(w){g+=dimLine(w.a,w.b,w.t/2*s+22,fmt(len(w)),'#2f55d4');if(!drag)g+=tdimSVG(w);for(const q of[w.a,w.b]){const S=toS(q);g+=`<circle cx="${N(S.x)}" cy="${N(S.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-handle="${q===w.a?'a':'b'}"/>`}}}
  if(sel&&sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),q=o&&planOpeningGeo(o);if(q){g+=dimLine(q.p0,q.p1,(q.w.t/2*s+20)*(o.rec?extSide(q.w,q.n):1),fmt(o.w),'#2f55d4')}}
  // drawing previews
  g+='<g id="ovl">'+previewSVG()+'</g>';
- if(PR)g+=annSVG('plan:'+(fdnView?'fdn':curLv),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';
+ if(PR)g+=annSVG(planKey(),x=>toS({x,y:0}).x,z=>toS({x:0,y:-z}).y,view.s,true,true);svg.innerHTML=g;if(PR&&!(window.SV&&SV.kind==='elev'))$('#zval').textContent=Math.round(view.s/14*100)+'%';
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
 /* ------------------------------------------------------------------ hints & tools */
@@ -10257,6 +10303,7 @@ function setHint(){
  $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t,refresh=true){
+ if((t==='light'||t==='ilight')&&levelPlan(pbCur())&&!electricalPlan())pbGo('el:'+curLv);
  if(tool==='stair'||t==='stair')cursor=null;
  if(t!=='select'&&planSession().reveal){planSession().reveal=false;planSession().picked.clear()}
  if(tool==='wall'||t==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
@@ -10722,7 +10769,7 @@ function delSel(){
   else return toast('Select the whole porch to remove it');
   sel={kind:'room',id:r.id};commit(b);return
  }
- if(sel&&sel.kind==='gvent'){const f=gvFind(sel.id);if(f){const b=snapshot();f.arr.splice(f.arr.indexOf(f.v),1);sel=null;commit(b)}return}if(sel&&(sel.kind==='drive'||sel.kind==='lot')){const b=snapshot();if(sel.kind==='drive')SITE().drives=(SITE().drives||[]).filter(d=>d.id!==sel.id);else delete SITE().lot;sel=null;commit(b);return}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.porch&&(rm.wrapOf||porchWings(rm).length)){/* a wrap goes with its porch; on its own, the porch pulls back to the corner */const b=snapshot();if(rm.wrapOf)unwrap(rm);else{const ids=new Set(porchGroup(rm).map(x=>x.id));M.rooms=M.rooms.filter(x=>!ids.has(x.id))}sel=null;commit(b);return}}if(sel&&sel.kind==='ppost'){const[rid,xy]=String(sel.id).split('|'),rm=M.rooms.find(r=>r.id===rid);if(rm){const[x,y]=xy.split(',').map(Number),b=snapshot();(rm.noPost=rm.noPost||[]).push([x,y]);sel={kind:'room',id:rm.id};commit(b);toast('Column removed · select the porch to bring it back')}return}if(sel.kind==='furn'){const b=snapshot();M.furn=FURN().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='sep'){const b=snapshot();M.seps=SEPS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='vp'){const sh=SHN(SHV.id);if(sh){const b=snapshot();sh.views=(sh.views||[]).filter(x=>x.id!==sel.id);sel={kind:'sheet',id:sh.id};commit(b)}return}if(sel.kind==='sheet'){const id=sel.id,b=snapshot();M.sheets=SHEETS().filter(x=>x.id!==id);sel=null;sheetClose();commit(b);return}if(sel.kind==='iel'){const g=sel.id,b=snapshot(),ids=IELS().filter(x=>x.g===g).map(x=>x.id);M.sections=SECS().filter(x=>x.g!==g);sel=null;commit(b);if(SV.kind==='elev'&&ids.some(i=>SV.md==='sec:'+i))elevLeave();return}if(sel.kind==='section'){const id=sel.id,b=snapshot();M.sections=SECS().filter(x=>x.id!==id);sel=null;commit(b);if(SV.kind==='elev'&&SV.md==='sec:'+id)elevLeave();return}if(sel.kind==='light'){const b=snapshot();M.lights=LIGHTS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='fix'){const b=snapshot();M.fix=FIX().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='note'){const b=snapshot();M.notes=NOTES().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='dim'){const b=snapshot();const dims=DIMS(),i=dims.findIndex(x=>x.id===sel.id);if(i>=0)dims.splice(i,1);sel=null;commit(b);return}if(sel.kind==='stair'){const b=snapshot();M.stairs=STAIRS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='gable')return toast('A gable wall comes with its roof. Change the roof to a hip to remove it.');const b=snapshot();if(sel.kind==='post')M.posts=POSTS().filter(q=>q.id!==sel.id);else if(sel.kind==='chim')M.chims=CHIMS().filter(c=>c.id!==sel.id);else if(sel.kind==='wall'){retainLastPlate(W(sel.id));M.walls=M.walls.filter(w=>w.id!==sel.id);M.openings=M.openings.filter(o=>o.wallId!==sel.id);M.lights=LIGHTS().filter(l=>l.wallId!==sel.id)}
+ if(sel&&sel.kind==='gvent'){const f=gvFind(sel.id);if(f){const b=snapshot();f.arr.splice(f.arr.indexOf(f.v),1);sel=null;commit(b)}return}if(sel&&(sel.kind==='drive'||sel.kind==='lot')){const b=snapshot();if(sel.kind==='drive')SITE().drives=(SITE().drives||[]).filter(d=>d.id!==sel.id);else delete SITE().lot;sel=null;commit(b);return}if(sel&&sel.kind==='room'){const rm=M.rooms.find(r=>r.id===sel.id);if(rm&&rm.porch&&(rm.wrapOf||porchWings(rm).length)){/* a wrap goes with its porch; on its own, the porch pulls back to the corner */const b=snapshot();if(rm.wrapOf)unwrap(rm);else{const ids=new Set(porchGroup(rm).map(x=>x.id));M.rooms=M.rooms.filter(x=>!ids.has(x.id))}sel=null;commit(b);return}}if(sel&&sel.kind==='ppost'){const[rid,xy]=String(sel.id).split('|'),rm=M.rooms.find(r=>r.id===rid);if(rm){const[x,y]=xy.split(',').map(Number),b=snapshot();(rm.noPost=rm.noPost||[]).push([x,y]);sel={kind:'room',id:rm.id};commit(b);toast('Column removed · select the porch to bring it back')}return}if(sel.kind==='furn'){const b=snapshot();M.furn=FURN().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='sep'){const b=snapshot();M.seps=SEPS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='vp'){const sh=SHN(SHV.id);if(sh){const b=snapshot();sh.views=(sh.views||[]).filter(x=>x.id!==sel.id);sel={kind:'sheet',id:sh.id};commit(b)}return}if(sel.kind==='sheet'){const id=sel.id,b=snapshot();M.sheets=SHEETS().filter(x=>x.id!==id);sel=null;sheetClose();commit(b);return}if(sel.kind==='iel'){const g=sel.id,b=snapshot(),ids=IELS().filter(x=>x.g===g).map(x=>x.id);M.sections=SECS().filter(x=>x.g!==g);sel=null;commit(b);if(SV.kind==='elev'&&ids.some(i=>SV.md==='sec:'+i))elevLeave();return}if(sel.kind==='section'){const id=sel.id,b=snapshot();M.sections=SECS().filter(x=>x.id!==id);sel=null;commit(b);if(SV.kind==='elev'&&SV.md==='sec:'+id)elevLeave();return}if(sel.kind==='light'){const b=snapshot();M.lights=LIGHTS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='fix'){const b=snapshot();M.fix=FIX().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='note'){const b=snapshot();planDetails().notes=NOTES().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='dim'){const b=snapshot();const dims=DIMS(),i=dims.findIndex(x=>x.id===sel.id);if(i>=0)dims.splice(i,1);sel=null;commit(b);return}if(sel.kind==='stair'){const b=snapshot();M.stairs=STAIRS().filter(x=>x.id!==sel.id);sel=null;commit(b);return}if(sel.kind==='gable')return toast('A gable wall comes with its roof. Change the roof to a hip to remove it.');const b=snapshot();if(sel.kind==='post')M.posts=POSTS().filter(q=>q.id!==sel.id);else if(sel.kind==='chim')M.chims=CHIMS().filter(c=>c.id!==sel.id);else if(sel.kind==='wall'){retainLastPlate(W(sel.id));M.walls=M.walls.filter(w=>w.id!==sel.id);M.openings=M.openings.filter(o=>o.wallId!==sel.id);M.lights=LIGHTS().filter(l=>l.wallId!==sel.id)}
  else if(sel.kind==='opening')M.openings=M.openings.filter(o=>o.id!==sel.id);else if(sel.kind==='roof'){{const rf=RF(sel.id),pr=rf&&rf.porchOf&&M.rooms.find(q=>q.id===rf.porchOf);if(pr){pr.roof='none';setTimeout(()=>toast(`${pr.name} is open now. Pick a roof for it in the porch panel any time`),50)}}M.dormers=DORS().filter(d=>d.roof!==sel.id);for(let li=0;li<LVL().length;li++){const a=levelArr(li,'openings');for(let i=a.length-1;i>=0;i--)if(a[i].wallId?.startsWith('gable:'+sel.id+'|'))a.splice(i,1)}M.roofs=M.roofs.filter(r=>r.id!==sel.id);for(const r of M.roofs){if(r.join===sel.id)r.join=null;if(r.joins2){r.joins2=r.joins2.filter(j=>j.id!==sel.id);if(!r.joins2.length)delete r.joins2}}}else if(sel.kind==='room'){M.rooms=M.rooms.filter(r=>r.id!==sel.id);M.cabs=CABS().filter(c=>c.room!==sel.id)}else if(sel.kind==='cab'){const c0=CB(sel.id);M.cabs=CABS().filter(c=>c.id!==sel.id);if(c0&&c0.grp&&!CABS().some(c=>c.grp===c0.grp))delete CGRP()[c0.grp]}else if(sel.kind==='cabgrp'){const g=sel.id;M.cabs=CABS().filter(c=>c.grp!==g);delete CGRP()[g]}else if(sel.kind==='dormer'||sel.kind==='dwin'||sel.kind==='dwall'||sel.kind==='dgroup'){const did=String(sel.id).split(':')[0];M.dormers=DORS().filter(d=>d.id!==did)}sel=null;commit(b)}
 
 /* ------------------------------------------------------------------ inspector */
@@ -12311,7 +12358,7 @@ function viewSection(key){
  if(plan||roof){
   const choices=[['off','None']];
   if(key!=='plan:fdn'&&FDN().type!=='none')choices.push(['fdn','Foundation']);
-  planLevels().forEach((l,i)=>{if(key!=='plan:'+i)choices.push([i,esc(l.name)])});
+  planLevels().forEach((l,i)=>{if(!level||i!==curLv)choices.push([i,esc(l.name)])});
   if(!choices.some(([val])=>String(val)===v.overlay))v.overlay='off';
   if(level){
    const max=Math.ceil(Math.max(20,v.cutHeight,lvH(curLv)+4,...DORS().map(dm=>{const G=dormerGeo({...dm});return G?G.zt-lvZ(curLv)+1:0})));
@@ -12333,10 +12380,13 @@ function viewSection(key){
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
  if(['front','rear','left','right'].includes(key))fields+=toggle('shadows','Shadows');
- return `<section class="drawing-view" aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
+ if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
+ return `<section class="drawing-view"  aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
 }
 function bindViewSection(key){
  const section=insp.querySelector('.drawing-view');
+ const dup=section?.querySelector('#copy-plan');
+ if(dup)dup.onclick=()=>{const r=dup.getBoundingClientRect();ctxMenu(r.left,r.bottom,copyActions(planId()))};
  if(!section)return;
  const panel=section.querySelector('#plan-visibility');if(panel)bindPlanVisibility(panel);
  const slider=section.querySelector('#cut-slider'),input=section.querySelector('#cut-height');
@@ -12776,8 +12826,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   return
  }
  if(!sel){
-  const isPlan=idle&&pbCur().startsWith('lv:');
-  insp.innerHTML=`${isPlan?`<div class="eye">Floor plan</div><h4>${esc(LVL()[curLv].name)}</h4>${viewSection(planKey())}<h5 class="drawing-heading">Level</h5>`:`<h4>${esc(M.name)}</h4>`}
+  const isPlan=idle&&levelPlan(pbCur());
+  insp.innerHTML=`${isPlan?`<div class="eye">${electricalPlan()?'Electrical plan':'Floor plan'}</div><h4>${esc(planTitle(planId()))}</h4>${viewSection(planKey())}<h5 class="drawing-heading">Level</h5>`:`<h4>${esc(M.name)}</h4>`}
   <div class="sub">${isPlan?'':esc(LVL()[curLv].name)+' · '}${b?`${fmt(b.x1-b.x0)} × ${fmt(b.y1-b.y0)} footprint`:'Nothing drawn yet'}</div>
   <div class="stats"><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
   ${areaSummary()}
@@ -13121,7 +13171,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${v.k.startsWith('std:')?'':`<div class="f"><label for="vpsc">Scale</label><select id="vpsc">${VSCALES.map(([q,l])=>`<option value="${q}"${q===cur?' selected':''}>${l}</option>`).join('')}</select></div>`}
   <div class="acts"><button class="btn" id="vpopen">Open the view</button><button class="btn" id="del">Remove from sheet</button></div>`;
   $('#vpt').onchange=e=>{const b=snapshot();v.title=e.target.value.trim();if(!v.title)delete v.title;commit(b)};if($('#vpsc'))$('#vpsc').onchange=e=>{const b=snapshot();v.sc=+e.target.value;commit(b)};
-  $('#vpopen').hidden=v.k.startsWith('std:');$('#vpopen').onclick=()=>{const k=v.k;sheetClose();if(k==='fdn'||k.startsWith('lv:'))pbGo(k);else elevOpen(k)};$('#del').onclick=delSel;return}
+  $('#vpopen').hidden=v.k.startsWith('std:');$('#vpopen').onclick=()=>{const k=v.k;sheetClose();if(k==='fdn'||levelPlan(k))pbGo(k);else elevOpen(k)};$('#del').onclick=delSel;return}
  if(sel.kind==='iel'){const v=IELS().filter(x=>x.g===sel.id);if(!v.length){sel=null;return renderInsp()}const rm=levelArr(v[0].li,'rooms').find(r=>r.id===v[0].room);
   insp.innerHTML=`<h4>${esc(rm?rm.name:'Interior elevations')}</h4><div class="sub">Four views from the middle of the room, one at each wall · they follow the room if it changes</div>
   <div class="acts">${v.map(x=>`<button class="btn" data-open="${x.id}">${esc(IELD[x.dir])}</button>`).join('')}</div>
@@ -15522,6 +15572,8 @@ function deleteTopLevel(i,keep){
  }
  M.stairs=STAIRS().filter(s=>s.lv<i-1);
  M.sections=SECS().filter(s=>s.li!==i);
+ for(const [k,v] of Object.entries(M.planViews||{}))if(v.lv===i)removePlan(k);
+ removePlan('el:'+i);
  for(const sheet of SHEETS())sheet.views=sheet.views.filter(v=>vpOK(v.k));
  if(M.viewSettings){
   delete M.viewSettings['plan:'+i];
@@ -15671,8 +15723,8 @@ function saveSoon(){clearTimeout(saveT);const el=$('#saved');if(el)el.textConten
 // An idle tab must not write an older copy over another tab's changes.
 addEventListener('pagehide',()=>{if(saveT)saveNow()});
 const blankModel=()=>({name:'Untitled house',walls:[],openings:[],rooms:[],dims:[],notes:[],roofs:[],cabs:[],dormers:[],posts:[],chims:[],wallH:9,cabFinish:'white',cabTop:'marble'});
-function openProject(id){if(CL.on)return cloudOpen(id);saveNow();const st=loadStore(),p=st.projects[id];if(!p)return;PID=id;M=JSON.parse(p.data);st.current=id;putStore(st);hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})}
-function newProject(fromSample){saveNow();PID=newPID();CL.snapAt=0;if(fromSample)sample();else M=blankModel();hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});if(!fromSample)setTool('room')}
+function openProject(id){if(CL.on)return cloudOpen(id);saveNow();const st=loadStore(),p=st.projects[id];if(!p)return;PID=id;activePlan='';M=JSON.parse(p.data);st.current=id;putStore(st);hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();requestAnimationFrame(()=>{fit();build3d()})}
+function newProject(fromSample){saveNow();activePlan='';PID=newPID();CL.snapAt=0;if(fromSample)sample();else M=blankModel();hist=[];fut=[];sel=null;curLv=0;if(R3)R3.userMoved=false;changed();saveNow();requestAnimationFrame(()=>{fit();build3d()});if(!fromSample)setTool('room')}
 /* credits and usage: read from the ArchRender profile, shown in the studio's own style */
 async function creditsOpen(){if(!AR.sb||!AR.user){location.assign('/usage');return}$('#credm')?.remove();
  const d=document.createElement('div');d.className='modal cmodal';d.id='credm';d.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Credits and usage"><div class="eye">ArchRender</div><h3>Credits and usage</h3><div class="cm-load">Loading…</div></div>`;document.body.appendChild(d);
@@ -15799,6 +15851,9 @@ $('#lvtag').onclick=e=>{
  if(b.dataset.lv==='fdn')return enterFdn();
  if(b.dataset.lv==='add'){fdnView=false;return addLevel()}
  const i=+b.dataset.lv;if(!planLevels()[i])return;
+ activePlan=b.dataset.plan||'';dimD=null;dimSnap=null;cutPreview=null;hover=null;
+ if(activePlan&&electricalKey(activePlan))showTab('electrical',false);
+ else if(curTab()==='electrical')showTab('layout',false);
  fdnView=false;sel=null;typeEdit=null;EV.sel=null;EV.draft=null;
  // The selected level draws its own plan and inspector immediately below.
  setTool('select',false);
@@ -15822,8 +15877,8 @@ new ResizeObserver(()=>{
 }).observe(stage);
 /* ------------------------------------------------------------------ ribbon, layout modes, find */
 const _jcss=1;const curTab=()=>{const b=document.querySelector('#tabs [aria-selected=true]');return b?b.dataset.tab:''};
-function showTab(name){document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));document.querySelectorAll('#ribbon .pane').forEach(p=>p.hidden=p.dataset.pane!==name);if(typeof draw==='function')draw()}
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(!b)return;showTab(b.dataset.tab);const p=document.querySelector(`#ribbon .pane[data-pane="${b.dataset.tab}"]`);if(p&&!p.querySelector(`.tool[data-tool="${tool}"]`)){const f=p.querySelector('.tool[data-tool]');if(f)setTool(f.dataset.tool);else if(tool!=='select'){tool='select';drag=null;ghost=null;cabGhost=null;document.querySelectorAll('.tool[data-tool]').forEach(x=>x.setAttribute('aria-pressed',false));setHint();draw()}}});
+function showTab(name,refresh=true){document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));document.querySelectorAll('#ribbon .pane').forEach(p=>p.hidden=p.dataset.pane!==name);if(refresh&&typeof draw==='function')draw()}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(!b)return;if(b.dataset.tab==='electrical'&&levelPlan(pbCur())&&!electricalPlan()){pbGo('el:'+curLv);return}showTab(b.dataset.tab);const p=document.querySelector(`#ribbon .pane[data-pane="${b.dataset.tab}"]`);if(p&&!p.querySelector(`.tool[data-tool="${tool}"]`)){const f=p.querySelector('.tool[data-tool]');if(f)setTool(f.dataset.tool);else if(tool!=='select'){tool='select';drag=null;ghost=null;cabGhost=null;document.querySelectorAll('.tool[data-tool]').forEach(x=>x.setAttribute('aria-pressed',false));setHint();draw()}}});
 function updSteps(){const done={layout:M.rooms.length>0,openings:M.openings.length>0,roof:M.roofs.length>0,interior:CABS().length>0,electrical:!!M.lights?.length};document.querySelectorAll('#tabs [role=tab]').forEach(b=>{const d=!!done[b.dataset.tab];const n=[...b.parentNode.children].indexOf(b)+1;b.classList.toggle('done',d)})}
 const MESHES=g=>{const o=[];g.traverse(c=>{if(c.isMesh&&!c.userData.merged&&(c.visible||c.userData.hid))o.push(c)});return o};
 /* ── Sheets: a printable construction set in the office's own style (modelled on the Plank & Pillow sets): title strip of stacked
@@ -15863,10 +15918,10 @@ function planBox(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(x,y)=>{x0=Math.m
  for(const d of DIMS()){const {A,B}=dimGeo(d);add(A.x,A.y);add(B.x,B.y)}
  if(x0>x1)return null;const m=6.5;return{x0:x0-m,y0:y0-m,x1:x1+m,y1:y1+m}}
 // the plan view's own SVG for one level (or the foundation), drawn in its print style at a print scale
-function capturePlan(li,fdn,pick){const keep={lv:curLv,fdn:fdnView,sel,tool,view:{...view}};let out=null;
- try{if(li!==curLv)switchLevel(li);fdnView=!!fdn;sel=null;tool='pan';PRINT=true;const B=planBox();if(!B)return null;const wFt=B.x1-B.x0,hFt=B.y1-B.y0,sc=pick(wFt,hFt);
+function capturePlan(li,fdn,pick,variant=''){const keep={activePlan,lv:curLv,fdn:fdnView,sel,tool,view:{...view}};let out=null;
+ try{activePlan=variant;if(li!==curLv)switchLevel(li);fdnView=!!fdn;sel=null;tool='pan';PRINT=true;const B=planBox();if(!B)return null;const wFt=B.x1-B.x0,hFt=B.y1-B.y0,sc=pick(wFt,hFt);
   view.s=DPI*sc[0];view.tx=-B.x0*view.s;view.ty=-B.y0*view.s;draw();out={g:svg.innerHTML.replace(/(\d+)'-(\d)/g,"$1' - $2"),w:wFt*view.s,h:hFt*view.s,scale:sc,B}}
- finally{PRINT=false;if(keep.lv!==curLv)switchLevel(keep.lv);fdnView=keep.fdn;sel=keep.sel;tool=keep.tool;Object.assign(view,keep.view);draw();renderLevels()}
+ finally{PRINT=false;activePlan=keep.activePlan;if(keep.lv!==curLv)switchLevel(keep.lv);fdnView=keep.fdn;sel=keep.sel;tool=keep.tool;Object.assign(view,keep.view);draw();renderLevels()}
  return out}
 // roof plan: every roof face outlined from above, the walls below dashed, each slope labelled with its pitch
 function captureRoofPlan(pick){const sw=curLv!==0,lv=sw?enterLevel(0):null;let out=null;
@@ -16279,18 +16334,21 @@ const PBIC={fold:PBI('<path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.5 1.6h5.5a1 1 0 0 1 
  sec:PBI('<path d="M3.5 3v10" stroke-dasharray="3 1.6"/><circle cx="3.5" cy="3" r="1.6" fill="#fff"/><path d="M6.5 13.5h7.5M7.5 13.5V8.6L10.8 6l3.2 2.6v4.9"/>'),v3:PBI('<path d="M8 1.8l5.6 3.1v6.2L8 14.2l-5.6-3.1V4.9z"/><path d="M2.4 4.9L8 8l5.6-3.1M8 8v6.2"/>'),
  iel:PBI('<rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M8 5.2l1.4 1.4H6.6zM8 10.8l1.4-1.4H6.6zM5.2 8l1.4-1.4v2.8zM10.8 8l-1.4-1.4v2.8z" fill="currentColor" stroke="none"/>'),sch:PBI('<rect x="2.3" y="3" width="11.4" height="10" rx="1"/><path d="M2.3 6.4h11.4M2.3 9.7h11.4M6.3 3v10"/>'),sht:PBI('<rect x="3" y="1.8" width="10" height="12.4" rx="1"/><path d="M5.4 11h5.2M5.4 8.8h3"/><rect x="5.4" y="4" width="5.2" height="3" rx=".4"/>'),add:PBI('<path d="M8 3.5v9M3.5 8h9"/>')};
 function pbApply(){const app=$('#app');if(!app)return;app.classList.toggle('pbon',PBON);renderPB();requestAnimationFrame(()=>{dispatchEvent(new Event('resize'));if(SV.kind==='elev'&&EV.vb)elevApplyVB();else if(!app.classList.contains('m-3d'))draw()})}
-function pbCur(){const app=$('#app');return SHV.id?'sh:'+SHV.id:app.classList.contains('m-3d')?'3d':SV.kind==='elev'?'ev:'+SV.md:fdnView?'fdn':'lv:'+curLv}
+function pbCur(){const app=$('#app');return SHV.id?'sh:'+SHV.id:app.classList.contains('m-3d')?'3d':SV.kind==='elev'?'ev:'+SV.md:fdnView?'fdn':planId()}
 function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';return}const cur=pbCur(),L=planLevels();
  const it=(k,label,ic,cls='')=>`<div class="pbi${cls}" role="treeitem" tabindex="0" data-k="${k}" aria-current="${cur===k}" title="${esc(label)}">${ic}<span>${esc(label)}</span></div>`;
+ const copies=Object.keys(M.planViews||{}).filter(k=>extraPlan(k)&&L[planLevel(k)]);
+ const rows=e=>L.map((l,i)=>it((e?'el:':'lv:')+i,l.name,PBIC.plan)+copies.filter(k=>planLevel(k)===i&&electricalKey(k)===e).map(k=>it(k,planTitle(k),PBIC.plan,' nest')).join('')).join('');
  const cat=(id,label,body,n)=>`<div class="pbc${PBC[id]?' shut':''}" role="group"><button class="pbt" data-cat="${id}" aria-expanded="${!PBC[id]}"><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>${label}${n!=null?`<i>${n}</i>`:''}</button><div class="pbb">${body}</div></div>`;
  el.innerHTML=`<div class="pbh"><span>Project Browser</span><button class="pbx" id="pbclose" title="Hide the project browser" aria-label="Hide the project browser"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M10.5 6L8.5 8l2 2"/></svg></button></div><div class="pbtree" role="tree">`
-  +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+L.map((l,i)=>it('lv:'+i,l.name,PBIC.plan)).join('')+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add'),L.length+1+(M.roofs.length?1:0))
+  +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+rows(false)+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add'),L.length+1+copies.filter(k=>!electricalKey(k)).length+(M.roofs.length?1:0))
+  +cat('electrical','Electrical Plans',rows(true),L.length+copies.filter(electricalKey).length)
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
   +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add'),SECS().length)
   +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Door & window schedule',PBIC.sch),1)
   +cat('sht','Sheets',pbSheetsHTML(it,cur),SHEETS().length)+`</div>`;
- el.querySelectorAll('.pbi').forEach(n=>{const k=n.dataset.k;if(k.startsWith('sh:')){n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-sheet',k.slice(3));e.dataTransfer.effectAllowed='move'}}const vk=k==='fdn'?'fdn':k.startsWith('lv:')?k:k.startsWith('ev:')?k.slice(3):null;if(!vk)return;n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-view',vk);e.dataTransfer.effectAllowed='copy'}})
+ el.querySelectorAll('.pbi').forEach(n=>{const k=n.dataset.k;if(k.startsWith('sh:')){n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-sheet',k.slice(3));e.dataTransfer.effectAllowed='move'}}const vk=k==='fdn'?'fdn':levelPlan(k)?k:k.startsWith('ev:')?k.slice(3):null;if(!vk)return;n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-view',vk);e.dataTransfer.effectAllowed='copy'}})
  pbUser(el)}
 /* the account button at the foot of the browser, where ArchRender keeps it */
 /* who is signed in: the ArchRender account inside the app, a placeholder in the prototype */
@@ -16348,7 +16406,8 @@ function pbGo(k){const app=$('#app');if(k.startsWith('sh:')){sheetOpen(k.slice(3
  if(k==='addiel'){if(app.classList.contains('m-3d'))setMode('plan');elevLeave();if(fdnView){fdnView=false;sel=null;renderInsp()}setTool('ielev');toast('Click inside a room');return}
  if(k==='addsec'){if(app.classList.contains('m-3d'))setMode('plan');elevLeave();if(fdnView){fdnView=false;sel=null;renderInsp()}setTool('section');toast('Drag across the plan where the cut goes · inside a room it crops to that room');return}
  if(k.startsWith('ev:')){elevOpen(k.slice(3));return}
- const b=document.createElement('button');b.dataset.lv=k==='fdn'?'fdn':k==='addlv'?'add':k.slice(3);$('#lvtag').onclick({target:b})}
+ const b=document.createElement('button');if(levelPlan(k)&&!k.startsWith('lv:'))b.dataset.plan=k;
+ b.dataset.lv=k==='fdn'?'fdn':k==='addlv'?'add':planLevel(k);$('#lvtag').onclick({target:b})}
 function pbRename(row,cur,done){const sp=row.querySelector('span');if(!sp)return;const inp=document.createElement('input');inp.value=cur;sp.replaceWith(inp);inp.focus();inp.select();let fin=false;
  const end=ok=>{if(fin)return;fin=true;const v=inp.value.trim();if(ok&&v&&v!==cur)done(v);else renderPB()};inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)};inp.onblur=()=>end(true);inp.onclick=e=>e.stopPropagation()}
 function pbMount(){const el=$('#pb');if(!el||el.dataset.on)return;el.dataset.on=1;pbDrop(el);
@@ -16358,15 +16417,22 @@ function pbMount(){const el=$('#pb');if(!el||el.dataset.on)return;el.dataset.on=
   if(k.startsWith('ev:sec:')){const sc=SECN(k.slice(7));if(sc)pbRename(i,sc.name,v=>{const b=snapshot();sc.name=v;commit(b)})}
   else if(k.startsWith('sh:')){const sh=SHN(k.slice(3));if(sh)pbRename(i,sh.name||'',v=>{const b=snapshot();sh.name=v;commit(b)})}
   else if(k.startsWith('set:')){const st=SETN(k.slice(4));if(st){e.preventDefault();pbRename(i,st.name,v=>{const b=snapshot();st.name=v;commit(b)})}}
+  else if(extraPlan(k))pbRename(i,planTitle(k),v=>{const b=snapshot();extraPlan(k).name=v;commit(b)})
   else if(k.startsWith('lv:')){const l=LVL()[+k.slice(3)];if(l)pbRename(i,l.name,v=>{const b=snapshot();l.name=v;commit(b)})}};
  el.oncontextmenu=e=>{const i=e.target.closest('.pbi');if(!i)return;const k=i.dataset.k;
   if(k.startsWith('ev:sec:')&&SECN(k.slice(7))&&SECN(k.slice(7)).kind==='iel'){e.preventDefault();const sc=SECN(k.slice(7));ctxMenu(e.clientX,e.clientY,[{label:'Open',fn:()=>pbGo(k)},{label:'Rename',fn:()=>pbRename(i,sc.name,v=>{const b=snapshot();sc.name=v;commit(b)})},{label:'Show on the plan',fn:()=>{elevLeave();if($('#app').classList.contains('m-3d'))setMode('plan');if(curLv!==sc.li)switchLevel(sc.li);sel={kind:'iel',id:sc.g};changedSel()}},'-',{label:'Delete the room\'s four views',danger:true,fn:()=>{sel={kind:'iel',id:sc.g};delSel()}}])}
   else if(k.startsWith('ev:sec:')){e.preventDefault();const sc=SECN(k.slice(7));if(!sc)return;ctxMenu(e.clientX,e.clientY,[{label:'Open',fn:()=>pbGo(k)},{label:'Rename',fn:()=>pbRename(i,sc.name,v=>{const b=snapshot();sc.name=v;commit(b)})},{label:'Flip direction',fn:()=>{const b=snapshot();sc.flip=!sc.flip;commit(b)}},{label:'Show on the plan',fn:()=>{elevLeave();if($('#app').classList.contains('m-3d'))setMode('plan');sel={kind:'section',id:sc.id};changedSel()}},'-',{label:'Delete',danger:true,fn:()=>{const b=snapshot();M.sections=SECS().filter(x=>x.id!==sc.id);if(sel&&sel.id===sc.id)sel=null;commit(b);if(SV.kind==='elev'&&SV.md==='sec:'+sc.id)elevLeave()}}])}
   else if(k.startsWith('sh:')){e.preventDefault();const sh=SHN(k.slice(3));if(!sh)return;ctxMenu(e.clientX,e.clientY,[{label:'Open',fn:()=>pbGo(k)},{label:'Rename',fn:()=>pbRename(i,sh.name||'',v=>{const b=snapshot();sh.name=v;commit(b)})},...SETS().filter(x=>x.id!==sh.set).map(x=>({label:'Move to '+x.name,fn:()=>moveSheet(sh.id,x.id)})),...(sh.set?[{label:'Take out of the set',fn:()=>moveSheet(sh.id,null)}]:[]),{label:'Duplicate',fn:()=>{const b=snapshot(),c=JSON.parse(JSON.stringify(sh));c.id=uid('sh');c.no=sheetNextNo();c.views.forEach(v=>v.id=uid('vp'));SHEETS().push(c);commit(b)}},'-',{label:'Delete',danger:true,fn:()=>{const b=snapshot();M.sheets=SHEETS().filter(x=>x.id!==sh.id);if(SHV.id===sh.id)sheetClose();commit(b)}}])}
   else if(k.startsWith('set:')){e.preventDefault();const st=SETN(k.slice(4));if(!st)return;ctxMenu(e.clientX,e.clientY,[{label:'New sheet in this set',fn:()=>newSheet(st.id)},{label:'Rename',fn:()=>pbRename(i,st.name,v=>{const b=snapshot();st.name=v;commit(b)})},{label:'Print or export this set',fn:()=>sheetsOpen(false,st.id)},'-',{label:'Ungroup, keep the sheets',fn:()=>{const b=snapshot();SHEETS().forEach(x=>{if(x.set===st.id)delete x.set});M.sheetSets=SETS().filter(x=>x.id!==st.id);commit(b)}},{label:'Delete the set and its sheets',danger:true,fn:()=>{const b=snapshot();if(SHV.id&&(SHN(SHV.id)||{}).set===st.id)sheetClose();M.sheets=SHEETS().filter(x=>x.set!==st.id);M.sheetSets=SETS().filter(x=>x.id!==st.id);commit(b)}}])}
+  else if(extraPlan(k)||k.startsWith('el:')){
+   e.preventDefault();const actions=[{label:'Open',fn:()=>pbGo(k)},...copyActions(k)];
+   if(extraPlan(k))actions.push({label:'Rename',fn:()=>pbRename(i,planTitle(k),v=>{const b=snapshot();extraPlan(k).name=v;commit(b)})},'-',{label:'Delete view',danger:true,fn:()=>{const b=snapshot();removePlan(k);recordChange(b)}});
+   ctxMenu(e.clientX,e.clientY,actions)
+  }
   else if(k.startsWith('lv:')){
    e.preventDefault();const li=+k.slice(3),l=planLevels()[li];if(!l)return;
    const actions=[{label:'Open',fn:()=>pbGo(k)},{label:'Rename',fn:()=>pbRename(i,l.name,v=>{const b=snapshot();l.name=v;commit(b)})}];
+   actions.push(...copyActions(k));
    if(li>0&&li===LVL().length-1){
     if(copiedShell(li))actions.push({label:'Remove copied exterior walls',fn:()=>changeStack(li,true)});
     else if(!levelArr(li,'walls').length&&levelArr(li-1,'walls').some(isExtW))actions.push({label:'Copy exterior walls from below',fn:()=>changeStack(li,false)})
@@ -16445,8 +16511,8 @@ function furn3d(f,ctx){const{add,mc}=ctx,fr=furnFrame(f),ry=-(f.rot||0)*Math.PI/
 /* ------------------------------------------------------------------ sheets you arrange: views dragged from the browser onto a titleblock, like Revit's sheets */
 const SHEETS=()=>M.sheets||(M.sheets=[]),SHN=id=>SHEETS().find(x=>x.id===id);
 const VSCALES=[[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.375,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[.1875,'3/16" = 1\'-0"'],[.125,'1/8" = 1\'-0"'],[.0625,'1/16" = 1\'-0"']];
-const vpName=k=>k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((['First','Second','Third','Fourth'][+k.slice(3)])||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):k==='roof'?'Roof Plan':elevName(k);
-const vpOK=k=>k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!planLevels()[+k.slice(10)]:k==='fdn'||k==='roof'?true:k.startsWith('lv:')?!!planLevels()[+k.slice(3)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
+const vpName=k=>k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((['First','Second','Third','Fourth'][+k.slice(3)])||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):levelPlan(k)?planTitle(k):k==='roof'?'Roof Plan':elevName(k);
+const vpOK=k=>k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!planLevels()[+k.slice(10)]:k==='fdn'||k==='roof'?true:levelPlan(k)?!!planLevels()[planLevel(k)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
 const vpDefScale=k=>k.startsWith('sec:')&&(SECN(k.slice(4))||{}).room?.5:.25;
 function sheetNextNo(){const n=SHEETS().map(x=>+String(x.no).replace(/\D/g,'')).filter(v=>!isNaN(v));return'A'+(n.length?Math.max(...n)+1:101)}
 // one view drawn at a scale, as an svg fragment with its own viewBox; kept until the model changes
@@ -16489,12 +16555,12 @@ function elevLevels(k,im){const ord=['First','Second','Third','Fourth'],L=planLe
  return{g,extra:g?.25*DPI+2*r+6+1.05*DPI*kk:0}}
 const VPC=new Map();
 function vpKey(k,sc){
- const view=k==='fdn'?'plan:fdn':k.startsWith('lv:')?'plan:'+k.slice(3):k;
+ const view=k==='fdn'?'plan:fdn':levelPlan(k)?drawingKey(k):k;
  const marks=(M.enotes||[]).filter(n=>n.view===view);
  return k+'|'+sc+'|'+elevKey()+'|'+JSON.stringify(marks)+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
 }
 function vpDraw(k,sc){const key=vpKey(k,sc);if(VPC.has(key))return VPC.get(key);let out=null;
- try{if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||k.startsWith('lv:')){const c=capturePlan(k==='fdn'?0:+k.slice(3),k==='fdn',()=>[sc,'']);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
+ try{if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||levelPlan(k)){const c=capturePlan(k==='fdn'?0:planLevel(k),k==='fdn',()=>[sc,''],k==='fdn'?'':k);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
   else{const im=k==='roof'?captureRoof(sc):captureElev(k,sc);if(im){let inner=im.g,w=im.w;try{inner+=annSVG(k,h=>(h-im.off)*im.k,z=>-(z-im.cy)*im.k,im.k,true)}catch(e){}if(k!=='roof'){const sec=k.startsWith('sec:')?SECN(k.slice(4)):null;if(drawingOptions(k).levels&&!sec?.room){const lv=elevLevels(k,im);inner+=lv.g;w+=lv.extra}}
   out={inner,vb:[-im.w/2,-im.h/2,w,im.h],w,h:im.h,plan:k==='roof'}}}}catch(e){console.error(e)}
  if(VPC.size>60)VPC.clear();VPC.set(key,out);return out}
@@ -17115,7 +17181,8 @@ function planSession(){
  return sessions[planKey()]??={picked:new Set(),temp:new Set()}
 }
 const visibilityPrefs=()=>M.viewSettings?.[planKey()]?.visibility||{};
-const planCategoriesHere=()=>fdnView?foundationCategories:planCategories;
+const floorCategories={...planCategories};delete floorCategories.light;
+const planCategoriesHere=()=>fdnView?foundationCategories:electricalPlan()?planCategories:floorCategories;
 function planRef(kind,id){
  if(kind==='opening')kind=M.openings.find(o=>o.id===id)?.type==='door'?'door':'window';
  if(kind==='room'||kind==='pstep'||kind==='pdeck'||kind==='ppost'||kind==='pbeam'||kind==='prail'||kind==='pbracket'){
@@ -17135,6 +17202,7 @@ function planHidden(k){
  return !!(savedHidden(visibilityPrefs(),k)||(!PRINT&&(s.temp.has(k)||s.only&&!s.only.has(k))))
 }
 function planShows(kind,id){
+ if(kind==='light'&&!electricalPlan())return false;
  const s=planSession();
  if(!PRINT&&s.reveal)return true;
  if(!M.viewSettings?.[planKey()]?.visibility&&(PRINT||!s.only&&!s.temp.size))return true;
@@ -17936,6 +18004,7 @@ function setMode(m){leaveRoomCamera();T3.cancelPorch?.();if(tool==='wall'){drag=
  if(m!=='3d'&&whole3D()){
   const i=planIndex();planReturn=null;
   if(i!==curLv||groupSelected()){sel=null;typeEdit=null;bindLevel(i);draw();applyHL()}
+  if(!fdnView&&!electricalPlan()&&(placingLight()||sel?.kind==='light')){activePlan='el:'+i;showTab('electrical')}
  }
  STR=null;
  const app=$('#app');app.classList.remove('m-plan','m-3d');if(m!=='split')app.classList.add('m-'+m);vmTop();renderLevels();renderInsp();if(m!=='plan'&&R3){
