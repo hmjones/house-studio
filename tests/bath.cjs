@@ -155,6 +155,15 @@ const {chromium}=require('playwright')
   const placement=()=>run(`(()=>{const {manual,door:d}=showerEnclosure(FX('stall'));
    return [manual,d.label,d.ends[d.sign===1?0:1],d.clash,d.offset]})()`)
   assert.deepEqual(await placement(),[false,'Right','Bottom',false,0])
+  // A fixture near the hinge beyond 45 degrees clears the open leaf.
+  assert.deepEqual(await run(`(()=>{
+   const f=FX('stall'),{door}=showerEnclosure(f)
+   const obstacle={id:'test',kind:'vanity',x:5.5,y:3.7,w:.3,d:.3,rot:0}
+   M.fix.push(obstacle)
+   const clear=showerEnclosure(f).choices.find(d=>d.key===door.key)
+   M.fix.pop()
+   return [door.swing,clear.sign,clear.clash]
+  })()`),[Math.PI/4,1,false])
   await page.locator('[data-shower-side] circle').click()
   assert.deepEqual(await placement(),[true,'Top','Left',true,0])
   await page.locator('#fxhinge .sxb').click()

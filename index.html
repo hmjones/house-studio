@@ -841,7 +841,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
-<script src="src/fixture-geometry.js?v=48bc66be54"></script>
+<script src="src/fixture-geometry.js?v=c7af19e318"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=71bddd3411"></script>
 <script src="src/interior-materials.js?v=2bf045b6b1"></script>
@@ -6203,7 +6203,7 @@ function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFr
     const {hinge,latch,sign}=door;
     const pt=(s,n)=>{const p=project(P(...r.point(s,n)));return N(p.x)+' '+N(p.y)};
     const arc=Array.from({length:25},(_,i)=>{
-     const a=i*Math.PI/48;
+     const a=i*door.swing/24;
      return pt(hinge+(latch-hinge)*Math.cos(a),.09-Math.abs(latch-hinge)*Math.sin(a))
     });
     g+=`<g pointer-events="none" stroke="${door.clash&&on?'#cb5428':ink}" fill="none"><path d="M${arc.join('L')}" stroke-dasharray="4 3" stroke-width=".8"/><path d="M${pt(hinge,.09)}L${arc.at(-1)}" stroke-width="1.1"/></g>`;

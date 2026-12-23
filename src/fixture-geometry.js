@@ -50,8 +50,9 @@ function showerEnclosure(f){
   }
   add(start,length,false)
  });
- // Express each obstruction in door coordinates. An outward swing sweeps
- // a quarter circle, so test the nearest point of each fixture footprint.
+ const swing=Math.PI/4;
+ // In door coordinates the footprint must intersect the wedge between
+ // the closed leaf and its open position, within one door width.
  function blocked(r,hinge,sign,width){
   const p=P(...r.point(hinge)),q=P(...r.point(hinge+sign)),out=P(...r.point(hinge,-1));
   const along=v=>(v.x-p.x)*(q.x-p.x)+(v.y-p.y)*(q.y-p.y);
@@ -59,7 +60,9 @@ function showerEnclosure(f){
   const hit=(a,b,h=0)=>{
    const x=along(a),y=across(a),X=along(b),Y=across(b);
    if(Math.max(x,X)+h<.01||Math.max(y,Y)+h<.01)return false;
-   return Math.hypot(Math.max(0,Math.min(x,X)-h),Math.max(0,Math.min(y,Y)-h))<width
+   const depth=Math.max(0,Math.min(y,Y)-h);
+   const reach=Math.max(Math.min(x,X)-h,depth/Math.tan(swing));
+   return reach<=Math.max(x,X)+h&&Math.hypot(reach,depth)<width
   };
   for(const item of model().fix||[]){
    if(item===f||item.id&&item.id===f.id)continue;
@@ -86,7 +89,7 @@ function showerEnclosure(f){
    const hinge=(sign>0?r.a:r.b)+sign*(inset+offset);
    const clash=blocked(r,hinge,sign,width);
    const score=(width>=2.49?20:0)+(support.solid?6:0)+(r.side===2?4:0)+Math.min(3,len)-(clash?100:0);
-   return {run:r,key,label,ends,sign,hinge,latch:hinge+sign*width,score,clash,offset,limit}
+   return {run:r,key,label,ends,sign,swing,hinge,latch:hinge+sign*width,score,clash,offset,limit}
   };
   const a=make(1),b=make(-1);
   options.push({choice:b.score>a.score?b:a,make})
