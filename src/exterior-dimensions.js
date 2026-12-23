@@ -28,7 +28,8 @@ function exteriorChains(walls, openings, offset, bounds, step) {
    const returns=walls.filter(w=>Math.abs(w.a[axis]-value)<tolerance&&Math.abs(w.b[axis]-value)<tolerance);
    const wall=returns.find(w=>Math.min(w.a[cross],w.b[cross])<=front.z+tolerance&&Math.max(w.a[cross],w.b[cross])>=front.z-tolerance);
    const at=wall?wall.a[axis]+(front===run?outward:-outward)*offset(wall):value;
-   return {[axis]:at,[cross]:front.z+sign*[...front.walls][0].t/2,
+   const host=[...front.walls].find(w=>Math.min(Math.abs(w.a[axis]-value),Math.abs(w.b[axis]-value))<tolerance)||[...front.walls][0];
+   return {[axis]:at,[cross]:host.a[cross]+sign*offset(host),
     key:wall?.id||[...front.walls][0].id+(back&&front!==run?(edge==='lo'?'hi':'lo'):edge)};
   };
   const corners=[],details=[];
@@ -39,7 +40,7 @@ function exteriorChains(walls, openings, offset, bounds, step) {
    for(const w of run.walls)for(const o of openings){
     if(o.wallId!==w.id)continue;
     const p=w.a[axis]+Math.sign(w.b[axis]-w.a[axis])*o.s;
-    if(p>a[axis]+.04&&p<b[axis]-.04)centers.push({[axis]:p,[cross]:run.z+sign*w.t/2,key:o.id});
+    if(p>a[axis]+.04&&p<b[axis]-.04)centers.push({[axis]:p,[cross]:w.a[cross]+sign*offset(w),key:o.id,opening:true});
    }
    if(centers.length)details.push([a,...centers,b]);
   }

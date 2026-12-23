@@ -32,6 +32,23 @@ const {chromium}=require('playwright')
   await page.click('[data-act=auto-dimension]')
   await pause()
   const rows=await run('autoDimensions()')
+  const framing=await run(`(()=>{
+   const brick=M.walls.find(w=>w.type==='wt-brick'),int=M.walls.filter(w=>!isExtW(w));
+   const framing=autoDimensions().map(d=>[d.a,d.b]);
+   const old=M.manualDimTo;
+   M.manualDimTo={ext:'face',int:'face'};
+   const stable=JSON.stringify(framing)===JSON.stringify(autoDimensions().map(d=>[d.a,d.b]));
+   if(old)M.manualDimTo=old;else delete M.manualDimTo;
+   return {stable,brick:brick&&(brick.t/2-dimensionFrame(brick).outer)*12,
+    centers:int.every(w=>dimLines(w).offs.length===1&&Math.abs(dimLines(w).offs[0])<1e-6),
+    refs:autoDimensions().every(d=>[d.a,d.b].every(p=>{
+     const w=W(p.key);if(!w)return !!p.opening;
+     const axis=d.dir==='h'?'x':'y';
+     return Math.abs(Math.abs(p[axis]-w.a[axis])-Math.abs(dimensionFrame(w).outer))<1e-6
+    }))}
+  })()`)
+  assert.ok(framing.stable&&framing.centers&&framing.refs)
+  if(process.argv[2])assert.ok(Math.abs(framing.brick-5.125)<1e-6)
   assert.equal(rows.filter(d=>d.kind==='overall').length,4)
   assert.equal(new Set(rows.map(d=>d.id)).size,rows.length)
   const opening=rows.find(d=>d.kind==='openings')
@@ -67,10 +84,18 @@ const {chromium}=require('playwright')
   await run("pbGo('lv:0');fit()")
   assert.equal(await run('autoDimensions().length'),rows.length)
   if(!process.argv[2]){assert.deepEqual(errors,[]);return}
+  for(const s of [10,18,36]){
+   await run(`view.s=${s};viewFast()`)
+   assert.ok(await run(`[...svg.querySelectorAll('.rlab')].every(l=>
+    l.firstElementChild.getBoundingClientRect().width<=+l.dataset.lw*view.s)`))
+  }
+  await run('fit()')
   await page.screenshot({path:'tests/out/autofit.png'})
   const c=await run("capturePlan(0,false,()=>[.25,''])")
   await page.setViewportSize({width:2500,height:2100})
   await page.evaluate(c=>document.body.innerHTML='<svg width="'+c.w+'" height="'+c.h+'">'+c.g+'</svg>',c)
+  const name=await page.locator('[data-room-name]').filter({hasText:'MASTER BEDROOM'}).first().boundingBox()
+  assert.ok(name.width>150&&name.width<170)
   const labels=await page.locator('[data-chain] text').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()))
   assert.equal(labels.length,rows.length)
   for(const [i,a] of labels.entries()){
