@@ -1148,7 +1148,9 @@ function roomsForCells(G,cells){
    const a=grid[i],b=grid[j];
    if(Math.abs(a[end]-b[start])>EPS||Math.min(a[hi],b[hi])-Math.max(a[lo],b[lo])<=EPS)continue;
    const left=fitted[i],right=fitted[j],gap=right[start]-left[end];
-   if(gap<=EPS||gap>G.R+EPS)continue;
+   // The cells already touch. Wall thickness plus grid rounding can
+   // move a fitted edge by several cells. Only extend the free side.
+   if(gap<=EPS)continue;
    if(free[j][start])right[start]=left[end];
    else if(free[i][end])left[end]=right[start]
   }

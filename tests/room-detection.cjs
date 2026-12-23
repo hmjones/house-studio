@@ -109,6 +109,15 @@ const {chromium}=require('playwright')
    const pieces=roomsForCells(G,cells)
    return [pieces.find(p=>p.x0===0).x1,pieces.find(p=>p.y0===4).x0]
   })()`),[1.75,1.75])
+  // A shifted grid can round the free edge away from a thick wall,
+  // leaving a six-inch gap even though the flooded cells touch.
+  assert.deepEqual(await run(`(()=>{
+   const G={R:.25,nx:24,x0:.39,y0:0,boundaries:[{a:{x:2,y:0},b:{x:2,y:2},t:.5}]}
+   const cells=[]
+   for(let y=0;y<24;y++)for(let x=y<8?8:0;x<(y<16?20:16);x++)cells.push(y*G.nx+x)
+   const pieces=roomsForCells(G,cells)
+   return [pieces.find(p=>p.x0===.5).x1,pieces.find(p=>p.y0===4).x0]
+  })()`),[2,2])
   // A short closet return trims only a strip of the adjoining bath.
   await load()
   assert.deepEqual(await run(`(()=>{
