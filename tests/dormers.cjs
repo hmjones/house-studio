@@ -455,6 +455,19 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(result,[true,true,3,true])
   }
+  // The two dormers open into the same room. Highlight their floors without
+  // taking over the dormer selection targets or showing automatic knee walls.
+  assert.deepEqual(await run(`(()=>{
+   setMode('plan');setTool('select');
+   const room={id:uid('r'),name:'Bonus',x:-6,y:-10,w:12,h:20};
+   M.rooms.push(room);sel={kind:'room',id:room.id};changedSel();
+   const fill=svg.querySelector('polygon[data-room="'+room.id+'"]').getAttribute('fill');
+   const bays=[...svg.querySelectorAll('[data-room-dormer]')];
+   const matches=bays.every(p=>p.getAttribute('fill')===fill&&p.getAttribute('pointer-events')==='none');
+   const controls=!!insp.querySelector('#kwadd,#kwh');
+   sel=null;draw();
+   return [bays.length,matches,controls,!!svg.querySelector('[data-room-dormer]')]
+  })()`),[2,true,false,false])
   // The opening should reach the finished ceiling, including the uphill
   // portion beyond the window head when following the shed roof.
   await setupGarage()

@@ -1350,17 +1350,6 @@ function headroomMap(){if(curLv<1)return null;const key=JSON.stringify([curLv,hi
  const st=.5,out={};let any=false;for(const rm0 of M.rooms){if(rm0.porch)continue;const R={runs:[],a:[0,0,0],tot:0};for(const rm of RRECTS(rm0)){for(let y=rm.y+st/2;y<rm.y+rm.h;y+=st){let cur=null;for(let x=rm.x+st/2;x<rm.x+rm.w;x+=st){const h=clearAt(x,y,curLv),k=h==null||h>=7?2:h>=5?1:0;if(h!=null)any=true;R.a[k]+=st*st;R.tot+=st*st;if(cur&&cur.k===k&&Math.abs(cur.x1-(x-st/2))<1e-6)cur.x1=x+st/2;else{cur={k,x0:x-st/2,x1:x+st/2,y0:y-st/2,y1:y+st/2};R.runs.push(cur)}}}}out[rm0.id]=R}
  const v=any?out:null;HDC={key,v};return v
  }finally{HDM=null;ROOFC=priorCache}}
-/* knee walls: inside an upper-floor room, along each line where the roof underside comes down to height h */
-function addKneeWalls(rm,h){const z0=lvZ(curLv),segs=[];const ity=(WTS().find(t=>t.fn==='int')||{}).id,inset=.05;
- for(const RR of RRECTS(rm)){const box=[[-1,0,RR.x],[1,0,-(RR.x+RR.w)],[0,-1,RR.y],[0,1,-(RR.y+RR.h)]];
-  for(const r of M.roofs){if(r.porchOf)continue;for(const f of roofFaces(r).faces){if(f.inner)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.02)continue;let q=f.map(p=>[...p]);for(const[a,b,c]of box){q=clipPoly(q,a,b,c);if(q.length<3)break}if(q.length<3)continue;
-   const g=(x,y)=>pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0-h,P=[];for(let i=0;i<q.length;i++){const A=q[i],B=q[(i+1)%q.length],ga=g(A[0],A[1]),gb=g(B[0],B[1]);if(Math.abs(ga)<1e-6)P.push([A[0],A[1]]);else if(ga*gb<0){const t=ga/(ga-gb);P.push([A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t])}}
-   if(P.length>=2){let a=P[0],b=P[1],bd=0;for(const p of P)for(const p2 of P){const d=Math.hypot(p[0]-p2[0],p[1]-p2[1]);if(d>bd){bd=d;a=p;b=p2}}if(bd>1.5)segs.push([a,b])}}}}
- /* pieces on one line that touch become one wall */
- const out=[];for(const s0 of segs){const d=[s0[1][0]-s0[0][0],s0[1][1]-s0[0][1]],L=Math.hypot(...d),u=[d[0]/L,d[1]/L];const m=out.find(o=>Math.abs((s0[0][0]-o.a[0])*o.u[1]-(s0[0][1]-o.a[1])*o.u[0])<.05&&Math.abs(u[0]*o.u[1]-u[1]*o.u[0])<.01);
-  if(m){const ts=[0,m.L,...[s0[0],s0[1]].map(p=>(p[0]-m.a[0])*m.u[0]+(p[1]-m.a[1])*m.u[1])],t0=Math.min(...ts),t1=Math.max(...ts);const a=[m.a[0]+m.u[0]*t0,m.a[1]+m.u[1]*t0];m.a=a;m.L=t1-t0}else out.push({a:s0[0],u,L})}
- let n=0;for(const o of out){const A={x:o.a[0],y:o.a[1]},B={x:o.a[0]+o.u[0]*o.L,y:o.a[1]+o.u[1]*o.L};/* not on top of a wall that's already there */if(M.walls.some(w=>{const d=dir(w),c=Math.abs((A.x-w.a.x)*d.y-(A.y-w.a.y)*d.x);return c<.4&&Math.abs(d.x*o.u[1]-d.y*o.u[0])<.05}))continue;
-  M.walls.push({id:uid('w'),a:A,b:B,t:.375,type:ity,ht:h,knee:true});n++}return n}
 /* roofs over a spot that sit lower than this floor's ceiling would need: the upstairs room has no room under them */
 function lowRoofsOver(rm){const z0=lvZ(curLv),pts=[];for(const R of RRECTS(rm))for(const fx of[.25,.5,.75])for(const fy of[.25,.5,.75])pts.push([R.x+R.w*fx,R.y+R.h*fy]);const hits=new Map();
  for(const r of M.roofs){if(r.porchOf||Math.min(r.onLv||0,LVL().length-1)>=curLv)continue;const faces=roofFaces(r).faces;let n=0;for(const[x,y]of pts){for(const f of faces){if(f.inner||!inPoly(f,x,y))continue;const pl=plane3(f[0],f[1],f[2]);if(pl&&pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0<5){n++;break}}}if(n>=pts.length*.34)hits.set(r,n)}
@@ -8207,8 +8196,11 @@ function dormerReach(dm,G,WS=M.walls,LV=curLv,height=4){const cutZ=lvZ(LV)+heigh
  {const B=dormerBackQs(dm,G,WS);if(B.length)qWall=B[0].q}return qWall<1e9?qWall:qCut}
 // floor area each room gains from the dormers that open into it (this level)
 function dormerAreas(){return withPlanRoofs(collectDormerAreas)}
-function collectDormerAreas(){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv||!cutsDormer(G))continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
-  if(rm)out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw)}return out}
+function collectDormerAreas(onRoom){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv||!cutsDormer(G))continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
+  if(!rm)continue;
+  out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw);
+  onRoom?.(rm,dm,G,q)
+ }return out}
 const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
 
 /* a dormer's walls in plan, as wall pieces: the front wall either side of the window and the two side walls, running up the roof to the
@@ -9588,8 +9580,20 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   else visibleWalls.push(w)
  }
  const visiblePorch=r=>!r.porch||planShows('room',r.id);
+ // Use the area calculation's room assignment, but draw up to the actual inside faces.
+ const roomFill=on=>on?'rgba(47,85,212,.08)':'#ffffff';
+ const DA0=collectDormerAreas((rm,dm,G,q)=>{
+  if(!toFloor||PR||sel?.kind!=='room'||sel.id!==rm.id)return;
+  if(!planShows('dgroup',dm.id)||!cutsDormer(G,planCutZ()))return;
+  const {tS,tF}=dormerT(dm),half=G.W/2-tS;
+  if(q<=tF||half<=0)return;
+  const points=[[-half,tF],[half,tF],[half,q],[-half,q]].map(([t,d])=>{
+   const [x,y]=G.toW(t,d,0);return {x,y}
+  });
+  g+=`<polygon points="${P(points)}" fill="${roomFill(true)}" pointer-events="none" data-room-dormer="${dm.id}"/>`
+ });
  // rooms
- if(toFloor)for(const rm0 of M.rooms.filter(visiblePorch))for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${on?'rgba(47,85,212,.08)':'#ffffff'}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
+ if(toFloor)for(const rm0 of M.rooms.filter(visiblePorch))for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${roomFill(on)}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
  if(range.ceilingBreaks)g+=ceilingBreakSVG();
  /* room separation lines: dashed, plan only */
  if(toFloor&&!PR)for(const q of SEPS()){if(!planShows('sep',q.id))continue;const on=itemSelected('sep',q.id),A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
@@ -9715,7 +9719,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  {const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),gg=o&&planOpeningGeo(o);if(gg)for(const[k,p]of[[0,gg.p0],[1,gg.p1]]){const q=toS(p);g+=`<circle cx="${N(q.x)}" cy="${N(q.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-oend="${k}" style="cursor:${Math.abs(gg.u.x)>.5?'ew-resize':'ns-resize'}"/>`}}
  g+=dormerPlanSVG();
  // labels
- const DA0=dormerAreas();if(toFloor)for(const rm of M.rooms){if(!planShows('room',rm.id)||rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
+ if(toFloor)for(const rm of M.rooms){if(!planShows('room',rm.id)||rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
   for(const st of STAIRS()){if(!planShows('stair',st.id))continue;if(st.lv!==curLv&&st.lv!==curLv-1)continue;const q=stairRect(st);if(cx<q.x0||cx>q.x1||cy<q.y0||cy>q.y1)continue;
    const fr=[[rm.x,rm.y,q.x0-rm.x,rm.h],[q.x1,rm.y,rm.x+rm.w-q.x1,rm.h],[rm.x,rm.y,rm.w,q.y0-rm.y],[rm.x,q.y1,rm.w,rm.y+rm.h-q.y1]].filter(f=>f[2]>0&&f[3]>0).sort((p,q2)=>q2[2]*q2[3]-p[2]*p[3])[0];
    if(fr){cx=fr[0]+fr[2]/2;cy=fr[1]+fr[3]/2;rw=fr[2];rh=fr[3]}}
@@ -12899,11 +12903,9 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${(()=>{const LR=lowRoofs;if(!LR.length)return'';return`<p class="note" style="color:var(--mut)">The ${esc(LR.map(q=>q.name).join(' and '))} ${LR.length>1?'are':'is'} under 5' over much of this room, so there's no real room here yet. Set ${LR.length>1?'them':'it'} on this level's walls to make a full story, or shorten those walls to make knee walls first.</p><div class="acts"><button class="btn" id="lroof">Set the roof on ${esc(LVL()[curLv].name)} walls</button></div>`})()}
   ${(()=>{const R=headroom;if(!R||!(R.a[0]+R.a[1]>.5))return'';const use=R.tot-R.a[0],p7=use>0?Math.round(R.a[2]/use*100):0;
    return`<div class="eyeb">Under the roof</div><div class="f"><label>Usable floor</label><span class="val">${Math.round(use)} sq ft</span></div><div class="f"><label>7' or more</label><span class="val">${p7}% of it</span></div>
-   ${p7<50?`<p class="note" style="margin-top:-2px;color:var(--mut)">Under half has 7' of headroom. A bedroom or living space generally needs at least half.</p>`:''}
-   <div class="f2" style="align-items:end"><div class="f"><label for="kwh">Knee walls</label><input type="text" id="kwh" value="5'"></div><div class="f"><button class="btn" id="kwadd" style="width:100%">Add</button></div></div>`})()}
+   ${p7<50?`<p class="note" style="margin-top:-2px;color:var(--mut)">Under half has 7' of headroom. A bedroom or living space generally needs at least half.</p>`:''}`})()}
   <div class="acts"><button class="btn" id="del">Remove room label</button></div><p class="note">Walls stay when you remove a room. Select a wall to delete it.</p>`;
   if($('#lroof'))$('#lroof').onclick=()=>{const b=snapshot();for(const q of lowRoofsOver(r))q.onLv=curLv;commit(b);toast('The roof now sits on the walls up here')};
-  if($('#kwadd'))$('#kwadd').onclick=()=>{const h=parseLen($('#kwh').value);if(!(h>=2&&h<=8)){toast("Knee walls run 2' to 8'");return}const b=snapshot(),n=addKneeWalls(r,h);if(n){commit(b);toast(`${n} knee wall${n>1?'s':''} added at ${fmt(h)}`)}else toast('No sloped roof comes down that low over this room')};
   $('#viewRoom').onclick=()=>visitRoom(r);
   bindRoomFloor(r);
   bindSeg('ruse',v=>{
