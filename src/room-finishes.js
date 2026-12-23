@@ -1,10 +1,10 @@
 function createRoomFinishes({
  STAIRS,stairRects,dormerHoleFaces,roomEaveFaces,roofFaces,plane3,clipPoly,parea,TRIM,groundFloorType,FDN,roomFloor,CABS,isU,cuCat,inRm,cuBody,cabRects,FIX,fixFrame,roomFaceRuns,MAT,finishTex,openingGeo,baseOpeningHalf,subtract,trimSweep,baseProf,crownProf,RRECTS,entryFloorPieces,cutRoofFaces
 }){
-function buildRoomFinishes({M,openingsByWall=groupWallOpenings(M.openings),LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
+function buildRoomFinishes({M,ceilingCuts,openingsByWall=groupWallOpenings(M.openings),LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
  // Clip horizontal ceilings to the underside of the roof, preserving
  // dormer openings and stairwells. Roof faces use world elevations.
- const ceilingCuts=STAIRS().filter(s=>s.lv===LI).flatMap(stairRects);
+ ceilingCuts??=STAIRS().filter(s=>s.lv===LI).flatMap(stairRects);
  const lowFaces=[];
  if(!elev&&!CUT0&&M.rooms.some(r=>!r.porch&&r.ceil!=='vault')){
   for(const roof of M.roofs){

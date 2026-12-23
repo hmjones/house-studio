@@ -203,6 +203,24 @@ const {chromium}=require('playwright')
       return true
     })
   })`))
+  // The ceiling, upper deck and guard must share one stair layout per build.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Main');
+   addLevel();addRoom(-10,-12,20,24,'Upper');
+   M.stairs=[{id:'test',lv:0,x:0,y:8,w:3.5,dir:'n'}];changed();setMode('3d')`)
+  for(const shape of ['straight','L','U']){
+   const result=await run(`(()=>{
+    const st=STAIRS()[0],original=stairLayout;
+    st.shape='${shape}';
+    let calls=0;
+    try{
+     stairLayout=s=>{calls++;return original(s)};
+     build3dMain()
+    }finally{stairLayout=original}
+    const meshes=MESHES(R3.group).filter(o=>o.userData.tag?.kind==='stair');
+    return [calls,meshes.length>0]
+   })()`)
+   assert.deepEqual(result,[1,true],shape+' stair layout')
+  }
   assert.deepEqual(errors,[])
   console.log('Room floors, wall offsets, shared transitions, garage thresholds, finishes and persistence passed')
  }finally{await browser.close()}

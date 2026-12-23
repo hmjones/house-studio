@@ -829,6 +829,8 @@ html.dark #insp{background:var(--panel)}
 <script src="src/opening-geometry.js"></script>
 <script src="src/wall-geometry.js"></script>
 <script src="src/wall-openings.js"></script>
+<script src="src/floor-geometry.js"></script>
+<script src="src/stair-geometry.js"></script>
 <script src="src/room-finishes.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
@@ -1245,21 +1247,6 @@ function splitWall(w,sv){const u=dir(w),P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},w2=JSO
  for(const o of M.openings)if(o.wallId===w.id&&o.s>sv){o.wallId=w2.id;o.s-=sv}
  for(const l of LIGHTS())if(l.wallId===w.id&&l.s>sv){l.wallId=w2.id;l.s-=sv}
  return w2}
-/* an upper floor as rectangles: the cells its walls close in (and the cells under its rooms), less the stair openings from the floor below. Each side that meets a wall runs on into it, so the floor meets the wall's face with no gap */
-function upperFloorRects(LI){const r0=upperFloorRects0(LI,null);if(r0&&r0.length)return r0;
- /* a new level with nothing closed in yet still gets its floor: the footprint of the level below, wherever no lower roof comes down through it */
- let lw;try{lw=SWP||LI-1!==curLv?(LVL()[LI-1].walls||[]):M.walls}catch(e){lw=[]}lw=lw.filter(w=>{try{return isExtW(w)}catch(e){return true}});if(!lw.length)return r0;
- const lowF=M.roofs.filter(r=>!r.porchOf&&Math.min(r.onLv||0,LVL().length-1)<LI).flatMap(r=>{try{return roofFaces(r).faces}catch(e){return[]}}).map(f=>({f,pl:plane3(f[0],f[1],f[2])})).filter(o=>o.pl),zF=lvZ(LI);
- return upperFloorRects0(LI,lw,(x,y)=>!lowF.some(o=>inPoly(o.f,x,y)&&o.pl.a*x+o.pl.b*y+o.pl.c<zF+1))}
-function upperFloorRects0(LI,WS,okAt){const G=wallGrid(WS||undefined);if(!G)return null;const{R,x0,y0,nx,ny,B}=G,out=new Uint8Array(nx*ny),st=[];
- for(let i=0;i<nx;i++)for(const j of[0,ny-1]){const k=i+j*nx;if(!B[k]&&!out[k]){out[k]=1;st.push(k)}}for(let j=0;j<ny;j++)for(const i of[0,nx-1]){const k=i+j*nx;if(!B[k]&&!out[k]){out[k]=1;st.push(k)}}
- while(st.length){const k=st.pop(),i=k%nx,j=(k-i)/nx;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const q=ii+jj*nx;if(!B[q]&&!out[q]){out[q]=1;st.push(q)}}}
- const rooms=WS?[]:M.rooms.filter(r=>!r.porch),holes=STAIRS().filter(s2=>s2.lv===LI-1).flatMap(stairRects),cells=[];
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=i+j*nx,px=x0+(i+.5)*R,py=y0+(j+.5)*R;if(holes.some(q=>px>q.x0&&px<q.x1&&py>q.y0&&py<q.y1))continue;if(okAt&&!okAt(px,py))continue;if((!B[k]&&!out[k])||rooms.some(r=>inRm(r,px,py)))cells.push(k)}
- if(!cells.length)return[];const on=new Uint8Array(nx*ny);for(const k of cells)on[k]=1;
- const rs=cellsToRects(G,cells),WW=(WS||M.walls);/* each side that stops short of a wall runs on to that wall's centerline, so the floor meets the wall with no gap and never shows past its outside face */
- for(const q of rs)for(const[k,vert,sg]of[['x0',1,-1],['x1',1,1],['y0',0,-1],['y1',0,1]]){let best=null;for(const w of WW){const wv=Math.abs(w.a.x-w.b.x)<EPS,wh=Math.abs(w.a.y-w.b.y)<EPS;if(vert?!wv:!wh)continue;const c=vert?w.a.x:w.a.y,d=(c-q[k])*sg;if(d<-.05||d>w.t/2+.5)continue;const lo=Math.min(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x),hi=Math.max(vert?w.a.y:w.a.x,vert?w.b.y:w.b.x),A=vert?q.y0:q.x0,B2=vert?q.y1:q.x1;if(Math.min(hi,B2)-Math.max(lo,A)<Math.min(.5,(B2-A)/2))continue;if(best==null||Math.abs(d)<Math.abs((best-q[k])*sg))best=c}if(best!=null&&(best-q[k])*sg>0)q[k]=best}
- return rs}
 function addRoom(x,y,w,h,name,t=.5){const r={id:uid('r'),name:name||`Room ${M.rooms.length+1}`,x,y,w,h};M.rooms.push(r);
  addWallSeg({x,y},{x:x+w,y},t);addWallSeg({x,y:y+h},{x:x+w,y:y+h},t);addWallSeg({x,y},{x,y:y+h},t);addWallSeg({x:x+w,y},{x:x+w,y:y+h},t);return r}
 function wallAt(p,tol){let best=null,bd=tol;for(const w of M.walls){const L=len(w),u=dir(w);let s=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;s=Math.max(0,Math.min(L,s));const d=Math.hypot(w.a.x+u.x*s-p.x,w.a.y+u.y*s-p.y);if(d<bd){bd=d;best={w,s}}}return best}
@@ -13716,6 +13703,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  };
  BLOCKED=new Set();let winParts,doorParts,shutParts;const cutLevel=cutawayLevel(TOPLV),CUT0=cutLevel!==null;
  if(!EVcap)R3.cutawayLevel=cutLevel;
+ const {stairsAt,drawStairs}=createStairGeometry({
+  M,m,MAT,elev,add,stairLayout,stairFootprint,stairSide,stairGuardRuns,TREAD_FIN,dir,len,stairs:STAIRS(),tag:value=>{TAG=value}
+ });
  // Lift off the floors for overhead editing only.
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
  const paintSpans=new Map();
@@ -13731,95 +13721,13 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   return roomTrim(openingRoom(o,side))
  };
  const H0=M.wallH,floorLayout=wallFloorLayout(LI);let H=H0,WB0=0;
- // upper floors: a floor system under each room
- if(LI>0&&LVL()[LI]!==M.attic){/* the floor of an upper level: everywhere its walls close in, and under every room drawn on it, with the stairs from below left open */const FR=upperFloorRects(LI),deck=floorDepthIn(LI)/12;
-  if(FR&&FR.length)for(const q of FR){const c={x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2},rm=M.rooms.find(r=>!r.porch&&inRm(r,c.x,c.y));TAG=rm?{kind:'room',id:rm.id}:null;const finish=rm&&roomFinish(rm),eg=floorBox(q.x0,q.y0,q.x1-q.x0,q.y1-q.y0,deck,finish);add(eg,(!elev&&finish&&roomSurface(rm,finish))||m.floor,c.x,-deck/2,c.y,0,true)}
-  else for(const r of M.rooms){if(r.porch)continue;TAG={kind:'room',id:r.id};const sh=new THREE.Shape([new THREE.Vector2(r.x,r.y),new THREE.Vector2(r.x+r.w,r.y),new THREE.Vector2(r.x+r.w,r.y+r.h),new THREE.Vector2(r.x,r.y+r.h)]);for(const st of STAIRS().filter(st=>st.lv===LI-1))for(const q of stairRects(st)){sh.holes.push(new THREE.Path([new THREE.Vector2(q.x0,q.y0),new THREE.Vector2(q.x0,q.y1),new THREE.Vector2(q.x1,q.y1),new THREE.Vector2(q.x1,q.y0)]))}const eg=new THREE.ExtrudeGeometry(sh,{depth:deck,bevelEnabled:false});eg.rotateX(Math.PI/2);add(eg,m.floor,0,0,0,0,true)}}
-  /* stairs: treads with a nosing, painted risers and stringers, a drywall soffit under each flight, landings, newels, handrails and balusters; on the floor above, a guard rail round the open edges of the hole */
- {const smat=c=>elev?m.frame:(MAT['st'+c]||(MAT['st'+c]=new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))),ironM=elev?m.edge&&m.frame:smat('#25272a');
-  const beam=(P0,P1,w,h,mat,edges='trim')=>{const dx=P1[0]-P0[0],dy=P1[1]-P0[1],dz=P1[2]-P0[2],hl=Math.hypot(dx,dz),Lg=Math.hypot(hl,dy);if(Lg<.01)return;const g=new THREE.BoxGeometry(Lg,h,w);g.rotateZ(Math.atan2(dy,hl));g.rotateY(-Math.atan2(dz,dx));g.translate((P0[0]+P1[0])/2,(P0[1]+P1[1])/2,(P0[2]+P1[2])/2);add(g,mat,0,0,0,0,true,edges)};
-  const post=(x,y,z0,z1,s,mat,turned)=>{if(z1-z0<.05)return;if(!turned){add(new THREE.BoxGeometry(s,z1-z0,s),mat,x,(z0+z1)/2,y,0,true,'trim');add(new THREE.BoxGeometry(s+.08,.1,s+.08),mat,x,z1+.05,y,0,true,'trim');return}
-   const H=z1-z0,r=s/2,pr=[[0,0],[r,0],[r,.18*H],[r*.7,.22*H],[r*.82,.3*H],[r*.55,.42*H],[r*.5,.62*H],[r*.72,.72*H],[r*.6,.8*H],[r,.84*H],[r,H],[0,H]];add(new THREE.LatheGeometry(pr.map(([a,b])=>new THREE.Vector2(Math.max(.001,a),b)),20),mat,x,z0,y,0,true,false);add(new THREE.SphereGeometry(r*.9,16,10),mat,x,z1+r*.5,y,0,true,false)};
-  const bal=(x,y,z0,z1,sty,ang)=>{const h=z1-z0;if(h<.05)return;if(sty==='iron'){add(new THREE.CylinderGeometry(.03,.03,h,8),ironM,x,z0+h/2,y,0,true,false);return}
-   if(sty==='turned'){const r=.07,pr=[[0,0],[r,0],[r,.2*h],[r*.55,.26*h],[r*.75,.45*h],[r*.42,.62*h],[r*.55,.72*h],[r,.78*h],[r,h],[0,h]];add(new THREE.LatheGeometry(pr.map(([a,b])=>new THREE.Vector2(Math.max(.001,a),b)),10),m.frame,x,z0,y,0,true,false);return}
-   add(new THREE.BoxGeometry(.105,h,.105),m.frame,x,z0+h/2,y,ang||0,true,false)};
-  /* a flat polygon in the plane of a flight (t along it, z up), given a thickness across it at offset q */
-  const panel=(f,pts,q,th,mat)=>{const sh=new THREE.Shape(pts.map(([t,z])=>new THREE.Vector2(t,z)));const g=new THREE.ExtrudeGeometry(sh,{depth:th,bevelEnabled:false}).toNonIndexed(),P=g.attributes.position;for(let i=0;i<P.count;i++){const t=P.getX(i),z=P.getY(i),k=q-th/2+P.getZ(i);P.setXYZ(i,f.S.x+f.d.x*t+f.p.x*k,z,f.S.y+f.d.y*t+f.p.y*k)}g.deleteAttribute('normal');g.computeVertexNormals();add(g,mat,0,0,0,0,true,'trim')};
-  for(const st of STAIRS().filter(q=>q.lv===LI)){TAG={kind:'stair',id:st.id};const L=stairLayout(st),c=L.c,rr=c.r/12,tr=L.tr,w=L.w,tw=smat((TREAD_FIN[st.fin||'oak']||TREAD_FIN.oak)[0]),nose=1.25/12,tth=1/12,sty=st.bal||'square',tn=st.newel==='turned';
-   for(const f of L.flights){const P=(t,q,z)=>[f.S.x+f.d.x*t+f.p.x*q,z,f.S.y+f.d.y*t+f.p.y*q],ang=-Math.atan2(f.d.y,f.d.x),z0=f.g0*rr;
-    for(let i=1;i<=f.k;i++){const t=(i-1)*tr,zt=(f.g0+i)*rr,zb=(f.g0+i-1)*rr;
-     /* riser i, then tread i on top of it (the last riser lands on the landing or the floor above) */
-     const rc=P(t+.03,0,(zb+zt-tth)/2);add(new THREE.BoxGeometry(.06,Math.max(.02,zt-zb-tth),w-.02),m.frame,rc[0],rc[1],rc[2],ang,true,'trim');
-     if(i<f.k){const tc=P(t+tr/2-nose/2,0,zt-tth/2);add(new THREE.BoxGeometry(tr+nose,tth,w),tw,tc[0],tc[1],tc[2],ang,true,'trim')}}
-    /* stringers both sides and the soffit underneath, all following the slope */
-    const sl=rr/tr,top=(f.g0+f.k)*rr,ds=.78,sb=t=>z0+rr+t*sl-ds;
-    for(const sd of[-1,1]){const q=sd*(w/2+.04),T1=f.run;const pts=[[-nose,z0],[-nose,z0+rr+.25],[T1,top+.25],[T1,top-ds-.1],[Math.max(0,(z0-sb(0))/sl),z0]];if(sb(0)>=z0)pts.splice(4,1,[0,sb(0)]);panel(f,pts,q,.08,m.frame)}
-    if(sb(0)<z0){const t0=(z0-sb(0))/sl,g=new THREE.BufferGeometry(),A=P(t0,-w/2,z0),B=P(t0,w/2,z0),C=P(f.run,w/2,sb(f.run)),D=P(f.run,-w/2,sb(f.run));g.setAttribute('position',new THREE.Float32BufferAttribute([...A,...B,...C,...A,...C,...D],3));g.computeVertexNormals();add(g,m.wall,0,0,0,0,true,false)}
-    /* railings */
-    for(const sd of[-1,1]){const kind=stairSide(st,f,sd,w);if(kind==='none')continue;const q=sd*(w/2-.12),rz=t=>z0+rr+t*sl+2.83;
-     if(kind==='wall'){const q2=sd*(w/2-.22);beam(P(-.3,q2,rz(-.3)),P(f.run+.3,q2,rz(f.run+.3)),.125,.125,tw,false);continue}
-     const t0=.18,t1=f.run,first=f.g0===0;
-     if(sty==='wall'){panel(f,[[0,z0],[0,z0+rr+2.9],[t1,z0+rr+2.9+t1*sl],[t1,top]],q,.375,m.wall);beam(P(0,q,z0+rr+2.95),P(t1,q,z0+rr+2.95+t1*sl),.46,.1,tw);continue}
-     beam(P(t0,q,rz(t0)),P(t1,q,rz(t1)),.21,.21,tw);
-     for(let i=1;i<f.k;i++)for(const fr of[.25,.75]){const t=(i-1)*tr+tr*fr;if(t<t0+.1)continue;const p=P(t,q,0);bal(p[0],p[2],(f.g0+i)*rr,rz(t)-.1,sty,ang)}
-     if(first){const p=P(t0,q,0);post(p[0],p[2],z0,rz(t0)+.6,.29,tw===m.frame?m.frame:m.frame,tn)}
-     const pe=P(t1,q,0);post(pe[0],pe[2],top,top+3.2,.29,m.frame,tn)}}
-   /* landings: a platform enclosed below, with a finished top, and guard rails on its open sides */
-   for(const ld of L.landings){const lw=ld.x1-ld.x0,lh=ld.y1-ld.y0;add(new THREE.BoxGeometry(lw,ld.z-tth,lh),m.wall,(ld.x0+ld.x1)/2,(ld.z-tth)/2,(ld.y0+ld.y1)/2,0,true,'trim');add(new THREE.BoxGeometry(lw+.02,tth,lh+.02),tw,(ld.x0+ld.x1)/2,ld.z-tth/2,(ld.y0+ld.y1)/2,0,true,'trim');
-    const F=L.flights,fr=F.map(f=>flightRect(f,w)),open=(x,y)=>!fr.some(q=>x>q.x0-.02&&x<q.x1+.02&&y>q.y0-.02&&y<q.y1+.02)&&!M.walls.some(x2=>{const u=dir(x2),Lw=len(x2),s2=(x-x2.a.x)*u.x+(y-x2.a.y)*u.y;return s2>-x2.t&&s2<Lw+x2.t&&Math.abs((x-x2.a.x)*-u.y+(y-x2.a.y)*u.x)<x2.t/2+.35});
-    for(const[a,b,o]of[[{x:ld.x0,y:ld.y0},{x:ld.x1,y:ld.y0},[0,-1]],[{x:ld.x1,y:ld.y0},{x:ld.x1,y:ld.y1},[1,0]],[{x:ld.x1,y:ld.y1},{x:ld.x0,y:ld.y1},[0,1]],[{x:ld.x0,y:ld.y1},{x:ld.x0,y:ld.y0},[-1,0]]]){const Lg=Math.hypot(b.x-a.x,b.y-a.y),ux=(b.x-a.x)/Lg,uy=(b.y-a.y)/Lg,mx=(a.x+b.x)/2+o[0]*.3,my=(a.y+b.y)/2+o[1]*.3;if(!open(mx,my))continue;
-     const ax=a.x-o[0]*.12,ay=a.y-o[1]*.12,bx=b.x-o[0]*.12,by=b.y-o[1]*.12;if(sty==='wall'){add(new THREE.BoxGeometry(Lg,3,.375),m.wall,(ax+bx)/2,ld.z+1.5,(ay+by)/2,-Math.atan2(uy,ux),true,'trim');beam([ax,ld.z+3.05,ay],[bx,ld.z+3.05,by],.46,.1,tw);continue}
-     beam([ax,ld.z+3,ay],[bx,ld.z+3,by],.21,.21,tw);const nb=Math.max(1,Math.round(Lg/.33));for(let i=1;i<nb;i++){const t=i*Lg/nb;bal(ax+ux*t,ay+uy*t,ld.z,ld.z+2.9,sty,-Math.atan2(uy,ux))}post(ax,ay,ld.z,ld.z+3.2,.29,m.frame,tn);post(bx,by,ld.z,ld.z+3.2,.29,m.frame,tn)}}}
-  /* on the floor above: a guard round the hole */
-  for(const st of STAIRS().filter(q=>q.lv===LI-1)){TAG={kind:'stair',id:st.id};const tw=smat((TREAD_FIN[st.fin||'oak']||TREAD_FIN.oak)[0]),sty=st.bal||'square',tn=st.newel==='turned';
-   for(const r of stairGuardRuns(st)){const Lg=Math.hypot(r.B.x-r.A.x,r.B.y-r.A.y),ux=(r.B.x-r.A.x)/Lg,uy=(r.B.y-r.A.y)/Lg,ang=-Math.atan2(uy,ux);
-    if(sty==='wall'){add(new THREE.BoxGeometry(Lg,3,.375),m.wall,(r.A.x+r.B.x)/2,1.5,(r.A.y+r.B.y)/2,ang,true,'trim');beam([r.A.x,3.05,r.A.y],[r.B.x,3.05,r.B.y],.46,.1,tw);continue}
-    beam([r.A.x,3,r.A.y],[r.B.x,3,r.B.y],.21,.21,tw);add(new THREE.BoxGeometry(Lg,.12,.21),m.frame,(r.A.x+r.B.x)/2,.06,(r.A.y+r.B.y)/2,ang,true,'trim');
-    const nb=Math.max(1,Math.round(Lg/.33));for(let i=1;i<nb;i++){const t=i*Lg/nb;bal(r.A.x+ux*t,r.A.y+uy*t,.12,2.9,sty,ang)}post(r.A.x,r.A.y,0,3.2,.29,m.frame,tn);post(r.B.x,r.B.y,0,3.2,.29,m.frame,tn)}}
-  TAG=null}
-
- const floorCuts=LI===0?recCuts(true):[];
- if(LI===0)for(const o of M.openings){
-  if(!garageDoor(o)||openingBottom(o)>=.12)continue;
-  const g=openingGeo(o);if(!g||Math.min(Math.abs(g.u.x),Math.abs(g.u.y))>.001)continue;
-  const {p0,p1,n,w}=g;
-  floorCuts.push({...rectOf([p0,p1].flatMap(p=>[-w.t/2,w.t/2].map(d=>({x:p.x+n.x*d,y:p.y+n.y*d})))),threshold:openingBottom(o)})
- }
- if(LI===0&&M.fdn?.type==='basement')for(const q of fdItems())if(q.kind==='stair'){
-  const points=foundationBand(q,q.t);floorCuts.push(rectOf(points))
- }
- const landings=LI===0?passagePorches():new Map(),porchFaces=[];
- for(const entry of landings.values()){
-  porchFaces.push(...entry.faces);
-  for(const [x0,x1,y0,y1] of [entry.rect,entry.bay])floorCuts.push({x0,x1,y0,y1})
- }
- for(const o of M.openings)if(o.rec){
-  const wall=W(o.wallId),entry=recGeo(o,wall,recH()),deck=entry&&entryDeck(wall,entry);
-  if(deck)landings.set(o.id,deck)
- }
- for(const r of M.rooms){if(LI>0&&!r.porch)continue;TAG={kind:r.porch?'pdeck':'room',id:r.id};if(r.porch){const deck=exDeck(porchMain(r)||r).value.pattern,dk=elev?(MAT.deck1??=new THREE.MeshBasicMaterial({color:'#ffffff'})):
-   // Hex material colors are already converted to linear light by Three.
-   m===MAT.color?(m.deck??=new THREE.MeshStandardMaterial({color:'#bdb6aa',roughness:.95})):
-   (MAT.deck0??=new THREE.MeshStandardMaterial({color:new THREE.Color('#bdb6aa').convertSRGBToLinear(),roughness:.95}));/* with a brick or stone base the rowlock border is the edge of the floor: the deck stops where it starts, so the two never share a surface */const fc=(FDN().face||'parged'),ins=fc==='brick'||fc==='stone'?7/12:0,entries=[...landings.values()].filter(e=>e.r===r),op=k=>{
-   if(entries.some(e=>e.side===k))return 0;
-   if(LI===0&&foundation){
-    const q=foundation.skirts.find(q=>q.rooms.includes(r.id)&&q.o[k[0]]===(k[1]==='0'?-1:1));
-    return q?(q.vt?8/12-q.proj:0)-q.shift:0
-   }
-   if(!ins)return 0;
-   const m2=k==='y0'?{x:r.x+r.w/2,y:r.y-.6}:k==='y1'?{x:r.x+r.w/2,y:r.y+r.h+.6}:k==='x0'?{x:r.x-.6,y:r.y+r.h/2}:{x:r.x+r.w+.6,y:r.y+r.h/2};return inRoom(m2.x,m2.y)||M.rooms.some(o=>o.porch&&o!==r&&m2.x>o.x&&m2.x<o.x+o.w&&m2.y>o.y&&m2.y<o.y+o.h)?0:ins/* against the other part of a wrap the floor runs straight on */},i0=op('x0'),i1=op('x1'),j0=op('y0'),j1=op('y1');
-   if(LI===0&&foundation)porchDeckReturns(r,foundation.skirts,entries,i0,i1,j0,j1);
-   add(porchDeckGeometry(r.x+i0,r.y+j0,r.w-i0-i1,r.h-j0-j1,entries),(!elev&&deck&&floorMat(deck))||dk,r.x+i0+(r.w-i0-i1)/2,porchDeckZ-.25,r.y+j0+(r.h-j0-j1)/2,0,!elev,true)}else{
-   const floor=roomFloor(r,LI),mat=(!elev&&floor.finish&&roomSurface(r,floor.finish,floor.type==='slab'))||m.floor;
-   // Keep the slab continuous to the threshold when it meets the garage door.
-   const cuts=floorCuts.filter(c=>c.threshold==null||floor.top>c.threshold+.001);
-   for(const q of RRECTS(r))for(const p of entryFloorPieces(q,cuts)){
-    const geo=floorBox(p.x,p.y,p.w,p.h,floor.depth,floor.finish,r);
-
-    add(geo,mat,p.x+p.w/2,floor.top-floor.depth/2,p.y+p.h/2,0,false)
-   }
-  }
- }TAG=null;
+ const {landings,porchFaces}=buildLevelFloors({
+ M,LI,LVL,SWP,curLv,isExtW,roofFaces,plane3,lvZ,inPoly,wallGrid,inRm,cellsToRects,EPS,
+ stairsAt,drawStairs,floorDepthIn,roomFinish,floorBox,add,elev,roomSurface,m,recCuts,
+ garageDoor,openingBottom,openingGeo,rectOf,fdItems,foundationBand,passagePorches,W,
+ recGeo,recH,entryDeck,exDeck,porchMain,MAT,FDN,foundation,inRoom,porchDeckReturns,
+ porchDeckGeometry,floorMat,porchDeckZ,roomFloor,RRECTS,entryFloorPieces,tag:value=>{TAG=value}
+ });
  const MM={};const mmat=(k,col)=>{if(LOOK!=='color'&&!elev)col='#f1f2f3';// without color, masonry trim reads as the wall does
   return MM[k]||(MM[k]=elev?new THREE.MeshBasicMaterial({color:'#ffffff',side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}):new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.9),roughness:.9,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}))};
  const shadeHex=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=v=>Math.max(0,Math.min(255,Math.round(v*k))).toString(16).padStart(2,'0');return'#'+f(n>>16)+f((n>>8)&255)+f(n&255)};
@@ -13903,7 +13811,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  if(!elev)interiorZones(LI,H0);
  const openingsByWall=groupWallOpenings(M.openings);
  openingsByLevel.set(LI,openingsByWall);
- buildRoomFinishes({M,openingsByWall,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
+ buildRoomFinishes({M,openingsByWall,ceilingCuts:stairsAt(LI).cuts,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
  const exteriorContext={M,LI,m,elev,add,tag:value=>{TAG=value}};
  buildPorches(exteriorContext);
  buildChimneys(exteriorContext);
@@ -14942,14 +14850,15 @@ function stairLayout(st){const c=stairCalc(st),w=st.w||3.5,tr=c.tr/12,D=STD[st.d
 function rectOf(P){return{x0:Math.min(...P.map(p=>p.x)),y0:Math.min(...P.map(p=>p.y)),x1:Math.max(...P.map(p=>p.x)),y1:Math.max(...P.map(p=>p.y))}}
 function flightRect(f,w){const a={x:f.S.x+f.p.x*w/2,y:f.S.y+f.p.y*w/2},b={x:f.S.x-f.p.x*w/2+f.d.x*f.run,y:f.S.y-f.p.y*w/2+f.d.y*f.run};return rectOf([a,b])}
 /* every rectangle the stair covers: the hole it needs in the floor above */
-function stairRects(st){const L=stairLayout(st);return[...L.flights.map(f=>flightRect(f,L.w)),...L.landings.map(q=>({x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1}))]}
+function stairRects(st){return stairFootprint(stairLayout(st))}
+function stairFootprint(L){return[...L.flights.map(f=>flightRect(f,L.w)),...L.landings.map(q=>({x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1}))]}
 function stairRect(st){return rectOf(stairRects(st).flatMap(q=>[{x:q.x0,y:q.y0},{x:q.x1,y:q.y1}]))}
 /* which side of a flight gets what: an open railing, a rail on the wall, or nothing. Auto puts a wall rail where a wall runs alongside and an open railing elsewhere */
 function stairSide(st,f,side,w){const set=side>0?st.railR:st.railL;if(set&&set!=='auto')return set;const off=w/2+.45,pts=[.2,.5,.8].map(t=>({x:f.S.x+f.d.x*f.run*t+f.p.x*off*side,y:f.S.y+f.d.y*f.run*t+f.p.y*off*side}));const near=pts.filter(q=>M.walls.some(x=>{const u=dir(x),L=len(x),s=(q.x-x.a.x)*u.x+(q.y-x.a.y)*u.y;if(s<-.2||s>L+.2)return false;return Math.abs((q.x-x.a.x)*-u.y+(q.y-x.a.y)*u.x)<x.t/2+.5})).length;return near>=2?'wall':'open'}
 const TREAD_FIN={oak:['#b78d5e','Oak'],white:['#cfb48b','White oak'],walnut:['#6e4c34','Walnut'],ebony:['#3a3330','Dark stain'],paint:['#efede6','Painted']};
 const BAL_STY=[['square','Square'],['turned','Turned'],['iron','Iron'],['wall','Half wall']];
 /* the open edges of a stair's hole on the floor above, where a guard rail goes: not against a wall, not where the stair arrives */
-function stairGuardRuns(st){const L=stairLayout(st),R=stairRects(st),last=L.flights[L.flights.length-1],e0={x:last.S.x+last.d.x*last.run,y:last.S.y+last.d.y*last.run},up=levelArr(st.lv+1,'walls')||[];
+function stairGuardRuns(st,L=stairLayout(st),R=stairFootprint(L)){const last=L.flights[L.flights.length-1],e0={x:last.S.x+last.d.x*last.run,y:last.S.y+last.d.y*last.run},up=levelArr(st.lv+1,'walls')||[];
  const inR=(x,y)=>R.some(q=>x>q.x0+1e-3&&x<q.x1-1e-3&&y>q.y0+1e-3&&y<q.y1-1e-3),nearW=(x,y)=>up.some(w=>{const u=dir(w),Lw=len(w),s=(x-w.a.x)*u.x+(y-w.a.y)*u.y;if(s<-w.t/2||s>Lw+w.t/2)return false;return Math.abs((x-w.a.x)*-u.y+(y-w.a.y)*u.x)<w.t/2+.2}),entry=(x,y)=>Math.abs((x-e0.x)*last.d.x+(y-e0.y)*last.d.y)<.06&&Math.abs((x-e0.x)*last.p.x+(y-e0.y)*last.p.y)<L.w/2+.01;
  const runs=[],step=.125;for(const q of R)for(const[a,b,o]of[[{x:q.x0,y:q.y0},{x:q.x1,y:q.y0},{x:0,y:-1}],[{x:q.x1,y:q.y0},{x:q.x1,y:q.y1},{x:1,y:0}],[{x:q.x1,y:q.y1},{x:q.x0,y:q.y1},{x:0,y:1}],[{x:q.x0,y:q.y1},{x:q.x0,y:q.y0},{x:-1,y:0}]]){
   const Lg=Math.hypot(b.x-a.x,b.y-a.y),ux=(b.x-a.x)/Lg,uy=(b.y-a.y)/Lg,n=Math.max(1,Math.round(Lg/step));let cur=null;

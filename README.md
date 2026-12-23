@@ -22,6 +22,8 @@ There is no build step. Open `index.html` in a browser or serve the project dire
 - `src/dormer-geometry.js` builds dormer roofs, walls, windows and ceilings for the model and drag preview.
 - `src/exterior-details.js` builds porches, columns, railings and chimneys. Shed porch side walls sample adjacent roof planes once per build.
 - `src/fixture-geometry.js` builds bathroom fixtures and fireplaces using the current model and material settings.
+- `src/stair-geometry.js` shares each stair layout across flights, landing rails, upper guards and floor and ceiling openings during a 3D build.
+- `src/floor-geometry.js` builds upper floors, room slabs and porch decks, including garage thresholds and recessed entries.
 - `src/room-finishes.js` builds ceilings, baseboards and crown, and records wall paint spans. It indexes openings by wall for each level.
 - `src/opening-geometry.js` builds doors, garage doors, windows and shutters for walls, gables and dormers.
 - `src/inspector-layout.js` arranges the properties panel and tracks the active tab. Field handlers stay with the editor.
