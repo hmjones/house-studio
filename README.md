@@ -13,6 +13,8 @@ There is no build step. Open `index.html` in a browser or serve the project dire
 - `src/interior-materials.js` generates tile and oak textures. `src/tile-editor.js` handles their tile controls.
 - `src/scene-batching.js` combines meshes and lines while keeping the original geometry available for selection.
 - `src/roof-framing.js` builds rafter tails and rake framing. Wall and room bounds are shared only within a single scene build.
+- `src/dormer-geometry.js` builds dormer roofs, walls, windows and ceilings for the model and drag preview.
+- `src/exterior-details.js` builds porches, columns, railings and chimneys. Shed porch side walls sample adjacent roof planes once per build.
 - `src/fixture-geometry.js` builds bathroom fixtures and fireplaces using the current model and material settings.
 - `src/room-finishes.js` builds ceilings, baseboards and crown, and records wall paint spans. It indexes openings by wall for each level.
 - `src/opening-geometry.js` builds doors, garage doors, windows and shutters for walls, gables and dormers.

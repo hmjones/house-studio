@@ -494,6 +494,28 @@ const {chromium}=require('playwright')
    assert.deepEqual(result,[style,2,true,widths[style],5,0,'paint',true,({twin:8,molded:10,classic:18,steel:8})[style]||6])
   }
   assert.equal(await run("exFrame({...M.rooms.find(r=>r.porch),brFinish:'olive'}).value.pattern"),'olive')
+  // Check real meshes after changing the roof adjoining a shed porch.
+  const details=await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes();sel=null;
+   addRoom(-16,-9,32,18,'Living');
+   const host=addRoofRect(-16,-9,16,9,'gable');
+   const p=addPorch(-10,9,20,7);
+   Object.assign(p,{roof:'shed',support:'columns'});
+   CHIMS().push({id:'stack',x:12,y:0,w:4,d:3,shd:'two',cap:'shroud'});
+   return [5,9,5].map(pitch=>{
+    host.pitch=pitch;
+    changed();build3dMain();
+    const tags=new Set();
+    R3.group.traverse(o=>{
+     const tag=o.userData.tag;
+     if(!o.isMesh||!tag||![p.id,'stack'].includes(tag.id))return;
+     if(!o.geometry.attributes.position.array.every(Number.isFinite))throw Error(tag.kind);
+     tags.add(tag.kind)
+    });
+    return ['pbeam','pceil','chim'].every(k=>tags.has(k))
+   })
+  })()`)
+  assert.deepEqual(details,[true,true,true])
   assert.deepEqual(errors,[])
   console.log('Porch reload, heights, house and dormer hip curves, supports, stairs, upper wall, 3D dimensions and wrap minimums passed')
  }finally{await browser.close()}
