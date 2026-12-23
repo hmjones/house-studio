@@ -30,7 +30,7 @@ function buildRoomFinishes({M,ceilingCuts,stairCuts,openingsByWall=groupWallOpen
     blocks.push(...cabRects(c))
    }
    for(const f of FIX()){
-    if(f.kind==='toilet'||(f.room!==r.id&&!inRm(r,f.x,f.y)))continue;
+    if(f.kind==='toilet'||f.kind==='freetub'||(f.room!==r.id&&!inRm(r,f.x,f.y)))continue;
     const {P}=fixFrame(f),A=P(-f.w/2,0),B=P(f.w/2,f.d+(f.kind==='fireplace'?.1:0));
     blocks.push({x0:Math.min(A.x,B.x),y0:Math.min(A.y,B.y),x1:Math.max(A.x,B.x),y1:Math.max(A.y,B.y),fp:f.kind==='fireplace'})
    }

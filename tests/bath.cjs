@@ -124,10 +124,10 @@ const {chromium}=require('playwright')
     })
    }finally{M.interior=saved;M.wallH=h}
   })()`),Array(4).fill([true,[84,84,84,120,120]]))
-  // A toilet sits in front of the baseboard. A tub still interrupts it.
+  // Baseboard continues behind freestanding fixtures but stops at a built-in tub.
   const runs=await run(`(()=>{
    sel=null;setTool('select');
-   return ['toilet','tub'].map(kind=>{
+   return ['toilet','tub','freetub'].map(kind=>{
     const def=FIXDEF[kind];
     M.fix=[{...def,kind,id:'fixture',room:M.rooms[0].id,x:0,y:-8+.25+def.d/2,rot:0}];
     build3dMain();R3.group.updateMatrixWorld(true);
@@ -143,6 +143,7 @@ const {chromium}=require('playwright')
   assert.equal(runs[0].length,1)
   assert.ok(runs[0][0][0]<-7&&runs[0][0][1]>7)
   assert.equal(runs[1].length,2)
+  assert.deepEqual(runs[2],runs[0])
   // Tub across the top glass, short return against the right side.
   await run(`M=blankModel();curLv=0;ensureTypes();setMode('plan');setTool('select');
    addWallSeg({x:-.1875,y:-6},{x:-.1875,y:6.1875},.375,'wt-int4');
