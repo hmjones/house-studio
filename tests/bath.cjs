@@ -154,6 +154,17 @@ const {chromium}=require('playwright')
    sel={kind:'fix',id:'stall'};changed();fit();changedSel()`)
   const placement=()=>run(`(()=>{const {manual,door:d}=showerEnclosure(FX('stall'));
    return [manual,d.label,d.ends[d.sign===1?0:1],d.clash,d.offset]})()`)
+  // Prefer the four-foot partition to the six-foot exterior wall.
+  // With only exterior backing, the shower still gets its plumbing.
+  assert.deepEqual(await run(`(()=>{
+   const walls=M.walls,side=()=>showerEnclosure(FX('stall')).plumbing?.side
+   try{
+    M.walls=walls.map((w,i)=>i?w:{...w,type:'wt-brick'})
+    const interior=side()
+    M.walls=M.walls.slice(0,1)
+    return [interior,side()]
+   }finally{M.walls=walls}
+  })()`),[1,0])
   assert.deepEqual(await placement(),[false,'Right','Bottom',false,0])
   // A fixture near the hinge beyond 45 degrees clears the open leaf.
   assert.deepEqual(await run(`(()=>{

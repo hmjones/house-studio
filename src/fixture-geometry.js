@@ -1,10 +1,10 @@
 function createFixtureGeometry({
- model,MAT,boxUV,cabinetFrontBuilder,cabinetMaterial,dir,finishTex,fixFrame,polished,showerFinish,showerSettings,showerSizes,tileMaterial,tileLooks,W
+ model,MAT,boxUV,cabinetFrontBuilder,cabinetMaterial,dir,finishTex,fixFrame,isExtW,polished,showerFinish,showerSettings,showerSizes,tileMaterial,tileLooks,W
 }){
 // Traverse the perimeter in fixture coordinates. Each run's positive depth
 // points into the shower. Plan symbols and 3D parts share the same door jamb.
 function showerEnclosure(f){
- const {P}=fixFrame(f),w=f.w/2,d=f.d,runs=[];
+ const {P}=fixFrame(f),w=f.w/2,d=f.d,runs=[],supports=[];
  const edges=[[-w,0,1,0,f.w],[w,0,0,1,d],[w,d,-1,0,f.w],[-w,d,0,-1,d]];
  edges.forEach(([x,y,u,v,length],side)=>{
   const point=(s,n=0)=>[x+s*u-n*v,y+s*v+n*u];
@@ -35,7 +35,7 @@ function showerEnclosure(f){
     const mid=s+Math.sign(t-s)*o.s;
     parts=parts.flatMap(([l,r])=>[[l,Math.min(r,mid-o.w/2)],[Math.max(l,mid+o.w/2),r]].filter(([a,b])=>b>a))
    }
-   spans.push(...parts)
+   for(const [lo,hi] of parts)spans.push([lo,hi,isExtW(wall)])
   }
   const add=(a,b,solid)=>{
    if(b-a<=.001)return;
@@ -44,8 +44,13 @@ function showerEnclosure(f){
    else runs.push({side,point,a,b,solid})
   };
   let start=0;
-  for(const [lo,hi] of spans.sort((a,b)=>a[0]-b[0])){
+  for(const [lo,hi,exterior] of spans.sort((a,b)=>a[0]-b[0])){
    if(hi<=start)continue;
+   // Keep the tile continuous across splits, but only combine plumbing
+   // supports when the adjoining walls have the same exposure.
+   const last=supports.at(-1);
+   if(last?.side===side&&last.exterior===exterior&&lo<=start+.001)last.b=hi;
+   else supports.push({side,point,a:Math.max(start,lo),b:hi,exterior});
    add(start,lo,false);add(Math.max(start,lo),hi,true);start=hi
   }
   add(start,length,false)
@@ -98,7 +103,9 @@ function showerEnclosure(f){
  const manual=options.find(o=>o.choice.key===f.showerDoor?.key);
  const door=manual?manual.make(f.showerDoor.sign===-1?-1:1,f.showerDoor.offset||0):
   choices.reduce((best,d)=>!best||d.score>best.score?d:best,null);
- return {runs,door,choices,manual:!!manual}
+ const plumbing=supports.filter(r=>r.b-r.a>.5)
+  .sort((a,b)=>Number(a.exterior)-Number(b.exterior)||(b.b-b.a)-(a.b-a.a))[0];
+ return {runs,door,choices,manual:!!manual,plumbing}
 
 }
 function fix3d(f,ctx){
@@ -243,7 +250,7 @@ function fix3d(f,ctx){
    return
   }
   if(f.kind==='tileshower'){
-   const {runs,door}=showerEnclosure(f),topZ=Math.min(H,7);
+   const {runs,door,plumbing}=showerEnclosure(f),topZ=Math.min(H,7);
    const glass=fix3d.showerGlass||(fix3d.showerGlass=new THREE.MeshStandardMaterial({
     color:'#b9d1d2',transparent:true,opacity:.16,roughness:.07,depthWrite:false
    }));
@@ -289,7 +296,6 @@ function fix3d(f,ctx){
     for(const z of [3,4])slab(r,pull-.03,pull+.03,-.07,.14,z,z+.06,metal);
     cyl(...r.point(pull,-.07),.035,.035,3,4.06,metal)
    }
-   const plumbing=runs.filter(r=>r.solid&&r.b-r.a>.5).sort((a,b)=>(b.b-b.a)-(a.b-a.a))[0];
    if(plumbing){
     const mid=(plumbing.a+plumbing.b)/2,z=Math.min(H-.15,6.55);
     const arm=(n,h)=>[...plumbing.point(mid,n),h];
