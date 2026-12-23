@@ -2222,7 +2222,10 @@ function roofEnvelope(r){const B=roofBase(r);
    if(hf.length>=3&&r.inside){const I=r.inside;/* a hipped end stops at the house wall line: it dies into the wall, never runs on inside */hf=clipPoly(hf,...(I.u==='x'?[-I.su,0,I.su*I.uv]:[0,-I.su,I.su*I.uv]))}
    if(hf.length>=3){const n2=(hf[1][0]-hf[0][0])*(hf[2][1]-hf[0][1])-(hf[1][1]-hf[0][1])*(hf[2][0]-hf[0][0]);if(n2>0)hf.reverse();out.push(hf)}}
   return{B,faces:out}}
- if(roofCustom(r)){const fs=envelopeFaces(r,B);let top=-1e9;for(const f of fs)for(const q of f)top=Math.max(top,q[2]);if(top>-1e9)B.yr=top;return{B,faces:sweptHip(r)?hipSweepFaces(r,B,fs):fs.filter(f=>f.length>=3)}}
+ // On a wide hip wing the nominal ridge can fall beyond the host.
+ // Intersect the actual slope planes instead of pinching the ridge to
+ // the midpoint of the extended rectangle while retaining its full rise.
+ if(roofCustom(r)||(hip&&side)){const fs=envelopeFaces(r,B);let top=-1e9;for(const f of fs)for(const q of f)top=Math.max(top,q[2]);if(top>-1e9)B.yr=top;return{B,faces:sweptHip(r)?hipSweepFaces(r,B,fs):fs.filter(f=>f.length>=3)}}
  if(r.type==='gable'&&(sweepOf(r)||r.ridgeAt!=null)){const a0=alongX?E.x0:E.y0,a1=alongX?E.x1:E.y1,P=(q,a)=>alongX?[a,q,gableTop(r,B,q)]:[q,a,gableTop(r,B,q)],qs=gableQs(r,B,true);
   for(let i=0;i<qs.length-1;i++){const q0=qs[i],q1=qs[i+1];if(Math.abs(q1-q0)<1e-4)continue;const face=[P(q0,a0),P(q0,a1),P(q1,a1),P(q1,a0)];const nz=(face[1][0]-face[0][0])*(face[2][1]-face[0][1])-(face[1][1]-face[0][1])*(face[2][0]-face[0][0]);o.push(nz<0?face:[face[1],face[0],face[3],face[2]])}}
  else if(alongX){const ym=(E.y0+E.y1)/2,hf=(E.y1-E.y0)/2;let ra=hip&&side!=='x0'?E.x0+hf:E.x0,rb=hip&&side!=='x1'?E.x1-hf:E.x1;if(ra>rb)ra=rb=(E.x0+E.x1)/2;

@@ -53,6 +53,21 @@ const {chromium}=require('playwright')
    return [...result,!!roofFaces(wing).B.continues]
   })()`)
   assert.deepEqual(hip,[true,true,true,false])
+  // A wide, shallow wing meets the raised main slope before forming a ridge.
+  // Neither the outside plane nor the two hips may steepen to force a peak.
+  for(const rotate of [false,true]){
+   const slopes=await run(`(()=>{
+    M=blankModel();curLv=0;sel=null;ensureTypes();
+    const rect=(x,y,w,h,type)=>${rotate?'addRoofRect(y,x,y+h,x+w,type)':'addRoofRect(x,y,x+w,y+h,type)'};
+    const main=rect(0,0,20,56,'gable'),wing=rect(-3,4,3.5,29,'hip');
+    main.pitch=14;main.bearingOffsetIn=14;wing.pitch=6;wing.join=main.id;changed();
+    return roofFaces(wing).faces.map(f=>{
+     const p=plane3(...f.slice(0,3));
+     return Math.hypot(p.a,p.b)*12
+    })
+   })()`)
+   assert.ok(slopes.length>=3&&slopes.every(v=>Math.abs(v-6)<1e-6),slopes.join(', '))
+  }
   // Optional local project with a matching hip on a gable end. Keep private
   // design files outside the repository and exercise only an in-memory copy.
   if(process.argv[2]){
