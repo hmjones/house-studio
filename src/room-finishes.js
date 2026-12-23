@@ -1,7 +1,7 @@
 function createRoomFinishes({
  STAIRS,stairRects,dormerHoleFaces,roomEaveFaces,roofFaces,plane3,clipPoly,parea,TRIM,groundFloorType,FDN,roomFloor,CABS,isU,cuCat,inRm,cuBody,cabRects,FIX,fixFrame,roomFaceRuns,MAT,finishTex,openingGeo,baseOpeningHalf,subtract,trimSweep,baseProf,crownProf,RRECTS,entryFloorPieces,cutRoofFaces
 }){
-function buildRoomFinishes({M,ceilingCuts,openingsByWall=groupWallOpenings(M.openings),LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
+function buildRoomFinishes({M,ceilingCuts,stairCuts,openingsByWall=groupWallOpenings(M.openings),LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
  // Clip horizontal ceilings to the underside of the roof, preserving
  // dormer openings and stairwells. Roof faces use world elevations.
  ceilingCuts??=STAIRS().filter(s=>s.lv===LI).flatMap(stairRects);
@@ -60,6 +60,11 @@ function buildRoomFinishes({M,ceilingCuts,openingsByWall=groupWallOpenings(M.ope
    }
    // Crown spans doorways and cabinets, stopping at full-height fireplaces.
    let crown=base.length?[[run.a,run.b]]:[];
+   for(const cut of stairCuts?.get(id)||[]){
+    const a=run.s(cut.A),b=run.s(cut.B),lo=Math.min(a,b),hi=Math.max(a,b);
+    if(cut.sill<baseZ+bh)base=subtract(base,lo,hi);
+    if(cut.sill<H)crown=subtract(crown,lo,hi)
+   }
    for(const {corners,fp} of blocks){
     const ds=corners.map(p=>(p.x-run.A.x)*run.n.x+(p.y-run.A.y)*run.n.y);
     const touches=Math.min(...ds)<=.35&&Math.max(...ds)>=-.05;

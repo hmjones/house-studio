@@ -229,6 +229,21 @@ const {chromium}=require('playwright')
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Main');
    addLevel();addRoom(-10,-12,20,24,'Upper');
    M.stairs=[{id:'test',lv:0,x:0,y:8,w:3.5,dir:'n'}];changed();setMode('3d')`)
+  // A stair passing through stacked partitions clears both walls, leaves
+  // the wall beneath the treads, and follows the stair when repositioned.
+  assert.deepEqual(await run(`(()=>{
+   const st=STAIRS()[0],layout=()=>stairLayout(st);
+   const at=i=>{const L=layout();return {entries:i===0?[{st,L,rects:stairFootprint(L)}]:[]}};
+   const wall={id:'cross',a:{x:8,y:-3},b:{x:-8,y:-3},t:.375,type:'wt-int4'};
+   const side={...wall,id:'side',a:{x:1.8,y:10},b:{x:1.8,y:-10}};
+   const outside={...wall,id:'outside',type:'wt-brick'};
+   const cuts=i=>stairWallCuts([wall,side,outside],at,i,{len,dir,isExtW,clipPoly,parea});
+   const lower=cuts(0),upper=cuts(1),cut=lower.get('cross')[0];
+   const prior=st.x;st.x=5;
+   const moved=cuts(1).get('cross')[0];
+   st.x=prior;
+   return [lower.size,upper.size,cut.sill>0,cut.a<8&&cut.b>8,upper.get('cross')[0].sill,moved.b<8]
+  })()`),[1,1,true,true,0,true])
   for(const shape of ['straight','L','U']){
    const result=await run(`(()=>{
     const st=STAIRS()[0],original=stairLayout;

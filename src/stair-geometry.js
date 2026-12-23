@@ -34,6 +34,45 @@ function stairRailRuns(st,f,w,walls){
  return sides
 }
 
+// Project the stairwell through both faces of crossing partitions. Keep
+// these cuts local to the build so moving a flight restores the old wall.
+function stairWallCuts(walls,stairsAt,level,{len,dir,isExtW,clipPoly,parea}){
+ const cuts=new Map(),entries=[...stairsAt(level).entries,...stairsAt(level-1).entries];
+ if(!entries.length)return cuts;
+ for(const w of walls){
+  const length=len(w);
+  if(length<1e-6||isExtW(w))continue;
+  const u=dir(w),n={x:-u.y,y:u.x},half=w.t/2;
+  const point=(t,q)=>[w.a.x+t*u.x+q*n.x,w.a.y+t*u.y+q*n.y,0];
+  const slab=[point(0,-half),point(length,-half),point(length,half),point(0,half)];
+  for(const {st,L,rects} of entries)rects.forEach((r,i)=>{
+   const f=L.flights[i];
+   if(f&&Math.abs(u.x*f.d.x+u.y*f.d.y)>.9999)return;
+   // A landing beside a wall may touch its finish without crossing it.
+   if(!f&&((Math.abs(u.x)>.9999&&(w.a.y<=r.y0||w.a.y>=r.y1))||
+           (Math.abs(u.y)>.9999&&(w.a.x<=r.x0||w.a.x>=r.x1))))return;
+   let poly=clipPoly(slab,-1,0,r.x0);
+   poly=clipPoly(poly,1,0,-r.x1);
+   poly=clipPoly(poly,0,-1,r.y0);
+   poly=clipPoly(poly,0,1,-r.y1);
+   if(poly.length<3||parea(poly)<.001)return;
+   const ts=poly.map(([x,y])=>(x-w.a.x)*u.x+(y-w.a.y)*u.y);
+   // Allow for the projecting tread ends and skirt boards.
+   const a=Math.max(0,Math.min(...ts)-.11),b=Math.min(length,Math.max(...ts)+.11);
+   let sill=0;
+   if(st.lv===level){
+    if(f){
+     const t=Math.min(...poly.map(([x,y])=>(x-f.S.x)*f.d.x+(y-f.S.y)*f.d.y));
+     sill=Math.max(0,(f.g0+1+t/L.tr)*L.c.r/12-.78)
+    }else sill=L.landings[i-L.flights.length].z-1/12
+   }
+   if(!cuts.has(w.id))cuts.set(w.id,[]);
+   cuts.get(w.id).push({a,b,sill,A:{x:point(a,0)[0],y:point(a,0)[1]},B:{x:point(b,0)[0],y:point(b,0)[1]}})
+  })
+ }
+ return cuts
+}
+
 // Flights, ceiling openings and the floor above share one layout per stair.
 // Discard the index with the scene so level and stair edits always take effect.
 function createStairGeometry({

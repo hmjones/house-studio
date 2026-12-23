@@ -7468,7 +7468,7 @@ const garageFinish=o=>exLocal(o,'garagePaint','trim','Garage door');
 const garageDoor=o=>o.type==='door'&&dType(o).fam==='garage';
 const garageSizeText=o=>`Overhead · ${fmt(o.w)} × ${fmt(o.h)}`;
 const doorStandard=(sizes,value)=>sizes.find(v=>Math.abs(value-v)<.01)??'';
-const openingBottom=o=>o.type==='window'||o.dws||o.gvh||garageDoor(o)?o.sill||0:0;
+const openingBottom=o=>o.type==='window'||o.type==='stairCut'||o.dws||o.gvh||garageDoor(o)?o.sill||0:0;
 const garageMaxHead=(w,li=curLv)=>wallHeight(w,li);
 function garageLimit(o,w,z,li=curLv){
  // A first-floor opening can continue down through the foundation. Keep the head on its wall.
@@ -14139,7 +14139,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  if(!elev)interiorZones(LI,H0);
  const openingsByWall=groupWallOpenings(M.openings);
  openingsByLevel.set(LI,openingsByWall);
- buildRoomFinishes({M,openingsByWall,ceilingCuts:stairsAt(LI).cuts,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
+ const stairCuts=stairWallCuts(M.walls,stairsAt,LI,{len,dir,isExtW,clipPoly,parea});
+ buildRoomFinishes({M,openingsByWall,stairCuts,ceilingCuts:stairsAt(LI).cuts,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
  const exteriorContext={M,LI,m,elev,add,tag:value=>{TAG=value}};
  buildPorches(exteriorContext);
  buildChimneys(exteriorContext);
@@ -14273,6 +14274,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();const openingTag=TAG;TAG={kind:'wall',id:w.id};add(g,sd>0&&WF&&WF.mat&&!elev?WF.mat:paint,0,0,0);TAG=openingTag};
   // openings that overlap along the wall (a window stacked over another) are built as one group: the wall fills every gap between them
   /* in elevation a round window is drawn standing just proud of an uncut wall, so the drawing shows the circle and nothing of the square hole behind it */
+  const crossings=stairCuts.get(w.id)||[];
+  for(const {a,b,sill} of crossings)if(sill<H)ops.push({type:'stairCut',cutOnly:true,s:(a+b)/2,w:b-a,sill,h:H-sill});
+  if(crossings.length)ops.sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2));
   const RNDe=o=>elev&&o.type==='window'&&o.style==='round'&&rndFacing(w);for(const o of ops)if(!o.cutOnly&&RNDe(o)){TAG={kind:'opening',id:o.id};const MS=masonryDetails(o,wty);winParts(o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h,o,box,w.t,wty,MS,shp,true)}
   let cur=null;const grp=[];for(const o of ops){if(RNDe(o))continue;const a=o.s-o.w/2,b=o.s+o.w/2,g=grp[grp.length-1];if(g&&a<g.b-1e-3){g.ops.push(o);g.b=Math.max(g.b,b)}else grp.push({a,b,ops:[o]})}
   // Close the short riser beneath the door and the bottom of each
@@ -14311,7 +14315,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   for(const g of grp){TAG={kind:'wall',id:w.id};wallPiece(cur,g.a);
    const xs=[...new Set(g.ops.flatMap(o=>[o.s-o.w/2,o.s+o.w/2]))].sort((p,q)=>p-q);
    for(let i2=0;i2<xs.length-1;i2++){const a=xs[i2],b=xs[i2+1];if(b-a<1e-4)continue;const cov=g.ops.filter(o=>o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4).map(o=>[openingBottom(o),openingBottom(o)+o.h]).sort((p,q)=>p[0]-q[0]);
-    wallPiece(a,b,cov,g.ops.some(o=>o.dws&&o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4))}
+    wallPiece(a,b,cov,g.ops.some(o=>(o.dws||o.type==='stairCut')&&o.s-o.w/2<a+1e-4&&o.s+o.w/2>b-1e-4))}
    const wallBox=box;
    for(const o of g.ops){
     if(o.gvh||o.cutOnly)continue;
@@ -14461,12 +14465,18 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      const z=run.base;
      if(Math.abs(ds)<.00001)continue;
      let spans=[[run.a===0?0:(run.a-s0)/ds,run.b===L?1:(run.b-s0)/ds]];
-     for(const p of ops)if(openingBottom(p)<z&&openingBottom(p)+p.h>z)spans=subtract(spans,(p.s-p.w/2-s0)/ds,(p.s+p.w/2-s0)/ds);
+     for(const p of ops)if((openingBottom(p)<z||p.type==='stairCut'&&p.sill<=z)&&openingBottom(p)+p.h>z)spans=subtract(spans,(p.s-p.w/2-s0)/ds,(p.s+p.w/2-s0)/ds);
      const at=t=>pt({x:A.x+t*(B.x-A.x),y:A.y+t*(B.y-A.y)},z,o);
      for(const [l,r] of spans)if(r>l)E.push(...at(l),...at(r))
     }
    }
-   if(!roofed&&!(sd===xs&&stackAdj(w,LI+1)))E.push(...pt(A,H,o),...pt(B,H,o));
+   if(!roofed&&!(sd===xs&&stackAdj(w,LI+1))){
+    const start=(A.x-w.a.x)*u.x+(A.y-w.a.y)*u.y,end=(B.x-w.a.x)*u.x+(B.y-w.a.y)*u.y;
+    let spans=[[start,end]];
+    for(const {a,b,sill} of crossings)if(sill<H)spans=subtract(spans,a,b);
+    const at=t=>pt({x:A.x+u.x*(t-start),y:A.y+u.y*(t-start)},H,o);
+    for(const [a,b] of spans)E.push(...at(a),...at(b))
+   }
    for(const[e,P2]of[[e0,A],[e1,B]])if(e.k==='free'||e.k==='miter'||e.k==='multi'){/* a wall end that stops at a dormer's side wall: on the dormer's side the two faces run on as one, so no line */
     if(DHC.some(h=>{const t=(P2.x-h.ox)*h.ux+(P2.y-h.oy)*h.uy,q=-((P2.x-h.ox)*h.dx+(P2.y-h.oy)*h.dy);return Math.abs(Math.abs(t)-h.ti)<.02&&Math.abs(q-h.qW)<w.t/2+.3&&((h.ox-P2.x)*o.x+(h.oy-P2.y)*o.y)>0}))continue;E.push(...pt(P2,(e===e0?bases[0]:bases.at(-1)).base,o),...pt(P2,H,o))}
    for(const op of ops)if(!op.cutOnly&&op.type!=='dhole')/* a dormer opening has no outline: the dormer's walls carry on from the room's */if(op.type==='rhole'||op.type==='opening'){if(sd===xs||op.type==='opening'){const G=op.R||passageGeo(op),k=sd*(w.t/2+.005),Q=(s2,z)=>[w.a.x+u.x*s2+n.x*k,z,w.a.y+u.y*s2+n.y*k],pl=[[G.a,0],...archPts(G),[G.b,0]];for(let i=0;i+1<pl.length;i++)E.push(...Q(...pl[i]),...Q(...pl[i+1]))}}else if(op.type==='window'&&op.style==='round'){/* a round hole is outlined round */const R=Math.min(op.w,op.h)/2,cz=op.sill+op.h/2,k=sd*(w.t/2+.005),P=t=>{const s2=op.s+Math.cos(t)*R;return[w.a.x+u.x*s2+n.x*k,cz+Math.sin(t)*R,w.a.y+u.y*s2+n.y*k]};for(let i=0;i<48;i++)E.push(...P(i/48*Math.PI*2),...P((i+1)/48*Math.PI*2))}else E.push(...rectAt(w,u,n,op.s-op.w/2,op.s+op.w/2,openingBottom(op),openingBottom(op)+op.h,sd*(w.t/2+.005)))}
