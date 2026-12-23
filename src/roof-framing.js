@@ -1,5 +1,17 @@
+// Local coordinates are measured inwards from the fascia, in feet.
+// The seat is horizontal. Limit its rise on steep slopes so the heel
+// doesn't consume the member. This is a drawing convention, not sizing.
+function rafterSeat(run,width,bearing,slope,depth,deckTip){
+ const plumb=depth*Math.hypot(1,slope);
+ if(!(run>0&&width>0&&slope>0))return null;
+ const seat=Math.min(width,plumb*.25/slope);
+ const tip=bearing+plumb-slope*(run+seat);
+ if(!Number.isFinite(tip)||tip>deckTip+.00001)return null;
+ return {run,seat,bearing,tip}
+}
 function createRoofFraming({
- M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK
+ M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,
+ eaveWalls,dimensionFrame,RPL,plateOff
 }){
  // These bounds are shared by every roof and dormer in this build only.
  const WALLS_ALL=[],ROOMS_ALL=[];
@@ -86,6 +98,19 @@ function createRoofFraming({
    let iv=[[lo,hi]];
    for(const[g0,g1]of q.gaps||[])iv=subtract(iv,g0,g1);
    for(const[a,b]of iv)if(b-a>.05)prism([[ow,top(ow)],[ow+.06,top(ow+.06)],[ow+.06,top(ow+.06)-(TH-TDECK)],[ow,top(ow)-(TH-TDECK)]],Wq,a,b);
+   // Only the wall supporting this particular tail sets its seat. Use
+   // the local eave tangent (including sweeps), never the ridge pitch.
+   const supports=[];
+   if(!B.dormer&&!r.porchOf&&M.roofs.includes(r)){
+    const axis=q.k[0],along=q.ax?'y':'x',sign=q.o.x+q.o.y;
+    const bearing=RPL(r)+plateOff(r,q.k);
+    for(const {w} of eaveWalls(r,q.k).ws){
+     const {outer,center}=dimensionFrame(w);
+     const run=sign*(q.v-w.a[axis])-outer;
+     const seat=rafterSeat(run,2*(outer-center),bearing,m,D,zt0);
+     if(seat)supports.push({a:Math.min(w.a[along],w.b[along]),b:Math.max(w.a[along],w.b[along]),seat})
+    }
+   }
    const pos=[];
    // where this eave carries on from the roof it joins, that roof's last tail sits at the joint, so this one doesn't add a second beside it
    const t0=q.ca!=null?null:tailShared(r,q,lo,-1,sp),t1=q.cb!=null?null:tailShared(r,q,hi,1,sp),A=t0!=null?t0:lo+bw/2,Z=t1!=null?t1:hi-bw/2,n2=Math.max(1,Math.round((Z-A)/sp));
@@ -93,7 +118,27 @@ function createRoofFraming({
    const hipA=!rakes.some(e=>e.k===(q.ax?'y0':'x0')),hipB=!rakes.some(e=>e.k===(q.ax?'y1':'x1'));
    for(const s2 of pos){const Wp=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o],sa=s2-bw/2,sb=s2+bw/2;
     // near a hip the eave face is shallow, so the tail stops short of the hip instead of poking through the next face
-    if(tailBuried(q,s2)||tailUnder(q,s2,zt0-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;const dEnd=Math.min(hipA?sa-q.a:1e9,hipB?q.b-sb:1e9),oi2=-Math.max(.05,Math.min(q.ov+.35,dEnd-.04,tailStop(q,s2)));if(oi2>-.2)continue;
+    const support=supports.find(t=>t.a<=sb&&t.b>=sa)?.seat;
+    if(tailBuried(q,s2)||tailUnder(q,s2,(support?.tip??zt0)-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;
+    const dEnd=Math.min(hipA?sa-q.a:1e9,hipB?q.b-sb:1e9);
+    if(support){
+     const {run,seat,bearing,tip}=support,heel=-run;
+     // Jack tails end at the hip. Keep their tips aligned with the
+     // common rafters even when only part of the seat is present.
+     const back=Math.max(heel-seat,.04-dEnd);
+     if(back>-.2)continue;
+     const line=o=>tip-m*o;
+     const endCut=tailCut(m,tip,Dv,line);
+     // A short projection may have no room for the decorative cut.
+     const end=endCut.at(-1)[0]>Math.max(heel,back)?endCut:[[0,tip-Dv]];
+     const foot=back<heel?[[heel,line(heel)-Dv],[heel,bearing],[back,bearing]]:[[back,line(back)-Dv]];
+     prism([[back,line(back)],[0,tip],...end,...foot],Wp,sa,sb);
+     // Back the member up to the existing deck. Roof thickness is an
+     // assembly dimension shared by the joined surfaces, not lumber depth.
+     if(zt0-tip>.00001)prism([[back,top(back)],[0,zt0],[0,tip],[back,line(back)]],Wp,sa+.002,sb-.002);
+     continue
+    }
+    const oi2=-Math.max(.05,Math.min(q.ov+.35,dEnd-.04,tailStop(q,s2)));if(oi2>-.2)continue;
     const prof=oi2===oin?prof0:[[oi2,top(oi2)],[0,zt0],...cut,[oi2,top(oi2)-Dv]],tri=oi2===oin?tri0:THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);
     for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];P.push(...Wp(sa,...m2),...Wp(sb,...m2),...Wp(sb,...n2),...Wp(sa,...m2),...Wp(sb,...n2),...Wp(sa,...n2))}
     for(const c of tri)for(const sx of[sa,sb])P.push(...Wp(sx,...prof[c[0]]),...Wp(sx,...prof[c[1]]),...Wp(sx,...prof[c[2]]))}}

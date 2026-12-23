@@ -15222,7 +15222,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    TAG=null}}
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
- const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK});
+ const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,eaveWalls,dimensionFrame,RPL,plateOff});
  const {tailMesh,runsFor}=buildRoofEdges({
   m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
   chopPoly,chopShape,coveringMaterial,exRoof,buildTails,joinedRakeTrim,dormerHoleFaces,
