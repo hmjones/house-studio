@@ -100,6 +100,17 @@ const {chromium}=require('playwright')
   assert.deepEqual(await run('[M.rooms.length,M.walls.length,SEPS().length]'),[1,4,0])
   assert.equal(await run("detectRooms({x:0,y:0})"),'has')
   assert.equal(await run("M.rooms=[];M.walls.pop();changed();detectRooms({x:0,y:0})"),null)
+  // A short closet return trims only a strip of the adjoining bath.
+  await load()
+  assert.deepEqual(await run(`(()=>{
+   M.rooms=[{id:'bath',x:0,y:0,w:9,h:8,ext:[{x:0,y:8,w:2.05,h:2}]}]
+   addWallSeg({x:2.05,y:8},{x:2.05,y:10},.375,'wt-int4')
+   const moved=moveSeg(M.walls[0].id,1/12)
+   const tag=roomTagRect({x:5,y:8,w:4,h:14,ext:[{x:0,y:10,w:5,h:12}]})
+   M.rooms=[{id:'small',x:0,y:8,w:2.05,h:2}]
+   M.walls=[];addWallSeg({x:2.05,y:8},{x:2.05,y:10},.375,'wt-int4')
+   return [moved,tag,moveSeg(M.walls[0].id,1/12)]
+  })()`),[true,{x:0,y:10,w:9,h:12},false])
   assert.deepEqual(errors,[])
   console.log('Room detection, label settings, overrides and repeated detection passed')
  }finally{await browser.close()}

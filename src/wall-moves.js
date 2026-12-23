@@ -130,17 +130,25 @@ function moveBoundaries({ax,line,lo,hi,delta,thickness,ids,segment=false,project
  const contains=(a,b)=>a>=lo-thickness-.1&&b<=hi+thickness+.1;
  const tolerance=thickness/2+.1;
  const roomTolerance=segment?Math.max(EPS,thickness/2+.02):tolerance;
- for(const room of model().rooms.flatMap(RRECTS)){
-  if(room.porch)continue;
-  const a=room[along],b=a+room[width];
-  if(!(segment?contains:overlaps)(a,b))continue;
-  if(room===projection?.bay){room[axis]+=delta;continue}
-  if(Math.abs(room[axis]-line)<roomTolerance){
-   room[axis]+=delta;
-   room[size]-=delta
-  }else if(Math.abs(room[axis]+room[size]-line)<roomTolerance)room[size]+=delta;
-  else continue;
-  if(room[size]<2)return null
+ for(const owner of model().rooms){
+  if(owner.porch)continue;
+  const parts=RRECTS(owner);
+  let resized=false;
+  for(const room of parts){
+   const a=room[along],b=a+room[width];
+   if(!(segment?contains:overlaps)(a,b))continue;
+   if(room===projection?.bay){room[axis]+=delta;continue}
+   if(Math.abs(room[axis]-line)<roomTolerance){
+    room[axis]+=delta;
+    room[size]-=delta
+   }else if(Math.abs(room[axis]+room[size]-line)<roomTolerance)room[size]+=delta;
+   else continue;
+   if(room[size]<=EPS)return null
+   resized=true
+  }
+  // The minimum applies to the room, not the strips used to describe it.
+  if(resized&&
+     Math.max(...parts.map(p=>p[axis]+p[size]))-Math.min(...parts.map(p=>p[axis]))<2-EPS)return null
  }
  let roofMoved=false;
  for(const roof of model().roofs){

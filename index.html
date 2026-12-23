@@ -1246,6 +1246,35 @@ function rmSize(r){
  }
  return {w:right-left,h:ys.at(-1)-ys[0]}
 }
+// Center a tag in the largest clear rectangle across adjoining room pieces.
+// Intersect the continuous horizontal runs in successive bands.
+function roomTagRect(room){
+ if(room.porch||!room.ext?.length)return room;
+ const parts=RRECTS(room).sort((a,b)=>a.x-b.x);
+ const ys=[...new Set(parts.flatMap(p=>[p.y,p.y+p.h]))].sort((a,b)=>a-b);
+ let best=room,active=[];
+ for(let i=1;i<ys.length;i++){
+  const top=ys[i-1],bottom=ys[i],runs=[];
+  if(bottom-top<EPS)continue;
+  for(const p of parts){
+   if(p.y>top+EPS||p.y+p.h<bottom-EPS)continue;
+   const last=runs.at(-1);
+   if(last&&last.end>=p.x-EPS)last.end=Math.max(last.end,p.x+p.w);
+   else runs.push({x:p.x,end:p.x+p.w,y:top})
+  }
+  const next=new Map();
+  for(const run of runs)for(const prev of [run,...active]){
+   const x=Math.max(run.x,prev.x),end=Math.min(run.end,prev.end),y=prev.y;
+   if(end<=x)continue;
+   const key=x+','+end;
+   if(next.get(key)?.y<=y)continue;
+   next.set(key,{x,end,y});
+   if((end-x)*(bottom-y)>best.w*best.h+EPS)best={x,y,w:end-x,h:bottom-y}
+  }
+  active=[...next.values()]
+ }
+ return best
+}
 /* every closed-off space with no room in it yet (seed null), or just the one around a point */
 function detectRooms(seed,boundaries){const G=roomGrid(boundaries);if(!G)return[];const seen=new Uint8Array(G.nx*G.ny),made=[];
  const one=(i,j)=>{const f=floodCells(G,i,j,seen),rs=roomCells(G,f);if(!rs.length)return null;
@@ -10093,9 +10122,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  {const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),gg=o&&planOpeningGeo(o);if(gg)for(const[k,p]of[[0,gg.p0],[1,gg.p1]]){const q=toS(p);g+=`<circle cx="${N(q.x)}" cy="${N(q.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-oend="${k}" style="cursor:${Math.abs(gg.u.x)>.5?'ew-resize':'ns-resize'}"/>`}}
  g+=dormerPlanSVG();
  // labels
- if(toFloor)for(const rm of M.rooms){if(!planShows('room',rm.id)||rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */let cx=rm.x+rm.w/2,cy=rm.y+rm.h/2,rw=rm.w,rh=rm.h;
+ if(toFloor)for(const rm of M.rooms){if(!planShows('room',rm.id)||rm.wrapOf&&porchMain(rm))continue;/* the porch is labelled once, on its main run */const area=roomTagRect(rm);let cx=area.x+area.w/2,cy=area.y+area.h/2,rw=area.w,rh=area.h;
   for(const st of STAIRS()){if(!planShows('stair',st.id))continue;if(st.lv!==curLv&&st.lv!==curLv-1)continue;const q=stairRect(st);if(cx<q.x0||cx>q.x1||cy<q.y0||cy>q.y1)continue;
-   const fr=[[rm.x,rm.y,q.x0-rm.x,rm.h],[q.x1,rm.y,rm.x+rm.w-q.x1,rm.h],[rm.x,rm.y,rm.w,q.y0-rm.y],[rm.x,q.y1,rm.w,rm.y+rm.h-q.y1]].filter(f=>f[2]>0&&f[3]>0).sort((p,q2)=>q2[2]*q2[3]-p[2]*p[3])[0];
+   const fr=[[area.x,area.y,q.x0-area.x,area.h],[q.x1,area.y,area.x+area.w-q.x1,area.h],[area.x,area.y,area.w,q.y0-area.y],[area.x,q.y1,area.w,area.y+area.h-q.y1]].filter(f=>f[2]>0&&f[3]>0).sort((p,q2)=>q2[2]*q2[3]-p[2]*p[3])[0];
    if(fr){cx=fr[0]+fr[2]/2;cy=fr[1]+fr[3]/2;rw=fr[2];rh=fr[3]}}
   // Leave the plan symbol visible when the fixture is centered in the room.
   for(const l of LIGHTS())if(ceilingLight(l)&&planShows('light',l.id)){
@@ -16879,7 +16908,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
  }
  // Test both edges against the original rectangle, including runs split
  // into several selected sections. A translated room keeps its full width.
- function follow(rect,roof){
+ function follow(rect,roof,minimum=2){
   const pos={x:roof?rect.x0:rect.x,y:roof?rect.y0:rect.y};
   const end={x:roof?rect.x1:rect.x+rect.w,y:roof?rect.y1:rect.y+rect.h};
   for(const axis of ['x','y']){
@@ -16897,7 +16926,7 @@ function moveWallSet(ids,dx,dy,carried,roofs){
    // full cross-slope width check and the roof tool's 1 ft footprint floor.
    if(b<a){
     const shortRun=shared.has(rect)&&rect.type==='gable'&&rect.join&&roofBase(rect).side?.[0]===axis;
-    if(end[axis]-pos[axis]+b-a<(shortRun?1:roof?wallRoofMinimum(rect,axis):2)-1e-8)return false
+    if(end[axis]-pos[axis]+b-a<(shortRun?1:roof?wallRoofMinimum(rect,axis):minimum)-1e-8)return false
    }
    if(roof){
     // Moving a run of walls uses the same eave attachments as a single
@@ -16916,7 +16945,13 @@ function moveWallSet(ids,dx,dy,carried,roofs){
   return true
  }
  carryWallAttachments(porchRunsMoved,roofs,carried);
- for(const r of M.rooms.flatMap(RRECTS))if(!r.porch&&!follow(r,false))return 'That would make a room too small';
+ for(const room of M.rooms)if(!room.porch){
+  const parts=RRECTS(room);
+  const span=(axis,size)=>Math.max(...parts.map(p=>p[axis]+p[size]))-Math.min(...parts.map(p=>p[axis]));
+  const minW=Math.min(2,span('x','w')),minH=Math.min(2,span('y','h'));
+  for(const r of parts)if(!follow(r,false,EPS))return 'That would make a room too small';
+  if(span('x','w')<minW-EPS||span('y','h')<minH-EPS)return 'That would make a room too small';
+ }
  for(const r of M.roofs)if(!r.porchOf&&[curLv,curLv+1].includes(r.onLv||0)&&!roofs.has(r.id)){
   const {x0,y0,x1,y1}=r;
   if(!follow(r,true))return 'That would make a roof too small';
