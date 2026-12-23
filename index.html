@@ -1363,7 +1363,7 @@ function addKneeWalls(rm,h){const z0=lvZ(curLv),segs=[];const ity=(WTS().find(t=
   M.walls.push({id:uid('w'),a:A,b:B,t:.375,type:ity,ht:h,knee:true});n++}return n}
 /* roofs over a spot that sit lower than this floor's ceiling would need: the upstairs room has no room under them */
 function lowRoofsOver(rm){const z0=lvZ(curLv),pts=[];for(const R of RRECTS(rm))for(const fx of[.25,.5,.75])for(const fy of[.25,.5,.75])pts.push([R.x+R.w*fx,R.y+R.h*fy]);const hits=new Map();
- for(const r of M.roofs){if(r.porchOf||Math.min(r.onLv||0,LVL().length-1)>=curLv)continue;let n=0;for(const[x,y]of pts){for(const f of roofFaces(r).faces){if(f.inner||!inPoly(f,x,y))continue;const pl=plane3(f[0],f[1],f[2]);if(pl&&pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0<5){n++;break}}}if(n>=pts.length*.34)hits.set(r,n)}
+ for(const r of M.roofs){if(r.porchOf||Math.min(r.onLv||0,LVL().length-1)>=curLv)continue;const faces=roofFaces(r).faces;let n=0;for(const[x,y]of pts){for(const f of faces){if(f.inner||!inPoly(f,x,y))continue;const pl=plane3(f[0],f[1],f[2]);if(pl&&pl.a*x+pl.b*y+pl.c-(r.th||.75)-z0<5){n++;break}}}if(n>=pts.length*.34)hits.set(r,n)}
  return[...hits.keys()]}
 function roofBearLv(x0,y0,x1,y1){for(let i=Math.min(curLv,LVL().length-1);i>0;i--){const WS=levelArr(i,'walls').filter(w=>isExtW(w)&&!(w.ht===0));const on=WS.filter(w=>{const d=dir(w),hz=Math.abs(d.y)<.05,vt=Math.abs(d.x)<.05;if(hz)return Math.min(Math.abs(w.a.y-y0),Math.abs(w.a.y-y1))<1.5&&Math.min(Math.max(w.a.x,w.b.x),x1)-Math.max(Math.min(w.a.x,w.b.x),x0)>2;if(vt)return Math.min(Math.abs(w.a.x-x0),Math.abs(w.a.x-x1))<1.5&&Math.min(Math.max(w.a.y,w.b.y),y1)-Math.max(Math.min(w.a.y,w.b.y),y0)>2;return false});if(on.length)return i}return 0}
 /* a wall standing along a roof edge that keeps rising past the roof (a two-storey wall behind a bump-out): the roof dies into it there.
@@ -12874,6 +12874,11 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   return}
  if(sel.kind==='room'){const r=M.rooms.find(x=>x.id===sel.id);if(!r){sel=null;return renderInsp()}
   const floor=roomFloor(r);
+  // Reuse the plan's joined faces for both the low-roof warning and the headroom grid.
+  const {lowRoofs,headroom}=curLv>0?withPlanRoofs(()=>{
+   const lowRoofs=lowRoofsOver(r);
+   return {lowRoofs,headroom:lowRoofs.length?null:headroomMap()?.[r.id]}
+  }):{lowRoofs:[]};
   insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
   <div class="acts"><button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button></div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
@@ -12891,8 +12896,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="eyeb">Interior trim</div>
   <div class="acts"><button class="btn" id="room-trim">Room trim…</button><button class="btn" id="rtrimall">House trim…</button></div>`}
   ${r.seed?'':`<p class="note" style="color:var(--mut)">This room was drawn on its own, so it stays put when walls move. Click inside the walls with the Room tool to make one that follows them.</p>`}
-  ${(()=>{const LR=curLv>0?lowRoofsOver(r):[];if(!LR.length)return'';return`<p class="note" style="color:var(--mut)">The ${esc(LR.map(q=>q.name).join(' and '))} ${LR.length>1?'are':'is'} under 5' over much of this room, so there's no real room here yet. Set ${LR.length>1?'them':'it'} on this level's walls to make a full story, or shorten those walls to make knee walls first.</p><div class="acts"><button class="btn" id="lroof">Set the roof on ${esc(LVL()[curLv].name)} walls</button></div>`})()}
-  ${(()=>{const HM=curLv>0&&!lowRoofsOver(r).length?headroomMap():null,R=HM&&HM[r.id];if(!R||!(R.a[0]+R.a[1]>.5))return'';const use=R.tot-R.a[0],p7=use>0?Math.round(R.a[2]/use*100):0;
+  ${(()=>{const LR=lowRoofs;if(!LR.length)return'';return`<p class="note" style="color:var(--mut)">The ${esc(LR.map(q=>q.name).join(' and '))} ${LR.length>1?'are':'is'} under 5' over much of this room, so there's no real room here yet. Set ${LR.length>1?'them':'it'} on this level's walls to make a full story, or shorten those walls to make knee walls first.</p><div class="acts"><button class="btn" id="lroof">Set the roof on ${esc(LVL()[curLv].name)} walls</button></div>`})()}
+  ${(()=>{const R=headroom;if(!R||!(R.a[0]+R.a[1]>.5))return'';const use=R.tot-R.a[0],p7=use>0?Math.round(R.a[2]/use*100):0;
    return`<div class="eyeb">Under the roof</div><div class="f"><label>Usable floor</label><span class="val">${Math.round(use)} sq ft</span></div><div class="f"><label>7' or more</label><span class="val">${p7}% of it</span></div>
    ${p7<50?`<p class="note" style="margin-top:-2px;color:var(--mut)">Under half has 7' of headroom. A bedroom or living space generally needs at least half.</p>`:''}
    <div class="f2" style="align-items:end"><div class="f"><label for="kwh">Knee walls</label><input type="text" id="kwh" value="5'"></div><div class="f"><button class="btn" id="kwadd" style="width:100%">Add</button></div></div>`})()}

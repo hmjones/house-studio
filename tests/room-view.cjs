@@ -198,6 +198,23 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   R3.persp.position.x+=.1;render3(true);
   return !updateRoomProbe(z,true)&&probe===roomSpec.hsRoomMap.value&&roomSpec.hsRoomReady.value&&
    R3.renderer.getContext().getError()===0})()`))
+ // Inspecting an upstairs room must reuse the joined faces from the floor plan.
+ assert.equal(await run(`(()=>{
+  setMode('plan');sel=null;M=blankModel();curLv=0;ensureTypes();
+  addRoom(-10,-12,20,24,'Garage');
+  const roof=addRoofRect(-10,-12,10,12,'gable');
+  Object.assign(roof,{onLv:0,ridge:'y',pitch:12});
+  addLevel();addRoom(-4,-6,8,12,'Bonus');
+  sel={kind:'room',id:M.rooms.find(r=>r.name==='Bonus').id};
+  withPlanRoofs(()=>M.roofs.forEach(r=>roofFaces(r)));
+  const original=joinedRoofFaces;
+  let builds=0;
+  try{
+   joinedRoofFaces=r=>{builds++;return original(r)};
+   renderInsp();
+   return curLv===1&&M.roofs.some(r=>!r.onLv)&&!!$('#rname')&&builds===0
+  }finally{joinedRoofFaces=original}
+ })()`),true,'room inspector rebuilt the plan roof geometry')
  assert.deepEqual(errors,[])
  console.log('Room view passed')
  }finally{await browser.close()}
