@@ -1217,7 +1217,28 @@ function netRects(r){return RRECTS(r).map(q=>{let x0=q.x,x1=q.x+q.w,y0=q.y,y1=q.
  return{x:x0,y:y0,w:Math.max(0,x1-x0),h:Math.max(0,y1-y0)}})}
 const NETA=()=>(M.areaMode||'net')==='net';
 function rmAreaM(r){return NETA()&&!r.porch?netRects(r).reduce((t,q)=>t+q.w*q.h,0):rmArea(r)}
-function rmSize(r){if(!NETA()||r.porch)return{w:r.w,h:r.h};const q=netRects(r)[0];return{w:q.w,h:q.h}}
+// Detection splits at wall centerlines. A thickness change can still leave
+// one rectangular interior. Check coverage across each horizontal band
+// so overlapping pieces cannot mask an alcove or a missing corner.
+function rmSize(r){
+ const parts=NETA()&&!r.porch?netRects(r):RRECTS(r);
+ if(parts.length===1)return parts[0];
+ const left=Math.min(...parts.map(p=>p.x)),right=Math.max(...parts.map(p=>p.x+p.w));
+ const ys=[...new Set(parts.flatMap(p=>[p.y,p.y+p.h]))].sort((a,b)=>a-b);
+ parts.sort((a,b)=>a.x-b.x);
+ for(let i=1;i<ys.length;i++){
+  if(ys[i]-ys[i-1]<EPS)continue;
+  const y=(ys[i]+ys[i-1])/2;
+  let end=left;
+  for(const p of parts){
+   if(y<p.y||y>p.y+p.h)continue;
+   if(p.x>end+EPS)return null;
+   end=Math.max(end,p.x+p.w)
+  }
+  if(end<right-EPS)return null
+ }
+ return {w:right-left,h:ys.at(-1)-ys[0]}
+}
 /* every closed-off space with no room in it yet (seed null), or just the one around a point */
 function detectRooms(seed,boundaries){const G=roomGrid(boundaries);if(!G)return[];const seen=new Uint8Array(G.nx*G.ny),made=[];
  const one=(i,j)=>{const f=floodCells(G,i,j,seen),rs=roomCells(G,f);if(!rs.length)return null;
@@ -9778,7 +9799,15 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    const nm=closet&&wpx<60?'CL.':esc(rm.name.toUpperCase()),clg=LVL()[curLv]&&LVL()[curLv].h||M.wallH;g+=`<text x="${N(c.x)}" y="${N(c.y-(big&&RT!=='name'&&hpx>40?1:-3))}" text-anchor="middle" font-size="${big?12.5:10}" font-weight="700" fill="#111214">${nm}</text>`;
    if(RT!=='name'&&big&&hpx>40)g+=`<text x="${N(c.x)}" y="${N(c.y+12)}" text-anchor="middle" font-size="9.5" fill="#111214">${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='vault'?'VAULTED':`${fmt(clg).replace(/ /g,'')} CLG`}</text>`;continue}
   g+=`<g class="rlab" ${closet?'data-closet=""':''} data-room="${rm.id}" data-lw="${rw}" data-lh="${rh}"><text x="${N(c.x)}" y="${N(c.y-(big?2:-3))}" text-anchor="middle" font-size="${big?13.5:11.5}" font-weight="500" letter-spacing="-.01em" fill="#16171a" pointer-events="none">${esc(rm.name)}</text>`;
-  if(RT!=='name'&&big)g+=`<text data-sz="1" x="${N(c.x)}" y="${N(c.y+14)}" text-anchor="middle" font-size="10.5" font-family="Geist Mono,ui-monospace,monospace" fill="#7a7d83" pointer-events="none">${RT==='area'||(rm.ext&&rm.ext.length)?`${Math.round(roomArea(rm,DA0))} sq ft`:`${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():(()=>{const z=rmSize(rm);return`${fs(z.w)} × ${fs(z.h)}`})()}${DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:''}`}</text>`;g+='</g>'}
+  if(RT!=='name'&&big){
+   const size=RT==='area'?null:rmSize(rm);
+   let detail;
+   if(!size)detail=Math.round(roomArea(rm,DA0))+' sq ft';
+   else if(rm.porch){const A=porchAxes(rm);detail=`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`}
+   else detail=`${fs(size.w)} × ${fs(size.h)}`+(DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:'');
+   g+=`<text data-sz="1" x="${N(c.x)}" y="${N(c.y+14)}" text-anchor="middle" font-size="10.5" font-family="Geist Mono,ui-monospace,monospace" fill="#7a7d83" pointer-events="none">${detail}</text>`
+  }
+  g+='</g>'}
  // overall dims
  g+=notesSVG();if(!planSession().only&&(tool==='select'||tool==='roof'||curTab()==='roof'))g+=bareSVG();
  for(const o of M.openings){if(!planShows('opening',o.id)||!BLOCKED.has(o.id))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},h=w.t/2+.35,c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},P=[[-.5,-1],[.5,-1],[.5,1],[-.5,1]].map(([a,b])=>toS({x:c.x+u.x*o.w*a+n.x*h*b,y:c.y+u.y*o.w*a+n.y*h*b}));
@@ -12920,13 +12949,13 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   }
   return}
  if(sel.kind==='room'){const r=M.rooms.find(x=>x.id===sel.id);if(!r){sel=null;return renderInsp()}
-  const floor=roomFloor(r);
+  const floor=roomFloor(r),size=rmSize(r);
   // Reuse the plan's joined faces for both the low-roof warning and the headroom grid.
   const {lowRoofs,headroom}=curLv>0?withPlanRoofs(()=>{
    const lowRoofs=lowRoofsOver(r);
    return {lowRoofs,headroom:lowRoofs.length?null:headroomMap()?.[r.id]}
   }):{lowRoofs:[]};
-  insp.innerHTML=`<h4>Room</h4><div class="sub">${(()=>{const z=rmSize(r);return`${fmt(z.w)} × ${fmt(z.h)}`})()}${NETA()?' inside':''}</div>
+  insp.innerHTML=`<h4>Room</h4><div class="sub">${size?`${fmt(size.w)} × ${fmt(size.h)}${NETA()?' inside':''}`:fmtA(roomArea(r))}</div>
   <div class="acts"><button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button></div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>

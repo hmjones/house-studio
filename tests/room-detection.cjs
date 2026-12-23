@@ -65,6 +65,22 @@ const {chromium}=require('playwright')
   assert.equal(await run('M.rooms[0].name'),'Gallery')
   await run("M.rooms=[];M.openings[1].type='window';changed();runAct('detect')")
   assert.equal(await run("M.rooms[0].name"),'Room 1')
+  // A thicker wall on the last three feet shifts the centerline while
+  // keeping the bedroom's finished face flush.
+  await load()
+  await run(`M.rooms=[{id:'bed',name:'Bedroom',x:0,y:0,w:13+2.25/12,h:13,
+   ext:[{x:-1/12,y:-3,w:13+3.25/12,h:3}]}];
+   addWallSeg({x:0,y:0},{x:0,y:13},4.5/12,'wt-int4');
+   addWallSeg({x:-1/12,y:-3},{x:-1/12,y:0},6.5/12,'wt-int6');
+   sel={kind:'room',id:'bed'};fit();changedSel()`)
+  const label=()=>page.locator('.rlab[data-room="bed"] [data-sz]').textContent()
+  assert.equal(await label(),"13' × 16'")
+  assert.equal(await page.locator('#insp .sub').textContent(),`13'-0" × 16'-0" inside`)
+  await run("setDrawingOption(planKey(),'roomTag','area');draw()")
+  assert.equal(await label(),'208 sq ft')
+  await run("setDrawingOption(planKey(),'roomTag','size');M.rooms[0].ext[0].w-=2;changedSel()")
+  assert.equal(await label(),'202 sq ft')
+  assert.equal(await page.locator('#insp .sub').textContent(),'202 sq ft')
   // Upper room bounded by a generated gable and a gap between knee
   // walls at a dormer. Neither should require a room separator.
   await load()
