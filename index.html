@@ -1288,7 +1288,14 @@ let ENCL=null;function enclosed(x,y){const ws=M.walls;let C=ENCL;const now=perfo
    for(const w of ew){const L=len(w);if(L<1e-6)continue;const u=dir(w),r=w.t/2+.13,i0=Math.max(0,Math.floor((Math.min(w.a.x,w.b.x)-r-X0)/st)),i1=Math.min(nx-1,Math.ceil((Math.max(w.a.x,w.b.x)+r-X0)/st)),j0=Math.max(0,Math.floor((Math.min(w.a.y,w.b.y)-r-Y0)/st)),j1=Math.min(ny-1,Math.ceil((Math.max(w.a.y,w.b.y)+r-Y0)/st));
     for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const px=X0+(i+.5)*st,py=Y0+(j+.5)*st,t=Math.max(0,Math.min(L,(px-w.a.x)*u.x+(py-w.a.y)*u.y));if(Math.hypot(w.a.x+u.x*t-px,w.a.y+u.y*t-py)<=r)g[i+j*nx]=1}}
    const q=[];for(let i=0;i<nx;i++)for(const j of[0,ny-1])if(!g[i+j*nx]){g[i+j*nx]=2;q.push(i+j*nx)}for(let j=0;j<ny;j++)for(const i of[0,nx-1])if(!g[i+j*nx]){g[i+j*nx]=2;q.push(i+j*nx)}
-   while(q.length){const k=q.pop(),i=k%nx,j=(k-i)/nx;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const kk=ii+jj*nx;if(!g[kk]){g[kk]=2;q.push(kk)}}}
+   const visit=k=>{if(!g[k]){g[k]=2;q.push(k)}};
+   while(q.length){
+    const k=q.pop(),i=k%nx;
+    if(i>0)visit(k-1);
+    if(i+1<nx)visit(k+1);
+    if(k>=nx)visit(k-nx);
+    if(k+nx<g.length)visit(k+nx)
+   }
    C.g={g,X0,Y0,nx,ny,st}}}}
  const G=C.g;if(!G)return false;const i=Math.floor((x-G.X0)/G.st),j=Math.floor((y-G.Y0)/G.st);if(i<0||j<0||i>=G.nx||j>=G.ny)return false;return G.g[i+j*G.nx]===0}
 const inRoom=(x,y)=>M.rooms.some(r=>!r.porch&&inRm(r,x,y))||enclosed(x,y);
@@ -1829,7 +1836,16 @@ function plateRaw(r,s){
  if(E.raised<.8&&!partialPlate(r,s,E))return 0;
  return Math.max(0,Math.min(...E.ws.map(o=>o.h))-E.lh)
 }
-function plateOff(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.type==='shed'))return 0;const lower=r.plateLevels?lowerPlate(r,s):null;if(lower!=null)return lower-roofPlateBase(r);
+// Sampling a sweep or valley repeatedly reads the same four plate heights.
+// Limit reuse to one intersection calculation so edits cannot go stale.
+let facePlates=null;
+function plateOff(r,s){
+ if(!facePlates||!r)return resolvePlateOffset(r,s);
+ let offsets=facePlates.get(r);
+ if(!offsets)facePlates.set(r,offsets=Object.create(null));
+ return offsets[s]??=resolvePlateOffset(r,s)
+}
+function resolvePlateOffset(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type==='hip'||r.type==='shed'))return 0;const lower=r.plateLevels?lowerPlate(r,s):null;if(lower!=null)return lower-roofPlateBase(r);
  if((r.plateHeights?.[s]!=null||r.floorPlates?.[s])&&splitPlateGable(r)){
   const alongX=r.ridge==='x'||(r.ridge!=='y'&&r.x1-r.x0>=r.y1-r.y0);
   if(crossSides({alongX}).includes(s)){
@@ -2235,10 +2251,20 @@ function valleyTrimEdge(r,t){
  const edge=t.side[0]+(t.side[1]==='0'?'1':'0');
  return Math.abs(r[t.side]-t.T[edge])<.01&&upperWallAcrossEnd(r,t.side)?edge:null
 }
-function joinedRoofFaces(r){return trimRoofJoin(r,intersectRoofFaces(r))}
+function joinedRoofFaces(r){
+ const prior=facePlates;
+ facePlates??=new Map();
+ try{return trimRoofJoin(r,intersectRoofFaces(r))}
+ finally{facePlates=prior}
+}
 function intersectRoofFaces(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts||[]).filter(t=>!t.atEnd&&!(raw.B.extension&&t.T===raw.B.T));/* a porch roof well below the big roof is not trimmed to it, and does not cut it */
  // a roof that wings run into gives up what lies under them too (its eave dipping under a lower-pitched wing would otherwise hang into the rooms below)
- const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs.filter(w=>w!==r&&w.type!=='flat').map(w=>({w,raw:roofFacesRaw(w)})).filter(x=>!x.w.__low&&(x.raw.B.Ts||[]).some(t=>t.T===r&&!t.atEnd));
+ // roofBase only builds targets from join and joins2. Reject unrelated
+ // roofs before computing their slopes, including on recursive valley cuts.
+ const wings=r.type==='flat'||TUB.has(r.id)?[]:M.roofs
+  .filter(w=>w!==r&&w.type!=='flat'&&(w.join===r.id||w.joins2?.some(j=>j.id===r.id)))
+  .map(w=>({w,raw:roofFacesRaw(w)}))
+  .filter(x=>!x.w.__low&&x.raw.B.Ts.some(t=>t.T===r&&!t.atEnd));
  // under the wing as built (its own trims applied), so where it is cut back the roof below stays whole
  // Only the primary host gives up its eave strip. Other joins still
  // intersect the finished extension along their own valleys.
@@ -6859,7 +6885,26 @@ function dormerT(dm){
  return{fty:f,sty:sd,tF,tS:wtThick(sd)}
 }
 const DM=id=>DORS().find(d=>d.id===id);
-function roofFaceAt(x,y,only){let best=null;for(const r of M.roofs){if(only&&r.id!==only)continue;for(const f of roofFaces(r).faces){const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
+// A wall drag restores a fresh model at every snap. Keep only the numeric
+// roof surfaces for point queries, never links to a previous model's roofs.
+function planHitFaces(r){
+ if(!planBearings||drag?.type!=='wmove'||!drag.moved||SWP)return roofFaces(r).faces;
+ if(!planBearings.hits){
+  // A partition may slide the joint between two exterior segments without
+  // changing bearing. Compare resolved heights, plus every wall that can
+  // clip a roof directly (upper levels and through walls).
+  const key=JSON.stringify([curLv,LVZ,M.roofs,
+   M.roofs.map(q=>[porchHipWalls.get(q),porchHipSeams.get(q),RPL(q),
+    ...['x0','x1','y0','y1'].map(side=>plateOff(q,side))]),
+   LVL().map((l,i)=>[lvZ(i),lvH(i),bearingWalls(i).filter(w=>(i||w.thru)&&isExtW(w)),levelArr(i,'rooms').filter(p=>p.porch)])]);
+  if(drag.hitKey!==key){drag.hitKey=key;drag.hitFaces=new Map()}
+  planBearings.hits=drag.hitFaces
+ }
+ const hits=planBearings.hits;
+ if(!hits.has(r.id))hits.set(r.id,roofFaces(r).faces);
+ return hits.get(r.id)
+}
+function roofFaceAt(x,y,only){let best=null;for(const r of M.roofs){if(only&&r.id!==only)continue;for(const f of planHitFaces(r)){const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
   let c=false;for(let i=0,j=f.length-1;i<f.length;j=i++){const a=f[i],b=f[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}
   if(!c)continue;const h=pl.a*x+pl.b*y+pl.c;if(!best||h>best.h)best={r,f,pl,h}}}return best}
 const dormerRoofEdge=(r,d)=>r[d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0']*(d.x+d.y);
@@ -6876,7 +6921,7 @@ const dormerMinWidth=dm=>dm.w+2*(dormerT(dm).tS+4.5/12+Math.abs(dm.wo||0));
 // their upper envelope is the roof height at distance q up that slope.
 function dormerHostBands(hit,dm,d){
  const side=roofFaceSide(hit.f),bands=new Map();
- for(const f of roofFaces(hit.r).faces){
+ for(const f of planHitFaces(hit.r)){
   if(roofFaceSide(f)!==side)continue;
   const pl=plane3(f[0],f[1],f[2]);if(!pl)continue;
   const m=-pl.a*d.x-pl.b*d.y,c=pl.a*dm.x+pl.b*dm.y+pl.c;
@@ -8393,7 +8438,7 @@ function ceilingBreaks(){
  }
  for(const r of M.roofs){
   if(r.porchOf||(r.onLv||0)>curLv||RPL(r)>=z-.001)continue;
-  const faces=dormerHoleFaces(r,roofFaces(r).faces,false);
+  const faces=dormerHoleFaces(r,planHitFaces(r),false);
   for(const f of faces)if(!f.inner)slice(f,z+(r.th||.75));
   for(const dm of DORS()){
    if(dm.roof!==r.id)continue;
@@ -9078,11 +9123,11 @@ function joins(){
  return JC
 }
 function wallJoins(walls){const joined={};
- const ends=[];for(const w of walls){if(len(w)<EPS)continue;const u=dir(w);ends.push({w,i:0,p:w.a,v:u},{w,i:1,p:w.b,v:{x:-u.x,y:-u.y}})}
+ const ends=[],runs=[];for(const w of walls){const L=len(w);if(L<EPS)continue;const u=dir(w);runs.push({w,L,u});ends.push({w,i:0,p:w.a,v:u},{w,i:1,p:w.b,v:{x:-u.x,y:-u.y}})}
  const nrm=w=>{const u=dir(w);return{x:-u.y,y:u.x}};
  for(const E of ends){const{w,p,v}=E,h=w.t/2,n=nrm(w),sq=e=>({L:{x:p.x+n.x*h-v.x*e,y:p.y+n.y*h-v.y*e},R:{x:p.x-n.x*h-v.x*e,y:p.y-n.y*h-v.y*e}});
   const nb=ends.filter(o=>{
-   if(o.w===w)return false;
+   if(o.w===w||Math.abs(o.p.x-p.x)>=.05||Math.abs(o.p.y-p.y)>=.05)return false;
    const gap=Math.hypot(o.p.x-p.x,o.p.y-p.y);
    // A small deliberate face offset (e.g. 2x6 partition against lap)
    // must not collapse into a shared centerline during miter generation.
@@ -9092,9 +9137,9 @@ function wallJoins(walls){const joined={};
   });
   // face line to trim against (tee), from a wall running through p
   let tee=null;const straight=nb.some(o=>o.v.x*v.x+o.v.y*v.y<-.999);
-  for(const o of walls){if(o===w||len(o)<EPS)continue;const L=len(o),u=dir(o),s=(p.x-o.a.x)*u.x+(p.y-o.a.y)*u.y;if(s<.05||s>L-.05)continue;const d=Math.abs((p.x-o.a.x)*-u.y+(p.y-o.a.y)*u.x);if(d<.05||(d<o.t/2-.02&&Math.abs(u.x*v.x+u.y*v.y)<.05)){tee={dir:u,n:{x:-u.y,y:u.x},o:o.a,h:o.t/2,w:o};break}}
+  for(const {w:o,L,u} of runs){if(o===w)continue;const s=(p.x-o.a.x)*u.x+(p.y-o.a.y)*u.y;if(s<.05||s>L-.05)continue;const d=Math.abs((p.x-o.a.x)*-u.y+(p.y-o.a.y)*u.x);if(d<.05||(d<o.t/2-.02&&Math.abs(u.x*v.x+u.y*v.y)<.05)){tee={dir:u,n:{x:-u.y,y:u.x},o:o.a,h:o.t/2,w:o};break}}
   // a thinner wall nudged flush with a thicker one ends a little off the corner point: butt it into the crossing wall's face
-  if(!tee&&!nb.length)for(const o of walls){if(o===w||len(o)<EPS||o.t<=w.t+.01)continue;const L=len(o),u=dir(o);if(Math.abs(u.x*v.x+u.y*v.y)>.05)continue;const s=(p.x-o.a.x)*u.x+(p.y-o.a.y)*u.y,d=Math.abs((p.x-o.a.x)*-u.y+(p.y-o.a.y)*u.x);if(d<.05&&s>=-o.t/2-.02&&s<=L+o.t/2+.02){tee={dir:u,n:{x:-u.y,y:u.x},o:o.a,h:o.t/2,w:o};break}}
+  if(!tee&&!nb.length)for(const {w:o,L,u} of runs){if(o===w||o.t<=w.t+.01)continue;if(Math.abs(u.x*v.x+u.y*v.y)>.05)continue;const s=(p.x-o.a.x)*u.x+(p.y-o.a.y)*u.y,d=Math.abs((p.x-o.a.x)*-u.y+(p.y-o.a.y)*u.x);if(d<.05&&s>=-o.t/2-.02&&s<=L+o.t/2+.02){tee={dir:u,n:{x:-u.y,y:u.x},o:o.a,h:o.t/2,w:o};break}}
   if(!tee&&!straight){for(let i=0;i<nb.length&&!tee;i++)for(let j=i+1;j<nb.length;j++){const A=nb[i],B=nb[j];if(A.v.x*B.v.x+A.v.y*B.v.y<-.999&&Math.abs(A.v.x*v.x+A.v.y*v.y)<.999){const u=A.v;tee={dir:u,n:{x:-u.y,y:u.x},o:p,h:Math.max(A.w.t,B.w.t)/2,ws:[A.w,B.w]};break}}}
   let res;
   if(tee){const sg=Math.sign(tee.n.x*v.x+tee.n.y*v.y)||1,fo={x:tee.o.x+tee.n.x*sg*tee.h,y:tee.o.y+tee.n.y*sg*tee.h};
@@ -9811,7 +9856,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // roofs (overhead, dashed)
  for(const r of M.roofs){if(!planShows('roof',roofOwner(r)))continue;
   const outlined=visibilityPrefs().outlines||(!PR&&planSession().reveal&&planHidden('roof:'+roofOwner(r)));
-  const{B,faces}=planRoofFaces(r),on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom,E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#cbd9f8':'#85878c';let d='',dh='';
+  const on=itemSelected('roof',roofOwner(r)),lk=!on&&sel&&sel.kind==='roof'&&roofLinks(sel.id).has(r.id),full=on||lk||tool==='roof'||!!joinFrom;
+  if(!outlined&&(!full||PR))continue;
+  const{B,faces}=planRoofFaces(r),E=B.E,col=on||(joinFrom&&joinFrom!==r.id)?'#2f55d4':lk?'#cbd9f8':'#85878c';let d='',dh='';
   const onE=(p,q)=>onRoofCut(E,p,q)||[[0,E.x0],[0,E.x1],[1,E.y0],[1,E.y1]].some(([i,v])=>Math.abs(p[i]-v)<1e-4&&Math.abs(q[i]-v)<1e-4);
   /* each edge once; an edge between two pieces of the same plane (how curved or trimmed slopes are built) is not a roof line, so only eaves, rakes, ridges, hips and valleys show */
   const EG=new Map(),kp=p=>p[0].toFixed(2)+','+p[1].toFixed(2);for(const f of faces){const pl=f.length>2?plane3(f[0],f[1],f[2]):null;for(let i=0;i<f.length;i++){const p=f[i],q=f[(i+1)%f.length];if(Math.hypot(q[0]-p[0],q[1]-p[1])<1e-3)continue;const k=[kp(p),kp(q)].sort().join('|');const e=EG.get(k);if(e)e.pls.push(pl);else EG.set(k,{p,q,pls:[pl]})}}

@@ -56,6 +56,26 @@ const {chromium}=require('playwright')
     return [hits,second.hP===first.hP,calls>hits,edited.hP!==first.hP]
    }finally{host.pitch=pitch;joinedRoofFaces=original}
   })()`),[0,true,true,true])
+  // Wall previews replace the model on each move. A point query may
+  // share surfaces but must resolve the current host and bearing.
+  assert.deepEqual(await run(`(()=>{
+   const model=M
+   try{
+    drag={type:'wmove',moved:true}
+    const sample=()=>{
+     planBearings=new Map()
+     const host=M.roofs[0],hit=roofFaceAt(5,10,host.id)
+     return {faces:planHitFaces(host),current:hit.r===host,z:hit.h}
+    }
+    const first=sample()
+    M=JSON.parse(snapshot())
+    const next=sample()
+    M.roofs[0].bearingOffsetIn=12
+    const raised=sample()
+    return [first.faces===next.faces,next.current,raised.faces!==next.faces,
+     Math.abs(raised.z-next.z-1)<1e-6]
+   }finally{M=model;drag=null;planBearings=null}
+  })()`),[true,true,true,true])
   const breakLine=()=>run(`(()=>{
    const d=captureElev('front',1/DPI),p=roofFaces(M.roofs[1]).B.extension;
    for(const [i,q] of Object.entries(d.R.byTag)){
