@@ -67,6 +67,28 @@ const {chromium}=require('playwright')
     })
    })()`)
    assert.ok(slopes.length>=3&&slopes.every(v=>Math.abs(v-6)<1e-6),slopes.join(', '))
+   // Saved wings measured to both inside faces should recover the full
+   // overhang, with the low corners tucked under the eave to the wall.
+   const returns=await run(`(()=>{
+    const [host,wing]=M.roofs,t=wtThick(WT('wt-brick')),h=t/2;
+    const point=(x,y)=>(${rotate?'{x:y,y:x}':'{x,y}'});
+    const a='${rotate?'y':'x'}',b='${rotate?'x':'y'}';
+    const outer=-3+h;
+    addWallSeg(point(outer,4),point(outer,33),t,'wt-brick');
+    for(const y of [4,33])addWallSeg(point(outer,y),point(h,y),t,'wt-brick');
+    wing[a+'1']=h;wing[b+'0']=4+h;wing[b+'1']=33-h;
+    wing.edited=true;syncWallLinks();
+    const kept=wing[b+'0']===4+h;
+    delete wing.edited;syncWallLinks();syncWallLinks();
+    const {B,faces}=roofFaces(wing);
+    const ends=[0,1].map(i=>{
+     const edge=B.E[b+i],sign=i?1:-1;
+     return Math.abs(edge-[4,33][i]-sign*(h+wing.ov))<1e-6&&
+      faces.flat().some(p=>Math.abs(p[${rotate?0:1}]-edge)<1e-6&&Math.abs(p[${rotate?1:0}]-host[a+'0'])<1e-6)
+    });
+    return [kept,...ends]
+   })()`)
+   assert.deepEqual(returns,[true,true,true])
   }
   // Optional local project with a matching hip on a gable end. Keep private
   // design files outside the repository and exercise only an in-memory copy.

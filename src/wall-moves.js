@@ -30,7 +30,32 @@ function syncWallLinks(){
    }
    if(Object.keys(links).length)obj.wallLinks=links;else delete obj.wallLinks
   }
-  for(const r of model().roofs)if(!r.porchOf&&(r.onLv||0)===i)bind(r,r,false);
+  for(const r of model().roofs)if(!r.porchOf&&(r.onLv||0)===i){
+   bind(r,r,false);
+   // A pulled wing can inherit both inside faces from the original
+   // corners. Repair only a matching pair of returns on an unedited hip.
+   if(r.type!=='hip'||!r.join||r.edited||r.outline||r.on?.length)continue;
+   const host=model().roofs.find(h=>h.id===r.join);
+   if(!host)continue;
+   for(const axis of ['x','y']){
+    const cross=axis==='x'?'y':'x';
+    const pair=[0,1].map(end=>{
+     const k=cross+end,link=r.wallLinks?.[k],sign=end?1:-1;
+     const w=walls.find(w=>link?.ids.includes(w.id)&&Math.abs(link.offset+sign*w.t/2)<EPS);
+     if(!w||r.ends?.[k])return;
+     // Both returns must run from the projecting face to the host.
+     const meets=[w.a,w.b].some((p,j)=>{
+      const q=j?w.a:w.b,side=axis+(p[axis]<q[axis]?'0':'1');
+      return r.wallLinks[side]&&Math.abs(p[axis]+r.wallLinks[side].offset-r[side])<EPS&&
+       Math.abs(q[axis]-r[oppositeRoofSide(side)])<EPS&&Math.abs(q[axis]-host[side])<=w.t/2+EPS
+     });
+     if(meets)return {k,link,offset:sign*w.t/2,line:w.a[cross]}
+    });
+    if(pair.every(Boolean))for(const {k,link,offset,line} of pair){
+     r[k]=line+offset;link.offset=offset
+    }
+   }
+  }
   // An addition can replace the wall below a gable with a partition or
   // open space. Its two return walls still meet the ends of the exterior
   // wall sections carrying the gable. Reuse that face and its movement IDs.

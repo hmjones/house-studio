@@ -2257,6 +2257,12 @@ function passageEdge(r,{T,side,atEnd,leg,fit}){
 // the siding. An abutting wall needs no open-passage cut in the host.
 function valleyTrimEdge(r,t){
  const k=passageEdge(r,t);
+ // Keep the low ends of a hip beneath the receiving eave all the way
+ // to its wall. The higher part still intersects the host slope.
+ if(r.type==='hip'&&t.side&&!t.atEnd&&!t.leg&&!t.fit&&!r.porchOf&&!t.T.porchOf&&t.T.id===r.join){
+  const edge=oppositeRoofSide(t.side),sg=t.side[1]==='1'?1:-1;
+  if((r[t.side]-t.T[edge])*sg>=-.01&&(r[edge]-t.T[edge])*sg<0)return edge
+ }
  if(k||!t.side||r.type!=='gable'||r.porchOf||t.T.porchOf||t.leg||t.fit)return k;
  const edge=t.side[0]+(t.side[1]==='0'?'1':'0');
  return Math.abs(r[t.side]-t.T[edge])<.01&&upperWallAcrossEnd(r,t.side)?edge:null
