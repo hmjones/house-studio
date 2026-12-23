@@ -841,13 +841,13 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
-<script src="src/fixture-geometry.js"></script>
+<script src="src/fixture-geometry.js?v=050af88e63"></script>
 <script src="src/scene-batching.js"></script>
-<script src="src/tile-editor.js"></script>
-<script src="src/interior-materials.js"></script>
+<script src="src/tile-editor.js?v=f249ffcb44"></script>
+<script src="src/interior-materials.js?v=2bf045b6b1"></script>
 <script src="src/foundation.js"></script>
 <script src="src/roof-joins.js"></script>
-<script src="src/wall-moves.js"></script>
+<script src="src/wall-moves.js?v=b4f867d34a"></script>
 <script>/* three.js r187 with its controls, exporter and SVG renderer bundled in. The app works in sRGB numbers itself, as it did on r147, so automatic colour management stays off */THREE.ColorManagement.enabled=false</script>
 <script>
 const architectHost='https://app.archrender.ai';
@@ -6177,7 +6177,8 @@ function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFr
  else if(f.kind==='shower'||f.kind==='tileshower'){g+=rect(-W2,W2,0,D,fill,ink,sw)+`<line x1="${N(project(P(-W2,0)).x)}" y1="${N(project(P(-W2,0)).y)}" x2="${N(project(P(W2,D)).x)}" y2="${N(project(P(W2,D)).y)}" stroke="${ink}" stroke-width=".6"/><line x1="${N(project(P(W2,0)).x)}" y1="${N(project(P(W2,0)).y)}" x2="${N(project(P(-W2,D)).x)}" y2="${N(project(P(-W2,D)).y)}" stroke="${ink}" stroke-width=".6"/>`+ell(0,D/2,.12,.12,fill,ink,.8)+ (f.kind==='shower'?rect(-W2,W2,D-.06,D,ink,ink,.5):'')}
  else if(f.kind==='freetub'){g+=rr(-W2,W2,0,D,D*.48,fill,ink,sw)+rr(-W2+.3,W2-.3,.3,D-.3,D*.36,'none',ink,sw*.8)}
  else if(f.kind==='fireplace'){g+=rect(-W2,W2,0,D,fill,ink,sw)+rect(-Math.min(W2-.6,1.6),Math.min(W2-.6,1.6),0,D*.6,'#d9d9d6',ink,.8)+rect(-W2-.25,W2+.25,D,D+1.5,'none',ink,.7,'stroke-dasharray="4 3"')}
- if(f.kind==='tileshower'){
+ // A stale fixture script must not prevent the rest of the plan from drawing.
+ if(f.kind==='tileshower'&&typeof showerEnclosure==='function'){
   const {runs,door}=showerEnclosure(f);
   for(const r of runs){
    const panel=(a,b,n,m,color)=>poly([[a,n],[b,n],[b,m],[a,m]].map(([t,h])=>P(...r.point(t,h))),color,ink,.65);
