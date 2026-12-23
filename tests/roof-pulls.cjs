@@ -97,6 +97,22 @@ const {chromium}=require('playwright')
    await page.evaluate(m=>{window.fixture=m},model)
    const moved=await run(`(()=>{
     M=window.fixture;curLv=M.curLv||0;sel=null;ensureTypes();changed();
+    // Check the finished deck, independently of how the seats are drawn.
+    for(const r of M.roofs){
+     if(!framedDeck(r))continue;
+     const {faces,B}=roofFaces(r);
+     if(!faces.length||!faces.flat(2).every(Number.isFinite))throw Error('Invalid roof '+r.name);
+     if(r.connection==='swept'&&!B.extension?.active)throw Error('Lost sweep '+r.name);
+     for(const q of eaveRuns(r)){
+      const support=[...eaveWalls(r,q.k).ws].sort((a,b)=>b.ov-a.ov)[0];
+      if(!support)continue;
+      const w=support.w,{center,outer}=dimensionFrame(w);
+      const inside=(q.o.x+q.o.y)*(q.v-w.a[q.k[0]])+outer-2*center;
+      const bottom=q.z-TDECK+q.m*inside-rafterDepth(r)*Math.hypot(1,q.m);
+      const gap=bottom-RPL(r)-plateOff(r,q.k);
+      if(Math.abs(gap)>.0001)throw Error(r.name+' '+q.k+' seat gap in inches '+gap*12)
+     }
+    }
     const wing=M.roofs.find(r=>r.type==='hip'&&!r.porchOf&&roofFaces(r).B.continues===RF(r.join)&&r.join);
     if(!wing)throw Error('Expected a hip continuing the main gable slope');
     const id=wing.id,side=roofBase(wing).side,edge=oppositeRoofSide(side);

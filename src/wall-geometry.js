@@ -1,4 +1,4 @@
-function createWallPrism({
+function createWallPrism({deckCaps,
    M,eNow,ATT,VLT,upOn,attNow,passageWalls,ruF,clipPoly,finishU,finishV,len,inRm,
    vNow,sweepReturns,wdCap,wallRoof,WDE,wdAt,m,paintSpans,wallsById,paint,add,state
 }){
@@ -141,7 +141,10 @@ function paintedWallGroups(vertices,spans,base){
     const segs=breaks.slice(1).map((t,i)=>[breaks[i],t]);
     for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=quad(A,B),dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD||WF.reverseD!=null&&dm<WF.reverseD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
    else V.push(...F)}
-  if(!lockPlate&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){
+  // A full-height partition can span levels and reach a lowered deck
+  // even when its base is on the ground floor.
+  const tallPartition=TAG?.kind==='wall'&&!WF&&z1>M.wallH+.01&&wallsById.get(TAG.id)?.ht>M.wallH;
+  if(!lockPlate&&(CLIP||vNow()||tallPartition||sweepReturns.has(TAG?.id))){
    V=clipWall(V,H);
    if(X.length){
     X=clipWall(X,H);
@@ -153,6 +156,18 @@ function paintedWallGroups(vertices,spans,base){
      Math.abs(us({x:X[i+3],y:X[i+5]})-e.s)<.0001&&Math.abs(us({x:X[i+6],y:X[i+8]})-e.s)<.0001);
     UV.push(end?dOf(p):finishU(s),finishV(X[i+1]))
    }}}
+  const caps=!lockPlate&&deckCaps?.get(TAG?.id);
+  if(caps)for(const {axis,sign,v,outer,atFrame,m:rise,a,b,max} of caps){
+   const k=axis==='x'?0:2;
+   for(const arr of [V,X])for(let i=0;i<arr.length;i+=3){
+    const out=sign*(arr[i+k]-v)-outer,along=arr[i+2-k];
+    if(out<=0||out>max||along<a-.001||along>b+.001)continue;
+    const limit=atFrame-rise*out;
+    if(arr[i+1]<=limit||limit<=z0)continue;
+    if(arr===X)UV[i/3*2+1]=finishV(limit);
+    arr[i+1]=limit
+   }
+  }
   const spans=mat===m.wall&&paintSpans.get(TAG?.id);
   const painted=spans&&V.length;
   const groups=painted?paintedWallGroups(V,spans,paint):[[mat===m.wall?paint:mat,V]];

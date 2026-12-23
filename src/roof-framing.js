@@ -1,13 +1,16 @@
-// Local coordinates are measured inwards from the fascia, in feet.
-// The seat is horizontal. Limit its rise on steep slopes so the heel
-// doesn't consume the member. This is a drawing convention, not sizing.
-function rafterSeat(run,width,bearing,slope,depth,deckTip){
- const plumb=depth*Math.hypot(1,slope);
+// Heights are plumb, but lumber depth is measured normal to the slope.
+function rafterDepth(r){return (r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)/12}
+function rafterDeckRise(depth,pitch,inset,deck){
+ return deck+depth*Math.hypot(1,pitch)-pitch*inset
+}
+// Intersect the actual underside with the plate. Shared planes and jack
+// rafters can end before the far edge of the supporting wall.
+function rafterSeat(run,width,bearing,slope,depth,tip){
  if(!(run>0&&width>0&&slope>0))return null;
- const seat=Math.min(width,plumb*.25/slope);
- const tip=bearing+plumb-slope*(run+seat);
- if(!Number.isFinite(tip)||tip>deckTip+.00001)return null;
- return {run,seat,bearing,tip}
+ const plumb=depth*Math.hypot(1,slope);
+ const seat=Math.min(width,(bearing+plumb-tip)/slope-run);
+ if(!(seat>0&&seat*slope<plumb))return null;
+ return {run,seat,bearing}
 }
 function createRoofFraming({
  M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,
@@ -22,7 +25,7 @@ function createRoofFraming({
  });
 
  const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.F||B.E,P=[],I=1/12;
-  const bw=1.5*I,D=(r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)*I,sp=(r.tsp||(DORS().includes(r)?16:24))*I;
+  const bw=1.5*I,D=rafterDepth(r),sp=(r.tsp||(DORS().includes(r)?16:24))*I;
   const tailCut=(m,zt0,Dv,top)=>{const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
     :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
     :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()};// a concave quarter round
@@ -119,23 +122,18 @@ function createRoofFraming({
    for(const s2 of pos){const Wp=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o],sa=s2-bw/2,sb=s2+bw/2;
     // near a hip the eave face is shallow, so the tail stops short of the hip instead of poking through the next face
     const support=supports.find(t=>t.a<=sb&&t.b>=sa)?.seat;
-    if(tailBuried(q,s2)||tailUnder(q,s2,(support?.tip??zt0)-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;
+    if(tailBuried(q,s2)||tailUnder(q,s2,zt0-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;
     const dEnd=Math.min(hipA?sa-q.a:1e9,hipB?q.b-sb:1e9);
     if(support){
-     const {run,seat,bearing,tip}=support,heel=-run;
+     const {run,seat,bearing}=support,heel=-run;
      // Jack tails end at the hip. Keep their tips aligned with the
      // common rafters even when only part of the seat is present.
      const back=Math.max(heel-seat,.04-dEnd);
      if(back>-.2)continue;
-     const line=o=>tip-m*o;
-     const endCut=tailCut(m,tip,Dv,line);
      // A short projection may have no room for the decorative cut.
-     const end=endCut.at(-1)[0]>Math.max(heel,back)?endCut:[[0,tip-Dv]];
-     const foot=back<heel?[[heel,line(heel)-Dv],[heel,bearing],[back,bearing]]:[[back,line(back)-Dv]];
-     prism([[back,line(back)],[0,tip],...end,...foot],Wp,sa,sb);
-     // Back the member up to the existing deck. Roof thickness is an
-     // assembly dimension shared by the joined surfaces, not lumber depth.
-     if(zt0-tip>.00001)prism([[back,top(back)],[0,zt0],[0,tip],[back,line(back)]],Wp,sa+.002,sb-.002);
+     const end=cut.at(-1)[0]>Math.max(heel,back)?cut:[[0,zt0-Dv]];
+     const foot=back<heel?[[heel,top(heel)-Dv],[heel,bearing],[back,bearing]]:[[back,top(back)-Dv]];
+     prism([[back,top(back)],[0,zt0],...end,...foot],Wp,sa,sb);
      continue
     }
     const oi2=-Math.max(.05,Math.min(q.ov+.35,dEnd-.04,tailStop(q,s2)));if(oi2>-.2)continue;

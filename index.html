@@ -1639,12 +1639,12 @@ function sweepGeo(r,B,side){const sw=side?sweepOn(r,side):sweepOf(r);if(!sw)retu
  let zk=yr-P*dk,Pe=Math.max(0,Math.min(P*.95,(sw.eave??5)/12)),D=2*(zk-base)/(P+Pe);if(dk+D<Xb){D=Xb-dk;Pe=Math.max(0,2*(zk-base)/D-P);held=true}
  return{side:sw.side,sideHi,sg,Rg,L,P,dk,D,Pe,zk,base,yr,land:Rg+sg*(dk+D),kickAt:Rg+sg*dk,bear,held}}
 // top surface height across a gable, q measured on the axis across the ridge
-function gableTop(r,B,q){if(roofCustom(r)){const[a,b]=crossSides(B),lo=B.alongX?B.F.y0:B.F.x0,hi=B.alongX?B.F.y1:B.F.x1;const pa=sideP(r,a,B),pb=sideP(r,b,B),oa=plateOff(r,a),ob=plateOff(r,b),z=Math.min(oa+pa*(q-lo),ob+pb*(hi-q));
-  return RPL(r)+(r.th||0)+(sweptHip(r)?hipRise(z,(pa*pb*(hi-lo)+oa*pb+ob*pa)/(pa+pb),r.hipCurve):z)}const{F,alongX}=B,lo=alongX?F.y0:F.x0,hi=alongX?F.y1:F.x1,mid=roofCustom(r)?(()=>{const[c0,c1]=crossSides(B),pa=sideP(r,c0,B),pb=sideP(r,c1,B),oa=plateOff(r,c0),ob=plateOff(r,c1);return Math.max(lo,Math.min(hi,(ob-oa+pb*hi+pa*lo)/(pa+pb)))})():r.ridgeAt!=null?Math.max(lo+.5,Math.min(hi-.5,r.ridgeAt)):(lo+hi)/2,base=RPL(r)+(r.th||0),rise=B.yr-base;
+function gableTop(r,B,q){if(roofCustom(r)){const[a,b]=crossSides(B),lo=B.alongX?B.F.y0:B.F.x0,hi=B.alongX?B.F.y1:B.F.x1;const pa=sideP(r,a,B),pb=sideP(r,b,B),oa=planeOffset(r,a,B),ob=planeOffset(r,b,B),z=Math.min(oa+pa*(q-lo),ob+pb*(hi-q));
+  return RPL(r)+(r.th||0)+(sweptHip(r)?hipRise(z,(pa*pb*(hi-lo)+oa*pb+ob*pa)/(pa+pb),r.hipCurve):z)}const{F,alongX}=B,lo=alongX?F.y0:F.x0,hi=alongX?F.y1:F.x1,mid=roofCustom(r)?(()=>{const[c0,c1]=crossSides(B),pa=sideP(r,c0,B),pb=sideP(r,c1,B),oa=planeOffset(r,c0,B),ob=planeOffset(r,c1,B);return Math.max(lo,Math.min(hi,(ob-oa+pb*hi+pa*lo)/(pa+pb)))})():r.ridgeAt!=null?Math.max(lo+.5,Math.min(hi-.5,r.ridgeAt)):(lo+hi)/2,base=RPL(r)+(r.th||0),rise=B.yr-base;
  const S=sweepGeo(r,B,q>mid?(alongX?'y1':'x1'):(alongX?'y0':'x0'));if(S){const x=Math.abs(q-S.Rg);if(x<=S.dk)return S.yr-S.P*x;const u=x-S.dk;if(u<=S.D)return S.zk-(S.P*u-(S.P-S.Pe)*u*u/(2*S.D));return S.base-S.Pe*(u-S.D)}
  const half=q<mid?mid-lo:hi-mid,t=(half-Math.abs(q-mid))/half;return base+rise*t}
 // sample points across a gable for faces and gable walls: eaves, wall lines, the arch in fine steps, the ridge
-function gableQs(r,B,withOv){const{F,E,alongX}=B,lo=alongX?F.y0:F.x0,hi=alongX?F.y1:F.x1,mid=roofCustom(r)?(()=>{const[c0,c1]=crossSides(B),pa=sideP(r,c0,B),pb=sideP(r,c1,B),oa=plateOff(r,c0),ob=plateOff(r,c1);return Math.max(lo,Math.min(hi,(ob-oa+pb*hi+pa*lo)/(pa+pb)))})():r.ridgeAt!=null?Math.max(lo+.5,Math.min(hi-.5,r.ridgeAt)):(lo+hi)/2,out=[];
+function gableQs(r,B,withOv){const{F,E,alongX}=B,lo=alongX?F.y0:F.x0,hi=alongX?F.y1:F.x1,mid=roofCustom(r)?(()=>{const[c0,c1]=crossSides(B),pa=sideP(r,c0,B),pb=sideP(r,c1,B),oa=planeOffset(r,c0,B),ob=planeOffset(r,c1,B);return Math.max(lo,Math.min(hi,(ob-oa+pb*hi+pa*lo)/(pa+pb)))})():r.ridgeAt!=null?Math.max(lo+.5,Math.min(hi-.5,r.ridgeAt)):(lo+hi)/2,out=[];
  const eLo=alongX?E.y0:E.x0,eHi=alongX?E.y1:E.x1;
  for(const hiSide of[false,true]){const pts=[];const S=sweepGeo(r,B,hiSide?(alongX?'y1':'x1'):(alongX?'y0':'x0')),swp=!!S;const fEdge=hiSide?hi:lo,eEdge=hiSide?eHi:eLo;
   if(swp){if(withOv)pts.push(eEdge);pts.push(S.land);for(let k=1;k<FLARE_K;k++)pts.push(S.land-S.sg*S.D*k/FLARE_K);pts.push(S.kickAt)}
@@ -1918,15 +1918,41 @@ function resolvePlateOffset(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type===
  if(!hips.length)return cs.includes(s)?o:0;return[...cs,...hips].every(k=>Math.abs(plateRaw(r,k)-o)<.01)?o:0}
 const hasPlate=r=>['x0','x1','y0','y1'].some(k=>Math.abs(plateOff(r,k))>.01);
 const endStyle=(r,k)=>(r.ends&&r.ends[k])||(r.type==='hip'?'hip':'gable');
-const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r));
+// Offset from the nominal roof boundary to the inside of its supporting
+// framing. Keep wall/bearing datums independent of the roof skin.
+function framedDeck(r){
+ return r.tails&&r.tails!=='none'&&!r.porchOf&&r.type!=='flat'&&!sweepOf(r)&&!sweptHip(r)&&r.ridgeAt==null
+}
+function deckOffset(r,s,pitch){
+ if(!framedDeck(r))return 0;
+ const cache=facePlates||ROOFC;
+ if(!cache)return resolveDeckOffset(r,s,pitch);
+ cache.deckOffsets??=new Map();
+ let sides=cache.deckOffsets.get(r);
+ if(!sides)cache.deckOffsets.set(r,sides={});
+ if(sides[s]?.pitch===pitch)return sides[s].value;
+ const value=resolveDeckOffset(r,s,pitch);
+ sides[s]={pitch,value};return value
+}
+function resolveDeckOffset(r,s,pitch){
+ let best;
+ for(const link of eaveWalls(r,s).ws)if(!best||link.ov>best.ov)best=link;
+ if(!best)return 0;
+ const {w}=best,{outer,center}=dimensionFrame(w);
+ const inset=(s[1]==='1'?1:-1)*(r[s]-w.a[s[0]])+outer-2*center;
+ return rafterDeckRise(rafterDepth(r),pitch,inset,TDECK)-(r.th||0)
+}
+function planeOffset(r,s,B){return plateOff(r,s)+deckOffset(r,s,sideP(r,s,B))}
+function shedDeck(r,s,p){return RPL(r)+(r.th||0)+plateOff(r,s)+deckOffset(r,s,p)}
+const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r)||framedDeck(r));
 const joinedSide=(B,k)=>B.side===k||(B.sides||[]).includes(k);
 const crossSides=B=>B.alongX?['y0','y1']:['x0','x1'],endSides=B=>B.alongX?['x0','x1']:['y0','y1'];
 function sideP(r,s,B){if(r.__atEnd&&r.type==='gable'&&r.matchPitch!==false)return B.p;const v=r.sp&&r.sp[s];if(v!=null)return v/12;
  if(porchHip(r)&&r.hipSidePitch!=null&&s[0]!==hipDepthAxis(r,B))return r.hipSidePitch/12;
  if(r.kr&&r.kr[s]){const o=plateOff(r,s);if(o>.01){const half=(B.alongX?B.F.y1-B.F.y0:B.F.x1-B.F.x0)/2;return Math.max(.5/12,B.p-o/half)}}/* keep the ridge: the raised side flattens to meet it */return B.p}
 const DCO={x0:F=>[1,0,-F.x0],x1:F=>[-1,0,F.x1],y0:F=>[0,1,-F.y0],y1:F=>[0,-1,F.y1]};
-function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s)&&!B.Ts?.some(t=>t.valley&&t.side===s))/* no end slope against a wall or full valley */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
- for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:plateOff(r,s)});
+function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s)&&!B.Ts?.some(t=>t.valley&&t.side===s))/* no end slope against a wall or full valley */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:planeOffset(r,s,B)});
+ for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:planeOffset(r,s,B)});
  const seam=porchHipSeams.get(r);
  if(seam?.turn)pl.push({s:seam.k,p:B.p,d:DCO[seam.k](seam.parent),o:0});
  return pl}
@@ -1934,7 +1960,7 @@ function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&
 // the roof is the higher of the two legs at every point, so valleys form where they meet and no slope changes
 function legFaces(r,B,t){const k=t.side,ax=k[0],perp=ax==='x'?['y0','y1']:['x0','x1'],opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[k],T=t.T,E={...B.E};for(const s2 of perp)E[s2]=s2.endsWith('0')?B.F[s2]-r.ov:B.F[s2]+r.ov;// the leg spans this roof's own width
  E[k]=ax==='x'?(T.x0+T.x1)/2:(T.y0+T.y1)/2;if(k.endsWith('0')?E[k]>B.E[k]:E[k]<B.E[k])E[k]=B.E[k];
- const pl=perp.map(s2=>({s:s2,p:sideP(r,s2,B),d:DCO[s2](B.F),o:plateOff(r,s2)}));if(endStyle(r,opp)==='hip'&&!joinedSide(B,opp))pl.push({s:opp,p:sideP(r,opp,B),d:DCO[opp](B.F),o:plateOff(r,opp)});return envOver(r,pl,E)}
+ const pl=perp.map(s2=>({s:s2,p:sideP(r,s2,B),d:DCO[s2](B.F),o:planeOffset(r,s2,B)}));if(endStyle(r,opp)==='hip'&&!joinedSide(B,opp))pl.push({s:opp,p:sideP(r,opp,B),d:DCO[opp](B.F),o:planeOffset(r,opp,B)});return envOver(r,pl,E)}
 function unionMax(Af,Bf){const out=[],P=f=>plane3(f[0],f[1],f[2]),sgn=f=>{let a=0;for(let i=0;i<f.length;i++){const p=f[i],o=f[(i+1)%f.length];a+=p[0]*o[1]-o[0]*p[1]}return a>0?1:-1};
  const inside=(poly,g)=>{const sg=sgn(g);let pc=poly;for(let i=0;i<g.length&&pc.length>=3;i++){const p=g[i],o=g[(i+1)%g.length],A=sg*(o[1]-p[1]),B=-sg*(o[0]-p[0]),C=-(A*p[0]+B*p[1]);pc=clipPoly(pc,A,B,C)}return pc};
  const outside=(poly,g)=>{const sg=sgn(g),res=[];let rest=poly;for(let i=0;i<g.length&&rest.length>=3;i++){const p=g[i],o=g[(i+1)%g.length],A=sg*(o[1]-p[1]),B=-sg*(o[0]-p[0]),C=-(A*p[0]+B*p[1]);const op=clipPoly(rest,-A,-B,-C);if(parea(op)>1e-4)res.push(op);rest=clipPoly(rest,A,B,C)}return res};
@@ -1959,7 +1985,7 @@ function envelopeFaces0(r,B){const{E}=B,base=RPL(r)+(r.th||0),pl=roofPlanes(r,B)
   if(poly.length<3)continue;let f=poly.map(q=>[q[0],q[1],base+(A.o||0)+A.p*(A.d[0]*q[0]+A.d[1]*q[1]+A.d[2])]);
   const nz=(f[1][0]-f[0][0])*(f[2][1]-f[0][1])-(f[1][1]-f[0][1])*(f[2][0]-f[0][0]);if(nz>0)f=f.reverse();f.side=A.s;out.push(f)}
  return out}
-function shedPlanes(q){const B=roofBase(q),F=B.F,hi=q.high||'y0',p=q.pitch/12,base=RPL(q)+(q.th||0),low={y0:F.y1,y1:F.y0,x0:F.x1,x1:F.x0}[hi],ax=hi[0]==='y'?1:0,sg=hi.endsWith('0')?-1:1,L=f=>{const c=f(0,0);return{a:f(1,0)-c,b:f(0,1)-c,c}};
+function shedPlanes(q){const B=roofBase(q),F=B.F,hi=q.high||'y0',p=q.pitch/12,base=shedDeck(q,oppositeRoofSide(hi),p),low={y0:F.y1,y1:F.y0,x0:F.x1,x1:F.x0}[hi],ax=hi[0]==='y'?1:0,sg=hi.endsWith('0')?-1:1,L=f=>{const c=f(0,0);return{a:f(1,0)-c,b:f(0,1)-c,c}};
  const out=[{...L((x,y)=>base+p*sg*((ax?y:x)-low)),leg:q.id,main:true}];
  for(const k of q.hipEnds||[]){
   const a2=k[0]==='y'?1:0,s3=k.endsWith('0')?1:-1;
@@ -2034,17 +2060,25 @@ function extensionProfile(r,B=roofBase(r)){
   if(!swept||d.wall||dist<=0)limit=dist-.06;
   else clearances.push({dist,space:Math.max(0,(d.curb??.5)-DORMER_MIN_CURB)})
  }
- const plate=RPL(r)+(r.th||0)+plateOff(r,low),delta=plate-z+m*D;
+ const desired=Math.max(.01,r.sweepPitch??Math.min(r.pitch,m*2))/12;
+ const plate=shedDeck(r,low,swept?desired:mode==='continuous'?m:r.pitch/12),delta=plate-z+m*D;
  const straight=Math.abs(delta)<1e-5,min=Math.max(.1,(plate-z+.04)/m);
  if(!(m>0)||delta<-.00001||(!straight&&limit<min))return null;
  const active=straight?mode==='continuous':swept||mode==='broken';
  function profile(back){
-  const start=q-sg*back,L=back+D,top=z+m*back,avg=(top-plate)/L;
+  const start=q-sg*back,L=back+D,top=z+m*back;
+  // The terminal pitch also controls the seat height. Solve them together.
+  let avg=(top-plate)/L,end=swept?desired:avg;
+  for(let j=0;j<10;j++){
+   end=swept?Math.min(avg*.97,desired,r.sweepPitch==null?avg*.5:Infinity):avg;
+   const next=(top-shedDeck(r,low,end))/L;
+   if(Math.abs(next-avg)<1e-10)break;
+   avg=next
+  }
   const maxPitch=avg*12*.97;
-  const end=swept?Math.min(maxPitch,Math.max(.01,r.sweepPitch??Math.min(r.pitch,m*2,avg*6)))/12:avg;
   // Integrate a monotone slope. Its average must hit the new plate exactly.
   const power=swept?(m-avg)/(avg-end):0;
-  const height=x=>x>=L?plate-end*(x-L):!swept?top-avg*x:
+  const height=x=>x>=L?top-avg*L-end*(x-L):!swept?top-avg*x:
    top-end*x-(m-end)*L/(1+power)*(1-(1-x/L)**(1+power));
   return {back,start,L,top,end,maxPitch,height}
  }
@@ -2261,7 +2295,7 @@ function roofEnvelope(r){const B=roofBase(r);
   return{B,faces:out}}}
  if(r.type==='flat'){const h=RPL(r)+r.th;return{B,faces:[[[E.x0,E.y0,h],[E.x1,E.y0,h],[E.x1,E.y1,h],[E.x0,E.y1,h]]]}}
  if(r.type==='shed'){// one plane rising from the low eave up to the high side
-  const hi=r.high||'y0',F=B.F,p=r.pitch/12,base=RPL(r)+(r.th||0)+plateOff(r,{y0:'y1',y1:'y0',x0:'x1',x1:'x0'}[hi]),low={y0:F.y1,y1:F.y0,x0:F.x1,x1:F.x0}[hi],ax=hi[0]==='y'?1:0,sg=hi.endsWith('0')?-1:1,z=(x,y)=>base+p*sg*((ax?y:x)-low);
+  const hi=r.high||'y0',F=B.F,p=r.pitch/12,base=shedDeck(r,oppositeRoofSide(hi),p),low={y0:F.y1,y1:F.y0,x0:F.x1,x1:F.x0}[hi],ax=hi[0]==='y'?1:0,sg=hi.endsWith('0')?-1:1,z=(x,y)=>base+p*sg*((ax?y:x)-low);
   let face=[[E.x0,E.y0],[E.x1,E.y0],[E.x1,E.y1],[E.x0,E.y1]].map(([x,y])=>[x,y,z(x,y)]);const nz=(face[1][0]-face[0][0])*(face[2][1]-face[0][1])-(face[1][1]-face[0][1])*(face[2][0]-face[0][0]);if(nz>0)face=[face[1],face[0],face[3],face[2]];
   /* an end that meets another shed at a wrap corner: trimmed where a slope rising from that end's eave (the other roof's plane) is lower */
   const ZE=k=>{const a2=k[0]==='y'?1:0,s3=k.endsWith('0')?1:-1;return(x,y)=>base+p*s3*((a2?y:x)-F[k])},cut=(poly,f)=>{const c0=f(0,0);return clipPoly(poly,f(1,0)-c0,f(0,1)-c0,c0)},ENDS=[...(r.clipEnds||[]),...(r.hipEnds||[])];
@@ -14542,7 +14576,25 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    return z==null?z:z+topOffset
   };
   const wallsById=new Map(M.walls.map(w=>[w.id,w]));
-  const prism=createWallPrism({
+  // Trim projecting veneer only where the eave drops below the plate.
+  const deckCaps=new Map();
+  for(const r of M.roofs){
+   if(!framedDeck(r)||(r.onLv||0)!==LI)continue;
+   for(const q of eaveRuns(r))for(const {w} of eaveWalls(r,q.k).ws){
+    const sign=q.o.x+q.o.y,axis=q.k[0],v=w.a[axis],outer=dimensionFrame(w).outer;
+    const atFrame=q.z-TDECK-lvZ(LI)+q.m*((q.v-v)*sign-outer);
+    if(atFrame-q.m*(w.t/2-outer)>=wallPlate(w,LI))continue;
+    const cap={axis,sign,v,outer,atFrame,m:q.m,a:q.a,b:q.b,max:w.t/2-outer+.001};
+    // The return owns the other half of a mitered veneer corner.
+    for(const wall of M.walls){
+     if(wall!==w&&(!isExtW(wall)||![wall.a,wall.b].some(p=>
+      [w.a,w.b].some(t=>Math.hypot(p.x-t.x,p.y-t.y)<.01))))continue;
+     if(!deckCaps.has(wall.id))deckCaps.set(wall.id,[]);
+     deckCaps.get(wall.id).push(cap)
+    }
+   }
+  }
+  const prism=createWallPrism({deckCaps,
    M,eNow,ATT,VLT,upOn,attNow,passageWalls,ruF,clipPoly,finishU,finishV,len,inRm,
    vNow,sweepReturns,wdCap,wallRoof,WDE,wdAt,m,paintSpans,wallsById,paint,add,
    state:()=>({fixedTop,GHOSTW,TAG,H,topOffset,WF,CLIP,gableWalls})
