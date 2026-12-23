@@ -65,6 +65,21 @@ const {chromium}=require('playwright')
    }
    return true
   })()`),true)
+  // The lower part of this bath extends west past a short partition.
+  // The shower spans the rectangle seam, but stops at the real walls.
+  assert.deepEqual(await run(`(()=>{
+   M=blankModel();curLv=0;ensureTypes()
+   M.rooms=[{id:'bath',x:3,y:0,w:7,h:16,ext:[{x:0,y:4,w:3,h:12}]}]
+   M.walls=[
+    {a:{x:0,y:4},b:{x:0,y:16},t:1},
+    {a:{x:3,y:0},b:{x:3,y:4},t:.5},
+    {a:{x:0,y:16},b:{x:10,y:16},t:.5}
+   ]
+   const corner={x:2,y:13.75},preview=fixPlace('tileshower',corner,null,[])
+   const drop=fixPlace('tileshower',corner),dragged=fixPlace('tileshower',corner,drop,[])
+   const upper=fixPlace('tileshower',{x:3.5,y:2})
+   return [preview,drop,dragged].map(f=>[f.x-f.d/2,f.y+f.w/2,f.room]).concat(upper.x-upper.d/2)
+  })()`),[...Array(3).fill([.5,15.75,'bath']),3.25])
   if(process.argv[2]){
    const model=JSON.parse(fs.readFileSync(process.argv[2])).model
    await run('M='+JSON.stringify(model)+";curLv=0;sel=null;ensureTypes();changed();fit()")

@@ -6083,11 +6083,16 @@ function fixtureBay(p){
 }
 function fixPlace(kind,p,keep,guides){
  const D=FIXDEF[kind];if(!D)return null;
- const room=roomAtPt(p)||fixtureBay(p);
+ let room=roomAtPt(p)||fixtureBay(p);
  if(!room&&kind!=='freetub')return null;let w=keep&&keep.w||D.w,d=keep&&keep.d||D.d;
  if(kind==='freetub'){const rot=keep?keep.rot||0:(room&&room.w<room.h?1:0),snp=v=>Math.round(v*4)/4;return{kind,w,d,rot,...roomCenterFit(p,{x:snp(p.x),y:snp(p.y)},room,guides),room:room?.id}}
+ // A room extension shares an open edge with the main rectangle. Resolve
+ // both axes at the pointer so that internal seam never acts like a wall.
+ const xs=room.ext?.length&&centerSpan(p,room,'x'),ys=xs&&centerSpan(p,room,'y');
+ if(ys)room={id:room.id,x:xs[0],y:ys[0],w:xs[1]-xs[0],h:ys[1]-ys[0]};
  const ds={n:p.y-room.y,s:room.y+room.h-p.y,w:p.x-room.x,e:room.x+room.w-p.x};let e='n';for(const k in ds)if(ds[k]<ds[e])e=k;
- const half=k=>room.sides?.[k]?.half??edgeHalf(room,k);
+ // centerSpan already returns finished faces.
+ const half=k=>ys?0:(room.sides?.[k]?.half??edgeHalf(room,k));
  const shower=kind==='tileshower'||kind==='shower',reach=.35;
  if(shower){
   // Compare the footprint to finished faces. At a corner both walls can
