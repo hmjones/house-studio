@@ -101,7 +101,57 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   const base=roofFaces(r).B,extension=base.extension;
   // A shed bears at the low eave, not on the two rake edges.
   const planes=r.type==='shed'?[{s:oppositeRoofSide(r.high||'y0'),p:extension?.active?extension.end:r.pitch/12}]:roofPlanes(r,base);
-  roofs.push({b,r,planes,extension})
+  roofs.push({b,r,base,planes,extension})
+ }
+ if(opt.overhangs){
+  // Only dimension edges in profile. Use an actual visible roof endpoint
+  // for the witness line and the structural layer for the other end.
+  const placed=[];
+  for(const {b,r,base,planes} of roofs){
+   if(!base.E||r.porchOf)continue;
+   const axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z;
+   for(const s of [axis+'0',axis+'1']){
+    const eave=planes.some(p=>p.s===s);
+    if(base.side===s||base.sides?.includes(s)||r.ends?.[s]==='wall'||s===r.high||(!eave&&r.rov===0))continue;
+    const sign=(s[1]==='1'?1:-1)*u,edge=base.E[s]*u-d.off;
+    if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)continue;
+    let tip=Infinity;
+    for(const key in R.byTag){
+     if(R.tags[key]?.id!==r.id)continue;
+     const pts=R.byTag[key];
+     for(let j=0;j<pts.length;j+=2)if(Math.abs(pts[j]-edge)<.08)tip=Math.min(tip,pts[j+1]+cy)
+    }
+    if(!Number.isFinite(tip))continue;
+    const candidates=eaveWalls(r,s).ws.map(({w})=>({w,face:visible.get('wall:'+w.id)}))
+     .filter(({face})=>face&&face.y1-face.y0>1&&-face.y0>tip-2)
+     .sort((a,b)=>sign*((b.face.x0+b.face.x1)-(a.face.x0+a.face.x1)));
+    if(!candidates.length)continue;
+    const {w}=candidates[0],frame=w.a[axis]*u-d.off+sign*dimensionFrame(w).outer;
+    const run=(edge-frame)*sign;
+    if(!Number.isFinite(run)||run<.04)continue;
+    // Avoid stacking identical dimensions on neighboring projections.
+    if(placed.some(p=>Math.abs(p.tip-tip)<1.5&&Math.abs(p.edge-edge)<
+     (Math.abs(p.run-run)<.002?6:.2)))continue;
+    const label=fmtF(run),width=label.length*.25+.18,mid=(frame+edge)/2;
+    const anchors=width<run-.18?[mid]:[edge+sign*(width/2+.27),frame-sign*(width/2+.27)];
+    let pos;
+    for(const delta of [1.65,2.15,1.2,2.75,3.3,-1.35]){
+     const y=-tip-delta;
+     if(y< -top-.35||!clearLevel(y-.35)||!free(mid,y,run,.22))continue;
+     const x=anchors.find(x=>Math.abs(x)+width/2<hw-.1&&free(x,y-.36,width,.58));
+     if(x==null)continue;
+     pos={x,y};break
+    }
+    if(!pos)continue;
+    const {x,y}=pos,dir=Math.sign(y+tip);
+    const a=Math.min(frame,edge,x-width/2)-.16,c=Math.max(frame,edge,x+width/2)+.16;
+    marks.push(`<g data-overhang="${esc(r.id)}" data-side="${s}" data-run="${run}">`);
+    path(`M${frame} ${-tip+dir*.1}V${y+dir*.21}M${edge} ${-tip+dir*.1}V${y+dir*.21}M${a} ${y}H${c}`,.04);
+    tick(frame,y);tick(edge,y);text(x,y-.18,label,.44);
+    marks.push('</g>');
+    reserve((a+c)/2,y-.28,c-a,.8);placed.push({edge,tip,run})
+   }
+  }
  }
  if(opt.plateLines){
   const seen=new Set(),runs=[];

@@ -31,16 +31,19 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const shapes={a:[-15,5,-10,10],b:[-5,5,0,10],wing:[1,3,7,1],wall:[7,-5,7,3]};
   const R={box:{u0:-15,u1:7},byTag:shapes,tags:{},pick:(x,y)=>x>1&&x<7&&y>=1&&y<3?{id:'wing'}:null};
   for(const id in shapes)R.tags[id]={id,kind:id==='wall'?'wall':'roof'};
-  const w={id:'wall',a:{x:7,y:0}},opts={heightDims:true,plateLines:true,slopes:true};
+  const w={id:'wall',a:{x:5.5,y:0}},opts={heightDims:true,plateLines:true,slopes:true};
   const ctx={drawingOptions:()=>opts,esc,fmtF,M:{},planLevels:()=>[{z:0,h:10}],levelArr:()=>[],
    RF:id=>({id,type:id==='wing'?'shed':'gable',high:'x0',x1:7}),roofPlanes:()=>[{s:'x0',p:1}],
-   roofFaces:r=>({B:r.id==='wing'?{extension:{active:true,swept:true,low:'x1',end:.25}}:{}}),
+   roofFaces:r=>({B:r.id==='wing'?{E:{x1:7},extension:{active:true,swept:true,low:'x1',end:.25}}:{}}),
    oppositeRoofSide:()=> 'x1',lvZ:()=>0,RPL:()=>10,plateOff:r=>r.id==='wing'?-2:0,
-   eaveWalls:r=>({ws:r.id==='wing'?[{w}]:[]}),wallPlate:()=>8,dimensionFrame:()=>({outer:.2,center:0})};
+   eaveWalls:r=>({ws:r.id==='wing'?[{w}]:[]}),wallPlate:()=>8,dimensionFrame:()=>({outer:.25,center:0})};
   const d={R,cy:5,lo:0,top:16,hw:22,rv:{x:1,z:0},off:0};
   const g=exteriorElevationMarks('front',d,ctx).g;
   opts.plateLines=false;
-  return [g,exteriorElevationMarks('front',d,ctx).g]
+  opts.overhangs=true;
+  const overhang=exteriorElevationMarks('front',d,ctx).g;
+  ctx.roofFaces=()=>({B:{E:{x1:7},sides:['x1']}});
+  return [g,overhang,exteriorElevationMarks('front',d,ctx).g]
  })()`)
  assert.match(sample[0],/data-plate="8" data-seat="8"/)
  assert.match(sample[0],/stroke-dasharray/)
@@ -48,11 +51,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.match(sample[0],/3\/12 AT EAVE/)
  assert.equal((sample[0].match(/>12</g)||[]).length,4)
  assert.doesNotMatch(sample[1],/data-bearing/)
+ assert.match(sample[1],/data-overhang="wing" data-side="x1" data-run="1.25"/)
+ assert.doesNotMatch(sample[0]+sample[2],/data-overhang/)
  const check=await run(`(()=>{
   const d=captureElev('front',.25),opts=M.viewSettings||={},prev=opts.front;
   const sheet=vpDraw('front',.25);
   const tags=sheet.inner.match(/data-elevation-marks=/g).length;
-  opts.front={...prev,heightDims:false,plateLines:false,levels:false,finishNotes:false,slopes:false,detailNotes:false};
+  opts.front={...prev,heightDims:false,overhangs:false,plateLines:false,levels:false,finishNotes:false,slopes:false,detailNotes:false};
   const hidden=vpDraw('front',.25);
   if(prev)opts.front=prev;else delete opts.front;
   return {tags,same:sheet.inner.includes(d.marks.g),width:sheet.w>=d.w,
