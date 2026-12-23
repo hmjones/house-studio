@@ -19,6 +19,19 @@ const {chromium}=require('playwright')
   const run=f=>page.evaluate(f=>window.check(f),f)
   const pause=()=>page.waitForTimeout(100)
   page.setDefaultTimeout(4000)
+  // Only the middle of this eave is hidden by a second roof. A distant
+  // higher face affects the scene height but must leave both ends visible.
+  assert.deepEqual(await run(`(()=>{
+   const segments=[]
+   const {recordRoof,finishRoofLines}=buildRoofSurfaces({
+    roofs:[],initialHeight:8,plane3,m:{},addLines:obj=>segments.push(...obj.geometry.attributes.position.array)
+   })
+   const face=(a,b,y,h)=>[[a,y,h],[b,y,h],[b,y+2,h],[a,y+2,h]]
+   const main=face(0,10,0,10)
+   recordRoof([main],[[main[0],main[1]]])
+   recordRoof([face(3,7,-1,12),face(0,10,5,15)],[])
+   return [finishRoofLines(),segments]
+  })()`),[15,[0,10,0,3,10,0,7,10,0,10,10,0]])
   // The hip over the bump-out dies into the gable wall just above the upper floor.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-9,-14,18,28,'Living');addLevel();
    Object.assign(addRoofRect(-9.297,-14.297,9.297,14.297,'gable'),{onLv:1,ridge:'y',pitch:10});
