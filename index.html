@@ -3289,7 +3289,7 @@ function casingMesh(id,inner,outer,depth,side,closed){
 const groundFloorType=(r,F)=>r.floorType||(F.type==='slab'?'slab':'framed');
 // 48-inch repeats, with joints shared across adjacent pieces of a room floor.
 const BATH_TILE={
- limestone:['#d8c9b5','Limestone','4 × 12 · Herringbone'],
+ limestone:['#91877e','Limestone','6 × 9 · Running bond'],
  pearl:['#f1eadc','Pearl','4 × 4 · Glazed'],
  mosaic:['#e7e1d5','Carrara','2 × 2 · Mosaic'],
  seaGlass:['#a6b7ae','Sea glass','4 × 4 · Glazed'],
@@ -6145,15 +6145,22 @@ function fixSVG(f,on,ghost,toSOverride){const project=toSOverride||toS,{P}=fixFr
  if(f.kind==='toilet'){g+=rect(-W2,W2,0,.6,fill,ink,sw)+ell(0,.6+(D-.6)/2,W2*.78,(D-.6)/2)+ell(0,.6+(D-.6)/2+.05,W2*.5,(D-.6)/2-.22,'none',ink,sw*.7)}
  else if(f.kind==='vanity'){g+=rect(-W2,W2,0,D,fill,ink,sw);const n=f.sinks||(f.w>=5?2:1);for(let i=0;i<n;i++){const sc=-W2+f.w*(i+.5)/n;g+=ell(sc,D*.55,Math.min(.7,f.w/n*.3),D*.28,'none',ink,sw*.8)+ell(sc,D*.2,.06,.06,ink,ink,.5)}}
  else if(['tub','tiletub','tubshower'].includes(f.kind)){g+=rect(-W2,W2,0,D,fill,ink,sw)+rr(-W2+.25,W2-.25,.25,D-.2,.45,'none',ink,sw*.8)+ell(-W2+.75,D/2,.09,.09,'none',ink,.7)}
- else if(f.kind==='shower'||f.kind==='tileshower'){g+=rect(-W2,W2,0,D,fill,ink,sw)+`<line x1="${N(project(P(-W2,0)).x)}" y1="${N(project(P(-W2,0)).y)}" x2="${N(project(P(W2,D)).x)}" y2="${N(project(P(W2,D)).y)}" stroke="${ink}" stroke-width=".6"/><line x1="${N(project(P(W2,0)).x)}" y1="${N(project(P(W2,0)).y)}" x2="${N(project(P(-W2,D)).x)}" y2="${N(project(P(-W2,D)).y)}" stroke="${ink}" stroke-width=".6"/>`+ell(0,D/2,.12,.12,fill,ink,.8)+rect(-W2,W2,D-.06,D,ink,ink,.5)}
+ else if(f.kind==='shower'||f.kind==='tileshower'){g+=rect(-W2,W2,0,D,fill,ink,sw)+`<line x1="${N(project(P(-W2,0)).x)}" y1="${N(project(P(-W2,0)).y)}" x2="${N(project(P(W2,D)).x)}" y2="${N(project(P(W2,D)).y)}" stroke="${ink}" stroke-width=".6"/><line x1="${N(project(P(W2,0)).x)}" y1="${N(project(P(W2,0)).y)}" x2="${N(project(P(-W2,D)).x)}" y2="${N(project(P(-W2,D)).y)}" stroke="${ink}" stroke-width=".6"/>`+ell(0,D/2,.12,.12,fill,ink,.8)+ (f.kind==='shower'?rect(-W2,W2,D-.06,D,ink,ink,.5):'')}
  else if(f.kind==='freetub'){g+=rr(-W2,W2,0,D,D*.48,fill,ink,sw)+rr(-W2+.3,W2-.3,.3,D-.3,D*.36,'none',ink,sw*.8)}
  else if(f.kind==='fireplace'){g+=rect(-W2,W2,0,D,fill,ink,sw)+rect(-Math.min(W2-.6,1.6),Math.min(W2-.6,1.6),0,D*.6,'#d9d9d6',ink,.8)+rect(-W2-.25,W2+.25,D,D+1.5,'none',ink,.7,'stroke-dasharray="4 3"')}
- if(['tiletub','tubshower','tileshower'].includes(f.kind)){
+ if(f.kind==='tileshower'){
+  const {runs,door}=showerEnclosure(f);
+  for(const r of runs){
+   const panel=(a,b,n,m,color)=>poly([[a,n],[b,n],[b,m],[a,m]].map(([t,h])=>P(...r.point(t,h))),color,ink,.65);
+   g+=panel(r.a,r.b,0,r.solid?.08:.115,'none');
+   if(door?.run===r){
+    const {hinge,latch,sign}=door;
+    g+=panel(hinge,latch,.035,.14,fill)+panel(hinge,hinge+sign*.13,.02,.16,ink)+panel(latch-sign*.27,latch-sign*.15,-.04,.14,ink)
+   }
+  }
+ }else if(['tiletub','tubshower'].includes(f.kind)){
   g+=rect(-W2+.08,W2-.08,.08,D,'none',ink,.7);
-  if(f.kind==='tileshower'){
-   const door=Math.min(2.5,f.w-.2);
-   g+=rect(-door/2,door/2,D-.1,D,fill,ink,1)+rect(door/2-.27,door/2-.15,D-.14,D+.04,ink,ink,.6)
-  }else if(f.kind==='tubshower')g+=ell(-W2+.38,D/2,.17,.17,fill,ink,1)
+  if(f.kind==='tubshower')g+=ell(-W2+.38,D/2,.17,.17,fill,ink,1)
  }
  return g+'</g>'}
 
@@ -18967,7 +18974,7 @@ const {
  kitchenPart,mergeByPart,porchSection
 });
 const {
- fix3d
+ showerEnclosure,fix3d
 }=createFixtureGeometry({
  model:()=>M,MAT,boxUV,cabinetFrontBuilder,cabinetMaterial,dir,finishTex,fixFrame,polished,showerFinish,showerSettings,showerSizes,tileMaterial,tileLooks,W
 });

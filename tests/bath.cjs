@@ -57,6 +57,8 @@ const {chromium}=require('playwright')
   await materials()
   const tile=(field,param)=>page.locator(`[data-tile-field="${field}"] [data-param="${param}"]`)
   await tile('wallTile','look').selectOption('seaGlass')
+  await tile('panTile','shape').selectOption('round')
+  assert.deepEqual(await run('[FIX()[0].panTileDesign.size,FIX()[0].panTileDesign.pattern]'),['1','running'])
   await tile('panTile','look').selectOption('linen')
   await tile('wallTile','shape').selectOption('hex')
   await page.waitForFunction(()=>window.check('!t3'))
@@ -101,7 +103,26 @@ const {chromium}=require('playwright')
    })
   })()`)
   assert.ok(tiles[0].tile>tiles[1].tile&&tiles[1].tile>0)
-  assert.ok(tiles.every(t=>t.grout===3))
+  // The test shower sits against one wall. The other sides are glass.
+  assert.ok(tiles.every(t=>t.grout===1))
+  assert.deepEqual(await run(`(()=>{
+   const saved=M.interior,h=M.wallH;M.interior={};M.wallH=10
+   try{
+    return [0,1,2,3].map(rot=>{
+     const edge=8-M.walls[0].t/2
+     const f={kind:'tileshower',w:4,d:3,x:edge-(rot%2?1.5:2),y:edge-(rot%2?2:1.5),rot}
+     const {door,runs}=showerEnclosure(f),heights=[]
+     fix3d(f,{mc:c=>c,add:(g,m,x,y)=>{
+      if(m===fix3d.showerGlass||m===tileMaterials.get(f).wallTile){
+       g.computeBoundingBox();heights.push(Math.round((y+g.boundingBox.max.y)*12))
+      }
+      g.dispose()
+     }})
+     const jamb=runs[(runs.indexOf(door.run)-door.sign+runs.length)%runs.length]
+     return [jamb.solid,heights.sort((a,b)=>a-b)]
+    })
+   }finally{M.interior=saved;M.wallH=h}
+  })()`),Array(4).fill([true,[84,84,84,120,120]]))
   // A toilet sits in front of the baseboard. A tub still interrupts it.
   const runs=await run(`(()=>{
    sel=null;setTool('select');

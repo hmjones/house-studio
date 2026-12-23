@@ -1,6 +1,56 @@
 function createFixtureGeometry({
  model,MAT,boxUV,cabinetFrontBuilder,cabinetMaterial,dir,finishTex,fixFrame,polished,showerFinish,showerSettings,showerSizes,tileMaterial,tileLooks,W
 }){
+// Traverse the perimeter in fixture coordinates. Each run's positive depth
+// points into the shower. Plan symbols and 3D parts share the same door jamb.
+function showerEnclosure(f){
+ const {P}=fixFrame(f),w=f.w/2,d=f.d,runs=[];
+ const edges=[[-w,0,1,0,f.w],[w,0,0,1,d],[w,d,-1,0,f.w],[-w,d,0,-1,d]];
+ edges.forEach(([x,y,u,v,length],side)=>{
+  const point=(s,n=0)=>[x+s*u-n*v,y+s*v+n*u];
+  const a=P(x,y),b=P(x+u,y+v),dx=b.x-a.x,dy=b.y-a.y;
+  const along=p=>(p.x-a.x)*dx+(p.y-a.y)*dy;
+  const outside=p=>(p.y-a.y)*dx-(p.x-a.x)*dy;
+  const spans=[];
+  for(const wall of model().walls){
+   const h=wall.t/2;
+   if(Math.abs(outside(wall.a)-h)>.055||Math.abs(outside(wall.b)-h)>.055)continue;
+   const s=along(wall.a),t=along(wall.b),lo=Math.max(0,Math.min(s,t)),hi=Math.min(length,Math.max(s,t));
+   if(hi<=lo)continue;
+   let parts=[[lo,hi]];
+   for(const o of model().openings||[]){
+    if(o.wallId!==wall.id||o.sill>0||o.kind==='window')continue;
+    const mid=s+Math.sign(t-s)*o.s;
+    parts=parts.flatMap(([l,r])=>[[l,Math.min(r,mid-o.w/2)],[Math.max(l,mid+o.w/2),r]].filter(([a,b])=>b>a))
+   }
+   spans.push(...parts)
+  }
+  const add=(a,b,solid)=>{
+   if(b-a<=.001)return;
+   const last=runs.at(-1);
+   if(last?.side===side&&last.solid===solid)last.b=b;
+   else runs.push({side,point,a,b,solid})
+  };
+  let start=0;
+  for(const [lo,hi] of spans.sort((a,b)=>a[0]-b[0])){
+   if(hi<=start)continue;
+   add(start,lo,false);add(Math.max(start,lo),hi,true);start=hi
+  }
+  add(start,length,false)
+ });
+ let door,best=-Infinity;
+ runs.forEach((r,i)=>{
+  if(r.solid)return;
+  const prev=runs.at(i-1),next=runs[(i+1)%runs.length],len=r.b-r.a;
+  const score=(len>=2.5?20:0)+(prev.solid||next.solid?6:0)+(r.side===2?4:0)+Math.min(3,len);
+  if(score<=best)return;
+  best=score;
+  const sign=prev.solid||!next.solid?1:-1;
+  const hinge=(sign>0?r.a:r.b)+sign*((prev.solid||next.solid)?.08:.18);
+  door={run:r,sign,hinge,latch:hinge+sign*Math.min(2.5,len-.28)}
+ });
+ return {runs,door:door&&door.run.b-door.run.a>.6?door:null}
+}
 function fix3d(f,ctx){
  const M=model();
  const {add,m,mc}=ctx,{P,f:fd,u}=fixFrame(f),ry=-Math.atan2(u.y,u.x);
@@ -112,12 +162,13 @@ function fix3d(f,ctx){
  }
  else if(['tub','tiletub','tubshower','tileshower','shower'].includes(f.kind)){
   const shower=f.kind==='tileshower'||f.kind==='shower',insert=f.kind==='tubshower';
-  const base=shower?.16:1.55,H=Math.min(M.wallH||8,insert?6.75:9);
+  const base=shower?.16:1.55,ceiling=M.wallH||8;
+  const H=f.kind==='tileshower'?ceiling:Math.min(ceiling,insert?6.75:9);
   const grout=mc(M.interior?.grout||'#a6a49d'),tile=finish(insert?'#ebe9e3':M.interior?.shower||'#ebe9e3',.2),metal=chrome;
   const pattern=showerFinish(f),wall=!insert&&f.kind!=='tub'&&Object.hasOwn(tileLooks,pattern)&&!ctx.elev?tileMaterial(f,'wallTile',pattern,showerSettings(f,'wallTile')):null;
   const pan=ctx.elev||!shower?por:tileMaterial(f,'panTile',f.panTile||M.interior?.panTile||'mosaic',showerSettings(f,'panTile'));
   if(shower){
-   box(-W2,W2,0,D,0,base,pan);box(-W2,W2,D-.22,D,base,.34,top);
+   box(-W2,W2,0,D,0,base,pan);if(f.kind!=='tileshower')box(-W2,W2,D-.22,D,base,.34,top);
    cyl(0,D/2,.14,.14,base,base+.01,metal);
    for(let j=-2;j<=2;j++)box(-.09,.09,D/2+j*.04-.008,D/2+j*.04+.008,base+.01,base+.015,chrome)
   }else{
@@ -141,7 +192,68 @@ function fix3d(f,ctx){
    for(const sign of [-1,1])cyl(x,d+sign*.28,.06,.06,1.55,1.68,chrome);
    return
   }
-  // Three-sided surround. Tile joints line up through both corners.
+  if(f.kind==='tileshower'){
+   const {runs,door}=showerEnclosure(f),topZ=Math.min(H,7);
+   const glass=fix3d.showerGlass||(fix3d.showerGlass=new THREE.MeshStandardMaterial({
+    color:'#b9d1d2',transparent:true,opacity:.16,roughness:.07,depthWrite:false
+   }));
+   const edgeGlass=fix3d.edgeGlass||(fix3d.edgeGlass=new THREE.MeshStandardMaterial({
+    color:'#71918b',transparent:true,opacity:.48,roughness:.16,depthWrite:false
+   }));
+   const slab=(r,a,b,n0,n1,z0,z1,mat)=>{
+    const [x,y]=r.point(a,n0),[X,Y]=r.point(b,n1);
+    box(Math.min(x,X),Math.max(x,X),Math.min(y,Y),Math.max(y,Y),z0,z1,mat)
+   };
+   for(const [i,r] of runs.entries()){
+    const {a,b}=r;
+    if(r.solid){
+     if(pattern)slab(r,a,b,0,.08,base,H,wall||tile);
+     else{
+      slab(r,a,b,0,.055,base,H,grout);
+      const [tw,th]=showerSizes[M.interior?.tileSize]||showerSizes.medium;
+      const cols=Math.max(1,Math.round((b-a)*12/tw)),rows=Math.max(1,Math.round((H-base)*12/th));
+      const dx=(b-a)/cols,dz=(H-base)/rows;
+      for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)
+       slab(r,a+i*dx+.006,a+(i+1)*dx-.006,.055,.08,base+j*dz+.006,base+(j+1)*dz-.006,tile)
+     }
+     continue
+    }
+    // Butt the curb into the side returns without overlapping their top faces.
+    const inset=j=>(r.side%2&&!runs.at(j).solid) ? .2 : 0;
+    if(b-a>inset(i-1)+inset((i+1)%runs.length))
+     slab(r,a+inset(i-1),b-inset((i+1)%runs.length),0,.2,base,.34,top);
+    const pane=(l,h,z=.34)=>{
+     if(h-l<.025)return;
+     slab(r,l,h,.085,.115,z,topZ,glass);
+     // Polished edges are visible through the clear pane in color mode.
+     if(ctx.elev||m!==MAT.color)return;
+     slab(r,l,h,.084,.116,topZ-.014,topZ,edgeGlass);
+     for(const x of [l,h])slab(r,x-.005,x+.005,.084,.116,z,topZ-.014,edgeGlass)
+    };
+    const lo=a+(runs.at(i-1).solid?.08:.1),hi=b-(runs[(i+1)%runs.length].solid?.08:.1);
+    if(door?.run!==r){pane(lo,hi);continue}
+    const {hinge,latch,sign}=door,l=Math.min(hinge,latch),h=Math.max(hinge,latch);
+    pane(lo,l-.015);pane(l,h,.37);pane(h+.015,hi);
+    for(const z of [1.1,topZ-.85])slab(r,hinge,hinge+sign*.17,.045,.155,z,z+.23,metal);
+    const pull=latch-sign*.2;
+    for(const z of [3,4])slab(r,pull-.03,pull+.03,-.07,.14,z,z+.06,metal);
+    cyl(...r.point(pull,-.07),.035,.035,3,4.06,metal)
+   }
+   const plumbing=runs.filter(r=>r.solid&&r.b-r.a>.5).sort((a,b)=>(b.b-b.a)-(a.b-a.a))[0];
+   if(plumbing){
+    const mid=(plumbing.a+plumbing.b)/2,z=Math.min(H-.15,6.55);
+    const arm=(n,h)=>[...plumbing.point(mid,n),h];
+    slab(plumbing,mid-.15,mid+.15,.08,.15,3,3.3,chrome);
+    slab(plumbing,mid-.04,mid+.04,.15,.29,3.1,3.19,metal);
+    const reach=Math.min(1.1,(plumbing.side%2?f.w:D)*.55);
+    pipe([arm(.08,z),arm(reach-.18,z),arm(reach-.04,z-.02),arm(reach,z-.13),arm(reach,z-.21)],.029);
+    const head=plumbing.point(mid,reach);
+    turned([[0,z-.34],[.35,z-.34],[.35,z-.306],[.28,z-.29],[.16,z-.26],[.06,z-.2],[0,z-.2]],...head,chrome);
+    cyl(...head,.31,.31,z-.347,z-.34,dark)
+   }
+   return
+  }
+  // Three-sided tub and shower inserts.
   const surround=(offset,from,to,z0,z1,mat,side,back=0)=>{
    if(side===0)box(from,to,back,offset,z0,z1,mat);
    else if(side<0)box(-W2+back,-W2+offset,from,to,z0,z1,mat);
@@ -202,6 +314,6 @@ function fix3d(f,ctx){
   if(st==='mantel')box(-fbW/2,fbW/2,.1,.2,fz,fz+fbH,blk)}}
 
 return {
- fix3d
+ showerEnclosure,fix3d
 }
 }

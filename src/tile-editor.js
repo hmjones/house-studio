@@ -54,6 +54,7 @@ function tileEditor(title,field,owner,projectEdit=null){
    input.onchange=()=>{
     const v=input.value;
     if(id==='look'){key=v;d=tileRecipe(key)}
+    else if(id==='shape'&&v==='round')d=tileRecipe(key,{...d,shape:v,size:'1',pattern:'running'});
     else d=tileRecipe(key,{...d,[id]:v});
     redraw();apply()
    };
@@ -61,10 +62,10 @@ function tileEditor(title,field,owner,projectEdit=null){
   }
   const looks=Object.fromEntries(Object.keys(tileLooks).map(k=>[k,FLOOR_FIN[k][1]]));
   select('Starting tile','look',looks,key);
-  select('Shape','shape',{square:'Square',rectangle:'Rectangle',hex:'Hexagon'},d.shape);
+  select('Shape','shape',{square:'Square',rectangle:'Rectangle',hex:'Hexagon',round:'Penny round'},d.shape);
   select('Pattern','pattern',tileLayouts[d.shape],d.pattern);
-  const sizes=tileSizes[d.shape].filter(s=>s!=='3x8'||!['basket','herring'].includes(d.pattern));
-  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('″ × ')+'″'])),d.size);
+  const sizes=tileSizes[d.shape].filter(s=>!['3x8','6x9'].includes(s)||!['basket','herring'].includes(d.pattern));
+  select('Size','size',Object.fromEntries(sizes.map(s=>[s,s.split('x').join('â€³ Ã— ')+'â€³'])),d.size);
   function color(label,id){
    const input=document.createElement('input');input.type='color';input.value=d[id];
    let frame;
