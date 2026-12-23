@@ -6981,14 +6981,18 @@ function dormerOK(dm,peers=DORS()){const G=dormerGeo(dm);if(!G)return null;for(c
 /* a new dormer's window lines up with the floor it opens onto: its head sits at that floor's default window head height. The dormer first slides straight up or down the roof from where it was clicked to the spot where that works with its standard curb; if that spot is off the roof face, it stays put and the curb under the window takes up the difference. The window stays 4' tall either way. If nothing fits, it keeps its plain sizes */
 function initializeDormer(dm){
  dormerToHead(dm);
- if(flatDormer(dm))defaultDormerCeiling(dm)
+ // Store the choice on new placements so changing to a shed keeps it flat.
+ // Saved dormers and duplicates retain their own ceiling settings.
+ dm.ceil='flat';
+ defaultDormerCeiling(dm,8)
 }
-function defaultDormerCeiling(dm){
+function defaultDormerCeiling(dm,preferredHeight){
  if(Number.isFinite(dm.ceilH))return;
  const g=dormerGeo(dm);if(!g)return;
- const lv=dormerLevel(g),height=lvH(lv);
+ const height=preferredHeight??lvH(dormerLevel(g));
  // Take a one-time copy. A later room height edit must not move this roof.
- if(height>=dormerFinishedHeight(dm,g)&&dormerOK({...dm,ceilH:height}))dm.ceilH=height
+ const next={...dm,ceilH:height},fit=dormerOK(next);
+ if(fit&&Math.abs(dormerFinishedHeight(next,fit)-height)<1e-6)dm.ceilH=height
 }
 function dormerFinishedHeight(dm,g){
  return dormerCeiling(dm,g).top(dormerT(dm).tF)-lvZ(dormerLevel(g))
@@ -7067,7 +7071,11 @@ function dormerCeiling(dm,G){
  const {tF}=dormerT(dm),shed=dm.type==='shed';
  const end=shed?Math.min(60,G.shedDepth??(G.zt-G.hP)/Math.max(.05,G.m-G.pd)):G.D;
  const host=q=>(G.bands?Math.max(...G.bands.map(b=>b.c+b.m*q)):G.hP+G.m*q)-G.th;
- const front=G.zt+dormerCeilingOffset(dm,G.th,G.pd,tF);
+ const underside=G.zt+dormerCeilingOffset(dm,G.th,G.pd,tF);
+ // A flat finish can sit below the framing. Leave room for the window casing.
+ const target=lvZ(dormerLevel(G))+dm.ceilH;
+ const front=flat&&Number.isFinite(target)&&target>=G.hP+G.curb+dm.h+5/12
+  ?Math.min(underside,target):underside;
  const top=q=>front+(shed&&!flat?G.pd*(q-tF):0);
  let cut=end;
  if(flat&&host(end)>front){

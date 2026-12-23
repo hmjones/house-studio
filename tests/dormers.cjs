@@ -448,12 +448,14 @@ const {chromium}=require('playwright')
   for(const sign of [-1,1]){
    const result=await run(`(()=>{
     const x=4*${sign},y=3,hit=roofFaceAt(x,y),target=dormerTarget(hit,x,y);
-    const dm=placeDormerCandidate(target);dormerToHead(dm);
+    const dm=placeDormerCandidate(target);initializeDormer(dm);
     const ok=!!dormerOK(dm),other=placeDormerCandidate(target);
     const blocked=!dormerOK(other);DORS().pop();
-    return [ok,dm.x*${sign}>4,dm.y,blocked]
+    const shed={...dm,type:'shed',pitch:3};
+    const height=dormerFinishedHeight(shed,dormerGeo(shed));
+    return [ok,dm.x*${sign}>4,dm.y,blocked,flatDormer(shed),Math.round(height*12)]
    })()`)
-   assert.deepEqual(result,[true,true,3,true])
+   assert.deepEqual(result,[true,true,3,true,true,96])
   }
   // The two dormers open into the same room. Highlight their floors without
   // taking over the dormer selection targets or showing automatic knee walls.
