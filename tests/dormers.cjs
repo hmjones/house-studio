@@ -495,6 +495,33 @@ const {chromium}=require('playwright')
   }
   await setupGarage()
   await run('switchLevel(1)')
+  // A flat ceiling takes the level height once. Its own height can change
+  // without moving the window, even after changing modes and saving.
+  await run("M.wallH=9;M.roofs[0].pitch=18;DORS()[0].pitch=3;sel={kind:'dgroup',id:DORS()[0].id};changedSel()")
+  const headBeforeCeiling=await run('dormerHead(DORS()[0])')
+  const ceilingMode=async mode=>{
+   await page.locator('#dceil .sxb').click()
+   await page.locator('#dceil [data-v="'+mode+'"]').click()
+  }
+  await ceilingMode('flat')
+  assert.equal(await run('DORS()[0].ceilH'),9)
+  const height=page.locator('#dceilH')
+  await height.fill("8'")
+  await height.blur()
+  assert.equal(await run('DORS()[0].ceilH'),8)
+  await height.fill("3'")
+  await height.blur()
+  assert.equal(await run('DORS()[0].ceilH'),8)
+  await ceilingMode('roof')
+  assert.equal(await height.count(),0)
+  await ceilingMode('flat')
+  assert.deepEqual(await run(`(()=>{
+   stashActive();M=JSON.parse(snapshot());changed();
+   const dm=DORS()[0],g=dormerGeo(dm),c=dormerCeiling(dm,g);
+   return [lvH(1),dormerHead(dm),c.flat,c.top(c.cut)-lvZ(1)]
+  })()`),[9,headBeforeCeiling,true,8])
+  await setupGarage()
+  await run('switchLevel(1)')
   // Continue either dormer cheek with a thinner knee wall at the plan cut.
   const knee=await run(`(()=>{
    const auto=WALLAUTO,old=curWallType;
