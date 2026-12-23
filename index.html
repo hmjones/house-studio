@@ -6230,7 +6230,8 @@ function toolInsp(){const t=tool;
  if(t==='stair'){const S=TOPT.stair;insp.innerHTML=`<h4>Stairs</h4><div class="sub">${fmt(S.w)} wide · ${S.shape==='straight'?'straight run':S.shape+'-shaped'}</div>
   <div class="f"><label>Shape</label>${segHTML('tss',[['straight','Straight'],['L','L'],['U','U']],S.shape)}</div>
   <div class="f"><label>Width</label>${segHTML('tsw',[[3,"3'"],[3.5,`3'-6"`],[4,"4'"]],S.w)}</div>
-  ${toNote('Press where the first step goes and drag the way the stairs climb. They rise to the level above.')}`;toSeg('tss',v=>{S.shape=v});toSeg('tsw',v=>{S.w=+v});return true}
+  ${S.shape!=='straight'?`<div class="f"><label>Turns</label>${segHTML('tst',[['left','Left'],['right','Right']],S.turn||'right')}</div>`:''}
+  ${toNote('Press where the first step goes and drag the way the stairs climb. They rise to the level above.')}`;toSeg('tss',v=>{S.shape=v});toSeg('tst',v=>{S.turn=v});toSeg('tsw',v=>{S.w=+v});return true}
  const INFO={room:['Rooms','Drag a box for a room. Walls go around it, and a box drawn against a room joins onto it.'],porch:['Porches','Drag along an outside wall for a porch with its floor, columns and roof.'],split:['Split','Click a wall where it should break in two.'],
   dormer:['Dormers','Click a sloped roof face in 3D to add a dormer. Select it to set its style and size.'],section:['Sections','Drag across the plan to cut a section; inside a room it looks across that room.'],ielev:['Interior elevations','Click inside a room to set up elevations of its walls.'],
   text:['Text','Click to place a note, then type.'],leader:['Leaders','Click where the arrow points, then where the note goes.'],cloud:['Revision clouds','Drag around what changed.'],lot:['Lot','Drag out the lot, corner to corner. Setbacks follow it.'],drive:['Driveway','Drag out the driveway, corner to corner.']};
@@ -9690,7 +9691,11 @@ function holdPlanLabels(w){
 /* the stage size, kept up to date without asking the layout engine on every redraw */
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
-function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixGhost,false,true);
+function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='stair'){
+  const st=stairDraft();
+  if(st)o+='<g pointer-events="none" opacity=".78">'+stairPlanSVG({...st,id:'preview'},true)+'</g>'
+ }
+ if(!PRINT&&tool==='bath'&&fixGhost)o+=fixSVG(fixGhost,false,true);
  const draftWall=drag?.type==='wall'&&cursor?wallDraft(cursor):null;
  const marker=draftWall?.b||cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
@@ -9804,18 +9809,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   if(PR)for(const w of visibleWalls)if(isExtW(w))de+='M'+shp(w).map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
   if(PR)for(const pc of DP)if(pc.gableId)de+='M'+pc.poly.map(p=>{const t=toS(p);return N(t.x)+' '+N(t.y)}).join('L')+'Z';
   g+=HM+planWallCut(d,{mask:HMA,jambs:HL,exterior:de});
-  for(const st of STAIRS()){if(!planShows('stair',st.id))continue;if(st.lv!==curLv&&st.lv!==curLv-1)continue;const L=stairLayout(st),on=itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
-   const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
-   for(const f of L.flights)body+=rp(flightRect(f,w));for(const q of L.landings)body+=rp(q);
-   const at=(f,t,q)=>({x:f.S.x+f.d.x*t+f.p.x*q,y:f.S.y+f.d.y*t+f.p.y*q});
-   if(up)for(const f of L.flights){for(let i=1;i<f.k-1;i++){const t=i*L.tr;tl+=ln(at(f,t,-w/2),at(f,t,w/2))}
-    /* open sides show their railing as a thin double line */for(const sd of[-1,1])if(stairSide(st,f,sd,w)==='open'){const q=sd*(w/2-.12);rl+=ln(at(f,.15,q-.06),at(f,f.run,q-.06),.6)+ln(at(f,.15,q+.06),at(f,f.run,q+.06),.6)}}
-   /* the walking line: up the middle of each flight, across the landing */
-   const path=[];L.flights.forEach((f,i)=>{if(i&&L.landings[i-1]){const q=L.landings[i-1],pv=L.flights[i-1],e={x:pv.S.x+pv.d.x*(pv.run+L.w/2),y:pv.S.y+pv.d.y*(pv.run+L.w/2)};path.push(e);if(L.shape==='U')path.push({x:f.S.x-f.d.x*L.w/2,y:f.S.y-f.d.y*L.w/2})}path.push(at(f,i?-0:.15,0));path.push(at(f,f.run-(i===L.flights.length-1?.5:0),0))});const pp=path.map(toS),pd=pp.map((q,i)=>(i?'L':'M')+N(q.x)+' '+N(q.y)).join('');
-   const f0=L.flights[0],lc=toS(at(f0,Math.min(f0.run*.45,f0.run-1),0));
-   g+=`<g data-stair="${st.id}" style="cursor:${on?'move':'pointer'}">${body}${up?tl+rl:''}<path d="${pd}" fill="none" stroke="${col}" stroke-width="1.2" marker-end="url(#arr)"/><text x="${N(lc.x)}" y="${N(lc.y)}" text-anchor="middle" dy="4" style="font:600 10px var(--mono);letter-spacing:.1em;fill:${col};paint-order:stroke;stroke:#fff;stroke-width:3px">${up?'UP':'DN'}</text></g>`;
-   /* on the floor above, the guard round the hole */
-   if(!up)for(const r of stairGuardRuns(st))g+=`<g pointer-events="none">${ln(r.A,r.B,2.2)}</g>`}
+  for(const st of STAIRS())if(planShows('stair',st.id)&&(st.lv===curLv||st.lv===curLv-1))g+=stairPlanSVG(st);
   for(const c of CHIMS()){if(!planShows('chim',c.id))continue;const on=itemSelected('chim',c.id),A=toS({x:c.x-c.w/2,y:c.y-c.d/2});g+=`<rect x="${N(A.x)}" y="${N(A.y)}" width="${N(c.w*view.s)}" height="${N(c.d*view.s)}" fill="url(#chimh)" stroke="${on?'#2f55d4':'#1d1e20'}" stroke-width="${on?2.5:1.4}" data-chim="${c.id}" style="cursor:${on?'move':'pointer'}"/>`}
   const porchMark=(rm,kind,attr='stroke',id=rm.id,color='#1d1e20')=>{
    const on=sel&&((sel.kind===kind&&sel.id===id)||(sel.kind==='room'&&(sel.id===rm.id||sel.id===rm.wrapOf)));
@@ -9933,7 +9927,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  $('#empty').hidden=M.walls.length>0||LVL().some((L,i)=>i!==curLv&&(L.walls||[]).length)||!!drag||tool!=='select'}
 
 /* ------------------------------------------------------------------ hints & tools */
-const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, pick more walls, openings or item edges and centers to chain, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Drag from the bottom step in the direction you walk up · it climbs to the level above',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Drag a box to select · <kbd>Shift</kbd>-click to add or remove · drag a selection to move · <kbd>Space</kbd> + drag to pan',
+const HINT={furn:'Click to place · <kbd>R</kbd> turns it before you click · pick another piece in the panel',section:'Drag across the plan where the cut goes · inside a room it crops to that room, like an interior elevation · it snaps square, <kbd>Shift</kbd> for any angle · it looks toward the filled arrows',light:'Click an outside wall to hang a light · near a door it snaps beside the casing',leader:'Click the point the arrow touches, then where the note goes',cloud:'Drag around the change',roofclick:'',text:'Click to place a note, then type it in the panel · drag a selected note to move it',dim:'Click two points, pick more walls, openings or item edges and centers to chain, then click open space (or press Enter) where the line goes · hold Shift for an aligned dimension · Esc to cancel',stair:'Click to place · R rotates · drag from the bottom step to set the climb direction',porch:'Drag a rectangle for a porch floor · columns go on its open corners',post:'Click to place a column · it runs from the floor up to the roof above it',chim:'Click outside a wall to place a chimney · it rises 2\' above any roof within 10\'',select:'Drag a box to select · <kbd>Shift</kbd>-click to add or remove · drag a selection to move · <kbd>Space</kbd> + drag to pan',
  room:'Click inside walls to make that space a room · drag across an open space to split it with a separation line',
  split:'Click a wall where it should break in two · snaps to whole and half feet and to walls that meet it · each piece can then take its own type, height or move',
  roof:'Click a room for a roof fit to it, or drag over the walls for one of any size · it snaps to the outside corners',
@@ -9981,6 +9975,7 @@ function setHint(){
  $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t,refresh=true){
+ if(tool==='stair'||t==='stair')cursor=null;
  if(t!=='select'&&planSession().reveal){planSession().reveal=false;planSession().picked.clear()}
  if(tool==='wall'||t==='wall'){drag=null;cursor=null;T3.wallPreview?.()}
  if(whole3D()&&t!==tool){
@@ -10138,7 +10133,12 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   /* the third pick tells us which way you meant: if it only makes sense the other way, turn the dimension */
   if(dimD.pts.length===2&&sn.hd&&sn.hd!==dimD.dir&&!e.shiftKey){const T={...dimD,dir:sn.hd};if(dimRefOK(T,sn)){dimD.dir=sn.hd;dimD.pts.push(sn.p);dimD.wl.push(sn.hd);dimD.p=p;dimD.hov=null;return draw()}}
   dimPlace(p);return}
- if(tool==='stair'){drag={type:'stairdraw',a:{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2},b:null};return}
+ if(tool==='stair'){drag={type:'stairdraw',a:p,b:null};drawPreview();return}
+ if(tool==='select'&&e.target.dataset.landing){
+  const id=e.target.dataset.landing,L=stairLayout(ST(id));
+  drag={type:'landing',id,start:p,L,before:snapshot()};return
+ }
+
  if(tool==='gvent'){const b=snapshot(),r=gvPlace(p);if(!r){toast('Click an outside wall with a gable over it');return}sel={kind:'gvent',id:r.v.id};commit(b);setTool('select');toast('Gable vent added · set its shape and size in the panel');return}
  if(tool==='lot'||tool==='drive'){drag={type:'sitedraw',k:tool,a:{x:Math.round(p.x),y:Math.round(p.y)},b:null};return}
  if(tool==='post'){const b=snapshot(),q={id:uid('p'),x:Math.round(p.x*4)/4,y:Math.round(p.y*4)/4,s:TOPT.post.s,...(TOPT.post.style!=='square'?{style:TOPT.post.style}:{})};POSTS().push(q);sel={kind:'post',id:q.id};commit(b);return}
@@ -10303,7 +10303,14 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
   const q=o.type==='opening'?passageEdgeSnap(edge,drag.k?s0:s1,drag.k?1:-1):Math.round(edge*4)/4;
   if(drag.k===0){const a=Math.max(.6,Math.min(s1-1.5,q));o.w=s1-a;o.s=(a+s1)/2}else{const b=Math.min(L-.6,Math.max(s0+1.5,q));o.w=b-s0;o.s=(s0+b)/2}clampO(o);draw();schedule3d()}return}
  if(drag&&drag.type==='cabend'){const c=CB(drag.id),G=c&&edgeLine(c);if(G){const q=Math.round(((p.x-G.a.x)*G.u.x+(p.y-G.a.y)*G.u.y)*4)/4;if(drag.k===0)c.i0=Math.max(0,Math.min(G.L-(c.i1||0)-1,q));else c.i1=Math.max(0,Math.min(G.L-(c.i0||0)-1,G.L-q));draw();schedule3d()}return}
- if(drag&&drag.type==='stairdraw'){drag.b=p;return}
+ if(tool==='stair'){cursor=p;if(drag?.type==='stairdraw')drag.b=p;drawPreview();return}
+ if(drag?.type==='landing'){
+  const {id,L,start}=drag,st=ST(id);
+  const delta=((p.x-start.x)*L.u.x+(p.y-start.y)*L.u.y)/L.tr;
+  const n=Math.max(2,Math.min(L.c.n-2,L.n1+Math.round(delta)));
+  if(st&&n!==(st.split??L.n1)){st.split=n;draw();renderInsp()}
+  return
+ }
  if(drag&&drag.type==='sitedraw'){drag.b={x:Math.round(p.x),y:Math.round(p.y)};draw();const a=drag.a,q=drag.b,A=toS(a),B=toS(q),wrap=svg.querySelector('#panwrap')||svg;wrap.insertAdjacentHTML('beforeend',`<rect x="${N(Math.min(A.x,B.x))}" y="${N(Math.min(A.y,B.y))}" width="${N(Math.abs(B.x-A.x))}" height="${N(Math.abs(B.y-A.y))}" fill="rgba(47,85,212,.06)" stroke="#2f55d4" stroke-dasharray="6 4" pointer-events="none"/>`);return}
  if(drag&&drag.type==='lightmove'){const l=LT(drag.id),F=l&&lightFrame(l);if(F){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;
   if(ceilingLight(l)){
@@ -10345,7 +10352,8 @@ svg.addEventListener('pointerup',e=>{if(!drag)return;
    const touch=M.roofs.find(o=>o.id!==r.id&&!(o.x1<r.x0-.6||o.x0>r.x1+.6||o.y1<r.y0-.6||o.y0>r.y1+.6));if(touch)toast(`It touches ${touch.name}. Join them from the panel.`)}else{toast('Drag over the walls: roofs are at least 1 ft across');draw()}return}
  if(drag.type==='wmove'){const b=drag.before,mv=drag.moved;drag=null;if(mv)commit(b);else draw();return}
  if(drag.type==='sitedraw'){const a=drag.a,q=drag.b||a,k=drag.k;drag=null;if(Math.abs(q.x-a.x)<3||Math.abs(q.y-a.y)<3){toast(k==='lot'?'Drag out the lot, corner to corner':'Drag out the driveway, corner to corner');return draw()}const b=snapshot(),R={x0:Math.min(a.x,q.x),y0:Math.min(a.y,q.y),x1:Math.max(a.x,q.x),y1:Math.max(a.y,q.y)};if(k==='lot'){SITE().lot=R;if(!SITE().setb)SITE().setb={front:25,side:7.5,rear:20};sel={kind:'lot',id:'lot'}}else{const d2={id:uid('dr'),...R};(SITE().drives||(SITE().drives=[])).push(d2);sel={kind:'drive',id:d2.id}}commit(b);setTool('select');return}
- if(drag.type==='stairdraw'){const a=drag.a,bb=drag.b||a,dx=bb.x-a.x,dy=bb.y-a.y,dir=Math.hypot(dx,dy)<1?'n':Math.abs(dx)>Math.abs(dy)?(dx>0?'e':'w'):(dy>0?'s':'n');drag=null;const b=snapshot(),st={id:uid('s'),lv:curLv,x:a.x,y:a.y,w:TOPT.stair.w,dir,...(TOPT.stair.shape!=='straight'?{shape:TOPT.stair.shape}:{})};STAIRS().push(st);sel={kind:'stair',id:st.id};commit(b);setTool('select');if(!LVL()[curLv+1])toast('Stairs added. Add a level above and they will climb to it');return}
+ if(drag.type==='landing'){const b=drag.before;drag=null;commit(b);return}
+ if(drag.type==='stairdraw'){const st={...stairDraft(),id:uid('s')};drag=null;const b=snapshot();STAIRS().push(st);sel={kind:'stair',id:st.id};commit(b);setTool('select');if(!LVL()[curLv+1])toast('Stairs added. Add a level above and they will climb to it');return}
  if(drag.type==='secdraw'){const a=drag.a,q=drag.b;drag=null;if(Math.hypot(q.x-a.x,q.y-a.y)<2){toast('Drag across the plan to place the section');return draw()}
   const b=snapshot(),sc={id:uid('sc'),name:secNextName(),a:{x:a.x,y:a.y},b:{x:q.x,y:q.y},flip:false},rm=fdnView?null:secRoomAt(sc.a,sc.b);if(rm){sc.room=rm.id;sc.li=curLv;const d0=secLive(sc).depth,d1=secLive({...sc,flip:true}).depth;if(d1>d0)sc.flip=true}SECS().push(sc);/* inside a room it looks across the room */commit(b);setTool('select');sel={kind:'section',id:sc.id};changedSel();toast(sc.name+(rm?` placed inside ${rm.name||'the room'}, cropped to it`:' placed')+' · double-click it, or pick it in the browser, to open the view');return}
  if(drag.type==='secend'||drag.type==='secmove'){const b=drag.before,mv=drag.moved;drag=null;if(mv)commit(b);else draw();return}
@@ -10392,6 +10400,11 @@ document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document
   else if(CLIPB.kind==='furn'){furnKind=c.kind;furnRot=c.rot||0;setTool('furn')}
   else if(CLIPB.kind==='fix'){fixKind=c.kind;setTool('bath')}return}
  const k=e.key.toLowerCase();
+ if(k==='r'&&tool==='stair'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  e.preventDefault();const S=TOPT.stair,dirs=['n','e','s','w'];
+  S.dir=dirs[(dirs.indexOf(S.dir||'n')+(e.shiftKey?3:1))%4];drawPreview();return
+ }
+ if(k==='escape'&&drag?.type==='landing'){M=JSON.parse(drag.before);drag=null;changedSel();return}
  if(k==='r'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&(tool==='furn'||(sel&&sel.kind==='furn'))){e.preventDefault();const dr=e.shiftKey?-90:90;if(tool==='furn'){furnRot=((furnRot+dr)%360+360)%360;if(furnGhost){const guides=[];furnGhost={id:'ghost',guides,...furnPlace(furnKind,cursor||furnGhost,furnRot,guides)}}renderInsp();draw()}else{const f=FU(sel.id);if(f){const b=snapshot();f.rot=(((f.rot||0)+dr)%360+360)%360;commit(b)}}return}
  if(k==='escape'&&fdnView&&(drag?.type==='fdEdit'||drag?.type==='fdMove'||drag?.type==='gird')){
   M=JSON.parse(drag.before);drag=null;changed();return
@@ -12876,22 +12889,37 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   insp.innerHTML=`<h4>Stairs</h4><div class="sub">${esc(LVL()[st.lv].name)} up to ${LVL()[st.lv+1]?esc(LVL()[st.lv+1].name):'the level above, once you add it'} · drag to move</div>
   <div class="f"><label>Shape</label>${segHTML('stsh',[['straight','Straight'],['L','L'],['U','U']],st.shape||'straight')}</div>
   ${sh!=='straight'?`<div class="f"><label>Turns</label>${segHTML('sttn',[['left','Left'],['right','Right']],st.turn||'right')}</div>
-  <div class="f"><label for="stsp">Landing after</label><div class="stepper"><button class="btn icon" id="stsp-" aria-label="Fewer">−</button><span style="min-width:74px;text-align:center">${Ly.n1} risers</span><button class="btn icon" id="stsp+" aria-label="More">+</button></div></div>`:''}
+  <div class="f"><label for="stsp">Risers before landing</label><div class="stepper">
+   <button class="btn icon" id="stLess" aria-label="Fewer risers before landing" ${Ly.n1<=2?'disabled':''}>−</button>
+   <input id="stsp" type="text" inputmode="numeric" min="2" max="${c.n-2}" step="1" value="${Ly.n1}" style="width:62px;text-align:center">
+   <button class="btn icon" id="stMore" aria-label="More risers before landing" ${Ly.n1>=c.n-2?'disabled':''}>+</button></div></div>
+  <div class="sub">${c.n-Ly.n1} risers after landing · ${fmtF(Ly.n1*c.r/12)} high</div>`:''}
   <div class="f"><label>Goes up toward</label>${segHTML('stdir',[['n','Back'],['s','Front'],['w','Left'],['e','Right']],st.dir)}</div>
   <div class="f"><label for="stw">Width</label><input type="text" id="stw" value="${esc(fmt(st.w||3.5))}"></div>
   <div class="f"><label for="sttr">Tread</label><input type="text" id="sttr" value="${esc(fi(c.tr))}"></div>
   <div class="f"><label for="stfin">Treads</label>${opt('stfin',Object.entries(TREAD_FIN).map(([k,v])=>[k,v[1]]),st.fin||'oak')}</div>
   <div class="eyeb">Railing</div>
+  <div class="f"><label for="stprofile">Handrail</label>${opt('stprofile',[['classic','Traditional'],['modern','Eased square']],st.railProfile||'classic')}</div>
+  <div class="f"><label for="strailfin">Rail finish</label>${opt('strailfin',[['match','Match treads'],...Object.entries(TREAD_FIN).map(([k,v])=>[k,v[1]])],st.railFin||'match')}</div>
   <div class="f"><label for="stbal">Balusters</label>${opt('stbal',BAL_STY,st.bal||'square')}</div>
-  <div class="f"><label>Newels</label>${segHTML('stnw',[['box','Box'],['turned','Turned']],st.newel||'box')}</div>
+  <div class="f"><label>Newels</label>${segHTML('stnw',[['box','Box'],['turned','Turned'],['plain','Square']],st.newel||'box')}</div>
   <div class="f"><label for="strl">Left side</label>${opt('strl',RS,st.railL||'auto')}</div>
   <div class="f"><label for="strr">Right side</label>${opt('strr',RS,st.railR||'auto')}</div>
-  <p class="note">${c.n} risers at ${fi(c.r)}, ${c.n-1} treads at ${fi(c.tr)}. Total rise ${fmt(c.rise/12)}${sh==='straight'?`, run ${fmt(c.run)}`:''}.${c.r>7.75?' Risers are over 7 3/4": add treads or lower the level.':''} Auto puts a rail on the wall where one runs alongside and an open railing elsewhere; the floor above gets a guard round the opening.</p>
+  <p class="note">${c.n} risers at ${fi(c.r)}, ${c.n-Ly.flights.length} treads at ${fi(c.tr)}. Total rise ${fmt(c.rise/12)}${sh==='straight'?`, run ${fmt(c.run)}`:''}.${c.r>7.75?' Risers are over 7 3/4": add treads or lower the level.':''} Auto uses a single handrail between walls and guards open sides.</p>
   <div class="acts"><button class="btn" id="del">Delete stairs</button></div>`;
   const ed=f=>{const b=snapshot();f();commit(b)};$('#stw').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=2.5&&v<=8)){toast("Stairs run 2'-6\" to 8' wide");return renderInsp()}ed(()=>{st.w=v})};
   $('#sttr').onchange=e=>{const v=parseIn(e.target.value);if(!(v>=9&&v<=14)){toast('Treads run 9" to 14"');return renderInsp()}ed(()=>{st.tread=v})};bindSeg('stdir',v=>{st.dir=v});
   bindSeg('stsh',v=>{if(v!=='straight'&&c.n<5){toast('Too few risers for a landing');return}st.shape=v;if(v==='straight')delete st.split});if($('#sttn'))bindSeg('sttn',v=>{st.turn=v});
-  if($('#stsp-')){$('#stsp-').onclick=()=>ed(()=>{st.split=Math.max(2,Ly.n1-1)});$('#stsp+').onclick=()=>ed(()=>{st.split=Math.min(c.n-2,Ly.n1+1)})}
+  if($('#stsp')){
+   const split=n=>{
+    if(!Number.isInteger(n)||n<2||n>c.n-2){$('#stsp').value=Ly.n1;return toast('Choose between 2 and '+(c.n-2)+' risers')}
+    ed(()=>{st.split=n})
+   };
+   $('#stLess').onclick=()=>split(Ly.n1-1);$('#stMore').onclick=()=>split(Ly.n1+1);
+   $('#stsp').onchange=e=>split(Number(e.target.value))
+  }
+  $('#stprofile').onchange=e=>ed(()=>{st.railProfile=e.target.value});
+  $('#strailfin').onchange=e=>ed(()=>{st.railFin=e.target.value});
   $('#stfin').onchange=e=>ed(()=>{st.fin=e.target.value});$('#stbal').onchange=e=>ed(()=>{st.bal=e.target.value});bindSeg('stnw',v=>{st.newel=v});
   $('#strl').onchange=e=>ed(()=>{st.railL=e.target.value});$('#strr').onchange=e=>ed(()=>{st.railR=e.target.value});$('#del').onclick=delSel;return}
  if(sel.kind==='gable'){const[rid,k]=sel.id.split('|'),r=M.roofs.find(x=>x.id===rid);if(!r){sel=null;return renderInsp()}const B=roofBase(r),F=B.F,wid=k[0]==='y'?F.x1-F.x0:F.y1-F.y0,ht=gableTop(r,B,r.ridgeAt??(k[0]==='y'?(F.x0+F.x1)/2:(F.y0+F.y1)/2))-r.th-RPL(r);
@@ -13853,7 +13881,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  BLOCKED=new Set();let winParts,doorParts,shutParts;const cutLevel=cutawayLevel(TOPLV),CUT0=cutLevel!==null;
  if(!EVcap)R3.cutawayLevel=cutLevel;
  const {stairsAt,drawStairs}=createStairGeometry({
-  M,m,MAT,elev,add,stairLayout,stairFootprint,stairSide,stairGuardRuns,TREAD_FIN,dir,len,stairs:STAIRS(),tag:value=>{TAG=value}
+  M,m,MAT,elev,add,stairLayout,stairFootprint,stairGuardRuns,TREAD_FIN,cabinetOak,dir,len,stairs:STAIRS(),tag:value=>{TAG=value}
  });
  // Lift off the floors for overhead editing only.
  for(let LI=0;LI<LVL().length;LI++){if(CUT0&&LI>TOPLV)continue;const _lv=enterLevel(LI);const LG=new THREE.Group();LG.position.y=_lv.z;G.add(LG);GT=LG;CLIP=LI>0;try{
@@ -14984,6 +15012,43 @@ function focus3(){if(!R3||view3.mode!=='3d')return;const c=sel&&(sel.kind==='cab
 // ── Stairs: straight, L (a quarter-turn landing) or U (a half-turn landing), from a level up to the one above.
 // Risers stay at or under 7 3/4", treads are 10". st.x,st.y is the foot of the first riser, st.dir the way the first flight climbs.
 const STAIRS=()=>M.stairs||(M.stairs=[]),ST=id=>STAIRS().find(s=>s.id===id);
+function stairDraft(){
+ const a=drag?.type==='stairdraw'?drag.a:cursor;
+ if(!a)return null;
+ const S=TOPT.stair,b=drag?.type==='stairdraw'&&drag.b||a,dx=b.x-a.x,dy=b.y-a.y;
+ const dir=Math.hypot(dx,dy)<.5?S.dir||'n':Math.abs(dx)>Math.abs(dy)?(dx>0?'e':'w'):(dy>0?'s':'n');
+ return {lv:curLv,x:Math.round(a.x*12)/12,y:Math.round(a.y*12)/12,w:S.w,dir,shape:S.shape,turn:S.turn||'right'}
+}
+function stairPlanSVG(st,preview=false){
+ let g='';
+ const L=stairLayout(st),on=preview||itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
+   const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
+   for(const f of L.flights)body+=rp(flightRect(f,w));for(const q of L.landings)body+=rp(q);
+   const at=(f,t,q)=>({x:f.S.x+f.d.x*t+f.p.x*q,y:f.S.y+f.d.y*t+f.p.y*q});
+   if(up)for(const f of L.flights){for(let i=1;i<f.k-1;i++){const t=i*L.tr;tl+=ln(at(f,t,-w/2),at(f,t,w/2))}
+    for(const {sd,runs} of stairRailRuns(st,f,w,M.walls))for(const {a,b,kind,face} of runs){
+     if(kind==='none')continue;
+     const q=sd*(kind==='wall'?face-.235:w/2-.16);
+     if(kind==='wall')rl+=ln(at(f,a,q),at(f,b,q),1);
+     else for(const offset of [-.06,.06])rl+=ln(at(f,a,q+offset),at(f,b,q+offset),.6)
+    }
+   }
+   /* the walking line: up the middle of each flight, across the landing */
+   const path=[];L.flights.forEach((f,i)=>{if(i&&L.landings[i-1]){const q=L.landings[i-1],pv=L.flights[i-1],e={x:pv.S.x+pv.d.x*(pv.run+L.w/2),y:pv.S.y+pv.d.y*(pv.run+L.w/2)};path.push(e);if(L.shape==='U')path.push({x:f.S.x-f.d.x*L.w/2,y:f.S.y-f.d.y*L.w/2})}path.push(at(f,i?-0:.15,0));path.push(at(f,f.run-(i===L.flights.length-1?.5:0),0))});if(!up)path.reverse();const pp=path.map(toS),pd=pp.map((q,i)=>(i?'L':'M')+N(q.x)+' '+N(q.y)).join('');
+   const f0=L.flights[0],lc=toS(at(f0,f0.run*.45,0));
+   g+=`<g data-stair="${st.id}" style="cursor:${on?'move':'pointer'}">${body}${up?tl+rl:''}<path d="${pd}" fill="none" stroke="${col}" stroke-width="1.2" marker-end="url(#arr)"/><text x="${N(lc.x)}" y="${N(lc.y)}" text-anchor="middle" dy="4" style="font:600 10px var(--mono);letter-spacing:.1em;fill:${col};paint-order:stroke;stroke:#fff;stroke-width:3px">${up?'UP':'DN'}</text></g>`;
+   /* on the floor above, the guard round the hole */
+   if(!up)for(const r of stairGuardRuns(st))g+=`<g pointer-events="none">${ln(r.A,r.B,2.2)}</g>`
+ if(on&&up&&!PRINT){
+  const {x0,y0,x1,y1}=rectOf(stairFootprint(L).flatMap(r=>[{x:r.x0,y:r.y0},{x:r.x1,y:r.y1}]));
+  g+='<g pointer-events="none">'+dimLine({x:x0,y:y0},{x:x1,y:y0},-21,fmt(x1-x0),col)+dimLine({x:x1,y:y0},{x:x1,y:y1},-21,fmt(y1-y0),col)+'</g>';
+  if(!preview&&L.landings.length){
+   const q=L.landings[0],p=toS({x:(q.x0+q.x1)/2,y:(q.y0+q.y1)/2});
+   g+=`<circle data-landing="${st.id}" cx="${N(p.x)}" cy="${N(p.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" style="cursor:${L.u.x?'ew':'ns'}-resize"><title>Drag to adjust risers before landing</title></circle>`
+  }
+ }
+ return g
+}
 function stairCalc(st){const rise=(LVL()[st.lv+1]?lvZ(st.lv+1)-lvZ(st.lv):lvH(st.lv)+1)*12,n=Math.max(2,Math.ceil(rise/7.75)),r=rise/n,tr=st.tread||10;return{rise,n,r,tr,run:(n-1)*tr/12}}
 const STD={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]};
 /* the flights and landings of a stair, in plan: each flight starts at its first riser S and climbs along d, p is its right-hand side */
@@ -15002,8 +15067,6 @@ function flightRect(f,w){const a={x:f.S.x+f.p.x*w/2,y:f.S.y+f.p.y*w/2},b={x:f.S.
 function stairRects(st){return stairFootprint(stairLayout(st))}
 function stairFootprint(L){return[...L.flights.map(f=>flightRect(f,L.w)),...L.landings.map(q=>({x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1}))]}
 function stairRect(st){return rectOf(stairRects(st).flatMap(q=>[{x:q.x0,y:q.y0},{x:q.x1,y:q.y1}]))}
-/* which side of a flight gets what: an open railing, a rail on the wall, or nothing. Auto puts a wall rail where a wall runs alongside and an open railing elsewhere */
-function stairSide(st,f,side,w){const set=side>0?st.railR:st.railL;if(set&&set!=='auto')return set;const off=w/2+.45,pts=[.2,.5,.8].map(t=>({x:f.S.x+f.d.x*f.run*t+f.p.x*off*side,y:f.S.y+f.d.y*f.run*t+f.p.y*off*side}));const near=pts.filter(q=>M.walls.some(x=>{const u=dir(x),L=len(x),s=(q.x-x.a.x)*u.x+(q.y-x.a.y)*u.y;if(s<-.2||s>L+.2)return false;return Math.abs((q.x-x.a.x)*-u.y+(q.y-x.a.y)*u.x)<x.t/2+.5})).length;return near>=2?'wall':'open'}
 const TREAD_FIN={oak:['#b78d5e','Oak'],white:['#cfb48b','White oak'],walnut:['#6e4c34','Walnut'],ebony:['#3a3330','Dark stain'],paint:['#efede6','Painted']};
 const BAL_STY=[['square','Square'],['turned','Turned'],['iron','Iron'],['wall','Half wall']];
 /* the open edges of a stair's hole on the floor above, where a guard rail goes: not against a wall, not where the stair arrives */

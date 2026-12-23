@@ -220,7 +220,59 @@ const {chromium}=require('playwright')
     return [calls,meshes.length>0]
    })()`)
    assert.deepEqual(result,[1,true],shape+' stair layout')
+   if(shape==='straight')continue
+   await run("sel={kind:'stair',id:'test'};changedSel()")
+   const panel=page.locator('#insp')
+   await panel.getByRole('button',{name:'Design',exact:true}).click()
+   const count=()=>run('stairLayout(ST("test")).n1')
+   const initial=await count()
+   await panel.locator('#stMore').click()
+   assert.equal(await count(),initial+1)
+   await panel.locator('#stLess').click()
+   assert.equal(await count(),initial)
+   await panel.locator('#stsp').fill('2')
+   await panel.locator('#stsp').press('Tab')
+   assert.equal(await count(),2)
+   assert(await panel.locator('#stLess').isDisabled())
+   await panel.locator('#stMore').click()
+   assert.equal(await count(),3)
+   await panel.getByRole('button',{name:'Details',exact:true}).click()
+   await panel.locator('#stprofile').selectOption('modern')
+   await panel.locator('#strailfin').selectOption('ebony')
+   await panel.locator('#stbal').selectOption('iron')
+   assert.deepEqual(await run("(()=>{const st=ST('test');return [st.railProfile,st.railFin,st.bal]})()"),['modern','ebony','iron'])
+   await run("delete ST('test').split;build3dMain()")
   }
+  assert.deepEqual(await run(`(()=>{
+   const f=stairLayout({lv:0,x:0,y:0,w:3.5,dir:'e'}).flights[0]
+   const wall=(y,a=0,b=f.run)=>({a:{x:a,y},b:{x:b,y},t:.5})
+   const cross={a:{x:3,y:-4},b:{x:3,y:4},t:.5}
+   const check=(walls,st={})=>stairRailRuns(st,f,3.5,walls).map(s=>s.runs.map(r=>r.kind).join('/'))
+   return [check([cross]),check([wall(-2)]),check([wall(-2),wall(2)]),
+    check([wall(2,0,4),wall(2,4)]),check([wall(-2,2,5)]),
+    check([wall(2),wall(-2)],{railL:'wall'}),check([wall(-3)]),
+    check([wall(2),wall(-2,2,5)]),check([wall(-2)],{railL:'wall'})]
+  })()`),[['open','open'],['none','open'],['none','wall'],['open','none'],
+   ['open/none/open','open'],['wall','none'],['open','open'],
+   ['open/none/open','none/wall/none'],['wall','open']])
+  await run("fdnView=false;setMode('plan');switchLevel(0);M.stairs=[];sel=null;TOPT.stair.shape='L';fit();draw()")
+  await pause()
+  await run("setTool('stair')")
+  await pause()
+  const [x,y,step]=await run("(()=>{const r=svg.getBoundingClientRect(),p=toS({x:-4,y:6});return [r.left+p.x,r.top+p.y,view.s*10/12]})()")
+  await page.mouse.move(x,y)
+  assert.equal(await page.locator('[data-stair="preview"]').count(),1)
+  await page.mouse.down()
+  await page.mouse.move(x,y-90)
+  await page.mouse.up()
+  assert.equal(await run("STAIRS()[0].dir"),'n')
+  const grip=await page.locator('[data-landing]').boundingBox()
+  const initial=await run('stairLayout(STAIRS()[0]).n1')
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2-step)
+  await page.mouse.up()
+  assert.equal(await run('STAIRS()[0].split'),initial+1)
   assert.deepEqual(errors,[])
   console.log('Room floors, wall offsets, shared transitions, garage thresholds, finishes and persistence passed')
  }finally{await browser.close()}

@@ -167,7 +167,7 @@ function layoutInspector({sel,tool,fdnView,typeEdit,curLv}){
   if(find('#hoodFinish')){materials.append(propSection('Range hood'));move('#hoodFinish',materials)}
   move('.cu-materials',materials);move('.cu-details',details)
  }
- else if(k==='stair')move('.eyeb,#stbal,#stnw,#strl,#strr',details);
+ else if(k==='stair')move('.eyeb,#stprofile,#strailfin,#stbal,#stnw,#strl,#strr',details);
  if(whole||k==='roof'||k==='pceil'){
   const roof=k==='roof'?RF(sel.id):model().roofs.find(q=>q.porchOf===pr.id);
   if(pr&&roof)porchHeightControl(pr,find('#proof,#rt'));
