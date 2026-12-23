@@ -15214,22 +15214,53 @@ function stairDraft(){
 }
 function stairPlanSVG(st,preview=false){
  let g='';
- const L=stairLayout(st),on=preview||itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;let body='',tl='',rl='';
-   const rp=q=>{const A=toS({x:q.x0,y:q.y0}),B2=toS({x:q.x1,y:q.y1});return`<rect x="${N(Math.min(A.x,B2.x))}" y="${N(Math.min(A.y,B2.y))}" width="${N(Math.abs(B2.x-A.x))}" height="${N(Math.abs(B2.y-A.y))}" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}" ${up?'':'stroke-dasharray="5 4"'}/>`},ln=(a,b,sw=.8)=>{const A=toS(a),B2=toS(b);return`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${col}" stroke-width="${sw}"/>`};
-   for(const f of L.flights)body+=rp(flightRect(f,w));for(const q of L.landings)body+=rp(q);
-   const at=(f,t,q)=>({x:f.S.x+f.d.x*t+f.p.x*q,y:f.S.y+f.d.y*t+f.p.y*q});
-   if(up)for(const f of L.flights){for(let i=1;i<f.k-1;i++){const t=i*L.tr;tl+=ln(at(f,t,-w/2),at(f,t,w/2))}
-    for(const {sd,runs} of stairRailRuns(st,f,w,M.walls))for(const {a,b,kind,face} of runs){
-     if(kind==='none')continue;
-     const q=sd*(kind==='wall'?face-.235:w/2-.16);
-     if(kind==='wall')rl+=ln(at(f,a,q),at(f,b,q),1);
-     else for(const offset of [-.06,.06])rl+=ln(at(f,a,q+offset),at(f,b,q+offset),.6)
-    }
-   }
-   /* the walking line: up the middle of each flight, across the landing */
-   const path=[];L.flights.forEach((f,i)=>{if(i&&L.landings[i-1]){const q=L.landings[i-1],pv=L.flights[i-1],e={x:pv.S.x+pv.d.x*(pv.run+L.w/2),y:pv.S.y+pv.d.y*(pv.run+L.w/2)};path.push(e);if(L.shape==='U')path.push({x:f.S.x-f.d.x*L.w/2,y:f.S.y-f.d.y*L.w/2})}path.push(at(f,i?-0:.15,0));path.push(at(f,f.run-(i===L.flights.length-1?.5:0),0))});if(!up)path.reverse();const pp=path.map(toS),pd=pp.map((q,i)=>(i?'L':'M')+N(q.x)+' '+N(q.y)).join('');
-   const f0=L.flights[0],lc=toS(at(f0,f0.run*.45,0));
-   g+=`<g data-stair="${st.id}" style="cursor:${on?'move':'pointer'}">${body}${up?tl+rl:''}<path d="${pd}" fill="none" stroke="${col}" stroke-width="1.2" marker-end="url(#arr)"/><text x="${N(lc.x)}" y="${N(lc.y)}" text-anchor="middle" dy="4" style="font:600 10px var(--mono);letter-spacing:.1em;fill:${col};paint-order:stroke;stroke:#fff;stroke-width:3px">${up?'UP':'DN'}</text></g>`;
+ const L=stairLayout(st),on=preview||itemSelected('stair',st.id),col=on?'#2f55d4':'#1d1e20',up=st.lv===curLv,w=L.w;
+ const at=(f,t,q=0)=>({x:f.S.x+f.d.x*t+f.p.x*q,y:f.S.y+f.d.y*t+f.p.y*q});
+ const point=p=>{const a=toS(p);return N(a.x)+' '+N(a.y)};
+ const path=ps=>'M'+ps.map(point).join('L');
+ const ln=(a,b,sw=.8)=>`<path d="${path([a,b])}" fill="none" stroke="${col}" stroke-width="${sw}"/>`;
+ const outline=q=>`<path d="${path([{x:q.x0,y:q.y0},{x:q.x1,y:q.y0},{x:q.x1,y:q.y1},{x:q.x0,y:q.y1}])}Z" fill="${up?'#fff':'#f4f4f2'}" stroke="${col}" stroke-width="${on?2:1.2}"/>`;
+ const ghost=svg=>`<g data-stair-overhead="" opacity=".42" stroke-dasharray="4 3">${svg}</g>`;
+ // g0 counts risers already climbed. At landing height the next flight starts overhead.
+ const cut=up?planCut():Infinity,riser=cut*12/L.c.r;
+ let body='',mark='',walk=[],label;
+ for(const q of L.landings)body+=q.z>cut+EPS?ghost(outline(q)):outline(q);
+ for(const [i,f] of L.flights.entries()){
+  let lines=outline(flightRect(f,w));
+  for(let j=1;j<f.k-1;j++)lines+=ln(at(f,j*L.tr,-w/2),at(f,j*L.tr,w/2));
+  if(up)for(const {sd,runs} of stairRailRuns(st,f,w,M.walls))for(const {a,b,kind,face} of runs){
+   if(kind==='none')continue;
+   const q=sd*(kind==='wall'?face-.235:w/2-.16);
+   if(kind==='wall')lines+=ln(at(f,a,q),at(f,b,q),1);
+   else for(const offset of [-.06,.06])lines+=ln(at(f,a,q+offset),at(f,b,q+offset),.6)
+  }
+  if(mark||cut<=0){body+=ghost(lines);continue}
+  let end=f.run;
+  if(riser<f.g0+f.k-EPS){
+   // Clip both line weights along the same jagged diagonal, including the rails.
+   const reach=Math.min(w*.19,f.run*.23),t=Math.max(reach,Math.min(f.run-reach,(riser-f.g0-1)*L.tr));
+   const zig=[[-.55,-1.1],[-.08,-.16],[0,.32],[.08,-.16],[.55,1.1]].map(([q,d])=>at(f,t+d*reach,q*w));
+   const clip=(side,x,content)=>{
+    const id='stair-'+st.id+'-'+side;
+    const border=[at(f,x,-w*.55),...zig,at(f,x,w*.55)];
+    return `<clipPath id="${id}"><path d="${path(border)}Z"/></clipPath><g clip-path="url(#${id})">${content}</g>`
+   };
+   body+=clip('below',-.5,lines)+clip('above',f.run+.5,ghost(lines));
+   mark=`<path data-stair-break="" d="${path(zig)}" fill="none" stroke="${col}" stroke-width="1.7" stroke-linejoin="round"/>`;
+   end=t-reach*.28
+  }else body+=lines;
+  if(i){
+   const prev=L.flights[i-1];
+   walk.push(at(prev,prev.run+w/2));
+   if(L.shape==='U')walk.push(at(f,-w/2))
+  }
+  walk.push(at(f,i?0:Math.min(.15,end*.1)),at(f,end-(!mark&&i===L.flights.length-1?.15:0)));
+  if(!label||!up)label=at(f,end*(up?.38:.62))
+ }
+ if(!up)walk.reverse();
+ const lc=label&&toS(label);
+ const arrow=lc?`<path d="${path(walk)}" fill="none" stroke="${col}" stroke-width="1.2" marker-end="url(#arr)"/><text x="${N(lc.x)}" y="${N(lc.y)}" text-anchor="middle" dy="4" style="font:600 10px var(--mono);letter-spacing:.1em;fill:${col};paint-order:stroke;stroke:#fff;stroke-width:3px">${up?'UP':'DN'}</text>`:'';
+ g+=`<g data-stair="${st.id}" style="cursor:${on?'move':'pointer'}">${body}${arrow}${mark}</g>`;
    /* on the floor above, the guard round the hole */
    if(!up)for(const r of stairGuardRuns(st))g+=`<g pointer-events="none">${ln(r.A,r.B,2.2)}</g>`
  if(on&&up&&!PRINT){

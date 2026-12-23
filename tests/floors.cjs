@@ -245,6 +245,32 @@ const {chromium}=require('playwright')
    return [lower.size,upper.size,cut.sill>0,cut.a<8&&cut.b>8,upper.get('cross')[0].sill,moved.b<8]
   })()`),[1,1,true,true,0,true])
   for(const shape of ['straight','L','U']){
+   const plan=await run(`(()=>{
+    const st={...STAIRS()[0],shape:'${shape}',split:4},L=stairLayout(st);
+    const level=curLv,saved=cutPreview;
+    function sample(h){
+     cutPreview=h;
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     svg.innerHTML=stairPlanSVG(st);
+     return {breaks:[...svg.querySelectorAll('[data-stair-break]')].map(p=>p.getAttribute('d')),
+      overhead:svg.querySelectorAll('[data-stair-overhead][stroke-dasharray]').length,
+      arrow:svg.querySelector('text')?.textContent}
+    }
+    try{
+     curLv=0;
+     const low=sample(2),high=sample(4),full=sample(L.c.rise/12);
+     curLv=1;
+     return {low,high,full,above:sample(4)}
+    }finally{curLv=level;cutPreview=saved}
+   })()`)
+   assert.equal(plan.low.overhead,shape==='straight'?1:3)
+   assert.equal(plan.high.overhead,1)
+   assert.equal(plan.high.arrow,'UP')
+   assert.equal(plan.low.breaks.length,1)
+   assert.equal(plan.high.breaks.length,1)
+   assert.notDeepEqual(plan.low.breaks,plan.high.breaks)
+   assert.deepEqual(plan.full,{breaks:[],overhead:0,arrow:'UP'})
+   assert.deepEqual(plan.above,{breaks:[],overhead:0,arrow:'DN'})
    const result=await run(`(()=>{
     const st=STAIRS()[0],original=stairLayout;
     st.shape='${shape}';
