@@ -825,6 +825,8 @@ html.dark #insp{background:var(--panel)}
 <script src="src/dormer-geometry.js"></script>
 <script src="src/exterior-details.js"></script>
 <script src="src/opening-geometry.js"></script>
+<script src="src/wall-geometry.js"></script>
+<script src="src/wall-openings.js"></script>
 <script src="src/room-finishes.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
@@ -3428,33 +3430,6 @@ function passageCasing(G,w,box,shp,finish,settings){
 /* the runs of wall face around a room where base and crown go: each wall along each edge, from corner to corner */
 // Only paint drywall triangles on the requested room side. A long wall
 // can serve several rooms, so split at their boundaries before assigning colors.
-function paintedWallGroups(vertices,spans,base){
- const groups=new Map([[base,[]]]);
- const emit=(material,poly)=>{
-  if(!groups.has(material))groups.set(material,[]);
-  const out=groups.get(material);
-  for(let i=2;i<poly.length;i++)for(const [x,z,y] of [poly[0],poly[i-1],poly[i]])out.push(x,y,z)
- };
- for(let i=0;i<vertices.length;i+=9){
-  let parts=[[0,3,6].map(j=>[vertices[i+j],vertices[i+j+2],vertices[i+j+1]])];
-  for(const {run,material} of spans){
-   if(!parts.length)break;
-   const {A,u,n,a,b}=run;
-   if(!parts[0].every(([x,z])=>Math.abs((x-A.x)*n.x+(z-A.y)*n.y)<.001))continue;
-   const lo=A.x*u.x+A.y*u.y+a,hi=lo+b-a,next=[];
-   for(const poly of parts){
-    const t=poly.map(([x,z])=>x*u.x+z*u.y),l=Math.min(...t),h=Math.max(...t);
-    if(l>=hi||h<=lo){next.push(poly);continue}
-    if(l<lo)next.push(clipPoly(poly,u.x,u.y,-lo));
-    if(h>hi)next.push(clipPoly(poly,-u.x,-u.y,hi));
-    emit(material,clipPoly(clipPoly(poly,-u.x,-u.y,lo),u.x,u.y,-hi))
-   }
-   parts=next.filter(p=>p.length>=3)
-  }
-  for(const p of parts)emit(base,p)
- }
- return [...groups].filter(([,v])=>v.length)
-}
 function roomFaceRuns(r,trimRecesses=false,onlyWall=null){
  /* every wall face on this floor, corner to corner as the walls are joined (any angle), less where another wall butts into it */
  const F=[];const sh=new Map(M.walls.map(w=>[w,wallShape(w)]));
@@ -13860,7 +13835,8 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  }
  TAG=null;
  if(!elev)interiorZones(LI,H0);
- buildRoomFinishes({M,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
+ const openingsByWall=groupWallOpenings(M.openings);
+ buildRoomFinishes({M,openingsByWall,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
  const exteriorContext={M,LI,m,elev,add,tag:value=>{TAG=value}};
  buildPorches(exteriorContext);
  buildChimneys(exteriorContext);
@@ -13907,95 +13883,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    }
    return z==null?z:z+topOffset
   };
-  const prism=(poly,z0,z1,mat,stopAt=Infinity,lockPlate=fixedTop)=>{if(GHOSTW||poly.length<3)return;if(eNow()&&!ATT.has(TAG.id)&&!VLT.has(TAG.id)){if(z1>=H-1e-6&&!upOn(poly)&&!gableWalls.separate.has(TAG.id))z1=H+4}else if(!lockPlate&&attNow()&&z1>=M.wallH+topOffset-1e-6&&(()=>{const w=M.walls.find(x=>x.id===TAG.id);if(!w)return false;const mx=(w.a.x+w.b.x)/2,my=(w.a.y+w.b.y)/2;return passageWalls.has(w.id)||ruF(mx,my)!=null})())z1=M.wallH+40;/* The gable rises past the plate, but the piece below a window stops at its sill. */
-  z1=Math.min(z1,stopAt);if(z1-z0<.01)return;/* trimmed to the roof below */const V=[],X=[],UV=[],k=poly.length;
-  const dOf=p=>WF?WF.xs*((p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y):0,MV=WF&&WF.cutD!=null;
-  const fan=(pl,z,arr,uv)=>{for(let i=1;i<pl.length-1;i++)for(const p of[pl[0],pl[i],pl[i+1]]){arr.push(p.x,z,p.y);if(uv)uv.push((p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y,dOf(p))}};
-  if(MV){const P3=poly.map(p=>[p.x,p.y,0]),ax=-WF.xs*WF.n.x,ay=-WF.xs*WF.n.y,c0=WF.xs*(WF.n.x*WF.w.a.x+WF.n.y*WF.w.a.y)+WF.cutD;
-   const xy=p=>({x:p[0],y:p[1]}),out=clipPoly(P3,ax,ay,c0).map(xy);
-   let core=clipPoly(P3,-ax,-ay,-c0);
-   if(WF.reverseD!=null){
-    const c1=c0-WF.cutD+WF.reverseD,back=clipPoly(core,-ax,-ay,-c1).map(xy);
-    if(back.length>=3)for(const z of [z0,z1])fan(back,z,X,UV);
-    core=clipPoly(core,ax,ay,c1)
-   }
-   const inn=core.map(xy);
-   for(const z of[z0,z1]){if(inn.length>=3)fan(inn,z,V);if(out.length>=3)fan(out,z,X,UV)}}
-  else for(let i=1;i<k-1;i++)for(const z of[z0,z1])V.push(poly[0].x,z,poly[0].y,poly[i].x,z,poly[i].y,poly[i+1].x,z,poly[i+1].y);
-  const sideD=p=>WF?(p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y:0,onA=p=>WF&&Math.abs(sideD(p)-WF.xs*WF.w.t/2)<1e-3,onB=p=>WF&&WF.runsB&&WF.runsB.length&&Math.abs(sideD(p)+WF.xs*WF.w.t/2)<1e-3,onExt=p=>onA(p),us=p=>(p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y;
-  for(let i=0;i<k;i++){const p=poly[i],q=poly[(i+1)%k],F=[p.x,z0,p.y,q.x,z0,q.y,q.x,z1,q.y,p.x,z0,p.y,q.x,z1,q.y,p.x,z1,p.y];
-   if((onA(p)&&onA(q))||(onB(p)&&onB(q))){const RN=onA(p)?WF.runs:WF.runsB,a=us(p),b=us(q),lo=Math.min(a,b),hi=Math.max(a,b),P=t=>{const f=(t-a)/((b-a)||1);return{x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f}};let cuts=[lo,hi];for(const[r0,r1]of RN)for(const c of[r0,r1])if(c>lo&&c<hi)cuts.push(c);cuts=[...new Set(cuts)].sort((x,y)=>x-y);if(a>b)cuts.reverse();
-    for(let i=0;i<cuts.length-1;i++){const c0=cuts[i],c1=cuts[i+1],mid=(c0+c1)/2,p2=P(c0),q2=P(c1),F2=[p2.x,z0,p2.y,q2.x,z0,q2.y,q2.x,z1,q2.y,p2.x,z0,p2.y,q2.x,z1,q2.y,p2.x,z1,p2.y];if(RN.some(([r0,r1])=>mid>r0&&mid<r1)){X.push(...F2);const l=finishU(c0),r=finishU(c1),bot=finishV(z0),top=finishV(z1);UV.push(l,bot,r,bot,r,top,l,bot,r,top,l,top)}else V.push(...F2)}}
-   else if(WF?.reverseD!=null&&Math.abs(us(p)-us(q))<.001&&(us(p)<-.001||us(p)>len(WF.w)+.001)&&
-    M.rooms.some(r=>!r.porch&&inRm(r,(p.x+q.x)/2,(p.y+q.y)/2))){
-    // The end of a porch pier can form part of an adjacent interior wall.
-    V.push(...F)
-   }
-   else if(WF?.returns?.some(e=>Math.abs(us(p)-e.s)<.0001&&Math.abs(us(q)-e.s)<.0001)){
-    const a=dOf(p),b=dOf(q),bot=finishV(z0),top=finishV(z1);
-    X.push(...F);UV.push(a,bot,b,bot,b,top,a,bot,b,top,a,top)
-   }
-   else if(MV&&(WF.reverseD!=null||Math.max(dOf(p),dOf(q))>WF.cutD+1e-4&&Math.min(dOf(p),dOf(q))<WF.w.t/2-1e-4)){// a reveal through the wall: split at the back of the veneer
-    const dp=dOf(p),dq=dOf(q),L2=(t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
-    const breaks=[0,1];
-    for(const depth of [WF.cutD,WF.reverseD])if(depth!=null&&(dp-depth)*(dq-depth)<0)breaks.push((depth-dp)/(dq-dp));
-    breaks.sort((a,b)=>a-b);
-    const segs=breaks.slice(1).map((t,i)=>[breaks[i],t]);
-    for(const[t0,t1]of segs){const A=L2(t0),B=L2(t1),F2=[A.x,z0,A.y,B.x,z0,B.y,B.x,z1,B.y,A.x,z0,A.y,B.x,z1,B.y,A.x,z1,A.y],dm=(dOf(A)+dOf(B))/2;if(dm>WF.cutD||WF.reverseD!=null&&dm<WF.reverseD){X.push(...F2);const a2=dOf(A),b2=dOf(B);UV.push(a2,z0,b2,z0,b2,z1,a2,z0,b2,z1,a2,z1)}else V.push(...F2)}}
-   else V.push(...F)}
-  if(!lockPlate&&(CLIP||vNow()||sweepReturns.has(TAG?.id))){const cl=(arr)=>{const out=[];
-   // A long cap triangle can bridge a valley even when both ends
-   // are below the roof. Split where the span crosses a lower slope.
-   const capAt=(x,y,h)=>{
-    const wc=wdCap(x,y),ru=wc===undefined?wallRoof(x,y):null;
-    return Math.min(h,wc!==undefined?wc:ru!=null?ru-.02:H)
-   };
-   function capTriangle(a,b,c,h,depth=0){
-    const v=[a,b,c];
-    if(depth<10&&h>H+.01)for(let j=0;j<3;j++){
-     const p=v[j],q=v[(j+1)%3],r=v[(j+2)%3];
-     if(Math.hypot(p[0]-q[0],p[2]-q[2])<.5||Math.max(p[1],q[1])<=H)continue;
-     const x=(p[0]+q[0])/2,y=(p[2]+q[2])/2,z=capAt(x,y,h);
-     if(z>=(p[1]+q[1])/2-.1)continue;
-     const mid=[x,z,y];
-     capTriangle(p,mid,r,h,depth+1);capTriangle(mid,q,r,h,depth+1);return
-    }
-    out.push(...a,...b,...c)
-   }
-   for(let i=0;i<arr.length;i+=18){const q=arr.slice(i,i+18);const xs=[q[0],q[3],q[6],q[9],q[12],q[15]],ys=[q[1],q[4],q[7],q[10],q[13],q[16]],zs=[q[2],q[5],q[8],q[11],q[14],q[17]];const vertical=Math.max(...ys)-Math.min(...ys)>.01&&(Math.max(...xs)-Math.min(...xs)>.01||Math.max(...zs)-Math.min(...zs)>.01);
-    if(!vertical||q.length<18){
-     const point=j=>[q[j],capAt(q[j],q[j+2],q[j+1]),q[j+2]];
-     for(let j=0;j<q.length;j+=9)capTriangle(point(j),point(j+3),point(j+6),q[j+1]);
-     continue
-    }
-    const x0=q[0],z0=q[2],x1=q[3],z1=q[5],ya=q[1],yb=q[7],L=Math.hypot(x1-x0,z1-z0),N=Math.max(1,Math.ceil(L/.5)),FS=[...Array(N+1).keys()].map(k=>k/N);/* breaks exactly at a wall dormer's sides, so the wall steps down cleanly there */if(L>.01)for(const[px,py]of WDE){const f=((px-x0)*(x1-x0)+(py-z0)*(z1-z0))/(L*L),off=Math.abs((px-x0)*(z1-z0)-(py-z0)*(x1-x0))/L;if(f>0&&f<1&&off<2)FS.push(f)}FS.sort((a,b)=>a-b);for(let k=0;k<FS.length-1;k++){const f0=FS[k],f1=FS[k+1];if(f1-f0<1e-6)continue;const ax=x0+(x1-x0)*f0,az=z0+(z1-z0)*f0,bx=x0+(x1-x0)*f1,bz=z0+(z1-z0)*f1,
-     /* Both ends of a segment use its midpoint to choose the side of the cut.
-        Adjacent segments can then step vertically at the exact same position. */
-     wi=wdAt((ax+bx)/2,(az+bz)/2),ca=wdCap(ax,az,wi),cb=wdCap(bx,bz,wi),ra=ca!==undefined?null:wallRoof(ax,az),rb=cb!==undefined?null:wallRoof(bx,bz),ta=ca!==undefined?Math.min(yb,ca):ra!=null?Math.min(yb,ra-.02):Math.min(yb,H),tb=cb!==undefined?Math.min(yb,cb):rb!=null?Math.min(yb,rb-.02):Math.min(yb,H);/* with no roof over it, a wall stops at its own height */if(ta<=ya&&tb<=ya)continue;out.push(ax,ya,az,bx,ya,bz,bx,tb,bz,ax,ya,az,bx,tb,bz,ax,ta,az)}}return out};
-   const V2=cl(V);V.length=0;V.push(...V2);if(X.length){const X2=cl(X);X.length=0;X.push(...X2);UV.length=0;let end=false;
-   for(let i=0;i<X.length;i+=3){
-    const p={x:X[i],y:X[i+2]},s=us(p);
-    if(WF.returns&&i%9===0)end=WF.returns.some(e=>Math.abs(s-e.s)<.0001&&
-     Math.abs(us({x:X[i+3],y:X[i+5]})-e.s)<.0001&&Math.abs(us({x:X[i+6],y:X[i+8]})-e.s)<.0001);
-    UV.push(end?dOf(p):finishU(s),finishV(X[i+1]))
-   }}}
-  const spans=mat===m.wall&&paintSpans.get(TAG?.id);
-  if(spans&&V.length){
-   const groups=paintedWallGroups(V,spans,paint),g=new THREE.BufferGeometry(),positions=[],uv=[];
-   if(X.length)groups.push([WF.mat,X]);
-   for(const [,verts] of groups){
-    g.addGroup(positions.length/3,verts.length/3,g.groups.length);
-    for(const v of verts)positions.push(v);
-    if(verts===X)for(const v of UV)uv.push(v);else for(let i=0;i<verts.length;i+=3)uv.push(0,0)
-   }
-   g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-   add(g,groups.map(([material])=>material),0,0,0);return
-  }
-  const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute([...V,...X],3));
-  g2.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V.length/3*2).fill(0),...UV],2));g2.computeVertexNormals();
-  if(mat===m.wall)mat=paint;
-  if(X.length&&WF.mat){g2.addGroup(0,V.length/3,0);g2.addGroup(V.length/3,X.length/3,1);add(g2,[mat,WF.mat],0,0,0)}else add(g2,mat,0,0,0)};
+  const wallsById=new Map(M.walls.map(w=>[w.id,w]));
+  const prism=createWallPrism({
+   M,eNow,ATT,VLT,upOn,attNow,passageWalls,ruF,clipPoly,finishU,finishV,len,inRm,
+   vNow,sweepReturns,wdCap,wallRoof,WDE,wdAt,m,paintSpans,wallsById,paint,add,
+   state:()=>({fixedTop,GHOSTW,TAG,H,topOffset,WF,CLIP,gableWalls})
+  });
  // Detailed window: per mulled unit a frame with a stop bead, sashes with a wider bottom rail and a sticking bead,
  // two-part muntins, then exterior casing, a head block with drip cap, a projecting sill and apron, and interior casing with stool.
  // box(s0,s1,z0,z1,mat,depth,off,edges): off is the center offset toward the exterior.
@@ -14012,9 +13905,9 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const {garageParts}=openingParts;
  // The gable and dormer passes reuse the last level's opening builders.
  ({doorParts,shutParts,winParts}=openingParts);
- const renderJoins=()=>{
+ const renderJoins=(walls=M.walls)=>{
   if(!LI)return joins();
-  const layout=stackedGableJoins(joins(),M.walls,bearingWalls(LI-1),GEP);
+  const layout=stackedGableJoins(walls===M.walls?joins():wallJoins(walls),walls,bearingWalls(LI-1),GEP);
   for(const {id,end,p,t,u,cut} of LVL()[LI].miters||[]){
    const w=W(id),q=w&&(end?w.b:w.a);
    if(!q||layout[id]?.[end]?.k!=='free'||w.t!==t||Math.hypot(q.x-p.x,q.y-p.y)>.001)continue;
@@ -14023,32 +13916,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   }
   return layout
  };
- const gableWalls=gableWallRoles(M.walls,LI),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);let J2=J;{const bw=LI>0?M.walls.filter(w=>borrowedWall(w,LI)):[];if(bw.length){const keep=M.walls;M.walls=keep.filter(w=>!bw.includes(w));J2=renderJoins();M.walls=keep;JC=null}}// walls meeting a borrowed outside wall stop at its centerline, inside it
+ const gableWalls=gableWallRoles(M.walls,LI),J=renderJoins(),RE=M.roofs.map(r=>roofBase(r).E);
+ // A borrowed wall keeps its own joins. Neighbors stop at its centerline.
+ const localWalls=LI>0?M.walls.filter(w=>!borrowedWall(w,LI)):M.walls;
+ const J2=localWalls.length===M.walls.length?J:renderJoins(localWalls);
  const DHO=dormerHoles(LI,elev);const DHC=[];for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==LI)continue;const qW=dormerReach(dm,G,levelArr(LI,'walls'),LI),{TIN}=dormerInside(dm,G,qW);for(const sd of['-1','1'])DHC.push({dx:G.d.x,dy:G.d.y,ux:G.u.x,uy:G.u.y,ox:dm.x,oy:dm.y,ti:TIN[sd],qW})}
- // A window belongs to one wall, but coincident segments can cover its glass.
- // Project the opening into each segment's local coordinates, even if reversed.
- const windowCuts=[],hostsById=new Map(M.walls.map(w=>[w.id,w]));
- for(const o of M.openings){
-  if(o.type!=='window')continue;
-  const host=hostsById.get(o.wallId);
-  if(!host||len(host)<EPS||(LI>0&&!opFits(o,host,ruF)))continue;
-  const d=dir(host);
-  windowCuts.push({o,host,d,x:host.a.x+d.x*o.s,y:host.a.y+d.y*o.s})
- }
- function sharedWindowCuts(w,u,n,L){
-  const cuts=[];
-  for(const {o,host,d,x,y} of windowCuts){
-   if(host.id===w.id||Math.abs(d.x*n.x+d.y*n.y)>1e-7)continue;
-   const dx=x-w.a.x,dy=y-w.a.y;
-   if(Math.abs(dx*n.x+dy*n.y)>.0001)continue;
-   const s=dx*u.x+dy*u.y,a=Math.max(0,s-o.w/2),b=Math.min(L,s+o.w/2);
-   if(b-a>.0001)cuts.push({...o,s:(a+b)/2,w:b-a,cutOnly:true})
-  }
-  return cuts
- }
+ const {cutsFor,dormersByWall}=createWallOpenings({
+  M,LI,wallsById,openingsByWall,DHO,vents,BLOCKED,ruF,len,EPS,opFits,dir,gvOps,recGeo,lvZ
+ });
  // Keep the entire window interval even when the sill reaches the plate.
  // The inner wall can still extend past it to the sloped roof underside.
- for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=[...sharedWindowCuts(w,u,n,L),...gvOps(w,vents),...M.openings.filter(o=>o.wallId===w.id&&(LI===0||opFits(o,w,ruF)||(BLOCKED.add(o.id),false))).map(o=>{const R=o.type==='door'&&o.rec&&recGeo(o,w,H);/* a recessed entry: the wall is cut to the opening, the door sits at the back */return R?{id:o.id,wallId:w.id,type:'rhole',s:o.s,w:R.W,h:H,sill:0,R,door:o}:o}),/* cut full height: the head over it is built as one piece, so no seam shows at the top of the arch */...DHO.filter(h=>h.wallId===w.id).map(h=>h.sill!=null?({id:'dw'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',dws:true,masonry:h.masonry,dm:h.dm,sill:h.sill,h:h.head-h.sill,head:h.head}):({id:'dh'+h.dm,wallId:w.id,s:(h.s0+h.s1)/2,w:h.s1-h.s0,type:'dhole',sill:-.5,h:.5+Math.max(0,Math.min(H,h.top-lvZ(LI)))})).filter(o=>o.h>.3)].sort((a,b)=>(a.s-a.w/2)-(b.s-b.w/2)),S=joinedShape(w,J);
+ for(const w of M.walls){H=wallHeight(w,LI);topOffset=w.topOffset||0;fixedTop=!!w.topFixed;/* an upper floor's outside wall hangs down over the floor framing to the plate below, so the siding is unbroken, over a bay or a bump-out too */WB0=0;if(LI>0&&!w.baseMode&&!w.baseOffset&&isExtW(w)&&LVL()[LI-1]){const g=lvZ(LI)-(lvZ(LI-1)+(LVL()[LI-1].h||M.wallH));if(g>.01&&g<4)WB0=-g}/* a wall can have its own height (a knee wall, a taller dormer wall) */const L=len(w);GHOSTW=borrowedWall(w,LI);const JJ=GHOSTW?J:J2;if(L<EPS||!JJ[w.id])continue;TAG={kind:'wall',id:w.id};const u=dir(w),n={x:-u.y,y:u.x},ops=cutsFor(w,u,n,L,H),S=joinedShape(w,J);
   const cut=(s0,s1)=>{let q=S.map(p=>[p.x,p.y,0]);if(s0!=null)q=clipPoly(q,-u.x,-u.y,u.x*w.a.x+u.y*w.a.y+s0);if(s1!=null)q=clipPoly(q,u.x,u.y,-(u.x*w.a.x+u.y*w.a.y)-s1);return q.map(p=>({x:p[0],y:p[1]}))};
   const xs=extSide(w,n),wty=exWallType(WT(w.type),w);WF=wty&&wty.fn==='ext'?{w,u,n,xs,
    masonry:isMasonry(wty),axisSign:Math.sign(Math.abs(u.x)>=Math.abs(u.y)?u.x:u.y),axisStart:w.a.x*u.x+w.a.y*u.y,
@@ -14348,7 +14226,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const FR=(()=>{const st=.25,ins=s2=>WF.runs.some(([r0,r1])=>s2>=r0&&s2<=r1),o2=w.t/2+.6,out=[];let cur=null;for(let s2=lo;s2<=hi+1e-6;s2+=st){let on=ins(s2);if(!on){const px=w.a.x+u.x*s2,py=w.a.y+u.y*s2,rw=above(px,py),ro=above(px+n.x*xs*o2,py+n.y*xs*o2);on=rw!=null&&rw>H+.3&&(ro==null||ro<rw-.5)}if(on){if(cur)cur[1]=s2;else cur=[s2,s2]}else if(cur){out.push(cur);cur=null}}if(cur)out.push(cur);
      /* keep the original run ends exactly */for(const[r0,r1]of WF.runs)for(const c of out){if(Math.abs(c[0]-Math.max(lo,r0))<.3)c[0]=Math.min(c[0],r0);if(Math.abs(c[1]-Math.min(hi,r1))<.3)c[1]=Math.max(c[1],r1)}return out.length?out:WF.runs})();
     for(const[r0,r1]of FR){const a=Math.max(lo,r0),b=Math.min(hi,r1);if(b-a<.1)continue;const N2=Math.max(1,Math.ceil((b-a)/.25)),ss=[],tt=[],ttI=[];
-     const rnd=(o,sc,cz)=>o.type==='window'&&o.style==='round'?{poly:[...Array(48).keys()].map(i=>{const t=i/48*Math.PI*2,R=Math.min(o.w,o.h)/2+.36;return[sc+Math.cos(t)*R,cz+Math.sin(t)*R]})}:null,hiO=[...ops.filter(o=>(o.type==='window'||o.gvh)&&o.sill+o.h>H&&!(elev&&o.style==='round'&&rndFacing(w))).map(o=>[o.s-o.w/2,o.s+o.w/2,o.sill+o.h,Math.max(H,o.sill)/* a window up in the gable: the gable is whole under its sill */,o.gvh?[o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h]:rnd(o,o.s,o.sill+o.h/2)]),/* a wall dormer's face replaces this wall from its floor up */...DHO.filter(h=>h.wallId===w.id&&h.sill!=null).map(h=>[h.s0,h.s1,1e3,Math.max(H,h.sill)])],cutsS=[];
+     const rnd=(o,sc,cz)=>o.type==='window'&&o.style==='round'?{poly:[...Array(48).keys()].map(i=>{const t=i/48*Math.PI*2,R=Math.min(o.w,o.h)/2+.36;return[sc+Math.cos(t)*R,cz+Math.sin(t)*R]})}:null,hiO=[...ops.filter(o=>(o.type==='window'||o.gvh)&&o.sill+o.h>H&&!(elev&&o.style==='round'&&rndFacing(w))).map(o=>[o.s-o.w/2,o.s+o.w/2,o.sill+o.h,Math.max(H,o.sill)/* a window up in the gable: the gable is whole under its sill */,o.gvh?[o.s-o.w/2,o.s+o.w/2,o.sill,o.sill+o.h]:rnd(o,o.s,o.sill+o.h/2)]),/* a wall dormer's face replaces this wall from its floor up */...(dormersByWall.get(w.id)||[]).filter(h=>h.sill!=null).map(h=>[h.s0,h.s1,1e3,Math.max(H,h.sill)])],cutsS=[];
      if(LVL()[LI+1])for(const o2 of (LVL()[LI+1].openings||[])){const w2=((LVL()[LI+1].walls)||[]).find(x=>x.id===o2.wallId);if(!w2||!borrowedWall(w2,LI+1))continue;if(!opFits(o2,w2,wallRoofProfile(LI+1)))continue;const u2=dir(w2),cx=w2.a.x+u2.x*o2.s,cy=w2.a.y+u2.y*o2.s,sc=(cx-w.a.x)*u.x+(cy-w.a.y)*u.y;
       if(Math.abs((cx-w.a.x)*n.x+(cy-w.a.y)*n.y)>w.t/2+.1||sc<a-o2.w/2||sc>b+o2.w/2)continue;const zb=lvZ(LI+1)-lvZ(LI)+openingBottom(o2);hiO.push([sc-o2.w/2,sc+o2.w/2,zb+o2.h,zb,rnd(o2,sc,zb+o2.h/2)])}for(let i=0;i<=N2;i++)cutsS.push(a+(b-a)*i/N2);for(const[o0,o1]of hiO)for(const c of[o0,o1])if(c>a&&c<b)cutsS.push(c);for(const[px,py]of WDE){const c=(px-w.a.x)*u.x+(py-w.a.y)*u.y;if(Math.abs((px-w.a.x)*n.x+(py-w.a.y)*n.y)<2&&c>a&&c<b)cutsS.push(c,c)}cutsS.sort((x,y)=>x-y);
      // where a wall on the floor above stands on this one, the fill stops at that floor: the upper wall carries on from there
@@ -14379,7 +14257,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       if(holes.length)V2.push(...P2(s0,Hb,eo),...P2(s1,Hb,io),...P2(s1,Hb,eo),...P2(s0,Hb,eo),...P2(s0,Hb,io),...P2(s1,Hb,io));
       V2.push(...P2(s0,t0,eo),...P2(s1,t1,eo),...P2(s1,t1i,io),...P2(s0,t0,eo),...P2(s1,t1i,io),...P2(s0,t0i,io))}
      /* a wall dormer's window through this wall: its sides and sill are lined, so the wall's thickness reads as a reveal */
-     for(const h of DHO.filter(h=>h.wallId===w.id&&h.sill!=null&&!h.masonry)){const zb2=Math.max(H,h.sill);for(const c of[h.s0,h.s1]){if(c<a||c>b)continue;/* the jamb runs the window's full height in one piece */const zt2=h.head!=null?h.head:H;if(zt2<=zb2+.01)continue;V2.push(...P2(c,zb2,eo),...P2(c,zt2,eo),...P2(c,zt2,io),...P2(c,zb2,eo),...P2(c,zt2,io),...P2(c,zb2,io))}
+     for(const h of (dormersByWall.get(w.id)||[]).filter(h=>h.sill!=null&&!h.masonry)){const zb2=Math.max(H,h.sill);for(const c of[h.s0,h.s1]){if(c<a||c>b)continue;/* the jamb runs the window's full height in one piece */const zt2=h.head!=null?h.head:H;if(zt2<=zb2+.01)continue;V2.push(...P2(c,zb2,eo),...P2(c,zt2,eo),...P2(c,zt2,io),...P2(c,zb2,eo),...P2(c,zt2,io),...P2(c,zb2,io))}
       if(zb2>H+.01&&h.s1>a&&h.s0<b){const c0=Math.max(a,h.s0),c1=Math.min(b,h.s1);V2.push(...P2(c0,zb2,eo),...P2(c1,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,io))}}
      if(elev&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'&&tt.some(t=>t>H+.3)){const top=q=>{let i=0;while(i<ss.length-2&&ss[i+1]<q)i++;const f=(q-ss[i])/((ss[i+1]-ss[i])||1);return tt[i]+(tt[i+1]-tt[i])*Math.max(0,Math.min(1,f))};const hs=hatch2d(wty.finish,a,b,H,Math.max(...tt),[...hiO.map(([o0,o1,zt,zb2,rp])=>rp||[o0-.32,o1+.32,zb2>H+.01?zb2-.4:H-1,zt+.55]),...gvHatchHoles(w,LI)],top,WF.axisStart);for(let i=0;i<hs.length;i+=2)HPf.push(...P2(hs[i],hs[i+1],xs*(w.t/2+.012)))}}
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}

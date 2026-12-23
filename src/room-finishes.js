@@ -1,7 +1,7 @@
 function createRoomFinishes({
  STAIRS,stairRects,dormerHoleFaces,roomEaveFaces,roofFaces,plane3,clipPoly,parea,TRIM,groundFloorType,FDN,roomFloor,CABS,isU,cuCat,inRm,cuBody,cabRects,FIX,fixFrame,roomFaceRuns,MAT,finishTex,openingGeo,baseOpeningHalf,subtract,trimSweep,baseProf,crownProf,RRECTS,entryFloorPieces,cutRoofFaces
 }){
-function buildRoomFinishes({M,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
+function buildRoomFinishes({M,openingsByWall=groupWallOpenings(M.openings),LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag}){
  // Clip horizontal ceilings to the underside of the roof, preserving
  // dormer openings and stairwells. Roof faces use world elevations.
  const ceilingCuts=STAIRS().filter(s=>s.lv===LI).flatMap(stairRects);
@@ -17,13 +17,6 @@ function buildRoomFinishes({M,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,ta
     lowFaces.push(poly.map(([x,y])=>[x,y]))
    }
   }
- }
-
- // Index once per level. Preserve opening order for overlapping recesses.
- const openingsByWall=new Map();
- for(const o of M.openings){
-  if(!openingsByWall.has(o.wallId))openingsByWall.set(o.wallId,[]);
-  openingsByWall.get(o.wallId).push(o)
  }
 
  function trimObstacles(r){

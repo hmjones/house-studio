@@ -8,6 +8,8 @@ There is no build step. Open `index.html` in a browser or serve the project dire
 
 - `index.html` holds the editor, project state, and the wiring for the scripts below. The factories receive model and level accessors so they follow undo, project switches and level changes.
 - `src/wall-moves.js` handles wall links, movement, room boundaries and attached objects.
+- `src/wall-openings.js` groups openings by wall for trim and wall cuts. It also projects windows onto coincident wall segments.
+- `src/wall-geometry.js` builds the wall core and veneer, clips them beneath roofs and dormers, and assigns interior paint by room and wall.
 - `src/roof-joins.js` clips shared roof planes at the rake.
 - `src/foundation.js` computes supports, footprint, porch returns and footing geometry.
 - `src/interior-materials.js` generates tile and oak textures. `src/tile-editor.js` handles their tile controls.

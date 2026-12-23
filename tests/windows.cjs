@@ -157,6 +157,21 @@ const {chromium}=require('playwright')
    })()`)
    assert.ok(unit>joint && joint>0 && frame<-.2,JSON.stringify({type,joint,unit,frame}))
    assert.equal(header,expected)
+   // Interior paint and veneer share wall geometry. The window must stay
+   // clear and the two faces must keep independent material assignments.
+   const painted=await run(`(()=>{
+    const id=M.openings[0].wallId;
+    M.rooms[0].accents={[id]:'#845533'};
+    changed();build3dMain();R3.group.updateMatrixWorld(true);
+    const wallAt=(x,z,dir)=>new THREE.Raycaster(new THREE.Vector3(x,4.5,z),new THREE.Vector3(0,0,dir))
+     .intersectObject(R3.group,true).find(h=>h.object.isMesh&&h.object.userData.tag?.id===id);
+    const material=h=>[h.object.material].flat()[h.face.materialIndex];
+    const inside=wallAt(0,5,1),outside=wallAt(0,11,-1);
+    return [material(inside)===finishTex({kind:'paint',color:'#845533'},false),
+     material(inside)!==material(outside),!wallAt(-4,5,1),
+     inside.object.geometry.attributes.uv.count===inside.object.geometry.attributes.position.count]
+   })()`)
+   assert.deepEqual(painted,[true,true,true,true])
   }
   assert.deepEqual(errors,[])
   console.log('Window duplication in plan, 3D and elevation, fit, cancel, undo and independent settings passed')
