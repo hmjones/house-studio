@@ -9942,7 +9942,7 @@ function drawingOptions(key){
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
   roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
-  levels:true,slopes:true,heightDims:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
+  levels:true,slopes:true,heightDims:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
  if(drawingOptions(key)[field]===value)return;
@@ -12529,7 +12529,7 @@ function viewSection(key){
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
- if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
+ if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
  if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
  return `<section class="drawing-view"  aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
 }
@@ -16432,7 +16432,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(!sec){
-   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,roofBase,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep});
+   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide});
    out.g+=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.marks.g}</g>`
   }}
  finally{view3.mode=keep;if(keep!==md){if(keep==='3d'&&hidden3d())R3STALE=true;else build3d()}EVcap--}

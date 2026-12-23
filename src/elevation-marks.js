@@ -1,6 +1,6 @@
 // Coordinates are horizontal projection in feet and negative world height.
 // Use the same visible surfaces and the same marks on canvas and paper.
-function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,roofBase,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep}){
+function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide}){
  const opt=drawingOptions(md),{R,cy,lo,top,hw}=d,ink='#161718',blue='#2159cf';
  const left=R.box.u0,right=R.box.u1,rail=right+2.3,end=rail+4.6;
  const marks=[],occupied=[],levels=[],walls=new Map(),openings=new Map();
@@ -62,7 +62,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   for(let i=0;i<a.length;i+=4){
    const x=a[i],y=-a[i+1]-cy,u=a[i+2],v=-a[i+3]-cy;
    b.x0=Math.min(b.x0,x,u);b.x1=Math.max(b.x1,x,u);b.y0=Math.min(b.y0,y,v);b.y1=Math.max(b.y1,y,v);
-   if(t.kind==='roof'&&Math.abs(x-u)>1.6&&Math.abs(y-v)>.3)b.edges.push([x,y,u,v])
+   if(t.kind==='roof'&&Math.abs(x-u)>1.15&&Math.abs(y-v)>.3)b.edges.push([x,y,u,v])
   }
  }
  const spans=[...visible.values()].sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));
@@ -93,17 +93,121 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
  }
  const clearLevel=y=>!opt.levels||datums.every(([z])=>Math.abs(y+z)>.68);
  const pick=(x,y)=>R.pick(x,-y-cy);
+ const facing=({front:'y1',rear:'y0',left:'x0',right:'x1'})[md];
+ const roofs=[];
+ for(const b of spans){
+  if(b.t.kind!=='roof')continue;
+  const r=RF(b.t.id);if(!r)continue;
+  const base=roofFaces(r).B,extension=base.extension;
+  // A shed bears at the low eave, not on the two rake edges.
+  const planes=r.type==='shed'?[{s:oppositeRoofSide(r.high||'y0'),p:extension?.active?extension.end:r.pitch/12}]:roofPlanes(r,base);
+  roofs.push({b,r,planes,extension})
+ }
+ if(opt.plateLines){
+  const seen=new Set(),runs=[];
+  for(const {b,r,planes,extension} of roofs){
+   const li=r.onLv||0,floor=lvZ(li);
+   for(const {s} of planes){
+    const endOn=s[0]!==facing[0];
+    if(!endOn&&s!==facing)continue;
+    const bearing=RPL(r)+plateOff(r,s);
+    for(const {w} of eaveWalls(r,s).ws){
+     const face=visible.get('wall:'+w.id);
+     if(!face||face.y1-face.y0<1||face.y0>1.5-bearing)continue;
+     const plate=floor+wallPlate(w,li),key=w.id+'_'+bearing;
+     if(seen.has(key))continue;
+     const x=w.a.x*d.rv.x+w.a.y*d.rv.z-d.off;
+     const sign=(s[1]==='1'?1:-1)*(s[0]==='x'?d.rv.x:d.rv.z);
+     const outer=x+sign*dimensionFrame(w).outer;
+     const a=endOn?outer:Math.max(face.x0,b.x0),c=endOn?outer:Math.min(face.x1,b.x1);
+     if(endOn?(outer<b.x0-.5||outer>b.x1+.5):c-a<1)continue;
+     seen.add(key);
+     runs.push({w,floor,plate,bearing,endOn,sign,a,c,outer,rid:r.id,swept:!!extension?.swept})
+    }
+   }
+  }
+  // Prefer an end view of the stud pack over a label in a narrow fascia.
+  runs.sort((a,b)=>Number(b.swept)-Number(a.swept)||Number(b.endOn)-Number(a.endOn));
+  const dimmed=[],pending=[];
+  for(const {w,floor,plate,bearing,endOn,sign,a,c,outer,rid} of runs){
+   const dash='stroke-dasharray=".35 .16"';
+   const {outer:offset,center}=dimensionFrame(w),inner=outer-sign*2*(offset-center);
+   const start=endOn?outer:a,finish=endOn?outer-sign*2.9:c;
+   marks.push(`<g data-bearing="${esc(w.id)}" data-plate="${plate}" data-seat="${bearing}">`);
+   if(endOn){
+    const bottom=Math.min(plate,bearing)-2.1;
+    for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.052,ink,dash);
+    path(`M${outer} ${-plate+.25}H${inner}`,.046,ink,dash);
+   }
+   path(`M${start} ${-bearing}H${finish}`,.052,ink,dash);
+   if(Math.abs(plate-bearing)>.02)path(`M${start} ${-plate}H${finish}`,.04,ink,dash);
+   if(opt.heightDims){
+    for(const [z,label] of [[plate,'PLATE'],[bearing,'BEARING']]){
+     if(label==='BEARING'&&Math.abs(plate-bearing)<.02||datums.some(([v])=>Math.abs(v-z)<.02))continue;
+     if(dimmed.some(p=>Math.abs(z-p.z)<.02&&(p.rid===rid||Math.abs(start-p.x)<6)))continue;
+     const mid=-(floor+z)/2;
+     const candidates=endOn?[1.45,2.25,-1.35,3.25].map(v=>outer-sign*v):[a+.9,c-.9,(a+c)/2];
+     if(dimmed.some(p=>Math.abs(z-p.z)<.02&&Math.abs(candidates[0]-p.x)<5))continue;
+     const x=candidates.find(v=>free(v,mid,1.05,z-floor-.5));
+     if(x!=null){
+      vertical(x,floor,z,label,start);
+      reserve(x,mid,1.05,z-floor-.5);dimmed.push({x,z,rid})
+     }else{
+      const cx=(start+finish)/2;
+      pending.push({cx,z,floor,label,rid})
+     }
+    }
+   }
+   marks.push('</g>')
+  }
+  for(const {cx,z,floor,label,rid} of pending){
+   if(dimmed.some(p=>p.rid===rid&&Math.abs(p.z-z)<.02))continue;
+   text(cx,-z-.2,fmtF(z-floor)+' '+label,.42);
+   reserve(cx,-z-.4,3.8,.6);dimmed.push({x:cx,z,rid})
+  }
+ }
+  const leader=(x,y,X,Y)=>{
+   const a=Math.atan2(Y-y,X-x);
+   path(`M${x} ${y}L${X} ${Y}h${Math.sign(X-x)*.35}`);
+   for(const side of [-.34,.34])path(`M${x} ${y}l${.32*Math.cos(a+side)} ${.32*Math.sin(a+side)}`,.07)
+  };
  if(opt.slopes){
-  const done=new Set();
-  for(const b of spans){
-   if(b.t.kind!=='roof')continue;
-   const r=RF(b.t.id);if(!r)continue;
-   const base=roofBase(r),planes=roofPlanes(r,base),pitches=planes.map(p=>p.p*12);
+  // Use a short leader for narrow roofs without room for a pitch symbol.
+  // Sample visible material so the arrow never points to a hidden plane.
+  const compact=(b,rise,swept=false,edge=null)=>{
+   if(!(rise>0)||b.x1-b.x0<1||b.y1-b.y0<.18)return;
+   const label=+rise.toFixed(2)+'/12'+(swept?' AT EAVE':'');
+   const width=label.length*.26+.3,points=[];
+   const step=Math.max(.15,(b.y1-b.y0)/32);
+   for(let y=b.y1-.08;y>b.y0;y-=step){
+    for(let x=b.x0+.18;x<b.x1;x+=Math.max(.23,(b.x1-b.x0)/50)){
+     if(edge!=null&&Math.abs(x-edge)>1.75)continue;
+     if(swept&&edge==null&&y<b.y1-1.4)continue;
+     if(pick(x,y)?.id!==b.t.id||!free(x,y,.1,.1))continue;
+     points.push({x,y,score:Math.abs(x-(edge??(b.x0+b.x1)/2))+(swept?b.y1-y:Math.abs(y-(b.y0+b.y1)/2))})
+    }
+   }
+   points.sort((a,b)=>a.score-b.score);
+   for(const {x,y} of points.slice(0,60)){
+    if((!swept||edge==null)&&free(x,y,width,.7)&&clearLevel(y)&&[-.5,.5].every(i=>[-.38,.38].every(j=>pick(x+i*width,y+j)?.id===b.t.id))){
+     text(x,y+.15,label,.45);reserve(x,y,width,.7);return
+    }
+    for(const dy of [-1.35,-2.15,-3,1.4,2.25])for(const sign of [1,-1]){
+     const cx=x+sign*(1.6+width/2),cy=y+dy;
+     if(Math.hypot(cx-x,dy)>6||Math.abs(cx)+width/2>hw||cy< -top-.8||!clearLevel(cy)||!free(cx,cy,width,.7)||!free(x+sign*.55,y+dy/2,.7,.55))continue;
+     leader(x,y,x+sign*1.05,cy);
+     text(cx,cy+.15,label,.45);reserve(cx,cy,width,.7);reserve(x+sign*.6,y+dy/2,1,Math.abs(dy));return
+    }
+   }
+  };
+
+  for(const {b,r,planes,extension} of roofs){
+   const done=new Set(),pitches=planes.map(p=>p.p*12);
+   marks.push(`<g data-roof-pitch="${esc(r.id)}">`);
    // A roof seen broadside has no sloping silhouette. Mark the
    // facing plane with a vertical run/rise symbol on its surface.
-   const facing=({front:'y1',rear:'y0',left:'x0',right:'x1'})[md];
    const face=planes.find(p=>p.s===facing);
-   if(face&&r.type==='gable'&&base.alongX===(facing[0]==='y')&&!done.has(face.p*12)){
+   if(face&&!extension?.swept&&r.type!=='flat'&&face.p>0){
     const rise=face.p*12;
     for(const f of [.25,.75,.4,.6,.5,.18,.82]){
      const x=b.x0+(b.x1-b.x0)*f,y=(b.y0+b.y1)/2;
@@ -114,11 +218,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      reserve(x,y,1.7,4.4);done.add(rise);break
     }
    }
-   for(const [x,y,u,v] of b.edges.sort((a,b)=>Math.abs(b[0]-b[2])-Math.abs(a[0]-a[2]))){
+   if(!extension?.swept)for(const [x,y,u,v] of b.edges.sort((a,b)=>Math.abs(b[0]-b[2])-Math.abs(a[0]-a[2]))){
     const m=(v-y)/(u-x),rise=pitches.find(p=>Math.abs(p-Math.abs(m)*12)<.025);
     if(!rise||done.has(rise))continue;
     const sign=Math.sign(m),w=1.85,h=w*Math.abs(m);
-    let placed=false;
     for(const f of [.5,.32,.68]){
      const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
      if(gy< -top-.7||!free(cx,gy+h/2,w+1.6,h+1.1)||!clearLevel(gy-.2))continue;
@@ -126,18 +229,27 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      path(`M${px-sign*w} ${gy}H${px}v${h}`,.067);
      text(cx,gy-.16,12,.44);
      text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.44,sign>0?'start':'end');
-     reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);placed=true;break
+     reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);break
     }
-    if(placed)break
    }
+   if(!done.size&&r.type!=='flat'){
+    const swept=extension?.swept,side=extension?.low;
+    const edge=swept&&side[0]!==facing[0]?r[side]*(side[0]==='x'?d.rv.x:d.rv.z)-d.off:null;
+    const pitch=face?.p??(new Set(pitches).size===1?planes[0].p:null);
+    if(!swept||edge!=null||side===facing)compact(b,pitch*12,swept,edge)
+   }
+   marks.push('</g>')
+  }
+  for(const b of spans){
+   if(b.t.kind!=='dormer')continue;
+   const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
+   if(!G)continue;
+   marks.push(`<g data-roof-pitch="${esc(dm.id)}">`);
+   compact(b,G.pd*12);
+   marks.push('</g>')
   }
  }
  if(opt.detailNotes){
-  const leader=(x,y,X,Y)=>{
-   const a=Math.atan2(Y-y,X-x);
-   path(`M${x} ${y}L${X} ${Y}h${Math.sign(X-x)*.35}`);
-   for(const side of [-.34,.34])path(`M${x} ${y}l${.32*Math.cos(a+side)} ${.32*Math.sin(a+side)}`,.07)
-  };
   const noted=new Set();
   for(const b of spans){
    if(b.t.kind!=='dwin'||b.x1-b.x0<1||b.y1-b.y0<1)continue;
