@@ -203,6 +203,13 @@ button,input,select{font:inherit;color:inherit}
 .f input:is([type=text],[id=bearingOffset],[id=deckIn]){height:36px;border:1px solid transparent;border-radius:999px;padding:0 14px!important;padding:0 10px;background:var(--soft);width:100%;font-variant-numeric:tabular-nums}
 .f input:is([type=text],[id=bearingOffset],[id=deckIn]):focus{border-color:var(--acc);outline:none;background:var(--panel)}
 .f .val{font-variant-numeric:tabular-nums;font-weight:500}
+.area-wrap{overflow-x:auto;margin:16px 0 6px}
+.area-summary{width:100%;border-collapse:collapse;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.area-summary caption{text-align:left;font-size:14px;font-weight:600;padding-bottom:6px}
+.area-summary :is(td,th){padding:7px 0 7px 5px;border-bottom:1px solid var(--line);font-weight:400}
+.area-summary th:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere;min-width:36px}
+.area-summary thead th{color:var(--mut);font-size:11px}
+.area-summary tfoot :is(td,th){font-weight:600;border-bottom:0}
 .stats{display:block;margin:4px 0 20px;border-bottom:1px solid var(--line)}
 .stats div{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding:12px 0}
 .stats b{font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}.stats span{font-size:14px;color:var(--mut)}
@@ -8312,12 +8319,72 @@ function dormerReach(dm,G,WS=M.walls,LV=curLv,height=4){const cutZ=lvZ(LV)+heigh
  {const B=dormerBackQs(dm,G,WS);if(B.length)qWall=B[0].q}return qWall<1e9?qWall:qCut}
 // floor area each room gains from the dormers that open into it (this level)
 function dormerAreas(){return withPlanRoofs(collectDormerAreas)}
-function collectDormerAreas(onRoom){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==curLv||!cutsDormer(G))continue;const q=dormerReach(dm,G),tw=.375,p=G.toW(0,q+.4,0),rm=M.rooms.find(r=>!r.porch&&inRm(r,p[0],p[1]));
+function collectDormerAreas(onRoom,i=curLv){const out={};for(const dm of DORS()){const G=dormerGeo(dm);if(!G||dormerLevel(G)!==i||!cutsDormer(G,lvZ(i)+4))continue;const q=dormerReach(dm,G,levelArr(i,'walls'),i),tw=.375,p=G.toW(0,q+.4,0),rm=levelArr(i,'rooms').find(r=>!r.porch&&inRm(r,p[0],p[1]));
   if(!rm)continue;
   out[rm.id]=(out[rm.id]||0)+(G.W-2*tw)*Math.max(0,q-tw);
   onRoom?.(rm,dm,G,q)
  }return out}
-const roomArea=(r,DA,gross)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r));
+const roomArea=(r,DA,gross,cuts)=>(gross?rmArea(r):rmAreaM(r))+((DA||dormerAreas())[r.id]||0)-(r.porch?0:recArea(r,cuts));
+
+// Use wall centers for the house schedule, independent of room label settings.
+function areaGroup(r){
+ if(r.porch)return 'porch';
+ if(['garage','heated','porch'].includes(r.areaGroup))return r.areaGroup;
+ return /garage/i.test(r.name)?'garage':'heated'
+}
+function houseAreas(){
+ const totals={heated:0,garage:0,porch:0,total:0};
+ const rows=withPlanRoofs(()=>planLevels().map((l,i)=>{
+  const row={name:l.name,heated:0,garage:0,porch:0,total:0};
+  const da=collectDormerAreas(null,i);
+  const rooms=levelArr(i,'rooms'),hasPorch=rooms.some(r=>r.porch);
+  const cuts=[];
+  if(levelArr(i,'openings').some(o=>o.type==='door'&&o.rec||hasPorch&&o.type==='opening')){
+   const lv=i===curLv?null:enterLevel(i);
+   try{
+    cuts.push(...recCuts());
+    // A recessed passage can extend beyond the porch rectangle. Count
+    // that bay once, even if a room was detected inside it.
+    for(const {faces} of passagePorches().values()){
+     const coords=k=>faces.filter(f=>f.axis===k).map(f=>f.wall.a[k]).sort((a,b)=>a-b);
+     const [x,x1]=coords('x'),[y,y1]=coords('y');
+     for(const p of entryFloorPieces({x,y,w:x1-x,h:y1-y},cuts)){
+      row.porch+=p.w*p.h;
+      cuts.push({x0:p.x,x1:p.x+p.w,y0:p.y,y1:p.y+p.h})
+     }
+    }
+   }finally{if(lv)exitLevel(lv)}
+  }
+  for(const r of rooms)row[areaGroup(r)]+=roomArea(r,da,true,cuts);
+  // Sum the displayed category values so rows, columns and sheets agree.
+  for(const k of ['heated','garage','porch']){
+   row[k]=Math.round(row[k]);
+   row.total+=row[k]
+  }
+  for(const k of Object.keys(totals))totals[k]+=row[k];
+  return row
+ }));
+ return {rows,totals}
+}
+function areaSchedule(){
+ const cond=[],unc=[];
+ houseAreas().rows.forEach((r,i)=>{
+  const label='LEVEL '+(i+1);
+  if(r.heated)cond.push([label,r.heated]);
+  if(r.garage)unc.push([label+' GARAGE',r.garage]);
+  if(r.porch)unc.push([label+' PORCHES',r.porch])
+ });
+ return {cond,unc}
+}
+function areaSummary(){
+ const {rows,totals}=houseAreas();
+ const cells=r=>['heated','garage','porch','total'].map(k=>`<td>${Math.round(r[k]).toLocaleString()}</td>`).join('');
+ return `<div class="area-wrap"><table class="area-summary"><caption>Square footage</caption>
+ <thead><tr><th>Level</th><th>Heated</th><th>Garage</th><th>Porches</th><th>Total</th></tr></thead>
+ <tbody>${rows.map((r,i)=>`<tr><th scope="row">${esc(r.name||'Level '+(i+1))}</th>${cells(r)}</tr>`).join('')}</tbody>
+ <tfoot><tr><th scope="row">House</th>${cells(totals)}</tr></tfoot></table></div>
+ <p class="note">Based on drawn rooms, measured to wall centers.</p>`
+}
 
 /* a dormer's walls in plan, as wall pieces: the front wall either side of the window and the two side walls, running up the roof to the
    wall they meet. They go into the same outline as the level's walls, so they join it cleanly, and they draw their layers like any wall. */
@@ -9471,7 +9538,7 @@ function entryFloorPieces(q,cuts){
  });
  return pieces
 }
-function recArea(r){const C=recCuts();if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
+function recArea(r,C=recCuts()){if(!C.length)return 0;let a=0;for(const q of RRECTS(r))for(const c of C){const ox=Math.min(q.x+q.w,c.x1)-Math.max(q.x,c.x0),oy=Math.min(q.y+q.h,c.y1)-Math.max(q.y,c.y0);if(ox>0&&oy>0)a+=ox*oy}return a}
 function recInspHTML(o){const w=W(o.wallId),G=o.rec&&recGeo(o,w,recH());return`<div class="f"><label>Entry</label>${segHTML('orec',[['flush','In the wall'],['rec','Recessed']],o.rec?'rec':'flush')}</div>
   ${G?`<div class="f"><label>Opening head</label>${segHTML('orech',REC_HEADS,G.head)}</div><div class="f"><label for="orecw">Opening width</label><input type="text" id="orecw" value="${esc(fmt(G.W))}"></div>${G.W<G.requested-.001?`<p class="note" style="color:var(--muted)">Limited to ${esc(fmt(G.W))} here. Move the door farther from the junction to restore ${esc(fmt(G.requested))}.</p>`:""}<div class="f"><label for="orech2">Opening height</label><input type="text" id="orech2" value="${esc(fmt(G.apex))}"></div><div class="f"><label for="orecd">Set back</label><input type="text" id="orecd" value="${esc(fmt(G.d))}"></div>`:''}`}
 function bindRecInsp(o){bindSeg('orec',v=>{if(v==='rec')o.rec={d:2,head:(o.rec&&o.rec.head)||'square'};else delete o.rec});bindSeg('orech',v=>{if(o.rec)o.rec.head=v});
@@ -12474,14 +12541,16 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const count=k=>LVL().reduce((n,_,i)=>n+levelArr(i,k).filter(o=>!o.porch).length,0);
   insp.innerHTML=`<div class="eye">3D view</div><h4>${esc(M.name)}</h4>
    <div class="stats"><div><b>${LVL().length}</b><span>levels</span></div><div><b>${count('rooms')}</b><span>rooms</span></div><div><b>${count('openings')}</b><span>openings</span></div></div>
+   ${areaSummary()}
    <div class="note">Shift-drag from left to right to select everything inside the box, including hidden walls. Drag from right to left to select visible parts the box touches.</div>`;
   return
  }
- if(!sel){const DA=dormerAreas(),area=M.rooms.reduce((a,r)=>r.porch?a:a+roomArea(r,DA,true),0),wl=M.walls.reduce((a,w)=>a+len(w),0);
+ if(!sel){
   const isPlan=idle&&pbCur().startsWith('lv:');
   insp.innerHTML=`${isPlan?`<div class="eye">Floor plan</div><h4>${esc(LVL()[curLv].name)}</h4>${viewSection(planKey())}<h5 class="drawing-heading">Level</h5>`:`<h4>${esc(M.name)}</h4>`}
   <div class="sub">${isPlan?'':esc(LVL()[curLv].name)+' · '}${b?`${fmt(b.x1-b.x0)} × ${fmt(b.y1-b.y0)} footprint`:'Nothing drawn yet'}</div>
-  <div class="stats"><div><b>${Math.round(area).toLocaleString()}</b><span>sq ft</span></div><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
+  <div class="stats"><div><b>${M.rooms.filter(r=>!r.porch).length}</b><span>rooms</span></div><div><b>${M.openings.length}</b><span>openings</span></div></div>
+  ${areaSummary()}
   <div class="f"><label for="whin">Wall height</label><input type="text" id="whin" value="${esc(fmt(M.wallH))}"></div>${isPlan&&curLv>0?floorDepthHTML(curLv):''}`;
   bindFloorDepth(curLv);
   if($('#whin'))$('#whin').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1&&v<=20)){toast("Walls run 1' to 20'");return renderInsp()}const b=snapshot();M.wallH=v;commit(b)};return}
@@ -13106,6 +13175,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   insp.innerHTML=`<h4>Room</h4><div class="sub">${size?`${fmt(size.w)} × ${fmt(size.h)}${NETA()?' inside':''}`:fmtA(roomArea(r))}</div>
   <div class="acts"><button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button></div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
+  <div class="f"><label>Square footage</label>${segHTML('rarea',[['auto',areaGroup({...r,areaGroup:null})==='garage'?'Auto · Garage':'Auto · Heated'],['heated','Heated'],['garage','Garage'],['porch','Porch']],r.areaGroup||'auto')}</div>
   <div class="f"><label>Room type</label>${segHTML('ruse',[['Room','Room'],['Hall','Hall'],['Closet','Closet']],r.roomUse||'Room')}</div>
   <div class="f"><label>Plan label</label>${segHTML('rtagdetail',[['auto','Automatic'],['name','Name only'],['view','Use view settings']],r.tagDetail||'auto')}</div>
   <div class="f2"><div class="f"><label>Area</label><span class="val">${fmtA(roomArea(r))}${dormerAreas()[r.id]?' with the dormer':''}</span></div><div class="f"><label>Measured to</label>${segHTML('rmeas',[['net','Inside faces'],['gross','Wall centers']],M.areaMode||'net')}</div></div>
@@ -13128,6 +13198,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#lroof'))$('#lroof').onclick=()=>{const b=snapshot();for(const q of lowRoofsOver(r))q.onLv=curLv;commit(b);toast('The roof now sits on the walls up here')};
   $('#viewRoom').onclick=()=>visitRoom(r);
   bindRoomFloor(r);
+  bindSeg('rarea',v=>{if(v==='auto')delete r.areaGroup;else r.areaGroup=v});
   bindSeg('ruse',v=>{
    if(r.name===r.roomUse||/^Room( \d+)?$/.test(r.name))r.name=v;
    r.roomUse=v
@@ -16132,10 +16203,9 @@ function stdPart(k){const K=sheetKit(),{X0,Y0,aw,ah,kk}=K,ord=['First','Second',
   const lines=[];if(top)lines.push(`All ${nm} floor windows have ${fmt(+top[0])} headers.`);lines.push('Window sizes may vary by manufacturer.','Egress windows where required by code.');
   const dh=levelArr(li,'openings').filter(o=>o.type==='door').map(o=>o.h),dt=dh.length?Math.round(Math.max(...dh)*12)/12:null;if(dt)lines.push(`All ${fmt(dt)} doors on ${nm} floor.`);
   const nb=notesBox(0,0,w,'Windows & Doors',lines);let body=nb.g,y=nb.h;
-  if(li===0){const cond=[],unc=[];L.forEach((l,i)=>{let a=0;for(const r of levelArr(i,'rooms')){if(r.porch||/garage/i.test(r.name))continue;a+=rmArea(r)}if(a>0)cond.push([(ord[i]||l.name).toUpperCase()+' FLOOR',a])});
-   for(const r of levelArr(0,'rooms'))if(r.porch||/garage/i.test(r.name))unc.push([r.name.toUpperCase(),r.w*r.h]);
+  if(li===0){const {cond,unc}=areaSchedule();
    const cols=[{w:1.95*DPI*kk},{w:.85*DPI*kk,r:true}];y+=.5*DPI;
-   if(cond.length){const ct=cond.reduce((q,r)=>q+r[1],0),t=tableSVG(0,y,'CONDITIONED SPACE',cols,[...cond.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ct)]}],{fs:10.5*kk,rh:19*kk});body+=t.g;y+=(t.h||0)+.3*DPI}
+   if(cond.length){const ct=cond.reduce((q,r)=>q+r[1],0),t=tableSVG(0,y,'HEATED SPACE',cols,[...cond.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ct)]}],{fs:10.5*kk,rh:19*kk});body+=t.g;y+=(t.h||0)+.3*DPI}
    if(unc.length){const ut=unc.reduce((q,r)=>q+r[1],0),t=tableSVG(0,y,'UNCONDITIONED SPACE',cols,[...unc.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ut)]}],{fs:10.5*kk,rh:19*kk});body+=t.g;y+=(t.h||0)}}
   return{inner:body,vb:[0,0,w+2,y+2],w:w+2,h:y+2,std:true}}
  return null}
@@ -17387,8 +17457,6 @@ async function buildSheets(){await loadSheetLibs();const{T,O,S,big,W,H,mg,tbw,X0
  const S0=schedule();if(S0.doors.length||S0.wins.length)plan.push({kind:'sched',no:nx(),title:'Schedules'});
  const planBody=c=>{const ox=X0+(aw-c.w)/2,oy=Y0+(ah-c.h)/2;return{ox,oy,g:`<svg x="${ox}" y="${oy}" width="${c.w}" height="${c.h}" viewBox="0 0 ${c.w} ${c.h}" overflow="hidden">${c.g}</svg>`}};
  // area tables and notes for the first floor sheet
- const areas=()=>{const DA=dormerAreas?dormerAreas():{};const cond=[],unc=[];L.forEach((l,i)=>{const rs=levelArr(i,'rooms');let a=0;for(const r of rs){if(r.porch||/garage/i.test(r.name))continue;a+=rmArea(r)}if(a>0)cond.push([(ord[i]||l.name).toUpperCase()+' FLOOR',a])});
-  for(const r of levelArr(0,'rooms'))if(r.porch||/garage/i.test(r.name))unc.push([r.name.toUpperCase(),r.w*r.h]);return{cond,unc}};
  const notesBox=(x,y,w,title,lines)=>{const fs=11*kk,lh=fs*2.05;let g=`<text x="${x+12}" y="${y+22*kk}" ${FONT} font-size="${fs*1.05}" font-weight="bold" fill="#111214">${xmlEsc(title)}</text>`,yy=y+22*kk+lh;
   for(const l of lines){for(const t of wrapText(l,fs,w-24)){g+=`<text x="${x+12}" y="${yy}" ${FONT} font-size="${fs}" fill="#111214">${xmlEsc(t)}</text>`;yy+=fs*1.35}yy+=lh-fs*1.35}return{g:`<rect x="${x}" y="${y}" width="${w}" height="${yy-y}" fill="#fff" stroke="#111214" stroke-width="1"/>`+g,h:yy-y}};
  const winNotes=li=>{const ops=levelArr(li,'openings').filter(o=>o.type==='window');const heads={};for(const o of ops){const h=Math.round(((o.sill||0)+o.h)*12)/12;heads[h]=(heads[h]||0)+1}const top=Object.entries(heads).sort((a,b)=>b[1]-a[1])[0];
@@ -17403,8 +17471,8 @@ async function buildSheets(){await loadSheetLibs();const{T,O,S,big,W,H,mg,tbw,X0
    sheets.push({no:p.no,title:p.title,svg:frame(p.no,p.title,'',body)});continue}
   if(p.kind==='floor'||p.kind==='fdn'){const c=capturePlan(p.kind==='fdn'?0:p.li,p.kind==='fdn',fitIn);if(!c)continue;const pb=planBody(c);let body=pb.g+northArrow(X0+aw-.4*DPI,Y0+.55*DPI,big)+drawTitle(X0+.1*DPI,Y0+ah+.62*DPI,1,p.no,p.dt,c.scale[1],big);
    if(p.kind==='floor'){const nb=notesBox(X0,Y0,2.6*DPI*kk,'Windows & Doors',winNotes(p.li));body+=nb.g;
-    if(p.li===0){const A=areas(),cols=[{w:1.95*DPI*kk},{w:.85*DPI*kk,r:true}];let ty=Y0+nb.h+.5*DPI;const ct=A.cond.reduce((s,r)=>s+r[1],0);
-     if(A.cond.length){const t=tableSVG(X0,ty,'CONDITIONED SPACE',cols,[...A.cond.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ct)]}],{fs:10.5*kk,rh:19*kk});body+=t.g;ty+=t.h+.3*DPI}
+    if(p.li===0){const A=areaSchedule(),cols=[{w:1.95*DPI*kk},{w:.85*DPI*kk,r:true}];let ty=Y0+nb.h+.5*DPI;const ct=A.cond.reduce((s,r)=>s+r[1],0);
+     if(A.cond.length){const t=tableSVG(X0,ty,'HEATED SPACE',cols,[...A.cond.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ct)]}],{fs:10.5*kk,rh:19*kk});body+=t.g;ty+=t.h+.3*DPI}
      if(A.unc.length){const ut=A.unc.reduce((s,r)=>s+r[1],0),t=tableSVG(X0,ty,'UNCONDITIONED SPACE',cols,[...A.unc.map(r=>({cells:[r[0],sfFmt(r[1])]})),{span:1,cells:['Grand total',sfFmt(ut)]}],{fs:10.5*kk,rh:19*kk});body+=t.g}}}
    sheets.push({no:p.no,title:p.title,svg:frame(p.no,p.title,c.scale[1],body)});continue}
   if(p.kind==='roof'){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of M.roofs){const E=roofBase(r).E;x0=Math.min(x0,E.x0);y0=Math.min(y0,E.y0);x1=Math.max(x1,E.x1);y1=Math.max(y1,E.y1)}const sc=fitIn(x1-x0+10,y1-y0+10),im=captureRoof(sc[0]);if(!im)continue;

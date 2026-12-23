@@ -203,6 +203,20 @@ const {chromium}=require('playwright')
       return true
     })
   })`))
+  // The area schedule uses all levels, including extensions and upper porches.
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(0,0,10,10,'Main');
+   addRoom(10,0,10,10,'Garage');M.rooms[1].ext=[{x:20,y:0,w:2,h:3}];
+   addLevel();M.rooms=[{id:'bed',name:'Bedroom',x:0,y:0,w:8,h:9},
+    {id:'deck',name:'Deck',porch:true,x:8,y:0,w:4,h:5}];sel=null;renderInsp()`)
+  const totals=()=>run('houseAreas().totals')
+  assert.deepEqual(await totals(),{heated:172,garage:106,porch:20,total:298})
+  assert.equal(await page.locator('.area-summary tbody tr').count(),2)
+  await run('switchLevel(0)')
+  assert.deepEqual(await totals(),{heated:172,garage:106,porch:20,total:298})
+  assert.deepEqual(await run('areaSchedule().unc'),[['LEVEL 1 GARAGE',106],['LEVEL 2 PORCHES',20]])
+  await run("sel={kind:'room',id:M.rooms[1].id};renderInsp()")
+  await select('rarea','heated')
+  assert.deepEqual(await totals(),{heated:278,garage:0,porch:20,total:298})
   // The ceiling, upper deck and guard must share one stair layout per build.
   await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-10,-12,20,24,'Main');
    addLevel();addRoom(-10,-12,20,24,'Upper');
