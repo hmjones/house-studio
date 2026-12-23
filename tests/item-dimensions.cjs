@@ -67,6 +67,20 @@ const {chromium}=require('playwright')
   await run("M.cabs=[{id:'c',u:2,t:'door',x:3,y:4,ux:1,uy:0,w:2}];M.furn=[{id:'f',kind:'queen',x:-3,y:4,rot:0,w:3,d:4}]")
   assert.equal(await run("snapDim({x:2,y:4}).p.r.item"),'cab')
   assert.equal(await run("snapDim({x:-3,y:4}).p.r.item"),'furn')
+  // A window bay splits the original wall twice, then moves the middle piece.
+  assert.deepEqual(await run(`(()=>{
+    M=blankModel();curLv=0;ensureTypes()
+    addWallSeg({x:0,y:0},{x:24,y:0},.5,'wt-lap')
+    const w=M.walls[0],d={id:'sample',dir:'v',at:19,a:{x:20,y:-12,r:0},b:{x:20,y:-.25,r:{w:w.id,s:20,off:-.25}}}
+    M.dims=[d]
+    const mid=splitWall(w,7),right=splitWall(mid,6)
+    const kept=d.b.r.w===right.id&&d.b.r.s===7
+    mid.a.y=mid.b.y=2
+    // Older projects saved the original station clamped to the first piece.
+    d.b.r={w:w.id,s:20,off:-.25};d.b.x=7.25
+    dimSync()
+    return [kept,d.b.r.w===right.id,d.b.x,dimGeo(d).v]
+  })()`),[true,true,20,11.75])
   assert.deepEqual(errors,[])
   console.log('Fixture dimensions, resize, visibility, rotation, wall clearance, cabinets and furniture passed')
  }finally{await browser.close()}

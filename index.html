@@ -1271,6 +1271,7 @@ function splitAt(p){const hit=wallAt(p,Math.max(.6,10/view.s));if(!hit)return nu
  sv=Math.max(.25,Math.min(L-.25,sv));const inOp=M.openings.find(o=>o.wallId===w.id&&sv>o.s-o.w/2-.05&&sv<o.s+o.w/2+.05);
  return{w,s:sv,bad:sv<.5||L-sv<.5?'Too close to the end of the wall':inOp?`That point is inside a ${inOp.type}: split beside it`:null}}
 function splitWall(w,sv){const u=dir(w),P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},w2=JSON.parse(JSON.stringify(w));w2.id=uid('w');w2.a={...P};w.b={...P};M.walls.push(w2);
+ splitWallDimensions(w,w2,sv);
  if(M.roofs.some(r=>r.wallLinks)||M.rooms.some(r=>r.wallLinks))syncWallLinks();
  for(const o of M.openings)if(o.wallId===w.id&&o.s>sv){o.wallId=w2.id;o.s-=sv}
  for(const l of LIGHTS())if(l.wallId===w.id&&l.s>sv){l.wallId=w2.id;l.s-=sv}
@@ -7366,9 +7367,34 @@ function dimRefPt(r,edges){if(!r)return null;
  }
  if(r.o){const o=M.openings.find(x=>x.id===r.o),w=o&&W(o.wallId);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x};return{x:w.a.x+u.x*(o.s+o.w*r.k)+n.x*r.off,y:w.a.y+u.y*(o.s+o.w*r.k)+n.y*r.off}}
  if(r.w){const w=W(r.w);if(!w)return null;const u=dir(w),n={x:-u.y,y:u.x},B=r.e?w[r.e]:w.a,al=r.e?r.t:Math.max(-w.t/2,Math.min(len(w)+w.t/2,r.s));return{x:B.x+u.x*al+n.x*r.off,y:B.y+u.y*al+n.y*r.off}}return null}
+function splitWallDimensions(w,next,split){
+ for(const d of M.dims||[])for(const p of [d.a,d.b]){
+  const r=p?.r;
+  if(r?.w!==w.id)continue;
+  if(r.e==='b')r.w=next.id;
+  else if(!r.e&&r.s>split){r.w=next.id;r.s-=split}
+ }
+}
+// Older splits left the original distance on the shortened first piece.
+// Recover only a unique continuation containing that exact face point.
+function repairSplitDimension(p){
+ const r=p.r,w=W(r.w);
+ if(!w||r.e||!(r.s>len(w)+w.t/2+EPS))return;
+ const u=dir(w),x=w.a.x+u.x*r.s,y=w.a.y+u.y*r.s;
+ let match;
+ for(const v of M.walls){
+  if(v===w||v.type!==w.type||Math.abs(v.t-w.t)>EPS||len(v)<EPS)continue;
+  const a=dir(v),dot=a.x*u.x+a.y*u.y,dx=x-v.a.x,dy=y-v.a.y,s=dx*a.x+dy*a.y;
+  if(Math.abs(Math.abs(dot)-1)>EPS||Math.abs(dx*a.y-dy*a.x)>EPS||s<0||s>len(v))continue;
+  if(match)return;
+  match={w:v.id,s,off:dot<0?-r.off:r.off}
+ }
+ if(match)p.r=match
+}
 function dimSync(fd){
  const dims=DIMS(),edges=fdnView&&dims.length?foundationDimEdges(fd):null;
  for(const d of dims){for(const k of['a','b']){const P=d[k];if(!P)continue;if(P.r===undefined){const sn=snapDim(P,.004);P.r=sn.hit&&sn.p.r?sn.p.r:0}/* dimensions made before this learn their reference once */
+  if(!fdnView&&P.r?.w)repairSplitDimension(P);
   const q=P.r&&dimRefPt(P.r,edges);if(q&&(Math.abs(q.x-P.x)>1e-6||Math.abs(q.y-P.y)>1e-6)){P.x=q.x;P.y=q.y}}}}
 function dimDirFor(d,p,shift){if(shift)return'a';const dx=Math.abs(d.b.x-d.a.x),dy=Math.abs(d.b.y-d.a.y);if(dy<.05)return'h';if(dx<.05)return'v';if(dx>3*dy)return'h';if(dy>3*dx)return'v';
  const inX=p.x>Math.min(d.a.x,d.b.x)&&p.x<Math.max(d.a.x,d.b.x),inY=p.y>Math.min(d.a.y,d.b.y)&&p.y<Math.max(d.a.y,d.b.y);if(inX&&!inY)return'h';if(inY&&!inX)return'v';return d.dir||(dx>=dy?'h':'v')}
@@ -19153,6 +19179,7 @@ function wallsOnEdge(r,side){const hz=side==='n'||side==='s',c=side==='n'?r.y:si
 function shiftWall(w,side,by,whole){const u=dir(w),n={x:-u.y,y:u.x},v=SIDE[side];const d=(v[0]*n.x+v[1]*n.y)*by;if(Math.abs(d)<1e-6)throw new Error('That wall runs '+side+'. It can only move across its length');
  const ok=whole?moveWall(w.id,d):moveSeg(w.id,d);if(ok===false)throw new Error('That would make a room too small')}
 function splitWall(w,s){const L=len(w);if(!(s>.3&&s<L-.3))return null;const u=dir(w),P={x:w.a.x+u.x*s,y:w.a.y+u.y*s},nw={...JSON.parse(JSON.stringify(w)),id:uid('w'),a:{...P},b:{...w.b}};w.b={...P};M.walls.push(nw);
+ splitWallDimensions(w,nw,s);
  for(const o of M.openings)if(o.wallId===w.id&&o.s>s){o.wallId=nw.id;o.s-=s}return nw}
 /* rooms that sit on top of each other: a change that makes a new overlap is undone with a reason */
 function overlaps(){const out=new Map(),rs=M.rooms.filter(r=>!r.porch);for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++){const a=rs[i],b=rs[j],ox=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),oy=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);if(ox>.4&&oy>.4)out.set(a.id+'|'+b.id,[a.name,b.name])}return out}
