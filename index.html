@@ -1654,7 +1654,19 @@ function hipSweepFaces(r,B,faces,base=RPL(r)+(r.th||0)){
    that side of the roof bears on them, so its eave rises with them. A wall raised along only part of an eave leaves the roof alone. */
 // During a 3D build another story may temporarily occupy M.walls.
 const bearingWalls=i=>SWP?(LVL()[i].walls||[]):levelArr(i,'walls');
-function eaveWalls(r,s,i=Math.min((r&&r.onLv)||0,LVL().length-1)){const lh=lvH(i),hz=s[0]==='y',v=r[s],a0=hz?r.x0:r.y0,a1=hz?r.x1:r.y1,span=a1-a0,out=[];if(!(span>.5))return{lh,cov:0,raised:0,ws:out};
+// Roof intersections ask for the same bearing line many times. Only
+// share results during a single plan draw, while the walls are fixed.
+let planBearings=null;
+function eaveWalls(r,s,i=Math.min((r&&r.onLv)||0,LVL().length-1)){
+ if(!planBearings)return scanEaveWalls(r,s,i);
+ const walls=bearingWalls(i);
+ let cache=planBearings.get(walls);
+ if(!cache)planBearings.set(walls,cache=new Map());
+ const key=[i,lvH(i),r.onLv||0,s,r.x0,r.y0,r.x1,r.y1,r.wallLinks?.[s]?.ids.join(',')].join('|');
+ if(!cache.has(key))cache.set(key,scanEaveWalls(r,s,i));
+ return cache.get(key)
+}
+function scanEaveWalls(r,s,i){const lh=lvH(i),hz=s[0]==='y',v=r[s],a0=hz?r.x0:r.y0,a1=hz?r.x1:r.y1,span=a1-a0,out=[];if(!(span>.5))return{lh,cov:0,raised:0,ws:out};
  for(const w of bearingWalls(i)){if(!isExtW(w))continue;const d=dir(w);if(hz?Math.abs(d.y)>.02:Math.abs(d.x)>.02)continue;const wv=hz?w.a.y:w.a.x;if(Math.abs(wv-v)>w.t/2+.6)continue;
   const a=hz?Math.min(w.a.x,w.b.x):Math.min(w.a.y,w.b.y),b=hz?Math.max(w.a.x,w.b.x):Math.max(w.a.y,w.b.y),ov=Math.min(b,a1)-Math.max(a,a0);if(ov>.5)out.push({w,ov,h:w.ht>0?w.ht:lh})}
  const link=r.wallLinks?.[s];
@@ -3007,7 +3019,17 @@ function beamGeo(rects,h){rects=rects.filter(r=>r[1]-r[0]>1e-4&&r[3]-r[2]>1e-4);
  if(!shapes.length)return null;const g=new THREE.ExtrudeGeometry(shapes,{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);return g}
 // a porch's open sides: runs along its edges with no wall beside them; the header and columns follow these
 function porchRuns(rm,wallOnly){const out=[],st=.25,s2=(rm.colS||.67)/2,OP=wallOnly?[]:M.rooms.filter(o=>o.porch&&o!==rm),/* where it meets another porch (a wrap-around), there is no edge there at all */nearPorch=(px,py,nx,ny)=>OP.some(o=>{const qx=px-nx*.3,qy=py-ny*.3;return qx>o.x+.01&&qx<o.x+o.w-.01&&qy>o.y+.01&&qy<o.y+o.h-.01});
- const nearWall=(px,py)=>M.walls.some(wl=>{const L=len(wl);if(L<EPS)return false;const u=dir(wl),t=(px-wl.a.x)*u.x+(py-wl.a.y)*u.y;if(t<-wl.t/2||t>L+wl.t/2)return false;return Math.abs((px-wl.a.x)*-u.y+(py-wl.a.y)*u.x)<wl.t/2+.35});
+ const nearby=[];
+ for(const w of M.walls){
+  const {a,b,t}=w,pad=t+.35;
+  if(Math.max(a.x,b.x)+pad<rm.x||Math.min(a.x,b.x)-pad>rm.x+rm.w||
+     Math.max(a.y,b.y)+pad<rm.y||Math.min(a.y,b.y)-pad>rm.y+rm.h)continue;
+  const L=len(w);if(L>=EPS)nearby.push({a,L,u:dir(w),h:t/2})
+ }
+ const nearWall=(px,py)=>nearby.some(({a,L,u,h})=>{
+  const x=px-a.x,y=py-a.y,t=x*u.x+y*u.y;
+  return t>=-h&&t<=L+h&&Math.abs(-x*u.y+y*u.x)<h+.35
+ });
  const E4=[['y0',rm.x,rm.y,rm.x+rm.w,rm.y,0,1],['y1',rm.x,rm.y+rm.h,rm.x+rm.w,rm.y+rm.h,0,-1],['x0',rm.x,rm.y,rm.x,rm.y+rm.h,1,0],['x1',rm.x+rm.w,rm.y,rm.x+rm.w,rm.y+rm.h,-1,0]];
  for(const[k,x0,y0,x1,y1,nx,ny]of E4){const L=Math.hypot(x1-x0,y1-y0),ux=(x1-x0)/L,uy=(y1-y0)/L;let cur=null;
   for(let t=0;t<=L+1e-6;t+=st){const px=x0+ux*t,py=y0+uy*t,open=!nearWall(px,py)&&!nearPorch(px,py,nx,ny);if(open&&!cur)cur=[t,t];else if(open)cur[1]=t;if((!open||t+st>L+1e-6)&&cur){if(cur[1]-cur[0]>.6)out.push({k,a:cur[0]<=st?0:Math.max(0,cur[0]-st),b:cur[1]>=L-st?L:Math.min(L,cur[1]+st),x0,y0,ux,uy,nx,ny,L});cur=null}}}
@@ -4951,7 +4973,11 @@ function cuClusters(list,gap=.03){const par=list.map((_,i)=>i),f=i=>par[i]===i?i
  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const a=list[i],b=list[j];if(!cuOrtho(a,b))continue;if((a.grp||'')!==(b.grp||''))continue;const F=cuG(a),Ga=cuG(a),Gb=cuG(b);let hit=false;
   for(const ra of cuRects(a)){const A=cuRectF(F,Ga,ra);for(const rb of cuRects(b)){const B=cuRectF(F,Gb,rb);if(A[0]<B[1]+gap&&B[0]<A[1]+gap&&A[2]<B[3]+gap&&B[2]<A[3]+gap){hit=true;break}}if(hit)break}if(hit)par[f(i)]=f(j)}
  const by=new Map();list.forEach((c,i)=>{const r=f(i);if(!by.has(r))by.set(r,[]);by.get(r).push(c)});return[...by.values()]}
-function cuWallAt(p){for(const w of M.walls){if(len(w)<.05)continue;if(ptInP(p,wallShape(w)))return true}return false}
+function cuWallAt(p,shapes){return shapes.some(poly=>ptInP(p,poly))}
+function cuWallShapes(){
+ const layout=joins();
+ return M.walls.filter(w=>len(w)>=.05).map(w=>joinedShape(w,layout))
+}
 const CUOV=1/12;
 // Full-depth cheeks have a 2½-inch finished edge and a ½-inch counter reveal.
 const FULL_CHEEK=2.5/12, PANEL_FACE=.08;
@@ -4963,7 +4989,8 @@ function islandLip(gs,k){
 /* the counter over each set of base cabinets: their boxes, 1" past the fronts, past ends that stand open and past backs that stand free,
    and for an island the seating overhang. Ranges, tall cabinets and walls stop it. Returns the frame, outline loops, legs and end panels */
 function cuTops(units=CUN()){const out=[],base=units.filter(c=>cuCat(c)==='base'&&c.t!=='range'),stopper=units.filter(c=>cuCat(c)==='tall'||c.t==='range');
- const blocked=(p,mine)=>cuWallAt(p)||stopper.some(o=>ptInP(p,cuPoly(o)))||base.some(o=>!mine.has(o)&&ptInP(p,cuPoly(o)));
+ let shapes;
+ const blocked=(p,mine)=>cuWallAt(p,shapes??=cuWallShapes())||stopper.some(o=>ptInP(p,cuPoly(o)))||base.some(o=>!mine.has(o)&&ptInP(p,cuPoly(o)));
  for(const set of cuClusters(base)){const F=cuG(set[0]),R=[],mine=new Set(set),box=[1e9,-1e9,1e9,-1e9];
   for(const c of set){const G=cuG(c),w=c.w,L=cuLeg(c),D=L||cuD(c),ov=CUOV,add=r=>R.push(cuRectF(F,G,r));
    for(const r of cuRects(c)){add(r);const q=cuRectF(F,G,r);box[0]=Math.min(box[0],q[0]);box[1]=Math.max(box[1],q[1]);box[2]=Math.min(box[2],q[2]);box[3]=Math.max(box[3],q[3])}
@@ -5023,6 +5050,7 @@ function cuProfile(key){
 }
 function cuCrownHeight(S){const pts=cuProfile(S.crown);return pts.length?pts[pts.length-1][1]/12:0}
 function cuCrowns(){
+ let shapes;
  const groups=new Map(),out=[],list=CUN().filter(c=>cuCat(c)!=='base'&&c.t!=='uopen');
  for(const c of list){
   const S=cuStyle(c);if(S.crown==='none')continue;
@@ -5039,7 +5067,7 @@ function cuCrowns(){
     const A=point(p),B=point(loop[(i+1)%loop.length]),len=Math.hypot(B.x-A.x,B.y-A.y);
     const u={x:(B.x-A.x)/len,y:(B.y-A.y)/len},n={x:u.y,y:-u.x};
     const test={x:(A.x+B.x)/2+n.x*.04,y:(A.y+B.y)/2+n.y*.04};
-    const blocked=cuWallAt(test)||list.some(o=>!set.includes(o)&&cuZ(o)[1]>z-height&&ptInP(test,cuPoly(o)));
+    const blocked=cuWallAt(test,shapes??=cuWallShapes())||list.some(o=>!set.includes(o)&&cuZ(o)[1]>z-height&&ptInP(test,cuPoly(o)));
     return {A,B,u,n,blocked,len}
    });
    edges.forEach(({A,B,u,n,blocked,len},i)=>{
@@ -9037,7 +9065,18 @@ function wallPoly(w,ext=true){const u=dir(w),n={x:-u.y,y:u.x},e=ext?w.t/2:0,h=w.
 /* wall joins: each wall end gets a left (+n) and right (-n) corner point */
 const isect=(p,d,q,e)=>{const c=d.x*e.y-d.y*e.x;if(Math.abs(c)<1e-6)return null;const t=((q.x-p.x)*e.y-(q.y-p.y)*e.x)/c;return{x:p.x+d.x*t,y:p.y+d.y*t}};
 let JC=null,JK='',PRINT=false;let fixKind='toilet',fixGhost=null;
-function joins(){const key=JSON.stringify(M.walls);if(JC&&key===JK)return JC;JK=key;return JC=wallJoins(M.walls)}
+// Endpoints move in place during drags. Compare the fields used for joins
+// without serializing the entire wall list for each polygon in the plan.
+function joins(){
+ const walls=M.walls;
+ if(JC&&JK&&JK.length===walls.length&&walls.every((w,i)=>{
+  const k=JK[i];
+  return k.id===w.id&&k.type===w.type&&k.t===w.t&&k.ax===w.a.x&&k.ay===w.a.y&&k.bx===w.b.x&&k.by===w.b.y
+ }))return JC;
+ JC=wallJoins(walls);
+ JK=walls.map(w=>({id:w.id,type:w.type,t:w.t,ax:w.a.x,ay:w.a.y,bx:w.b.x,by:w.b.y}));
+ return JC
+}
 function wallJoins(walls){const joined={};
  const ends=[];for(const w of walls){if(len(w)<EPS)continue;const u=dir(w);ends.push({w,i:0,p:w.a,v:u},{w,i:1,p:w.b,v:{x:-u.x,y:-u.y}})}
  const nrm=w=>{const u=dir(w);return{x:-u.y,y:u.x}};
@@ -9580,10 +9619,14 @@ const panFast=viewFast;
 var WP=null;function wheelPan(dx,dy){view.tx+=dx;view.ty+=dy;if(!WP)WP={x:0,y:0};WP.x+=dx;WP.y+=dy;svg.style.willChange='transform';svg.style.transform=`translate(${WP.x}px,${WP.y}px)`;clearTimeout(WP.t);WP.t=setTimeout(settlePan,140)}
 function settlePan(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform){svg.style.transform='';viewFast()}}
 function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;
- try{withPlanRoofs(drawRaw);planVisibilityUI()}finally{Object.assign(view,live)}DRAWN={s:S_REF};
+ const prior=planBearings;planBearings=new Map();
+ try{withPlanRoofs(drawRaw);planVisibilityUI()}finally{planBearings=prior;Object.assign(view,live)}DRAWN={s:S_REF};
  // wrap the drawing (all but the grid) in the view transform, and give each label and grip a counter-scale about its own anchor
  const NS='http://www.w3.org/2000/svg',w=document.createElementNS(NS,'g');w.id='panwrap';
  const keep=[...svg.childNodes].filter(n=>!(n.nodeName==='defs'||(n.nodeName==='rect'&&/url\(#g[fm]\)/.test(n.getAttribute('fill')||''))));svg.appendChild(w);for(const n of keep)w.appendChild(n);
+ holdPlanLabels(w); viewFast();if(window.MKREADY)mkRender()}
+function holdPlanLabels(w){
+ const NS='http://www.w3.org/2000/svg';
  // each held item scales about its own middle, wherever its own transform puts it
  const ctr=el=>{let x,y;const tg=el.tagName;/* from the attributes where we can: getBBox forces layout for every label */
   if(tg==='text'){const fs=parseFloat(el.getAttribute('font-size')||(el.style&&el.style.fontSize)||'')||11,an=el.getAttribute('text-anchor')||'start',w=(el.textContent||'').length*fs*.56,dy=parseFloat(el.getAttribute('dy')||0)||0;x=(+el.getAttribute('x')||0)+(an==='middle'?0:an==='end'?-w/2:w/2);y=(+el.getAttribute('y')||0)+dy-fs*.35}
@@ -9598,7 +9641,7 @@ function draw(){if(PRINT)return drawRaw();const live={s:view.s,tx:view.tx,ty:vie
  for(const t of w.querySelectorAll('g.rlab'))hold(t);for(const t of w.querySelectorAll('text')){if(t.closest('.ks')||t.closest('[transform*="scale("]'))continue;hold(t)}
  for(const h of w.querySelectorAll('rect,circle')){if(h.closest('.ks'))continue;const st=(h.getAttribute('stroke')||'').toLowerCase(),fl=(h.getAttribute('fill')||'').toLowerCase(),grip=st==='#2f55d4'&&(fl==='#fff'||fl==='white'),pill=fl==='#2f55d4';if(!grip&&!pill)continue;
   if(h.tagName==='rect'){const W=+h.getAttribute('width'),H=+h.getAttribute('height');if(grip?!(W<=16&&H<=16):!(H<=26&&W<=140))continue}else if(!(+h.getAttribute('r')<=9))continue;hold(h)}
- viewFast();if(window.MKREADY)mkRender()}
+}
 /* the stage size, kept up to date without asking the layout engine on every redraw */
 let STR=null;
 /* what follows the cursor while drawing: kept in its own layer, so moving the mouse never redraws the plan */
@@ -9622,6 +9665,27 @@ function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='bath'&&
 
 function drawPreview(){if(tool==='wall'&&whole3D())return T3.wallPreview?.();const w=svg.querySelector(':scope>#panwrap'),ov=w&&w.querySelector('#ovl');if(!ov||!DRAWN)return draw();const live={s:view.s,tx:view.tx,ty:view.ty};view.s=S_REF;view.tx=0;view.ty=0;let h='';try{h=previewSVG()}finally{Object.assign(view,live)}
  ov.innerHTML=h;for(const t of ov.querySelectorAll('text')){if(t.closest('.ks'))continue;const x=+t.getAttribute('x')||0,y=(+t.getAttribute('y')||0)-4,g2=document.createElementNS('http://www.w3.org/2000/svg','g');g2.setAttribute('class','ks');g2.style.transformOrigin=`${x}px ${y}px`;const pg=t.closest('g')&&t.closest('g')!==ov?t.closest('g'):t;pg.parentNode.insertBefore(g2,pg);g2.appendChild(pg)}}
+function floorItemsSVG(){
+ let g='';
+ g+=cuTopsSVG();for(const c of CABS())if(planShows('cab',c.id))if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,itemSelected('cab',c.id));for(const c of CABS())if(planShows('cab',c.id))if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,itemSelected('cab',c.id));
+ if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
+ for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))if(planShows('furn',f.id))g+=furnSVG(f,itemSelected('furn',f.id));if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
+ for(const f of FIX())if(planShows('fix',f.id))g+=fixSVG(f,itemSelected('fix',f.id));
+ return g
+}
+// Keep the structure, room labels and roof geometry mounted while moving
+// contents. Referenced dimensions still need the full annotation pass.
+function drawMovingItems(){
+ const layer=svg.querySelector('#panwrap > #floor-items');
+ if(!layer||!DRAWN||PRINT||fdnView||DIMS().some(d=>d.a?.r?.item||d.b?.r?.item))return draw();
+ const live={s:view.s,tx:view.tx,ty:view.ty};
+ try{
+  view.s=S_REF;view.tx=0;view.ty=0;
+  layer.innerHTML=floorItemsSVG();
+  holdPlanLabels(layer)
+ }finally{Object.assign(view,live)}
+ drawPreview()
+}
 function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;dimSync(FD);const r=STR||(STR=(()=>{const q=stage.getBoundingClientRect();return{left:q.left,top:q.top,width:q.width,height:q.height,x:q.x,y:q.y,right:q.right,bottom:q.bottom}})());let g='';const PR=PRINT;
  // grid
  const s=view.s,step=s>=10?1:s>=4?4:8,fine=step*s,ox=((view.tx%(fine*1))+fine)%fine,oy=((view.ty%fine)+fine)%fine,maj=step*4*s,mx=((view.tx%maj)+maj)%maj,my=((view.ty%maj)+maj)%maj;
@@ -9670,10 +9734,8 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  g=`<defs><pattern id="deck" width="${N(Math.max(4,view.s*.5))}" height="${N(Math.max(4,view.s*.5))}" patternUnits="userSpaceOnUse"><rect width="100%" height="100%" fill="${PR?'#f7f6f3':'#e6e3dc'}"/><line x1="0" y1="0" x2="100%" y2="0" stroke="#d4d0c7" stroke-width="1"/></pattern>${PLAN_SYMBOLS}<pattern id="hdrh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f1f2f5"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b9bcc4" stroke-width="1"/></pattern></defs>`+g;
  // Floor symbols stay on the normal plan. Cut only isolates the structure.
  if(toFloor){
- g+=cuTopsSVG();for(const c of CABS())if(planShows('cab',c.id))if(!(isU(c)&&cuCat(c)==='upper'))g+=cabSVG(c,itemSelected('cab',c.id));for(const c of CABS())if(planShows('cab',c.id))if(isU(c)&&cuCat(c)==='upper')g+=cabSVG(c,itemSelected('cab',c.id));
- if(tool==='select'&&sel?.kind==='cab'){const c=CB(sel.id);if(c&&isU(c)&&cuAdjustable(c))g+=cuPlanGrips(c)}
- for(const f of [...FURN()].sort((a,b)=>(b.kind==='rug')-(a.kind==='rug')))if(planShows('furn',f.id))g+=furnSVG(f,itemSelected('furn',f.id));if(tool==='furn'&&furnGhost)g+=furnSVG(furnGhost,false,true);
- for(const f of FIX())if(planShows('fix',f.id))g+=fixSVG(f,itemSelected('fix',f.id));for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
+ g+=PR?floorItemsSVG():'<g id="floor-items">'+floorItemsSVG()+'</g>';
+ for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
  }
  if(tool==='cab'&&cabGhost){
   if(cabGhost.island){
@@ -9778,7 +9840,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  if(tool==='roof'&&TOPT.roof.mode==='walls'){for(const w of visibleWalls){const on=RPICK.has(w.id),hv=RPH===w.id;if(!on&&!hv)continue;g+=`<polygon points="${P(wallShape(w))}" fill="${on?'rgba(47,85,212,.32)':'rgba(47,85,212,.12)'}" stroke="#2f55d4" stroke-width="${on?1.6:1}"${on?'':' stroke-dasharray="4 3"'} pointer-events="none"/>`}}
  if(drag&&drag.type==='roofdraw'&&drag.end){const a=drag.start,q=drag.end,x=Math.min(a.x,q.x),y=Math.min(a.y,q.y),w=Math.abs(q.x-a.x),h=Math.abs(q.y-a.y);g+=`<polygon points="${P([{x:x-1,y:y-1},{x:x+w+1,y:y-1},{x:x+w+1,y:y+h+1},{x:x-1,y:y+h+1}])}" fill="rgba(47,85,212,.06)" stroke="#2f55d4" stroke-width="1.5" stroke-dasharray="7 4"/>`;const c=toS({x:x+w/2,y:y+h/2});g+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
  if(drag&&drag.type==='wmove'&&drag.moved&&drag.snap){const w=W(drag.id);if(w){const u=dir(w),f=drag.sf||0,ox=w.a.x-u.y*f,oy=w.a.y+u.x*f,A=toS({x:ox-u.x*400,y:oy-u.y*400}),B=toS({x:ox+u.x*400,y:oy+u.y*400});g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#2f55d4" stroke-width="1" stroke-dasharray="4 4" pointer-events="none"/>`}}
- if(drag&&drag.type==='wmove'&&drag.moved&&drag.at)g+=pill(drag.at.x+46,drag.at.y-22,(drag.d>0?'+':drag.d<0?'−':'')+fmt(Math.abs(drag.d)),true);
+ if(drag&&drag.type==='wmove'&&drag.moved&&drag.at){drag.pillAt=drag.at;g+='<g id="wall-distance">'+pill(drag.at.x+46,drag.at.y-22,(drag.d>0?'+':drag.d<0?'−':'')+fmt(Math.abs(drag.d)),true)+'</g>'}
  {const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),gg=o&&planOpeningGeo(o);if(gg)for(const[k,p]of[[0,gg.p0],[1,gg.p1]]){const q=toS(p);g+=`<circle cx="${N(q.x)}" cy="${N(q.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-oend="${k}" style="cursor:${Math.abs(gg.u.x)>.5?'ew-resize':'ns-resize'}"/>`}}
  g+=dormerPlanSVG();
  // labels
@@ -10178,7 +10240,18 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  for(const{o,p:c}of drag.opsAt){const x=W(o.wallId),u=dir(x);o.s=(c.x-x.a.x)*u.x+(c.y-x.a.y)*u.y}for(const o of M.openings)clampO(o);draw();schedule3d();return}
  if(drag&&drag.type==='wmove'){const w=W(drag.id);if(!w)return;const u=dir(w),raw=(p.x-drag.start.x)*-u.y+(p.y-drag.start.y)*u.x;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const stp=[1,2,3,6,12].map(x=>x/12).find(x=>x*view.s>=9)||1;let d=Math.round(raw/stp)*stp;drag.snap=false;{let bd=10/view.s;for(const q of drag.lines){if(Math.abs(raw-q.d)<bd){bd=Math.abs(raw-q.d);d=q.d;drag.snap=true;drag.sf=q.f}}}const aligned=guideWall(drag,{x:-u.y,y:u.x},raw,e);
   if(aligned!=null){d=aligned;drag.snap=false}else d=Math.round(d*1000)/1000;drag.at=L;
-  if(d!==drag.d){const keep=snapshot();M=JSON.parse(drag.before);if(drag.whole?moveWall(drag.id,d):moveSeg(drag.id,d))drag.d=d;else{M=JSON.parse(keep)}schedule3d()}draw();return}
+  // Within a snap interval only the cursor distance badge moves.
+  const snapFace=drag.snap?drag.sf:null;
+  if(d===drag.d&&drag.lastFace===snapFace&&drag.pillAt){
+   const badge=svg.querySelector('#wall-distance');
+   if(badge){
+    badge.setAttribute('transform',`translate(${L.x-drag.pillAt.x} ${L.y-drag.pillAt.y})`);
+    return
+   }
+  }
+  drag.lastFace=snapFace;
+  if(d!==drag.d){const keep=M;M=JSON.parse(drag.before);if(drag.whole?moveWall(drag.id,d):moveSeg(drag.id,d))drag.d=d;else M=keep;schedule3d()}
+  draw();return}
  if(drag&&drag.type==='oend'){const o=M.openings.find(x=>x.id===drag.id),w=o&&W(o.wallId);if(w){const u=dir(w),L=len(w),edge=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y,s0=o.s-o.w/2,s1=o.s+o.w/2;
   const q=o.type==='opening'?passageEdgeSnap(edge,drag.k?s0:s1,drag.k?1:-1):Math.round(edge*4)/4;
   if(drag.k===0){const a=Math.max(.6,Math.min(s1-1.5,q));o.w=s1-a;o.s=(a+s1)/2}else{const b=Math.min(L-.6,Math.max(s0+1.5,q));o.w=b-s0;o.s=(s0+b)/2}clampO(o);draw();schedule3d()}return}
@@ -10194,19 +10267,19 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
   const hw=ltDims(l).W/2,L=len(F.w),s=Math.max(hw+.1,Math.min(L-hw-.1,inchSnap(drag.s0+(p.x-drag.start.x)*F.u.x+(p.y-drag.start.y)*F.u.y)));
   if(!interiorLight(l)||wallLightFits(F.w,s,l.z,l))l.s=s;
   $('#hint').innerHTML=`${fmt(l.s)} from the wall end · release to place`;draw();schedule3d()}return}
- if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;drag.guides=[];if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot,drag.guides);f.x=g.x;f.y=g.y}else{f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12}draw()}return}
+ if(drag&&drag.type==='furnmove'){const f=FU(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;let nx=drag.o0.x+p.x-drag.start.x,ny=drag.o0.y+p.y-drag.start.y;drag.guides=[];if(!e.altKey){const g=furnPlace(f.kind,{x:nx,y:ny},f.rot,drag.guides);f.x=g.x;f.y=g.y}else{f.x=Math.round(nx*12)/12;f.y=Math.round(ny*12)/12}drawMovingItems()}return}
  if(drag&&drag.type==='dpart'){const dm=DM(drag.id),G=dm&&dormerGeo(dm);if(!G)return;const ax=drag.op==='s'?{x:G.u.x*drag.sd,y:G.u.y*drag.sd}:{x:G.d.x,y:G.d.y},raw=(p.x-drag.start.x)*ax.x+(p.y-drag.start.y)*ax.y;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const k=Math.round(raw*12)/12;
   if(k!==drag.k){const last=M;M=JSON.parse(drag.before);const msg=dormerPartMove(drag.id,drag.op,drag.sd,k);if(msg==null)M=last;else{drag.k=k;toast(msg)}/* the move is measured from where the drag began, so the axis is read from the dormer as it was */drag.start=drag.start;sel={kind:'dwall',id:drag.sid,dm:drag.id};schedule3d()}draw();return}
- if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;drag.guides=[];const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot},drag.guides);if(g){Object.assign(f,g);draw();schedule3d()}}return}
+ if(drag&&drag.type==='fixmove'){const f=FX(drag.id);if(f){if(!drag.moved&&Math.hypot(p.x-drag.start.x,p.y-drag.start.y)*view.s<4)return;drag.moved=true;drag.guides=[];const g=fixPlace(f.kind,p,{w:f.w,d:f.d,rot:f.rot},drag.guides);if(g){Object.assign(f,g);drawMovingItems();schedule3d()}}return}
  if(drag&&drag.type==='objmove'){const o=drag.get();if(o){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;const pair=sel?.kind==='post'&&dragAlignment(drag,sel,{x:dx,y:dy},e);
    o.x=Math.round((drag.o0.x+dx)*4)/4;o.y=Math.round((drag.o0.y+dy)*4)/4;if(pair)o[pair.s.ax]=drag.o0[pair.s.ax]+pair.delta;draw();schedule3d()}return}
  if(drag&&(drag.type==='cabrot'||drag.type==='cgrot')){const ctr=drag.type==='cabrot'?drag.mid:drag.ctr,a=Math.atan2(p.y-ctr.y,p.x-ctr.x);let th=a-drag.a0;const st=e.shiftKey?Math.PI/180:Math.PI/12;th=Math.round(th/st)*st;if(!drag.moved&&Math.abs(th)<1e-6)return;if(th===drag.th)return;drag.moved=true;
   if(drag.type==='cabrot'){const c=CB(drag.id);if(!c)return;if(cuRotate(c,drag.base,th))drag.th=th;else cuRotate(c,drag.base,drag.th);if(Math.abs(drag.th)<1e-6&&!drag.base.free)delete c.free}else{if(cuGrpRotate(drag.id,drag.base,drag.ctr,th))drag.th=th;else cuGrpRotate(drag.id,drag.base,drag.ctr,drag.th)}
   const dg=Math.round(((drag.th*180/Math.PI)%360+540)%360-180);$('#hint').innerHTML=`Turned ${dg>0?'+':''}${dg}° · release to set · hold Shift for 1°`;draw();schedule3d();return}
  if(drag?.type==='cusize'){const c=CB(drag.id);if(!c)return;cuSize(c,drag.base,(p.x-drag.start.x)*c.ux+(p.y-drag.start.y)*c.uy);drag.moved=c.w!==drag.base.w;$('#hint').textContent=cuIn(c.w)+' wide';draw();schedule3d();return}
- if(drag&&drag.type==='cgmove'){const dx=Math.round((p.x-drag.start.x)*12)/12,dy=Math.round((p.y-drag.start.y)*12)/12;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;if(!cuGrpMove(drag.id,drag.base,dx,dy))cuGrpMove(drag.id,drag.base,drag.d[0],drag.d[1]);else drag.d=[dx,dy];draw();schedule3d();return}
- if(drag&&drag.type==='cabmove'&&isU(CB(drag.id))){const c=CB(drag.id),dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;drag.guides=[];if(!cuMoveTo(c,{x:drag.o0.x+dx,y:drag.o0.y+dy},undefined,drag.guides))drag.guides=[];draw();schedule3d();return}
- if(drag&&drag.type==='cabmove'){const c=CB(drag.id);if(c){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;c.ox=Math.round((drag.o0.x+dx)*2)/2;c.oy=Math.round((drag.o0.y+dy)*2)/2;draw();schedule3d()}return}
+ if(drag&&drag.type==='cgmove'){const dx=Math.round((p.x-drag.start.x)*12)/12,dy=Math.round((p.y-drag.start.y)*12)/12;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;if(!cuGrpMove(drag.id,drag.base,dx,dy))cuGrpMove(drag.id,drag.base,drag.d[0],drag.d[1]);else drag.d=[dx,dy];drawMovingItems();schedule3d();return}
+ if(drag&&drag.type==='cabmove'&&isU(CB(drag.id))){const c=CB(drag.id),dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;drag.guides=[];if(!cuMoveTo(c,{x:drag.o0.x+dx,y:drag.o0.y+dy},undefined,drag.guides))drag.guides=[];drawMovingItems();schedule3d();return}
+ if(drag&&drag.type==='cabmove'){const c=CB(drag.id);if(c){const dx=p.x-drag.start.x,dy=p.y-drag.start.y;if(!drag.moved&&Math.hypot(dx,dy)*view.s<4)return;drag.moved=true;c.ox=Math.round((drag.o0.x+dx)*2)/2;c.oy=Math.round((drag.o0.y+dy)*2)/2;drawMovingItems();schedule3d()}return}
  if(drag&&drag.type==='open'){const o=M.openings.find(x=>x.id===drag.id),w=o&&W(o.wallId);if(w){const u=dir(w),at=(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y;
   slideOpening(o,w,guideOpening(drag,o,w,at,e)?.at??Math.round(at*2)/2,drag);draw();schedule3d()}return}
  const t=e.target;const h=t.dataset?.wall?{kind:'wall',id:t.dataset.wall}:t.dataset?.gable?{kind:'gable',id:t.dataset.gable}:null;if(JSON.stringify(h)!==JSON.stringify(hover)){hover=h;draw()}});

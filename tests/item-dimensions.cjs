@@ -46,10 +46,24 @@ const {chromium}=require('playwright')
   await run("M=blankModel();curLv=0;ensureTypes();addRoom(-8,-8,16,16,'Bath');changed();fit();setTool('dim')")
   await pause()
   await run("addFix({kind:'freetub',id:'t',w:5,d:2.5,rot:0,x:0,y:0});draw()")
+  // An unreferenced move should preserve the structural drawing and
+  // produce the same fixture geometry as a complete plan refresh.
+  assert.deepEqual(await run(`(()=>{
+   const layer=svg.querySelector('#floor-items'),before=layer.innerHTML;
+   FX('t').x=1;drawMovingItems();
+   const moved=layer.innerHTML,kept=layer.isConnected;
+   draw();
+   const same=moved===svg.querySelector('#floor-items').innerHTML;
+   FX('t').x=0;draw();
+   return [kept,before!==moved,same]
+  })()`),[true,true,true])
   await click(-7.81,0)
   await click(-2.5,0)
   await click(-4,3)
   assert(await run("!!DIMS().at(-1).a.r.w&&DIMS().at(-1).b.r.id==='t'"))
+  await run("FX('t').x=1;drawMovingItems()")
+  assert.equal(await run("DIMS().at(-1).b.x"),-1.5)
+  await run("FX('t').x=0;drawMovingItems()")
   await run("M.cabs=[{id:'c',u:2,t:'door',x:3,y:4,ux:1,uy:0,w:2}];M.furn=[{id:'f',kind:'queen',x:-3,y:4,rot:0,w:3,d:4}]")
   assert.equal(await run("snapDim({x:2,y:4}).p.r.item"),'cab')
   assert.equal(await run("snapDim({x:-3,y:4}).p.r.item"),'furn')
