@@ -1,6 +1,6 @@
 // Building sections use the actual clipped meshes. Coordinates here are
 // feet along the cut from its midpoint, and elevations above project zero.
-function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}){
+function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}){
  const {R,cy,hw,rv,off,lo,top}=d,ink='#151618',blue='#2159cf',g=[],notes=[];
  const n=x=>+x.toFixed(4),pt=(x,z)=>n(x)+' '+n(-z);
  const path=(p,w=.035,color=ink,attrs='')=>`<path d="${p}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" ${attrs}/>`;
@@ -65,7 +65,9 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
     if(h-l>.48&&b-a>1)floors.push({a,b,l,h})
    }
   }
-  if(kind==='wall'&&walls.has(t.id)){
+  // A cut through a triangle vertex can also return a zero-length
+  // loop. It must not raise the bottom of the adjacent wall prism.
+  if(kind==='wall'&&walls.has(t.id)&&(h-l>.0001||b-a>.0001)){
    const {i,w}=walls.get(t.id);
    if(h-l>.5)used.add(i);
    if(!cutWalls.has(mi))cutWalls.set(mi,[]);
@@ -105,7 +107,7 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
  // A mesh can have holes. Mask each mesh separately with even-odd fill.
  const fills=new Map();
  for(const {mi,outline,kind} of loops){
-  const fill=kind==='fdn'?'#292b2e':kind==='foundationPart'?'#ececec':'white';
+  const fill=kind==='fdn'?(hatch?'#fafafa':'#292b2e'):kind==='foundationPart'?'#ececec':'white';
   if(!fills.has(mi))fills.set(mi,{fill,d:''});
   fills.get(mi).d+=outline+'Z'
  }
@@ -121,7 +123,7 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
  }
  // Draw framing in the plane of the cut. Only use full thickness
  // intersections, never returns, jambs or a cut running down a wall.
- const frameLines=[],insulation=[],bearings=new Map();
+ const frameLines=[],insulation=[],bearings=new Map(),rims=[],knees=[],fullPlates=new Set();
  function line(x,z,u,v){frameLines.push('M'+pt(x,z)+'L'+pt(u,v))}
  function block(x,z,u,v){
   line(x,z,u,z);line(x,v,u,v);line(x,z,u,v);line(x,v,u,z)
@@ -152,7 +154,6 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
   if(high-low<.55)continue;
   const exterior=isExtW(w),frame=dimensionFrame(w);
   if(exterior&&!i&&Math.abs(dot)>.999)bearings.set(w.id,{a,b,high});
-  if(options.detail==='coarse')continue;
   // A section can display multiple levels while only one floor is
   // active. Prefer the occupied side on the wall's own level.
   let side=1;
@@ -164,12 +165,43 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
   }
   const project=v=>(a+b)/2+side*v/dot;
   const x=project(frame.outer),u=project(2*frame.center-frame.outer);
-  const bottom=low<base+.01?low+.125:low;
+  // Resolve openings at this cut station on the wall's own level.
+  // A sill strip ends below a window. It must not get double plates.
+  const cx=(a+b)/2;
+  const wx=(sec.a.x+sec.b.x)/2+cx*rv.x,wy=(sec.a.y+sec.b.y)/2+cx*rv.z;
+  const station=(wx-w.a.x)*normal.x+(wy-w.a.y)*normal.y;
+  const openings=levelArr(i,'openings').filter(o=>o.wallId===w.id&&Math.abs(o.s-station)<o.w/2-.001);
+  const sill=openings.some(o=>o.type==='window'&&Math.abs(base+openingBottom(o)-high)<.025);
+  const head=openings.some(o=>['window','door','opening'].includes(o.type)&&!curvedHead(o)&&Math.abs(base+openingBottom(o)+o.h-low)<.025);
+  if(Math.abs(high-base-levels[i].h)<.01)fullPlates.add(i);
+  // Dimension at the room-side face of an upper wall cut by a slope.
+  // Store its real top, independent of the simplified plate symbol.
+  if(i>0&&Math.abs(dot)>.999&&low<=base+.01&&!sill&&high<base+levels[i].h-.1){
+   const cut=Array.from(rooms.values()).filter(room=>room.i===i).flatMap(room=>room.spans);
+   const right=cut.some(s=>s.a<=b+.02&&s.b>b+2);
+   const left=cut.some(s=>s.b>=a-.02&&s.a<a-2);
+   const face=right?b:a,h=edgeHeight(face);
+   if(left!==right&&h-base>1.9&&roof.some(r=>r.x-.025<=face&&r.u+.025>=face&&Math.abs(r.m)>.08&&Math.abs(r.z+r.m*(face-r.x)-h)<.15)){
+    knees.push({id:w.id,face,sign:right?1:-1,h,base})
+   }
+  }
+  if(options.detail==='coarse')continue;
+  let bottom=low<base+.01?low+.125:low;
+  const cap=high-(sill ? .125 : .25);
+  if(exterior&&Math.abs(low-base)<.01)rims.push({i,x,u,base});
   line(x,low,x,high);line(u,low,u,high);
   if(bottom>low)block(x,low,u,bottom);
-  block(x,high-.25,u,high-.125);block(x,high-.125,u,high);
+  if(!sill)block(x,high-.25,u,high-.125);
+  block(x,high-.125,u,high);
+  // A conventional section symbol only. Member sizing is not stored.
+  if(head&&cap-low>.15){
+   bottom=Math.min(cap,low+.58);
+   const mid=(x+u)/2;
+   for(const [a,b] of [[x,mid],[mid,u]])block(a,low,b,bottom);
+   g.push(path('M'+pt(mid,low)+'V'+(-bottom),.024,ink,'data-opening-framing="header-symbol"'))
+  }
   if(exterior){
-   batt(high-.25-bottom,Math.abs(u-x),(s,f)=>pt(x+(u-x)*f,bottom+s));
+   batt(cap-bottom,Math.abs(u-x),(s,f)=>pt(x+(u-x)*f,bottom+s));
    const scale=w.t/layer.layers.reduce((s,q)=>s+Number(q.t),0);
    let offset=w.t/2;
    for(const l of layer.layers){
@@ -183,13 +215,42 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
    }
   }
  }
- // Slab outlines stop at the subfloor. The symbol is schematic, like
- // the wall detail, and makes no assertion about an insulation rating.
+ // Align rim and sill with the framing face at true perimeter cuts.
+ // An internal room boundary can split a single floor into many strips.
  for(const {a,b,l,h} of floors){
   const deck=h-.0625;
-  if(options.detail!=='coarse')line(a,deck,b,deck);
+  let start=a,end=b;
+  if(options.detail!=='coarse'){
+   line(a,deck,b,deck);
+   for(const {x,u,base,i} of rims){
+    if(Math.abs(base-h)>.16)continue;
+    const left=u>x,sign=left?1:-1,edge=left?a:b;
+    if((edge-x)*sign<-.05||(edge-u)*sign>.05)continue;
+    const z=l+(i?0:.125),inside=x+sign*.125;
+    if(!i)block(x,l,u,z);
+    line(x,z,x,deck);line(inside,z,inside,deck);
+    block(x,z,inside,deck);
+    if(left)start=Math.max(start,inside);else end=Math.min(end,inside)
+   }
+  }
   if(l<0||garageSpans.some(s=>s.a<=a+.03&&s.b>=b-.03))
-   batt(b-a,deck-l,(s,f)=>pt(a+s,l+f*(deck-l)))
+   batt(end-start,deck-l,(s,f)=>pt(start+s,l+f*(deck-l)))
+ }
+ // Use the actual footing outline, keeping concrete legible at 1/4 scale.
+ if(hatch){
+  for(const {a,b,l,h} of stems){
+   if(b-a<.35||b-a>1.25)continue;
+   for(let z=l+8/12;z<h-.025;z+=8/12)line(a,z,b,z)
+  }
+  let aggregate='';
+  for(const {a,b,l,h} of feet){
+   if(b-a<.2||h-l<.2)continue;
+   for(let j=1;j<(b-a)*(h-l)*10;j++){
+    const x=a+.08+(b-a-.16)*(j*.618034%1),z=l+.08+(h-l-.16)*(j*.41421%1);
+    aggregate+='M'+pt(x,z)+(j%4?'l.038 .018':'l.06 .02l-.024 -.06Z')
+   }
+  }
+  if(aggregate)g.push(path(aggregate,.018,ink))
  }
  // Cut only through a ceiling actually present in the room. Exclude
  // upper floors and holes already cut for stairs. The horizontal
@@ -266,17 +327,20 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
   if(i&&!used.has(i))continue;
   const z=level.z||0;
   datum(z,['FIRST FLOOR','SECOND FLOOR','THIRD FLOOR'][i]||level.name.toUpperCase());
-  datum(z+level.h,i?'UPPER PLATE':'MAIN PLATE')
+  const flat=ceilings.some(c=>rooms.get(c.id)?.i===i);
+  const label=i?'UPPER PLATE':'MAIN PLATE';
+  if(fullPlates.has(i)||!flat)datum(z+level.h,label);
+  else datums.push({z:z+level.h,label,display:i?'UPPER CEILING':'MAIN CEILING'})
  }
  let last=-Infinity;
- for(const {label,z} of datums.sort((a,b)=>a.z-b.z)){
+ for(const {label,z,display} of datums.sort((a,b)=>a.z-b.z)){
   if(!Number.isFinite(z)||z>top+.05||z<lo||z-last<.04)continue;
   heights.push(z);
   if(options.levels){
    const c=label==='T.O. FOOTING'?ink:blue,x=end+.32;
    const line=path('M'+pt(left-.85,z)+'H'+end,.023,'#72767a','stroke-dasharray="1.6 .3 .32 .3"');
    const symbol=`<g transform="translate(${x} ${-z})"><circle r=".32" stroke="${c}" stroke-width=".025" fill="white"/><path d="M0 0v-.32A.32 .32 0 0 1 .32 0ZM0 0v.32A.32 .32 0 0 1 -.32 0Z" fill="${c}"/></g>`;
-   mark(label,'Level',line+symbol+text(end-.12,z+.13,label,.4,'end'))
+   mark(label,'Level',line+symbol+text(end-.12,z+.13,display||label,.4,'end'))
   }
   if(options.heightDims&&Number.isFinite(last)){
    const tick=t=>'M'+pt(rail-.13,t-.13)+'l.26 -.26';
@@ -286,6 +350,13 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
    mark('height-'+label,'Height dimension',body)
   }
   last=z
+ }
+ if(options.heightDims)for(const {id,face,sign,h,base} of knees){
+  const x=face+sign*.95;
+  const witness=z=>'M'+pt(face+sign*.08,z)+'H'+n(x+sign*.22);
+  const tick=z=>'M'+pt(x-.11,z-.11)+'l.22 -.22';
+  const label=`<g transform="translate(${x} ${-(base+h)/2}) rotate(-90)">${text(0,-sign*.26-.12,fmtF(h-base),.36)}</g>`;
+  mark('knee-'+id,'Knee wall height',path('M'+pt(x,base-.16)+'V'+n(-h-.16)+witness(base)+witness(h),.022)+path(tick(base)+tick(h),.055)+label)
  }
  // Room cuts can be split into strips by the floor triangulation.
  if(options.sectionRooms)for(const {r,i,spans} of rooms.values()){
@@ -332,16 +403,16 @@ function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,ext
   const placed=[],seen=new Set();
   for(const {x,z,u,m,id} of roof.sort((a,b)=>(b.u-b.x)-(a.u-a.x))){
    const pitch=Math.abs(m)*12,sign=Math.sign(m);
-   if(u-x<2.8||pitch<.5||pitch>30||Math.abs(pitch*4-Math.round(pitch*4))>.005)continue;
+   if(u-x<2.1||pitch<.5||pitch>30||Math.abs(pitch*4-Math.round(pitch*4))>.005)continue;
 
    const key=id+'-'+sign;
    if(seen.has(key))continue;
-   const w=1.75,rise=w*Math.abs(m);
+   const w=Math.min(1.75,(u-x)*.6),rise=w*Math.abs(m);
    // Work down from the ridge by a common distance on both sides.
    // Reject locations obscured by another roof or a level line.
    let c,a,b;
    for(const delta of [3.5,3,4,2.5,4.5,2,5,1.5,(u-x)/2]){
-    if(delta>u-x-1)continue;
+    if(delta>u-x-w/2-.1)continue;
     const mid=(sign>0?u:x)-sign*delta,h=z+m*(mid-x),y=h+rise/2+.38;
     if(y>top+.55||placed.some(p=>Math.abs(p-mid)<3.4))continue;
     if(options.levels&&heights.some(z=>Math.abs(z-y-.25)<.34||Math.abs(z-y+rise/2)<.28))continue;

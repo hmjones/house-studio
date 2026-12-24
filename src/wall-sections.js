@@ -45,8 +45,9 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
  const g=[],marks=[],ends=[],notes=[],font=.115/scale,ink='#141619';
  const foot=footingTop(F),bottom=foot-F.fdp,base=s.base,grade=-F.ffh;
  const outer=-w.t/2,inner=w.t/2,stud=-frame.outer,back=frame.outer-2*frame.center;
- const edge=stud-ov,far=Math.max(back+1.3,1.65),left=Math.min(-2.4,edge-.3)-3.85*Math.max(1,1/scale);
- const right=far+Math.max(1.55,1.65/scale),sw=.012,thin=.005;
+ const edge=stud-ov,far=Math.max(back+1.3,1.65);
+ const left=Math.min(-1.85,edge-.28)-2.68/scale,right=far+.42+2.57/scale;
+ const sw=.012,thin=.005;
  const pt=(x,z)=>x+' '+(-z);
  const path=(d,width=sw,fill='none',attrs='')=>`<path d="${d}" stroke="${ink}" stroke-width="${width}" fill="${fill}" ${attrs}/>`;
  function line(x,z,u,v,width=thin){g.push(path('M'+pt(x,z)+'L'+pt(u,v),width))}
@@ -61,7 +62,15 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
   if(v<=z||u<=x)return;
   rect(x,z,u,v);line(x,z,u,v);line(x,v,u,z)
  }
- function note(id,x,z,label){notes.push({id,x,z,label})}
+ function note(id,x,z,label,inside=false){notes.push({id,x,z,label,inside})}
+ // Sectioned continuations are broken at the crop, never capped as a
+ // free end. Wipe only the cut edge before drawing the jog.
+ function continuation(x,z,h){
+  if(h-z<.2)return;
+  const mid=(z+h)/2;
+  g.push(path('M'+pt(x,z)+'V'+(-h),.035,'none','style="stroke:white"'));
+  g.push(path('M'+pt(x,z-.065)+'V'+(-mid+.078)+'l.06 -.04l-.12 -.076l.06 -.04V'+(-h-.065),.009))
+ }
  const text=(x,z,label,anchor='start')=>`<text x="${x}" y="${-z}" text-anchor="${anchor}" font-family="Arial,sans-serif" font-size="${font}" fill="${ink}" stroke="white" stroke-width="${font*.25}" paint-order="stroke">${esc(label)}</text>`;
  const mark=(id,kind,body)=>marks.push(`<g data-auto-mark="ws-${esc(id)}" data-kind="${kind}">${body}</g>`);
  function masonry(x,z,u,v,step){
@@ -95,27 +104,52 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
   g.push(path(curve,.004))
  }
  const soil=Math.min(fl-1.15,sx-s.vt-1.4);
- for(let x=soil,i=0;x<Math.min(sx-s.vt,sx);i++,x+=.2)for(let z=bottom,j=0;z<grade;j++,z+=.2){
-  if(z<foot&&x>=fl)continue;
-  for(let k=.03;k<.2;k+=.05){
-   if((i+j)%2)line(x+k,z,x+k,z+.18,.003);
-   else line(x,z+k,x+.18,z+k,.003)
+ // Keep the hatch on a common grid and clip its last course to
+ // grade. A paper-space minimum keeps the lines separate in reduced views.
+ const grid=Math.max(.29,.27/scale);
+ const earth=(x0,x1,z0,z1)=>{
+  for(let i=0,x=x0;x<x1;i++,x+=grid)for(let j=0,z=z0;z<z1;j++,z+=grid){
+   const u=Math.min(x+grid*.93,x1),v=Math.min(z+grid*.93,z1);
+   for(const f of [.13,.37,.61,.85]){
+    const t=grid*f;
+    if((i+j)%2){if(x+t<u)line(x+t,z,x+t,v,.003)}
+    else if(z+t<v)line(x,z+t,u,z+t,.003)
+   }
   }
- }
+ };
+ earth(soil,fl,bottom,foot);
+ earth(soil,Math.min(sx-s.vt,sx),foot,grade);
+ earth(soil,fr+.26,bottom-.23,bottom);
  line(soil,grade,sx,grade,.014);
  concrete(fl,bottom,fr,foot);
  note('foot',fl+.16,(foot+bottom)/2,fmtIn(s.fwid*12)+' × '+fmtIn(F.fdp*12)+' CONT. CONCRETE FOOTING');
- masonry(sx,foot,si,s.stemTop,8/12);
+ // Sectioned block has face shells and bed joints. Keep the top
+ // course partial when the local slab changes the stem height.
+ rect(sx,foot,si,s.stemTop);
+ for(let h=foot;h<s.stemTop-.005;h+=8/12){
+  const z=Math.min(h+8/12,s.stemTop),shell=Math.min(.1,s.t/4);
+  if(h>foot)line(sx,h,si,h,.009);
+  if(z-h>.12)rect(sx+shell,h+.025,si-shell,z-.025,'white',.006)
+ }
  note('stem',sx+s.t*.55,(foot+s.stemTop)/2,fmtIn(s.t*12)+' FOUNDATION BLOCK');
  if(F.type==='basement')concrete(si,-(F.bd||9.5)-.33,far,-(F.bd||9.5));
  if(slab){
-  concrete(back,base-depth,far,base);
-  note('floor',far-.16,base-depth/2,fmtIn(depth*12)+' CONCRETE SLAB')
+  concrete(si,base-depth,far,base);continuation(far,base-depth,base);
+  note('floor',far-.16,base-depth/2,fmtIn(depth*12)+' CONCRETE SLAB',true)
  }else{
+  const sill=s.stemTop+.125,deck=base-.0625;
   rect(stud,s.stemTop,far,base);
-  lumber(stud,s.stemTop,stud+.125,base);
-  batt(stud+.125,s.stemTop,far,base,false);
-  note('floor',back+.4,(s.stemTop+base)/2,fmtIn((base-s.stemTop)*12)+' FLOOR SYSTEM')
+  if(deck>sill+.1){
+   lumber(stud,s.stemTop,back,sill);
+   lumber(stud,sill,stud+.125,deck);
+   rect(stud,deck,far,base,'white',.008);
+   batt(stud+.125,sill,far,deck,false);
+   note('mud-sill',stud+.16,sill-.0625,'SILL PLATE',true);
+   note('rim',stud+.0625,(sill+deck)/2,'RIM JOIST');
+   note('deck',back+.45,deck+.03,'SUBFLOOR',true)
+  }
+  continuation(far,s.stemTop,base);
+  note('floor',back+.34,(s.stemTop+base)/2,fmtIn((base-s.stemTop)*12)+' FLOOR SYSTEM',true)
  }
  const cap=s.full?0:s.capH;
  if(s.vt){
@@ -159,7 +193,7 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
  ty.layers.forEach((l,i)=>{
   const u=x+l.t*factor,z=base+(plate-base)*(.33+.34*(i+1)/ty.layers.length);
   const start=l.fn==='finish'&&s.vt?Math.max(base,s.vtop):base;
-  const end=Math.min(Math.max(plate,bearing),top(x)-TDECK);
+  const end=Math.min(x>=back-.0001?plate:Math.max(plate,bearing),top(x)-TDECK);
   if(l.fn==='structure'){
    rect(x,base,u,plate);
    lumber(x,base,u,base+.125);
@@ -170,10 +204,12 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
     if(deck>plate){
      rect(x,plate,far,deck);
      lumber(x,plate,x+.125,deck);
-     line(x+.125,deck-.06,far,deck-.06);
-     note('offset',back+.4,(deck+plate)/2,fmtIn((bearing-plate)*12)+' BEARING OFFSET')
+     line(x+.125,deck-.0625,far,deck-.0625);
+     continuation(far,plate,deck);
+     note('offset',back+.4,(deck+plate)/2,fmtIn((bearing-plate)*12)+' BEARING OFFSET',true)
     }
-    lumber(x,Math.max(deck,plate),u,bearing)
+    lumber(x,Math.max(deck,plate),u,bearing);
+    note('bearing-plate',(x+u)/2,(Math.max(deck,plate)+bearing)/2,'BEARING PLATE',true)
    }
   }else if(l.fn==='finish'&&['stone','brick'].includes(ty.finish.kind)){
    masonry(x,start,u,end,ty.finish.kind==='stone'?.38:2.625/12)
@@ -183,13 +219,14 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
   }else if(u>x)rect(x,start,u,end,'white',.008);
   else line(x,start,x,end,.015);
   const label=(l.fn==='structure'||!l.t?'':fmtIn((u-x)*12)+' ')+(l.mat||l.fn).toUpperCase();
-  note('layer-'+i,(x+u)/2,z,label);
+  note('layer-'+i,(x+u)/2,z,label,l.fn==='structure'||x>=back-.0001);
+  if(l.fn==='structure')note('cavity',(x+u)/2,base+(plate-base)*.43,'CAVITY INSULATION',true);
   x=u
  });
  if(c.ceiling){
   line(inner,plate,far,plate,.014);
   line(inner,plate-.042,far,plate-.042);
-  note('ceiling',far-.14,plate-.042,c.ceiling.toUpperCase()+' CEILING')
+  note('ceiling',far-.14,plate-.042,c.ceiling.toUpperCase()+' CEILING',true)
  }
  const tail=rafterTailCut(r,false,q.m,q.z-TDECK,raf*Math.hypot(1,q.m),o=>q.z-TDECK-q.m*o)
   .map(([o,z])=>[edge-o,z]);
@@ -202,28 +239,73 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
  seat.sort((a,b)=>a[0]-b[0]);
  poly([...under,...seat.reverse()]);
  poly([...surface,...under.slice().reverse()],'#dedede',.016);
+ continuation(far,low(far),top(far));
+ if(c.ceiling&&bearing<=plate+.001&&low(far)>plate+.18){
+  const height=Math.min(.54,low(far)-plate);
+  let start=far;
+  for(let i=1;i<=80;i++){
+   const a=far-(far-back)*i/80;
+   if(low(a)<plate+height)break;
+   start=a
+  }
+  if(start<far-.1){
+   batt(start,plate,far,plate+height,false);
+   line(start,plate+height,far,plate+height);
+   note('ceiling-batt',(start+far)/2,plate+height/2,'CEILING INSULATION',true)
+  }
+ }
  note('cover',edge+ov*.4,top(edge+ov*.4),({cedar:'CEDAR SHINGLES',asphalt:'ASPHALT SHINGLES',slate:'SLATE ROOFING',metal:'STANDING SEAM METAL'})[cover]||'ROOF COVERING');
  note('rafter',edge+ov*.6,top(edge+ov*.6)-TDECK-raf*.25,rafterSize(r).toUpperCase()+' RAFTER');
- note('plate',stud+.1,plate-.13,'TOP PLATES');
- note('sill',stud+.12,base+.06,'BOTTOM PLATE');
+ note('plate',stud+.1,plate-.13,'DOUBLE TOP PLATE',true);
+ note('sill',stud+.12,base+.06,'BOTTOM PLATE',true);
  if(ov>.05){
-  const min=Math.min(...tip.map(t=>t[1])),h=min-.35;
-  const d=path(`M${pt(edge,tip[0][1]-.04)}V${-h+.1}M${pt(edge,h)}H${stud}M${pt(stud,h+.1)}v.2`,.007);
-  mark('overhang','Overhang',d+text((edge+stud)/2,h-.155,fmtF(ov),'middle'))
- }
- // Keep leader elbows in vertical order, with clear space between labels.
- let prev=bottom-.05;
- for(const n of notes.sort((a,b)=>a.z-b.z)){
-  const h=Math.max(n.z,prev+font*2.1);prev=h;
-  const elbow=Math.min(n.x-.35,-1.65,edge-.16),tx=left+.12;
-  const start=Math.min(elbow-.08,tx+(n.label.length*.64+.8)*font);
-  const leader=path('M'+pt(start,h)+'H'+elbow+'L'+pt(n.x,n.z),.006);
-  const tip=`<circle cx="${n.x}" cy="${-n.z}" r=".022" fill="${ink}"/>`;
-  mark(n.id,'Construction note',leader+tip+text(tx,h-font*.32,n.label))
+  const h=Math.max(top(edge),top(stud))+.33/scale;
+  const extension=top(edge)+.045;
+  const d=path(`M${pt(edge,extension)}V${-h-.08}M${pt(edge,h)}H${stud}M${pt(stud,h+.1)}V${-top(stud)-.045}M${pt(edge-.05,h-.05)}l.1 -.1M${pt(stud-.05,h-.05)}l.1 -.1`,.007);
+  mark('overhang','Overhang',d+text((edge+stud)/2,h+font*.45,fmtF(ov),'middle'))
  }
  const levels=[[foot,'T.O. FOOTING'],[base,slab?'SLAB':'FIRST FLOOR'],[plate,'WALL PLATE']];
  if(Math.abs(bearing-plate)>.01)levels.push([bearing,'ROOF BEARING']);
  const dx=far+.24;
+ // Separate interior and exterior leaders and reserve the datum labels.
+ // Measure in font units so a smaller printed scale cannot clip a note.
+ const measure=document.createElement('canvas').getContext('2d');
+ measure.font='100px Arial';
+ const width=t=>measure.measureText(t).width*font/100;
+ let prev=bottom;
+ for(const inside of [false,true]){
+  const tx=inside?far+.43+.12/scale:left+.11/scale;
+  const elbow=inside?far+.08:Math.min(-1.85,edge-.28);
+  const space=(inside?right:elbow)-tx-.12/scale;
+  let last=bottom-.12;
+  for(const n of notes.filter(n=>n.inside===inside).sort((a,b)=>a.z-b.z)){
+   const rows=[''];
+   for(const word of n.label.split(' ')){
+    const joined=(rows.at(-1)+' '+word).trim();
+    if(rows.at(-1)&&width(joined)>space)rows.push(word);
+    else rows[rows.length-1]=joined
+   }
+   const half=(rows.length-1)*font*.64;
+   let h=Math.max(n.z,last+half+font*1.95);
+   if(inside)for(const [z] of levels){
+    if(h+half>z-font*.83&&h-half<z+font*1.88)h=z+font*1.88+half
+   }
+   last=h+half;prev=Math.max(prev,last);
+   const start=inside?tx-font*.65:tx+Math.max(...rows.map(width))+font*.65;
+   const run='M'+pt(start,h)+'H'+elbow+'L'+pt(n.x,n.z);
+   // Break the witness locally at the crossing, keeping its origin
+   // visible at the actual eave even under a tall dimension.
+   let gap='';
+   if(ov>.05&&(n.id==='cover'||n.id==='rafter')&&n.x>edge){
+    const at=h+(n.z-h)*(edge-elbow)/(n.x-elbow);
+    if(at>top(edge)+.09&&at<top(stud)+.24/scale)
+     gap=path('M'+pt(edge,at-.028/scale)+'v'+(-.056/scale),.018,'none','style="stroke:white"')
+   }
+   const leader=gap+path(run,.005);
+   const tip=`<circle cx="${n.x}" cy="${-n.z}" r=".018" fill="${ink}"/>`;
+   mark(n.id,'Construction note',leader+tip+rows.map((t,j)=>text(tx,h+half-font*(.32+1.28*j),t)).join(''))
+  }
+ }
  for(const [z,label] of levels){
   const x=right-.16;
   const target=`<circle cx="${x}" cy="${-z}" r=".078" fill="white" stroke="#2257cb" stroke-width=".006"/><path d="M${pt(x,z)}v-.078a.078 .078 0 0 1 .078 .078Zm0 0v.078a.078 .078 0 0 1 -.078 -.078Z" fill="#2257cb"/>`;
@@ -235,6 +317,6 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
   mark(id+'-height','Height dimension',path(`M${pt(dx,a)}V${-b}M${pt(dx-.055,a-.055)}l.11 -.11M${pt(dx-.055,b-.055)}l.11 -.11`,.009)+
     `<g transform="translate(${dx} ${mid}) rotate(-90)">${text(0,.055,fmtF(b-a),'middle')}</g>`)
  }
- const hi=Math.max(zMax,prev,top(pitchX)+.2+font)+.28,lo=bottom-.18;
+ const hi=Math.max(zMax,prev+font,top(pitchX)+.2+font)+.28,lo=bottom-.27;
  return {g:g.join(''),raw:marks.join(''),ends,box:{x0:left,x1:right,y0:-hi,y1:-lo}}
 }

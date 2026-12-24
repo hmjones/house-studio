@@ -49,6 +49,28 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   assert.ok(!v.invalid&&v.rafter&&v.foot&&v.layers,JSON.stringify(v))
   assert.ok(Math.abs(v.scale[0]-144)<.001&&Math.abs(v.scale[1]-72)<.001)
  }
+ // Check actual font metrics, including rotated dimension text, on
+ // every typical cut at the two house detail scales.
+ const clashes=await run(`(()=>{
+  const bad=[],svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.style.cssText='position:fixed;visibility:hidden;left:0;top:0;width:1000px;height:1000px'
+  document.body.append(svg)
+  for(const c of wallSections().typical.values())for(const sc of [.75,1,1.5]){
+   const {raw,box}=wallSectionDrawing(c.key,sc)
+   svg.innerHTML='<g transform="scale(25)">'+raw+'</g>'
+   const labels=[...svg.querySelectorAll('text')].map(n=>({t:n.textContent,b:n.getBoundingClientRect()}))
+   if(!labels.length||labels.some(l=>!l.b.width||!l.b.height))throw Error('Missing label bounds')
+   for(const [i,{t,b}] of labels.entries()){
+    if(b.left<box.x0*25-.1||b.right>box.x1*25+.1||b.top<box.y0*25-.1||b.bottom>box.y1*25+.1)bad.push([sc,t,'outside'])
+    for(const q of labels.slice(i+1)){
+     if(Math.min(b.right,q.b.right)>Math.max(b.left,q.b.left)&&Math.min(b.bottom,q.b.bottom)>Math.max(b.top,q.b.top))bad.push([sc,t,q.t])
+    }
+   }
+  }
+  svg.remove()
+  return bad.slice(0,12)
+ })()`)
+ assert.deepEqual(clashes,[])
  // Changing footing depth changes the measured section, even after caching.
  const delta=await run(`(()=>{
   const k=SV.md,old=M.fdn,before=vpDraw(k,1).h;

@@ -44,6 +44,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  if(house){
   assert.ok(svg.includes('data-framing="cut"')&&svg.includes('data-insulation="schematic"'))
   assert.ok(svg.includes('8\'-0&quot; CLG')||svg.includes('8\'-0" CLG'))
+  assert.equal((svg.match(/data-kind="Knee wall height"/g)||[]).length,2)
+  assert.ok(svg.includes('>UPPER CEILING<')&&!svg.includes('>UPPER PLATE<'))
+  assert.ok(svg.includes('data-opening-framing="header-symbol"'))
   assert.match(svg,/GARAGE/)
   assert.match(svg,/SECOND FLOOR/)
   assert.match(svg,/T.O. FOOTING/)
@@ -54,6 +57,24 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const b=await run("vpDraw('sec:b',.25).inner")
   assert.match(b,/LIVING ROOM/)
   assert.doesNotMatch(b,/SECOND FLOOR/)
+  const hidden=await run("M.viewSettings={...M.viewSettings,'sec:a':{heightDims:false}};vpDraw('sec:a',.25).inner")
+  assert.ok(!hidden.includes('Knee wall height')&&!hidden.includes('Height dimension'))
+  await run("delete M.viewSettings['sec:a']")
+
+ }
+ if(!house){
+  const check=await run(`(()=>{
+   const w=M.walls.find(w=>w.a.x===w.b.x)
+   const o={id:'pass',wallId:w.id,type:'opening',s:Math.abs(w.a.y-12),w:4,h:7,side:1,sill:0}
+   M.openings.push(o)
+   const symbol=()=>vpDraw('sec:a',.25).inner.includes('data-opening-framing="header-symbol"')
+   const square=symbol()
+   o.passage='round'
+   const arch=symbol()
+   M.openings.pop()
+   return {square,arch}
+  })()`)
+  assert.deepEqual(check,{square:true,arch:false})
  }
  await run(`M.sheets[0].no='A10';M.elevationEdits={'sec:a':{[${JSON.stringify(key)}]:{labels:['CUSTOM NAME']}}}`)
  const edited=await run("vpDraw('sec:a',.25).inner")

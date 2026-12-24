@@ -16562,7 +16562,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(full){
-   out.section=buildingSection(S2,out,{wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS});
+   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS});
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){
