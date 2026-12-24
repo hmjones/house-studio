@@ -1,6 +1,6 @@
 // One typical cut per distinct exterior bearing assembly. Keep source keys
 // independent of dimensions so edits update an already placed sheet view.
-function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight}){
+function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight}){
  const all=new Map(),typical=new Map();
  if(!fd)return {all,typical};
  for(const r of roofs){
@@ -20,15 +20,17 @@ function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff
      const room=rooms.find(t=>!t.porch&&inRm(t,p.x,p.y));
      const slab=stem.slab||fd.F.type==='slab',depth=room?.slabThickness||4/12;
      const plate=wallPlate(w,0),bearing=RPL(r)+plateOff(r,q.k),cover=exRoof(r).value.pattern;
+     const floor=bearingFloor(r,q.k);
+     const subfloor=floor&&Math.abs(floor.l-plate)<.001?floor.h:null;
      const finish=ty.finish?.kind||ty.name;
      const ceiling=room&&room.ceil!=='vault'&&Math.abs(levelHeight-plate)<.001?(room.ceilF||'drywall'):null;
      const key='ws:'+w.id+':'+r.id+':'+q.k+':'+stem.id.split(':').pop();
-     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,cover,rafterSize(r),r.tails,+ov.toFixed(4),+q.m.toFixed(4),
+     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,subfloor,cover,rafterSize(r),r.tails,+ov.toFixed(4),+q.m.toFixed(4),
       stem.t,stem.offset,stem.fwid,stem.face,stem.vtop,stem.base,slab,slab?depth:null]);
      const name=({lap:'Lap siding',bb:'Board & batten',brick:'Brick',stone:'Stone',stucco:'Stucco',shingle:'Shingle'})[finish]||ty.name;
      const location=room?.name||({x0:'Left',x1:'Right',y0:'Rear',y1:'Front'})[q.k];
      const label=name+' · '+location+' · '+(slab?'Slab':fd.F.type==='basement'?'Basement':'Framed')+' · '+fmtF(plate)+' · '+r.name;
-     const cut={key,ceiling,label,w,r,q,ty,frame,ov,slab,depth,stem,F:fd.F,plate,bearing,cover,span:b-a,station:(a+b)/2};
+     const cut={key,ceiling,label,w,r,q,ty,frame,ov,slab,depth,stem,F:fd.F,plate,bearing,subfloor,cover,span:b-a,station:(a+b)/2};
      if(!all.has(key)||all.get(key).span<cut.span)all.set(key,cut);
      if(!typical.has(signature)||typical.get(signature).span<cut.span)typical.set(signature,cut)
     }
@@ -200,16 +202,20 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
    lumber(x,plate-.25,u,plate-.125);lumber(x,plate-.125,u,plate);
    batt(x,base+.125,u,plate-.25,true);
    if(bearing>plate+.001){
-    const deck=bearing-.125;
+    const deck=c.subfloor??(bearing-.125);
     if(deck>plate){
      rect(x,plate,far,deck);
      lumber(x,plate,x+.125,deck);
      line(x+.125,deck-.0625,far,deck-.0625);
      continuation(far,plate,deck);
-     note('offset',back+.4,(deck+plate)/2,fmtIn((bearing-plate)*12)+' BEARING OFFSET',true)
+     if(c.subfloor!=null)note('floor-depth',back+.4,(deck+plate)/2,fmtIn((deck-plate)*12)+' FLOOR SYSTEM',true);
+     note('offset',back+.4,c.subfloor==null?(deck+plate)/2:deck,fmtIn((bearing-plate)*12)+' BEARING OFFSET',true)
     }
-    lumber(x,Math.max(deck,plate),u,bearing);
-    note('bearing-plate',(x+u)/2,(Math.max(deck,plate)+bearing)/2,'BEARING PLATE',true)
+    if(bearing>deck+.001){
+     lumber(x,Math.max(deck,plate),u,bearing);
+     const size=c.subfloor==null?'':fmtIn((bearing-deck)*12)+' ';
+     note('bearing-plate',(x+u)/2,(Math.max(deck,plate)+bearing)/2,size+'BEARING PLATE',true)
+    }
    }
   }else if(l.fn==='finish'&&['stone','brick'].includes(ty.finish.kind)){
    masonry(x,start,u,end,ty.finish.kind==='stone'?.38:2.625/12)
@@ -288,7 +294,10 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
    const half=(rows.length-1)*font*.64;
    let h=Math.max(n.z,last+half+font*1.95);
    if(inside)for(const [z] of levels){
-    if(h+half>z-font*.83&&h-half<z+font*1.88)h=z+font*1.88+half
+    // The datum baseline has a fixed model offset, while the text
+    // height follows print scale. Reserve both for long bearing notes.
+    const above=z+.065+font*1.8;
+    if(h+half>z-font*.83&&h-half<above)h=above+half
    }
    last=h+half;prev=Math.max(prev,last);
    const start=inside?tx-font*.65:tx+Math.max(...rows.map(width))+font*.65;

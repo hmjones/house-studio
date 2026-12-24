@@ -1,6 +1,85 @@
+// A room mesh ends at the knee walls. Its structural floor continues
+// across the roof span, but only along the part occupied by the room.
+// Intersect in plan first so reversed and longitudinal cuts work too.
+function sectionDeckCuts(sec,rv,levels,{sectionFloorBearings,levelArr,RRECTS,stairs,stairRects,secDir}){
+ const mid={x:(sec.a.x+sec.b.x)/2,y:(sec.a.y+sec.b.y)/2},v={x:rv.x,y:rv.z};
+ const limit=secDir(sec).L/2,decks=[];
+ function cut(q){
+  let a=-limit,b=limit;
+  for(const k of ['x','y']){
+   const lo=q[k+'0']-mid[k],hi=q[k+'1']-mid[k];
+   if(Math.abs(v[k])<1e-7){
+    if(lo>0||hi<0)return null;
+   }else{
+    const x=lo/v[k],u=hi/v[k];
+    a=Math.max(a,Math.min(x,u));b=Math.min(b,Math.max(x,u))
+   }
+  }
+  return b-a>.001?{a,b}:null
+ }
+ for(let i=1;i<levels.length;i++){
+  const spans=sectionFloorBearings(i);
+  if(!spans.length)continue;
+  const rooms=levelArr(i,'rooms').filter(r=>!r.porch).flatMap(RRECTS);
+  const holes=stairs.filter(st=>st.lv===i-1).flatMap(stairRects).map(cut).filter(Boolean);
+  const runs=[],plates=[];
+  for(const {axis,edges,min,max,l,h} of spans){
+   const along=axis==='x'?'y':'x',lo=edges[0].outside,hi=edges[1].outside;
+   for(const r of rooms){
+    const center=r[axis]+(axis==='x'?r.w:r.h)/2;
+    const start=Math.max(min,r[along]),end=Math.min(max,r[along]+(along==='x'?r.w:r.h));
+    if(center<=lo||center>=hi||end<=start)continue;
+    const span=cut({[axis+'0']:lo,[axis+'1']:hi,[along+'0']:start,[along+'1']:end});
+    if(!span)continue;
+    runs.push({...span,l,h,i});
+    if(Math.abs(v[axis])<1e-7)continue;
+    for(const {outside,inside,z,id,pitch,depth} of edges){
+     const x=(outside-mid[axis])/v[axis],u=(inside-mid[axis])/v[axis];
+     if(x>=span.a-.001&&x<=span.b+.001)plates.push({x,u,z,id,depth,m:Math.sign(u-x)*pitch*Math.abs(v[axis]),rim:.125/Math.abs(v[axis])})
+    }
+   }
+  }
+  const merged=[];
+  for(const run of runs.sort((p,q)=>p.a-q.a)){
+   const last=merged[merged.length-1];
+   if(last&&run.a<=last.b+.001)last.b=Math.max(last.b,run.b);
+   else merged.push(run)
+  }
+  let pieces=merged;
+  for(const hole of holes)pieces=pieces.flatMap(s=>hole.a>=s.b||hole.b<=s.a?[s]:
+   [{...s,b:hole.a},{...s,a:hole.b}].filter(q=>q.b-q.a>.001));
+  for(const s of pieces){
+   s.plates=[s.a,s.b].map(x=>plates.find(p=>Math.abs(p.x-x)<.001&&p.u>=s.a&&p.u<=s.b)).filter(Boolean);
+   decks.push(s)
+  }
+ }
+ return decks
+}
+
+// Follow a cut through the underside of the roof deck to its seat. The
+// roof skin stops at a valley. Only the rafter continues below the join.
+function sectionRafter({x,u,z,id,m,depth},roof){
+ const low=t=>z+m*(t-u),top=t=>low(t)+depth,sign=Math.sign(m);
+ if(!sign||top(x)<=z)return null;
+ const planes=roof.filter(s=>s.id===id&&Math.abs(s.m-m)<.001&&Math.abs(s.z-top(s.x))<.01)
+  .map(s=>sign>0?[s.x,s.u]:[s.u,s.x]).filter(([,b])=>sign*(b-u)>0)
+  .sort((a,b)=>sign*(a[0]-b[0]));
+ if(!planes.length)return null;
+ // Do not bridge a gap left for a dormer or project a different slope.
+ const first=planes[0][0];
+ if(sign*(first-u)>.01&&!roof.some(s=>s.id!==id&&s.x<=u&&s.u>=u&&s.z+s.m*(u-s.x)>top(u)))return null;
+ let end=first;
+ for(const [a,b] of planes){
+  if(sign*(a-end)>.01)break;
+  if(sign*(b-end)>0)end=b
+ }
+ return [[x,z],[u,z],[end,low(end)],[end,top(end)],[x,top(x)]]
+}
+
 // Building sections use the actual clipped meshes. Coordinates here are
 // feet along the cut from its midpoint, and elevations above project zero.
-function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}){
+function buildingSection(sec,d,ctx){
+ const {curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}=ctx;
  const {R,cy,hw,rv,off,lo,top}=d,ink='#151618',blue='#2159cf',g=[],notes=[];
  const n=x=>+x.toFixed(4),pt=(x,z)=>n(x)+' '+n(-z);
  const path=(p,w=.035,color=ink,attrs='')=>`<path d="${p}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" ${attrs}/>`;
@@ -38,7 +117,8 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
   for(const r of levelArr(i,'rooms'))if(!r.porch)rooms.set(r.id,{r,i,spans:[]});
   for(const w of levelArr(i,'walls'))walls.set(w.id,{w,i})
  });
- const cutWalls=new Map(),floors=[],ceilings=[],garageSpans=[],stems=[],feet=[],used=new Set();
+ const decks=sectionDeckCuts(sec,rv,levels,ctx);
+ const cutWalls=new Map(),floors=[...decks],ceilings=[],garageSpans=[],stems=[],feet=[],used=new Set();
  let outlines='',details='';
  for(const [ti,points,mi,closed] of R.cut){
   const t=R.tags[ti],kind=t?.kind;
@@ -46,6 +126,13 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
   const xs=p.map(q=>q[0]),zs=p.map(q=>q[1]);
   const a=Math.min(...xs),b=Math.max(...xs),l=Math.min(...zs),h=Math.max(...zs);
 
+  // Keep the habitable span for labels and knee wall dimensions. Replace
+  // just the rectangular floor solids, including their internal seams.
+  if(closed&&(kind==='room'||!kind)&&decks.some(s=>Math.abs(s.l-l)<.001&&Math.abs(s.h-h)<.001&&a>=s.a-.001&&b<=s.b+.001)){
+   const room=rooms.get(t?.id);
+   if(room){room.spans.push({a,b,h});used.add(room.i)}
+   continue
+  }
   const outline='M'+p.map(q=>pt(...q)).join('L');
   if(['opening','light','cab','fix'].includes(kind))details+=outline;
   else outlines+=outline;
@@ -81,6 +168,17 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
    }
   }
  }
+ // The framed underside, measured normal to the roof, also controls the
+ // knee-wall witness points and the limit of the insulation symbol.
+ const rafters=[];
+ for(const deck of decks)for(const seat of deck.plates){
+  const profile=sectionRafter(seat,roof);
+  if(!profile)continue;
+  const [[x,z],[u,v]]=profile.slice(1,3).sort((a,b)=>a[0]-b[0]);
+  seat.profile=profile;
+  rafters.push({x,z,u,v,id:seat.id,m:seat.m,depth:seat.depth,level:deck.i})
+ }
+ roof.push(...rafters);
  // Thin projected outlines stay behind the cut material, including at
  // windows and trim where several coincident edges used to print black.
  g.push(path(segments(R.lines[1]),.014,'#96999c'),path(segments(R.lines[2],undefined,true),.018,'#67696b'),
@@ -123,7 +221,7 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
  }
  // Draw framing in the plane of the cut. Only use full thickness
  // intersections, never returns, jambs or a cut running down a wall.
- const frameLines=[],insulation=[],bearings=new Map(),rims=[],knees=[],fullPlates=new Set();
+ const frameLines=[],insulation=[],bearings=new Map(),rims=[],knees=[],fullPlates=new Set(),deckCuts=[];
  function line(x,z,u,v){frameLines.push('M'+pt(x,z)+'L'+pt(u,v))}
  function block(x,z,u,v){
   line(x,z,u,z);line(x,v,u,v);line(x,z,u,v);line(x,v,u,z)
@@ -149,7 +247,11 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
   if(Math.abs((b-a)*Math.abs(dot)-w.t)>.025)continue;
   const base=levels[i].z||0,low=Math.max(base,...strips.map(s=>s.l));
   const points=strips.flatMap(s=>s.p);
-  const edgeHeight=x=>Math.max(...points.filter(q=>Math.abs(q[0]-x)<.002).map(q=>q[1]));
+  const edgeHeight=x=>{
+   let height=Math.max(...points.filter(q=>Math.abs(q[0]-x)<.002).map(q=>q[1]));
+   for(const r of rafters)if(i===r.level&&x>=r.x&&x<=r.u)height=Math.min(height,r.z+r.m*(x-r.x));
+   return height
+  };
   const high=Math.min(base+wallPlate(w,i),edgeHeight(a),edgeHeight(b));
   if(high-low<.55)continue;
   const exterior=isExtW(w),frame=dimensionFrame(w);
@@ -217,9 +319,24 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
  }
  // Align rim and sill with the framing face at true perimeter cuts.
  // An internal room boundary can split a single floor into many strips.
- for(const {a,b,l,h} of floors){
+ for(const {a,b,l,h,plates} of floors){
   const deck=h-.0625;
   let start=a,end=b;
+  if(plates){
+   deckCuts.push(`<rect data-bearing-deck="true" x="${n(a)}" y="${n(-h)}" width="${n(b-a)}" height="${n(h-l)}" fill="white" stroke="${ink}" stroke-width=".068"/>`);
+   for(const seat of plates){
+    const {x,u,z,rim}=seat;
+    if(seat.profile)deckCuts.push(`<path data-bearing-rafter="true" d="M${seat.profile.map(p=>pt(...p)).join('L')}Z" fill="white" stroke="${ink}" stroke-width=".052" stroke-linejoin="round"/>`);
+    if(z>h+.001){
+     deckCuts.push(`<path data-bearing-plate="true" d="M${pt(x,h)}V${n(-z)}H${n(u)}V${n(-h)}Z" fill="white" stroke="${ink}" stroke-width=".035"/>`);
+     if(options.detail!=='coarse')block(x,h,u,z)
+    }
+    if(options.detail==='coarse')continue;
+    const inside=x+Math.sign(u-x)*rim;
+    line(inside,l,inside,deck);block(x,l,inside,deck);
+    if(x<u)start=inside;else end=inside
+   }
+  }
   if(options.detail!=='coarse'){
    line(a,deck,b,deck);
    for(const {x,u,base,i} of rims){
@@ -233,7 +350,7 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
     if(left)start=Math.max(start,inside);else end=Math.min(end,inside)
    }
   }
-  if(l<0||garageSpans.some(s=>s.a<=a+.03&&s.b>=b-.03))
+  if(l<0||garageSpans.some(s=>plates?s.a<(a+b)/2&&s.b>(a+b)/2:s.a<=a+.03&&s.b>=b-.03))
    batt(end-start,deck-l,(s,f)=>pt(start+s,l+f*(deck-l)))
  }
  // Use the actual footing outline, keeping concrete legible at 1/4 scale.
@@ -291,7 +408,10 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
   const base=levels[i].z||0,cap=base+levels[i].h;
   for(const {a,b} of spans){
    const facets=roof.filter(s=>s.u>a&&s.x<b&&Math.max(s.z,s.v)>base+.5);
-   const cuts=[a,b,...facets.flatMap(s=>[s.x,s.u]).filter(x=>x>a&&x<b)].sort((a,b)=>a-b);
+   // A single continuous rafter may cross many mesh triangles. Keep a
+   // continuous batt there instead of restarting at each triangle edge.
+   const members=facets.filter(s=>s.level===i);
+   const cuts=[a,b,...facets.flatMap(s=>[s.x,s.u]).filter(x=>x>a&&x<b&&!members.some(r=>x>r.x&&x<r.u))].sort((a,b)=>a-b);
    for(let j=1;j<cuts.length;j++){
     let x=cuts[j-1],u=cuts[j],mid=(x+u)/2;
     if(u-x<.15)continue;
@@ -303,7 +423,7 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
      if(s.m>0)u=Math.min(limit,u);else x=Math.max(limit,x)
     }
     const k=Math.hypot(1,s.m);
-    const depth=Math.min(band*k,...facets.filter(t=>t!==s&&t.x<=mid&&t.u>=mid&&Math.abs(t.m-s.m)<.01&&at(t,mid)>at(s,mid)+.08).map(t=>at(t,mid)-at(s,mid)));
+    const depth=s.depth??Math.min(band*k,...facets.filter(t=>t!==s&&t.x<=mid&&t.u>=mid&&Math.abs(t.m-s.m)<.01&&at(t,mid)>at(s,mid)+.08).map(t=>at(t,mid)-at(s,mid)));
     if(u>x&&depth>.08)batt((u-x)*k,depth/k,(v,f)=>{
      // Orient the loops normal to the slope, keeping the endpoints
      // inside this facet even where it meets a flat ceiling.
@@ -313,9 +433,10 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
    }
   }
  }
+ g.push(path(outlines,.068),...deckCuts);
  if(frameLines.length)g.push(path(frameLines.join(''),.018,ink,'data-framing="cut"'));
  if(insulation.length)g.push(path(insulation.join(''),.016,'#414448','data-insulation="schematic"'));
- g.push(path(outlines,.068),path(details,.04));
+ g.push(path(details,.04));
  const rail=right+2.6,end=right+8.1,heights=[],datums=[];
  const datum=(z,label)=>datums.push({z,label});
  if(stems.length||feet.length){
@@ -324,9 +445,10 @@ function buildingSection(sec,d,{curvedHead,openingBottom,wallSections,WT,dir,dim
   if(F.type==='crawl'&&floors.some(f=>Math.abs(f.l+F.fd)<.01))datum(-F.fd,'T.O. CRAWL SPACE')
  }
  for(const [i,level] of levels.entries()){
-  if(i&&!used.has(i))continue;
+  if(i&&!used.has(i)&&!decks.some(s=>s.i===i))continue;
   const z=level.z||0;
   datum(z,['FIRST FLOOR','SECOND FLOOR','THIRD FLOOR'][i]||level.name.toUpperCase());
+  if(i&&!used.has(i))continue;
   const flat=ceilings.some(c=>rooms.get(c.id)?.i===i);
   const label=i?'UPPER PLATE':'MAIN PLATE';
   if(fullPlates.has(i)||!flat)datum(z+level.h,label);

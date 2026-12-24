@@ -1944,12 +1944,20 @@ function deckOffset(r,s,pitch){
  const value=resolveDeckOffset(r,s,pitch);
  sides[s]={pitch,value};return value
 }
-function resolveDeckOffset(r,s,pitch){
+// The rafter seat and the floor supporting it share the same framing
+// faces. The roof footprint can include several inches of veneer.
+function eaveFrame(r,s){
  let best;
  for(const link of eaveWalls(r,s).ws)if(!best||link.ov>best.ov)best=link;
- if(!best)return 0;
+ if(!best)return null;
  const {w}=best,{outer,center}=dimensionFrame(w);
- const inset=(s[1]==='1'?1:-1)*(r[s]-w.a[s[0]])+outer-2*center;
+ const sign=s[1]==='1'?1:-1,at=w.a[s[0]];
+ return {outside:at+sign*outer,inside:at+sign*(2*center-outer)}
+}
+function resolveDeckOffset(r,s,pitch){
+ const frame=eaveFrame(r,s);
+ if(!frame)return 0;
+ const inset=(s[1]==='1'?1:-1)*(r[s]-frame.inside);
  return rafterDeckRise(rafterDepth(r),pitch,inset,TDECK)-(r.th||0)
 }
 function planeOffset(r,s,B){return plateOff(r,s)+deckOffset(r,s,sideP(r,s,B))}
@@ -16546,6 +16554,30 @@ function captureRoof(scaleIn){if(!R3)return null;const keep=view3.mode,o=R3.orth
   out={g,w,h,cy:0,k,hw,R:Rr,off:0,lo:-hh,top:hh,ie:true,roof:true,gv,rv:{x:1,z:0}}}
  finally{o.up.set(0,1,0);view3.mode=keep;if(keep==='3d'&&hidden3d())R3STALE=true;else build3d();EVcap--}
  return out}
+// Both section types use the same structural datum. Numeric offsets
+// must put the eave at the floor or within a double plate above it.
+function bearingFloor(r,s){
+ const i=(r.onLv||0)+1;
+ if(!planLevels()[i]||(!r.bearingOffsetIn&&r.floorPlates?.[s]?.level!==i))return null;
+ const h=lvZ(i),l=h-floorDepthIn(i)/12,z=RPL(r)+plateOff(r,s);
+ return h>l&&z>=h-.001&&z<=h+3/12+.001?{l,h,z}:null
+}
+function sectionFloorBearings(i){
+ const spans=[];
+ for(const r of M.roofs){
+  if((r.onLv||0)!==i-1||!splitPlateGable(r))continue;
+  if(!r.bearingOffsetIn&&!r.floorPlates)continue;
+  const B=roofBase({...r}),sides=crossSides(B);
+  const edges=sides.map(s=>{
+   const pitch=sideP(r,s,B),frame=eaveFrame(r,s),floor=bearingFloor(r,s);
+   return frame&&floor&&{...frame,...floor,id:r.id,pitch,depth:rafterDepth(r)*Math.hypot(1,pitch)}
+  });
+  if(!edges.every(Boolean))continue;
+  const {l,h}=edges[0],axis=sides[0][0],along=axis==='x'?'y':'x';
+  spans.push({axis,edges,l,h,min:r[along+'0'],max:r[along+'1']})
+ }
+ return spans
+}
 let ELMD='',buildingCut=false;
 /* a wall this elevation looks straight at: only there is a round window drawn proud of an uncut wall; seen edge-on (or in a section) it is built in its hole like any window */
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
@@ -16562,7 +16594,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(full){
-   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS});
+   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS,sectionFloorBearings,RRECTS,stairs:STAIRS(),stairRects});
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){
@@ -16632,9 +16664,9 @@ function pbCur(){const app=$('#app');return SHV.id?'sh:'+SHV.id:app.classList.co
 let wallSectionCache;
 function wallSections(){
  const rooms=levelArr(0,'rooms');
- const key=JSON.stringify([levelArr(0,'walls'),rooms,levelArr(0,'openings'),M.fdn,M.roofs,M.wallTypes,lvH(0),M.exteriorMaterials]);
+ const key=JSON.stringify([levelArr(0,'walls'),rooms,levelArr(0,'openings'),M.fdn,M.roofs,M.wallTypes,lvH(0),M.exteriorMaterials,planLevels().map(l=>[l.z,l.deckIn])]);
  if(wallSectionCache?.model===M&&wallSectionCache.key===key)return wallSectionCache;
- const result=collectWallSections({fd:fdnCalc(),roofs:M.roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight:lvH(0)});
+ const result=collectWallSections({fd:fdnCalc(),roofs:M.roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight:lvH(0)});
  return wallSectionCache={...result,key,model:M}
 }
 function wallSectionDrawing(k,scale){

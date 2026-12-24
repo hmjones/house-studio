@@ -1,5 +1,34 @@
 const {chromium}=require('playwright')
 const fs=require('node:fs'),assert=require('node:assert/strict')
+const sectionDeckCuts=Function(fs.readFileSync('src/building-sections.js','utf8')+';return sectionDeckCuts')()
+// A transverse cut continues behind the knees, a cut along the eave
+// ends with the room, and both leave the stair opening clear.
+for(const axis of ['x','y']){
+ const along=axis==='x'?'y':'x'
+ const p=(x,y)=>({[axis]:x,[along]:y})
+ const room={...p(-5,-6),w:axis==='x'?10:12,h:axis==='x'?12:10}
+ const ctx={levelArr:()=>[room],RRECTS:r=>[r],stairs:[{lv:0}],secDir:()=>({L:30}),
+  sectionFloorBearings:()=>[{axis,min:-20,max:20,l:10,h:11,edges:[{outside:-8,inside:-7.5},{outside:8,inside:7.5}]}],
+  stairRects:()=>[{x0:-1,y0:-1,x1:1,y1:1}]}
+ const cut=(a,b)=>{
+  const v={x:(b.x-a.x)/30,z:(b.y-a.y)/30}
+  return sectionDeckCuts({a,b},v,[{},{}],ctx).map(s=>[s.a,s.b,s.plates.length])
+ }
+ assert.deepEqual(cut(p(-15,0),p(15,0)),[[-8,-1,1],[1,8,1]])
+ assert.deepEqual(cut(p(15,4),p(-15,4)),[[-8,8,2]])
+ assert.deepEqual(cut(p(7,-15),p(7,15)),[[-6,6,0]])
+ assert.deepEqual(cut(p(-15,9),p(15,9)),[])
+}
+function checkDeck(svg,flip=false,inches=12.5){
+ const pieces=[...svg.matchAll(/<rect data-bearing-deck="true" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)]
+ assert.equal(pieces.length,1)
+ const [x,y,w,h]=pieces[0].slice(1).map(Number)
+ assert.ok(Math.abs(h-inches/12)<.0001&&Math.abs(-y-h-10)<.001)
+ // Outside faces of the framing, excluding veneer and the roof tails.
+ assert.ok(Math.abs(x-(flip?16.3125:-36.578125))<.0001&&Math.abs(w-20.265625)<.0001)
+ assert.equal((svg.match(/data-bearing-rafter=/g)||[]).length,2)
+ assert.equal((svg.match(/data-bearing-plate=/g)||[]).length,2)
+}
 ;(async()=>{
  const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
  try{
@@ -51,12 +80,34 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   assert.match(svg,/SECOND FLOOR/)
   assert.match(svg,/T.O. FOOTING/)
   assert.match(svg,/Roof pitch/)
+  checkDeck(svg)
+  // Change the assembly while keeping the same total roof offset.
+  // The placed detail and the cut must both follow the subfloor.
+  const changes=await run(`(()=>{
+   const r=M.roofs.find(r=>r.floorPlates?.x0&&r.floorPlates?.x1),lv=planLevels()[1]
+   const saved=r.floorPlates,{z,deckIn}=lv
+   const detail=()=>Array.from(wallSections().all.values()).find(c=>c.r.id===r.id&&c.q.k==='x0')
+   const before=detail(),beforeSVG=vpDraw(before.key,1).inner
+   try{
+    delete r.floorPlates
+    r.bearingOffsetIn=14
+    lv.z=z-1.5/12
+    lv.deckIn=deckIn-1.5
+    const after=detail(),changed=vpDraw('sec:a',.25).inner
+    const updated=beforeSVG!==vpDraw(before.key,1).inner
+    delete r.bearingOffsetIn
+    return {changed,updated,delta:before.subfloor-after.subfloor,
+     detached:sectionFloorBearings(1).some(s=>s.edges[0].id===r.id)}
+   }finally{r.floorPlates=saved;delete r.bearingOffsetIn;lv.z=z;lv.deckIn=deckIn}
+  })()`)
+  checkDeck(changes.changed,false,11)
+  assert.ok(changes.updated&&Math.abs(changes.delta-.125)<.0001&&!changes.detached)
   const linked=await run("M.sheets.push({no:'A11',views:Array.from(wallSections().all.keys(),k=>({k}))});vpDraw('sec:a',.25).inner")
   assert.ok(linked.includes('Wall section reference')&&linked.includes('>A11<'))
   await run("M.sheets.pop()")
   const b=await run("vpDraw('sec:b',.25).inner")
   assert.match(b,/LIVING ROOM/)
-  assert.doesNotMatch(b,/SECOND FLOOR/)
+  assert.doesNotMatch(b,/SECOND FLOOR|data-bearing-deck/)
   const hidden=await run("M.viewSettings={...M.viewSettings,'sec:a':{heightDims:false}};vpDraw('sec:a',.25).inner")
   assert.ok(!hidden.includes('Knee wall height')&&!hidden.includes('Height dimension'))
   await run("delete M.viewSettings['sec:a']")
@@ -83,6 +134,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  const flipped=await run("M.sections[0].flip=true;M.viewSettings={'sec:a':{levels:false,sectionRooms:false,sectionRefs:false,sectionHatch:false}};vpDraw('sec:a',.25).inner")
  assert.doesNotMatch(flipped,/NaN|Infinity|>FIRST FLOOR<|>CUSTOM NAME<|>A10<|data-insulation/)
  assert.match(flipped,/Height dimension/)
+ if(house)checkDeck(flipped,true)
  assert.equal(await run('buildingCut'),false)
  assert.deepEqual(errors,[])
  console.log('Building section canvas, sheet references, level cuts, overrides and flip passed')
