@@ -23,7 +23,7 @@ function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff
      const finish=ty.finish?.kind||ty.name;
      const ceiling=room&&room.ceil!=='vault'&&Math.abs(levelHeight-plate)<.001?(room.ceilF||'drywall'):null;
      const key='ws:'+w.id+':'+r.id+':'+q.k+':'+stem.id.split(':').pop();
-     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,cover,r.tsz,r.tails,+ov.toFixed(4),+q.m.toFixed(4),
+     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,cover,rafterSize(r),r.tails,+ov.toFixed(4),+q.m.toFixed(4),
       stem.t,stem.offset,stem.fwid,stem.face,stem.vtop,stem.base,slab,slab?depth:null]);
      const name=({lap:'Lap siding',bb:'Board & batten',brick:'Brick',stone:'Stone',stucco:'Stucco',shingle:'Shingle'})[finish]||ty.name;
      const location=room?.name||({x0:'Left',x1:'Right',y0:'Rear',y1:'Front'})[q.k];
@@ -203,7 +203,7 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
  poly([...under,...seat.reverse()]);
  poly([...surface,...under.slice().reverse()],'#dedede',.016);
  note('cover',edge+ov*.4,top(edge+ov*.4),({cedar:'CEDAR SHINGLES',asphalt:'ASPHALT SHINGLES',slate:'SLATE ROOFING',metal:'STANDING SEAM METAL'})[cover]||'ROOF COVERING');
- note('rafter',edge+ov*.6,top(edge+ov*.6)-TDECK-raf*.25,(r.tsz||'2x6').toUpperCase()+' RAFTER');
+ note('rafter',edge+ov*.6,top(edge+ov*.6)-TDECK-raf*.25,rafterSize(r).toUpperCase()+' RAFTER');
  note('plate',stud+.1,plate-.13,'TOP PLATES');
  note('sill',stud+.12,base+.06,'BOTTOM PLATE');
  if(ov>.05){

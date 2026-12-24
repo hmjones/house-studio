@@ -1,5 +1,7 @@
 // Heights are plumb, but lumber depth is measured normal to the slope.
-function rafterDepth(r){return (r.tsz==='2x8'?7.25:r.tsz==='2x4'?3.5:5.5)/12}
+// Older designs omit tsz until a size is explicitly selected.
+function rafterSize(r){return r.tsz==='2x4'||r.tsz==='2x6'?r.tsz:'2x8'}
+function rafterDepth(r){return {'2x4':3.5,'2x6':5.5,'2x8':7.25}[rafterSize(r)]/12}
 function rafterDeckRise(depth,pitch,inset,deck){
  return deck+depth*Math.hypot(1,pitch)-pitch*inset
 }

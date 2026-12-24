@@ -39,13 +39,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const {typical}=wallSections()
   return [...typical.values()].map(c=>{
    const d=vpDraw(c.key,1.5),small=vpDraw(c.key,.75)
-   return {label:c.label,invalid:/NaN|undefined|Infinity/.test(d.inner),
+   const expected=(c.r.tsz||'2x8').toUpperCase()+' RAFTER'
+   return {label:c.label,rafter:d.inner.includes(expected)&&small.inner.includes(expected),invalid:/NaN|undefined|Infinity/.test(d.inner),
     scale:[d.h/d.vb[3],small.w/small.vb[2]],foot:d.inner.includes(esc(fmtIn(c.stem.fwid*12)+' × '+fmtIn(c.F.fdp*12))),
     layers:c.ty.layers.every(l=>d.inner.includes(esc(l.mat.toUpperCase())))}
   })
  })()`)
  for(const v of result){
-  assert.ok(!v.invalid&&v.foot&&v.layers,JSON.stringify(v))
+  assert.ok(!v.invalid&&v.rafter&&v.foot&&v.layers,JSON.stringify(v))
   assert.ok(Math.abs(v.scale[0]-144)<.001&&Math.abs(v.scale[1]-72)<.001)
  }
  // Changing footing depth changes the measured section, even after caching.

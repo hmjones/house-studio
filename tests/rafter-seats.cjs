@@ -7,11 +7,11 @@ const close=(a,b)=>Math.abs(a-b)<1e-7
 
 // Swept garage eave, including the 5 1/8 inches outside the stud pack.
 // Inspect the actual triangulated member, on both sides of each axis.
-for(const k of ['x0','x1','y0','y1'])for(const tsz of ['2x4','2x6','2x8']){
+for(const k of ['x0','x1','y0','y1'])for(const tsz of [undefined,'2x4','2x6','2x8']){
  const ax=k[0]==='x',sign=k[1]==='1'?1:-1
  const wall={a:{x:0,y:0},b:ax?{x:0,y:12}:{x:12,y:0}}
- const r={tsz,tails:'ogee'},m=7/36,v=sign*1.4635416666666667
- const depth=({'2x4':3.5,'2x6':5.5,'2x8':7.25})[tsz]/12
+ const r=tsz?{tsz,tails:'ogee'}:{tails:'ogee'},m=7/36,v=sign*1.4635416666666667
+ const depth=({'2x4':3.5,'2x6':5.5,'2x8':7.25})[tsz||'2x8']/12
  const seat=5.5/12
  const q={a:0,b:12,k,ax,v,m,ov:1,z:8+rafterDeckRise(depth,m,(17.125+5.5)/12,.12),o:ax?{x:sign,y:0}:{x:0,y:sign}}
  const {buildTails}=framing({M:{roofs:[r]},LVL:()=>[],elev:true,DORS:()=>[],
@@ -28,4 +28,4 @@ for(const k of ['x0','x1','y0','y1'])for(const tsz of ['2x4','2x6','2x8']){
  assert.ok(has(inside,8),'full garage plate')
  assert.ok(has(0,8+depth*Math.hypot(1,m)-m*(face+seat)),'tail height')
 }
-console.log('Rafter seats passed for four orientations and three member sizes')
+console.log('Rafter seats passed for four orientations with default and explicit member sizes')
