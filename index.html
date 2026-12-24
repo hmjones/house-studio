@@ -16784,12 +16784,12 @@ function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';re
  const rows=e=>L.map((l,i)=>it((e?'el:':'lv:')+i,l.name,PBIC.plan)+copies.filter(k=>planLevel(k)===i&&electricalKey(k)===e).map(k=>it(k,planTitle(k),PBIC.plan,' nest')).join('')).join('');
  const cat=(id,label,body,n)=>`<div class="pbc${PBC[id]?' shut':''}" role="group"><button class="pbt" data-cat="${id}" aria-expanded="${!PBC[id]}"><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg>${label}${n!=null?`<i>${n}</i>`:''}</button><div class="pbb">${body}</div></div>`;
  el.innerHTML=`<div class="pbh"><span>Project Browser</span><button class="pbx" id="pbclose" title="Hide the project browser" aria-label="Hide the project browser"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M10.5 6L8.5 8l2 2"/></svg></button></div><div class="pbtree" role="tree">`
-  +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+rows(false)+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):'')+it('addlv','New level',PBIC.add,' add'),L.length+1+copies.filter(k=>!electricalKey(k)).length+(M.roofs.length?1:0))
+  +cat('plans','Floor Plans',it('fdn','Foundation',PBIC.plan)+rows(false)+(M.roofs.length?it('ev:roof','Roof Plan',PBIC.plan):''),L.length+1+copies.filter(k=>!electricalKey(k)).length+(M.roofs.length?1:0))
+  +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('electrical','Electrical Plans',rows(true),L.length+copies.filter(electricalKey).length)
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
   +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add'),SECS().length)
   +wallSectionBrowser(it,cat)
-  +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Door & window schedule',PBIC.sch),1)
   +cat('sht','Sheets',pbSheetsHTML(it,cur),SHEETS().length)+`</div>`;
  el.querySelectorAll('.pbi').forEach(n=>{const k=n.dataset.k;if(k.startsWith('sh:')){n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-sheet',k.slice(3));e.dataTransfer.effectAllowed='move'}}const vk=k==='fdn'?'fdn':levelPlan(k)?k:k.startsWith('ev:')?k.slice(3):null;if(!vk)return;n.draggable=true;n.ondragstart=e=>{e.dataTransfer.setData('text/hs-view',vk);e.dataTransfer.effectAllowed='copy'}})
@@ -16851,7 +16851,7 @@ function pbGo(k){const app=$('#app');if(k.startsWith('sh:')){sheetOpen(k.slice(3
  if(k==='addsec'){if(app.classList.contains('m-3d'))setMode('plan');elevLeave();if(fdnView){fdnView=false;sel=null;renderInsp()}setTool('section');toast('Drag across the plan where the cut goes · inside a room it crops to that room');return}
  if(k.startsWith('ev:')){elevOpen(k.slice(3));return}
  const b=document.createElement('button');if(levelPlan(k)&&!k.startsWith('lv:'))b.dataset.plan=k;
- b.dataset.lv=k==='fdn'?'fdn':k==='addlv'?'add':planLevel(k);$('#lvtag').onclick({target:b})}
+ b.dataset.lv=k==='fdn'?'fdn':planLevel(k);$('#lvtag').onclick({target:b})}
 function pbRename(row,cur,done){const sp=row.querySelector('span');if(!sp)return;const inp=document.createElement('input');inp.value=cur;sp.replaceWith(inp);inp.focus();inp.select();let fin=false;
  const end=ok=>{if(fin)return;fin=true;const v=inp.value.trim();if(ok&&v&&v!==cur)done(v);else renderPB()};inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)};inp.onblur=()=>end(true);inp.onclick=e=>e.stopPropagation()}
 function pbMount(){const el=$('#pb');if(!el||el.dataset.on)return;el.dataset.on=1;pbDrop(el);
