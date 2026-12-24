@@ -43,7 +43,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   opts.overhangs=true;
   const overhang=exteriorElevationMarks('front',d,ctx).g;
   ctx.roofFaces=()=>({B:{E:{x1:7},sides:['x1']}});
-  return [g,overhang,exteriorElevationMarks('front',d,ctx).g]
+  const joined=exteriorElevationMarks('front',d,ctx).g;
+  R.byTag={left:[-12,6,-6,8],right:[0,8,6,6]};
+  R.tags={left:{kind:'dormer',id:'left'},right:{kind:'dormer',id:'right'}};
+  ctx.DM=id=>({id});ctx.dormerGeo=()=>({pd:4/12});
+  return [g,overhang,joined,exteriorElevationMarks('front',d,ctx).g]
  })()`)
  assert.match(sample[0],/data-plate="8" data-seat="8"/)
  assert.match(sample[0],/stroke-dasharray/)
@@ -53,6 +57,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.doesNotMatch(sample[1],/data-bearing/)
  assert.match(sample[1],/data-overhang="wing" data-side="x1" data-run="1.25"/)
  assert.doesNotMatch(sample[0]+sample[2],/data-overhang/)
+ // Side views of shed dormers use mirrored rise/run symbols, like gables.
+ assert.equal((sample[3].match(/>12</g)||[]).length,2)
+ assert.equal((sample[3].match(/>4</g)||[]).length,2)
+ assert.doesNotMatch(sample[3],/4\/12/)
+ assert.match(sample[3],/text-anchor="start"[^>]*>4</)
+ assert.match(sample[3],/text-anchor="end"[^>]*>4</)
  // Select a generated datum through the actual SVG hit target.
  assert.equal(await marks.locator('text').evaluateAll(ts=>ts.every(t=>!!t.closest('[data-auto-mark]'))),true)
  const datum=marks.locator('[data-kind="Level"] text').filter({hasText:'FIRST FLOOR'})

@@ -74,7 +74,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   for(let i=0;i<a.length;i+=4){
    const x=a[i],y=-a[i+1]-cy,u=a[i+2],v=-a[i+3]-cy;
    b.x0=Math.min(b.x0,x,u);b.x1=Math.max(b.x1,x,u);b.y0=Math.min(b.y0,y,v);b.y1=Math.max(b.y1,y,v);
-   if(t.kind==='roof'&&Math.abs(x-u)>1.15&&Math.abs(y-v)>.3)b.edges.push([x,y,u,v])
+   if((t.kind==='roof'||t.kind==='dormer')&&Math.abs(x-u)>1.15&&Math.abs(y-v)>.3)b.edges.push([x,y,u,v])
   }
  }
  const spans=[...visible.values()].sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));
@@ -272,6 +272,27 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    }
   };
 
+  // Both dormers and main roofs use the same rise/run on visible rake edges.
+  function markSlopes(b,pitches,done=new Set()){
+   for(const [x,y,u,v] of b.edges.sort((a,b)=>Math.abs(b[0]-b[2])-Math.abs(a[0]-a[2]))){
+    const m=(v-y)/(u-x),rise=pitches.find(p=>Math.abs(p-Math.abs(m)*12)<.025);
+    if(!rise||done.has(rise))continue;
+    const sign=Math.sign(m),w=1.85,h=w*Math.abs(m);
+    for(const f of [.5,.32,.68]){
+     const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
+     if(gy< -top-.7||!free(cx,gy+h/2,w+1.6,h+1.1)||!clearLevel(gy-.2))continue;
+     if(pick(cx,gy)?.kind==='opening')continue;
+     begin('Roof pitch',b.t.id);
+     path(`M${px-sign*w} ${gy}H${px}v${h}`,.067);
+     text(cx,gy-.16,12,.44);
+     text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.44,sign>0?'start':'end');
+     close();
+     reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);break
+    }
+   }
+   return done.size
+  }
+
   for(const {b,r,planes,extension} of roofs){
    const done=new Set(),pitches=planes.map(p=>p.p*12);
    marks.push(`<g data-roof-pitch="${esc(r.id)}">`);
@@ -291,22 +312,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      reserve(x,y,1.7,4.4);done.add(rise);break
     }
    }
-   if(!extension?.swept)for(const [x,y,u,v] of b.edges.sort((a,b)=>Math.abs(b[0]-b[2])-Math.abs(a[0]-a[2]))){
-    const m=(v-y)/(u-x),rise=pitches.find(p=>Math.abs(p-Math.abs(m)*12)<.025);
-    if(!rise||done.has(rise))continue;
-    const sign=Math.sign(m),w=1.85,h=w*Math.abs(m);
-    for(const f of [.5,.32,.68]){
-     const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
-     if(gy< -top-.7||!free(cx,gy+h/2,w+1.6,h+1.1)||!clearLevel(gy-.2))continue;
-     if(pick(cx,gy)?.kind==='opening')continue;
-     begin('Roof pitch',r.id);
-     path(`M${px-sign*w} ${gy}H${px}v${h}`,.067);
-     text(cx,gy-.16,12,.44);
-     text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.44,sign>0?'start':'end');
-     close();
-     reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);break
-    }
-   }
+   if(!extension?.swept)markSlopes(b,pitches,done);
    if(!done.size&&r.type!=='flat'){
     const swept=extension?.swept,side=extension?.low;
     const edge=swept&&side[0]!==facing[0]?r[side]*(side[0]==='x'?d.rv.x:d.rv.z)-d.off:null;
@@ -320,7 +326,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
    if(!G)continue;
    marks.push(`<g data-roof-pitch="${esc(dm.id)}">`);
-   compact(b,G.pd*12);
+   if(!markSlopes(b,[G.pd*12]))compact(b,G.pd*12);
    marks.push('</g>')
   }
  }
