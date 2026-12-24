@@ -1,8 +1,8 @@
 // Coordinates are horizontal projection in feet and negative world height.
 // Use the same visible surfaces and the same marks on canvas and paper.
-function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide}){
+function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide,secDir,porchPosts,ppostId}){
  const opt=drawingOptions(md),{R,cy,lo,top,hw}=d,ink='#161718',blue='#2159cf';
- const left=R.box.u0,right=R.box.u1,rail=right+2.3,end=rail+4.6;
+ const left=R.box.u0,right=R.box.u1;
  const marks=[],occupied=[],levels=[],walls=new Map(),openings=new Map();
  // Keep the original drawing available for resets and model updates.
  const counts=new Map();
@@ -13,23 +13,25 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
  }
  const close=()=>marks.push('</g>');
  const path=(p,width=.045,color=ink,attrs='')=>marks.push(`<path d="${p}" fill="none" stroke="${color}" stroke-width="${width}" ${attrs}/>`);
- const text=(x,y,s,size=.46,anchor='middle',color=ink,attrs='')=>marks.push(`<text x="${x}" y="${y}" font-family="Arial,sans-serif" font-size="${size}" text-anchor="${anchor}" fill="${color}" stroke="white" stroke-width=".13" paint-order="stroke" ${attrs}>${esc(String(s))}</text>`);
+ const text=(x,y,s,size=.5,anchor='middle',color=ink,attrs='')=>marks.push(`<text x="${x}" y="${y}" font-family="Arial,sans-serif" font-size="${size}" text-anchor="${anchor}" fill="${color}" stroke="white" stroke-width=".14" paint-order="stroke" ${attrs}>${esc(String(s))}</text>`);
  const free=(x,y,w,h)=>occupied.every(b=>Math.abs(x-b.x)>(w+b.w)/2+.22||Math.abs(y-b.y)>(h+b.h)/2+.18);
  const reserve=(x,y,w,h)=>occupied.push({x,y,w,h});
- const tick=(x,y)=>path(`M${x-.16} ${y+.16}l.32 -.32`,.09);
- function vertical(x,z0,z1,label='',from=x-.38,id=label||'foundation'){
+ const tick=(x,y)=>path(`M${x-.135} ${y+.135}l.27 -.27`,.075);
+ function vertical(x,z0,z1,label='',from=x-.38,id=label||'foundation',witness=null){
   if(!Number.isFinite(z1-z0)||z1-z0<.05)return;
   begin('Height dimension',id);
   const y=-(z0+z1)/2;
-  path(`M${x} ${-z0+.24}V${-z1-.24}M${from} ${-z0}H${x+.32}M${from} ${-z1}H${x+.32}`);
+  const past=x+(from>x?-.28:.28);
+  if(witness!=null)path(`M${from} ${-z1}H${witness}`,.026,'#71747a','stroke-dasharray=".42 .22"');
+  path(`M${x} ${-z0+.2}V${-z1-.2}M${from} ${-z0}H${past}M${from} ${-z1}H${past}`,.037);
   tick(x,-z0);tick(x,-z1);
   if(z1-z0<2){
-   path(`M${x} ${y}h-.42l-.35 .36h-.28`);
-   text(x-1.12,y+.48,fmtF(z1-z0),.41,'end');
+   path(`M${x} ${y}h-.32l-.32 1.12v.24`,.032);
+   text(x-.5,y+1.55,fmtF(z1-z0),.405,'end',ink,`transform="rotate(-90 ${x-.5} ${y+1.55})"`);
   }else{
    marks.push(`<g transform="translate(${x} ${y}) rotate(-90)">`);
-   text(0,-.17,fmtF(z1-z0),.44);
-   if(label)text(0,.49,label,.4);
+   text(0,-.16,fmtF(z1-z0),.43);
+   if(label)text(0,.49,label,.405);
    marks.push('</g>')
   }
   close();
@@ -45,25 +47,36 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   levels.push([z+(l.h||M.wallH),plate])
  });
  const datums=levels.filter(([z])=>z>=lo&&z<=top).sort((a,b)=>a[0]-b[0]).filter(([z],i,a)=>!i||z-a[i-1][0]>.02);
+ // Keep the storey string on one rail. A matching hand-drawn dimension
+ // stays editable and determines the rail if it is already in the margin.
+ const manual=(M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v'&&n.pts?.length>=3);
+ const matches=(n,a,b)=>Math.abs(Math.min(n.pts[0][1],n.pts[1][1])-a)<.01&&Math.abs(Math.max(n.pts[0][1],n.pts[1][1])-b)<.01;
+ const aligned=manual.find(n=>n.pts[2][0]-d.off>right+5.5&&datums.some(([z],i)=>i&&matches(n,datums[i-1][0],z)));
+ const rail=opt.heightDims&&aligned?aligned.pts[2][0]-d.off:right+6.65,end=rail+1.15;
+ const headRail=right+1.45;
+ const extent=Math.max(hw,opt.levels?end+1.3:opt.heightDims?rail+.75:hw,...manual.map(n=>n.pts[2][0]-d.off+.75));
+ for(const n of manual){
+  const [a,b,c]=n.pts;
+  reserve(c[0]-d.off,-(a[1]+b[1])/2,1,Math.abs(a[1]-b[1]))
+ }
  for(const [i,[z,name]] of datums.entries()){
   const y=-z;
   if(opt.levels){
    begin('Level',name);
-   path(`M${left-1.2} ${y}H${end}`,.035,'#45484b','stroke-dasharray="2 .32 .4 .32"');
-   const dy=i&&z-datums[i-1][0]<1.5?-.52:datums[i+1]?.[0]-z<1.5?.52:0;
-   path(`M${end-3.85} ${y}l.6 ${dy}h3.25`,.04);
-   text(end-.18,y+dy-.15,name,.42,'end');
-   marks.push(`<g transform="translate(${end+.38} ${y+dy})"><circle r=".38" fill="#fff" stroke="${blue}" stroke-width=".035"/><path fill="${blue}" d="M0 0V-.38A.38 .38 0 0 1 .38 0ZM0 0V.38A.38 .38 0 0 1 -.38 0Z"/></g>`);
+   const dy=i&&z-datums[i-1][0]<1.3?-(1.3-z+datums[i-1][0]):0;
+   path(`M${left-1.75} ${y}H${rail-.8}`,.03,'#56595e','stroke-dasharray="2 .35 .38 .35"');
+   path(`M${rail-.8} ${y}H${rail+.22}L${end-.38} ${y+dy}H${end}`,.032);
+   text(rail-.92,y-.2,name,.445,'end');
+   marks.push(`<g transform="translate(${end+.44} ${y+dy})"><circle r=".44" fill="#fff" stroke="${blue}" stroke-width=".035"/><path fill="${blue}" d="M0 0V-.44A.44 .44 0 0 1 .44 0ZM0 0V.44A.44 .44 0 0 1 -.44 0Z"/></g>`);
    close();
   }
   if(opt.heightDims&&i){
    const base=datums[i-1][0];
-   const manual=(M.enotes||[]).some(n=>n.view===md&&n.k==='dim'&&n.o==='v'&&
-    Math.abs(Math.min(n.pts[0][1],n.pts[1][1])-base)<.01&&Math.abs(Math.max(n.pts[0][1],n.pts[1][1])-z)<.01);
-   if(!manual)vertical(rail,base,z,'',rail-.38,name)
+   if(!manual.some(n=>matches(n,base,z)))vertical(rail,base,z,'',rail-.38,name)
   }
  }
- if(opt.heightDims&&lo<-.1)vertical(rail,lo,0,'',right+.2);
+ if(opt.heightDims&&lo<-.1&&!manual.some(n=>matches(n,lo,0)))vertical(rail,lo,0,'',rail-.45);
+ if(opt.heightDims||opt.levels)reserve((rail+right+2.3)/2,-(top+lo)/2,rail-right-2.3,top-lo);
  const visible=new Map();
  for(const key in R.byTag){
   const t=R.tags[key],a=R.byTag[key];
@@ -78,33 +91,40 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   }
  }
  const spans=[...visible.values()].sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));
- for(const b of spans)if(['light','opening','dwin'].includes(b.t.kind))
+ for(const b of spans)if(['light','opening','dwin','gvent','ppost','post','chim'].includes(b.t.kind))
   reserve((b.x0+b.x1)/2,(b.y0+b.y1)/2,b.x1-b.x0,b.y1-b.y0);
+ const pick=(x,y)=>R.pick(x,-y-cy);
+ // Check the whole label, including the space between its end points.
+ const continuous=(x,y,w,h,id=pick(x,y)?.id)=>{
+  for(const i of [-.5,0,.5])for(const j of [-.5,0,.5])if(pick(x+i*w,y+j*h)?.id!==id)return false;
+  return true
+ };
  if(opt.heightDims){
   const heads=new Map();
   for(const b of spans){
    if(b.t.kind!=='opening'||b.x1-b.x0<1)continue;
    const entry=openings.get(b.t.id);if(!entry)continue;
    const {o,z}=entry,h=(o.sill||0)+o.h;
-   if(z!==0||h<3||h>datums[1]?.[0]||Math.abs(b.y0+h)>.85)continue;
+   if(z!==0||h<3||o.style==='round'||h>datums[1]?.[0]||Math.abs(b.y0+h)>1)continue;
    const base=Math.min(0,o.sill||0),key=base+'|'+h;
-   const group=heads.get(key)||{base,h,count:0,x:b.x0};
-   group.count++;group.x=Math.min(group.x,b.x0);heads.set(key,group)
+   const group=heads.get(key)||{base,h,count:0,x:b.x0,end:b.x1};
+   group.count++;group.x=Math.min(group.x,b.x0);group.end=Math.max(group.end,b.x1);heads.set(key,group)
   }
   const sorted=[...heads.values()].sort((a,b)=>b.count-a.count||a.x-b.x);
-  const head=sorted[0];
-  if(head){
-   const x=Math.min(head.x,...spans.filter(b=>b.t.kind==='wall').map(b=>b.x0));
-   vertical(Math.max(left-1,x-2),head.base,head.h,head.base<0?'GARAGE HEAD':'HEAD HT.',x-.2)
-  }
+  const head=sorted.find(g=>g.base===0);
   const garage=sorted.find(g=>g.base<0);
-  if(garage&&garage!==head){
-   const x=Math.max(...spans.filter(b=>b.t.kind==='wall'||b.t.kind==='opening').map(b=>b.x1));
-   vertical(Math.min(x+2,right+.75),garage.base,garage.h,'GARAGE HEAD',x+.2)
+  const garageRight=garage&&(!head||garage.end+garage.x>=head.end+head.x);
+  for(const g of [head,garage]){
+   if(!g||manual.some(n=>matches(n,g.base,g.h)))continue;
+   const rightSide=!garage||(g===garage?garageRight:!garageRight);
+   const sign=rightSide?1:-1,x=rightSide?headRail:left-1.32;
+   const edge=rightSide?right:left,near=rightSide?g.end:g.x;
+   // Carry the head line lightly back to the nearest matching opening.
+   vertical(x,g.base,g.h,g===garage?'GARAGE HEAD':'HEAD HT.',edge+sign*.28,undefined,near+sign*.08);
+   reserve(x,-(g.h+g.base)/2,1.15,g.h-g.base+.45)
   }
  }
  const clearLevel=y=>!opt.levels||datums.every(([z])=>Math.abs(y+z)>.68);
- const pick=(x,y)=>R.pick(x,-y-cy);
  const facing=({front:'y1',rear:'y0',left:'x0',right:'x1'})[md];
  const roofs=[];
  for(const b of spans){
@@ -144,15 +164,20 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     // Avoid stacking identical dimensions on neighboring projections.
     if(placed.some(p=>Math.abs(p.tip-tip)<1.5&&Math.abs(p.edge-edge)<
      (Math.abs(p.run-run)<.002?6:.2)))continue;
-    const label=fmtF(run),width=label.length*.25+.18,mid=(frame+edge)/2;
-    const anchors=width<run-.18?[mid]:[edge+sign*(width/2+.27),frame-sign*(width/2+.27)];
+    const label=fmtF(run),width=label.length*.223+.14,mid=(frame+edge)/2;
+    const anchors=width<run-.16?[mid]:[edge+sign*(width/2+.23),frame-sign*(width/2+.23)];
     let pos;
-    for(const delta of [1.65,2.15,1.2,2.75,3.3,-1.35]){
+    const peer=placed.find(p=>Math.abs(tip-p.tip)<.16);
+    for(const delta of [peer&&-peer.y-tip,1.8,2.4,1.15,3.1,-1.2,-1.9,3.8]){
+     if(!delta)continue;
      const y=-tip-delta;
-     if(y< -top-.35||!clearLevel(y-.35)||!free(mid,y,run,.22))continue;
-     const x=anchors.find(x=>Math.abs(x)+width/2<hw-.1&&free(x,y-.36,width,.58));
-     if(x==null)continue;
-     pos={x,y};break
+     if(y< -top-.35||!clearLevel(y-.33)||!free(mid,y,run,.22))continue;
+     for(const x of anchors){
+      if(Math.abs(x)+width/2>hw-.1||!free(x,y-.36,width,.58))continue;
+      const score=Math.abs(delta)*.28+(delta<0?1.5:0)+(peer&&Math.abs(y-peer.y)<.01?-1:0)
+       +(continuous(x,y-.33,width,.59)?0:3)+(clearLevel(y)?0:1.5);
+      if(!pos||score<pos.score)pos={x,y,score}
+     }
     }
     if(!pos)continue;
     const {x,y}=pos,dir=Math.sign(y+tip);
@@ -160,12 +185,19 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     begin('Overhang',r.id+'|'+s);
     marks.push(`<g data-overhang="${esc(r.id)}" data-side="${s}" data-run="${run}">`);
     path(`M${frame} ${-tip+dir*.1}V${y+dir*.21}M${edge} ${-tip+dir*.1}V${y+dir*.21}M${a} ${y}H${c}`,.04);
-    tick(frame,y);tick(edge,y);text(x,y-.18,label,.44);
+    tick(frame,y);tick(edge,y);text(x,y-.18,label,.41);
     marks.push('</g>');
     close();
-    reserve((a+c)/2,y-.28,c-a,.8);placed.push({edge,tip,run})
+    reserve((a+c)/2,y-.28,c-a,.85);
+    for(const x of [edge,frame])reserve(x,(y-tip)/2,.08,Math.abs(y+tip));
+    placed.push({edge,tip,run,y})
    }
   }
+ }
+ function leader(x,y,X,Y){
+  const a=Math.atan2(Y-y,X-x);
+  path(`M${x} ${y}L${X} ${Y}h${Math.sign(X-x)*.35}`,.034);
+  for(const side of [-.31,.31])path(`M${x} ${y}l${.32*Math.cos(a+side)} ${.32*Math.sin(a+side)}`,.057)
  }
  if(opt.plateLines){
   const seen=new Set(),runs=[];
@@ -201,10 +233,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    marks.push(`<g data-bearing="${esc(w.id)}" data-plate="${plate}" data-seat="${bearing}">`);
    if(endOn){
     const bottom=Math.min(plate,bearing)-2.1;
-    for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.052,ink,dash);
+    for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.038,ink,dash);
     path(`M${outer} ${-plate+.25}H${inner}`,.046,ink,dash);
    }
-   path(`M${start} ${-bearing}H${finish}`,.052,ink,dash);
+   path(`M${start} ${-bearing}H${finish}`,.038,ink,dash);
    if(Math.abs(plate-bearing)>.02)path(`M${start} ${-plate}H${finish}`,.04,ink,dash);
    marks.push('</g>');
    close();
@@ -213,14 +245,15 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      if(label==='BEARING'&&Math.abs(plate-bearing)<.02||datums.some(([v])=>Math.abs(v-z)<.02))continue;
      if(dimmed.some(p=>Math.abs(z-p.z)<.02&&(p.rid===rid||Math.abs(start-p.x)<6)))continue;
      const mid=-(floor+z)/2;
-     const candidates=endOn?[1.45,2.25,-1.35,3.25].map(v=>outer-sign*v):[a+.9,c-.9,(a+c)/2];
+     const candidates=endOn?[1.7,2.45,3.3,-1.6].map(v=>outer-sign*v):[a+1.25,c-1.25,(a+c)/2];
      if(dimmed.some(p=>Math.abs(z-p.z)<.02&&Math.abs(candidates[0]-p.x)<5))continue;
-     const x=candidates.find(v=>free(v,mid,1.05,z-floor-.5));
+     const x=candidates.find(v=>v>left+.7&&v<right-.7&&free(v,mid,1.12,z-floor-.7)&&continuous(v,mid,1.15,1.8));
      if(x!=null){
-      vertical(x,floor,z,label,start,w.id+'|'+label);
+      const origin=endOn?start:Math.max(a,Math.min(c,x-.5));
+      vertical(x,floor,z,label,origin,w.id+'|'+label);
       reserve(x,mid,1.05,z-floor-.5);dimmed.push({x,z,rid})
      }else{
-      const cx=(start+finish)/2;
+      const cx=endOn?outer-sign*.3:(start+finish)/2;
       pending.push({cx,z,floor,label,rid})
      }
     }
@@ -229,18 +262,91 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
   }
   for(const {cx,z,floor,label,rid} of pending){
    if(dimmed.some(p=>p.rid===rid&&Math.abs(p.z-z)<.02))continue;
+   const content=fmtF(z-floor)+' '+label,width=content.length*.24+.15;
+   let best;
+   for(const dy of [1.15,1.9,-1.25,2.75,-2.2,3.6])for(const sign of [1,-1]){
+    const x=cx+sign*(1.55+width/2),y=-z+dy;
+    if(!clearLevel(y)||!free(x,y,width,.65)||Math.abs(x)+width/2>hw-.1)continue;
+    const score=Math.abs(dy)+(continuous(x,y,width,.65)?0:4);
+    if(!best||score<best.score)best={x,y,sign,score}
+   }
+   const {x,y,sign}=best||{x:cx,y:-z-.44,sign:0};
    begin('Height note',rid+'|'+label);
-   text(cx,-z-.2,fmtF(z-floor)+' '+label,.42);
+   if(sign)leader(cx,-z,cx+sign,y);
+   text(x,y+.15,content,.435);
    close();
-   reserve(cx,-z-.4,3.8,.6);dimmed.push({x:cx,z,rid})
+   reserve(x,y,width,.65);
+   if(sign)reserve(cx+sign*.66,(y-z)/2,1.25,Math.abs(y+z));
+   dimmed.push({x:cx,z,rid})
   }
  }
-  const leader=(x,y,X,Y)=>{
-   const a=Math.atan2(Y-y,X-x);
-   path(`M${x} ${y}L${X} ${Y}h${Math.sign(X-x)*.35}`);
-   for(const side of [-.34,.34])path(`M${x} ${y}l${.32*Math.cos(a+side)} ${.32*Math.sin(a+side)}`,.07)
-  };
+ if(opt.detailNotes){
+  // Place the cut marker before notes so labels avoid its head and tail.
+  const {x:ux,z:uy}=d.rv;
+  for(const s of SECS()){
+   if(s.room)continue;
+   const x=s.a.x*ux+s.a.y*uy-d.off;
+   if(Math.abs(x-(s.b.x*ux+s.b.y*uy-d.off))>.01||x<left||x>right)continue;
+   const y=-top-.49,{n}=secDir(s),sign=Math.sign(n.x*ux+n.y*uy)||1;
+   const sheet=M.sheets?.find(sh=>sh.views?.some(v=>v.k==='sec:'+s.id));
+   begin('Section reference',s.id);
+   path(`M${x} ${y+.84}v2.55M${x} ${-lo+.13}v1`,.057);
+   path(`M${x} ${-lo+1.1}h${sign*1.12}`,.2);
+   marks.push(`<path d="M${x} ${y-.86}l${sign*1.12} .86l${-sign*1.12} .86Z" fill="${blue}"/><circle cx="${x}" cy="${y}" r=".84" stroke="${blue}" stroke-width=".035" fill="white"/>`);
+   if(sheet){
+    path(`M${x-.84} ${y}h1.68`,.028,blue);
+    text(x,y-.135,sheet.views.findIndex(v=>v.k==='sec:'+s.id)+1,.435,'middle',blue);
+    text(x,y+.525,sheet.no,.415,'middle',blue)
+   }else text(x,y+.17,secTag(s),.49,'middle',blue);
+   close();
+   reserve(x,y,2.3,1.72);reserve(x,y+2,.14,2.9);reserve(x+sign*.54,-lo+.68,1.25,1.15)
+  }
+  for(const {t,x0,x1,y0,y1} of spans){
+   if(t.kind!=='gvent'||!t.size)continue;
+   const [w,h]=t.size;
+   if(x1-x0<w-.05||y1-y0<h-.05)continue;
+   const size=fmtIn(w*12)+' × '+fmtIn(h*12),width=size.length*.25+.15;
+   let done=false;
+   for(const offset of [0,.7,-.7,1.4,-1.4]){
+    for(const side of [-1,1]){
+     const x=(side<0?x0:x1)+side*(width/2+.35),y=(y0+y1)/2+offset;
+     if(!clearLevel(y)||!free(x,y,width,1.12)||!continuous(x,y,width,1.1))continue;
+     begin('Gable vent',t.id);
+     text(x,y-.09,size,.44);text(x,y+.45,'VENT',.46);
+     close();reserve(x,y,width,1.12);
+     if(opt.heightDims&&Number.isFinite(t.sill)){
+      const edge=side<0?x1:x0,dim=edge-side*.94,mid=-t.sill-h/2;
+      if(h>=2&&free(dim,mid,1,h+.2)&&clearLevel(mid)&&continuous(dim,mid,1,h)){
+       vertical(dim,t.sill,t.sill+h,'',edge-side*.12,t.id+'|vent');
+       reserve(dim,mid,1,h+.2)
+      }
+     }
+     done=true;break
+    }
+    if(done)break
+   }
+  }
+ }
  if(opt.slopes){
+  // Broadside pitches use a vertical bar with rise at its side and
+  // run below. Fit the bar to the visible plane, even on a short dormer.
+  const facePitch=(b,rise)=>{
+   const width=b.x1-b.x0,height=b.y1-b.y0;
+   for(const len of [3.25,2.2,1.35,.94]){
+    if(height<len+.86)continue;
+    for(const f of [.5,.28,.72,.16,.84,.4,.6])for(const t of [.5,.32,.68,.2,.8]){
+     const x=b.x0+width*f,y=b.y0+height*t-.26;
+     if(!free(x-.16,y+.24,1.64,len+.85)||!clearLevel(y)||!clearLevel(y+len/2+.35))continue;
+     if(!continuous(x-.16,y+.24,1.42,len+.82,b.t.id))continue;
+     begin('Roof pitch',b.t.id);
+     path(`M${x} ${y-len/2}v${len}`,.055);
+     text(x,y+len/2+.5,'12',.455);text(x-.18,y+.15,+rise.toFixed(2),.455,'end');
+     close();
+     reserve(x-.16,y+.24,1.64,len+.86);return true
+    }
+   }
+   return false
+  };
   // Use a short leader for narrow roofs without room for a pitch symbol.
   // Sample visible material so the arrow never points to a hidden plane.
   const compact=(b,rise,swept=false,edge=null)=>{
@@ -252,36 +358,37 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     for(let x=b.x0+.18;x<b.x1;x+=Math.max(.23,(b.x1-b.x0)/50)){
      if(edge!=null&&Math.abs(x-edge)>1.75)continue;
      if(swept&&edge==null&&y<b.y1-1.4)continue;
-     if(pick(x,y)?.id!==b.t.id||!free(x,y,.1,.1))continue;
-     points.push({x,y,score:Math.abs(x-(edge??(b.x0+b.x1)/2))+(swept?b.y1-y:Math.abs(y-(b.y0+b.y1)/2))})
+     if(pick(x,y)?.id!==b.t.id)continue;
+     points.push({x,y,score:Math.abs(x-(edge??(b.x0+b.x1)/2))+(swept?b.y1-y:Math.abs(y-(b.y0+b.y1)/2))+(free(x,y,.1,.1)?0:8)})
     }
    }
    points.sort((a,b)=>a.score-b.score);
    // Prefer a clear patch of paper or one continuous face. An eave
    // crossing the middle of the pitch label can read as a leader.
-   let fallback=null;
-   const pitchNote=({x,y,sign,cx,cy})=>{
+   let best=null;
+   const pitchNote=({x,y,sign,cx,cy,dx})=>{
     begin('Roof pitch',b.t.id);
-    leader(x,y,x+sign*1.05,cy);
+    leader(x,y,x+sign*dx,cy);
     text(cx,cy+.15,label,.45);close();
-    reserve(cx,cy,width,.7);reserve(x+sign*.6,(cy+y)/2,1,Math.abs(cy-y))
+    reserve(cx,cy,width+.3,.8);
+    for(const f of [.2,.6,1])reserve(x+sign*dx*f,y+(cy-y)*f,dx*.42,Math.abs(cy-y)*.4)
    };
-   for(const {x,y} of points.slice(0,60)){
+   for(const {x,y,score} of points.slice(0,60)){
     // A swept roof changes pitch. Point to the eave where it was measured.
     if(!swept&&free(x,y,width,.7)&&clearLevel(y)&&[-.5,.5].every(i=>[-.38,.38].every(j=>pick(x+i*width,y+j)?.id===b.t.id))){
      begin('Roof pitch',b.t.id);
      text(x,y+.15,label,.45);close();reserve(x,y,width,.7);return
     }
-    for(const dy of [-1.35,-2.15,-3,1.4,2.25])for(const sign of [1,-1]){
-     const cx=x+sign*(1.6+width/2),cy=y+dy;
-     if(Math.hypot(cx-x,dy)>6||Math.abs(cx)+width/2>hw||cy< -top-.8||!clearLevel(cy)||!free(cx,cy,width,.7)||!free(x+sign*.55,y+dy/2,.7,.55))continue;
-     const surface=pick(cx,cy)?.id;
-     const candidate={x,y,sign,cx,cy};
-     if([-.5,0,.5].every(i=>[-.37,.37].every(j=>pick(cx+i*width,cy+j)?.id===surface)))return pitchNote(candidate);
-     fallback??=candidate
+    for(const dx of [1.1,2.35,3.6])for(const dy of [-1.35,-2.15,-3,1.4,2.25,-3.9,3.2,4.1])for(const sign of [1,-1]){
+     const cx=x+sign*(dx+.56+width/2),cy=y+dy;
+     let cost=score*.32+Math.hypot(dx,dy);
+     if(cost>=(best?.cost??Infinity)||Math.abs(cx)+width/2>hw||cy< -top-.8||cy> -lo||!clearLevel(cy)||!free(cx,cy,width+.3,.75))continue;
+     if(![.25,.5,.75,1].every(f=>free(x+sign*f*dx,y+dy*f,.24,.24)))cost+=6;
+     if(!continuous(cx,cy,width,.74))cost+=4;
+     if(!best||cost<best.cost)best={x,y,sign,cx,cy,dx,cost}
     }
    }
-   if(fallback)pitchNote(fallback)
+   if(best)pitchNote(best)
   };
 
   // Both dormers and main roofs use the same rise/run on visible rake edges.
@@ -289,17 +396,23 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    for(const [x,y,u,v] of b.edges.sort((a,b)=>Math.abs(b[0]-b[2])-Math.abs(a[0]-a[2]))){
     const m=(v-y)/(u-x),rise=pitches.find(p=>Math.abs(p-Math.abs(m)*12)<.025);
     if(!rise||done.has(rise))continue;
-    const sign=Math.sign(m),w=1.85,h=w*Math.abs(m);
-    for(const f of [.5,.32,.68]){
-     const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
-     if(gy< -top-.7||!free(cx,gy+h/2,w+1.6,h+1.1)||!clearLevel(gy-.2))continue;
-     if(pick(cx,gy)?.kind==='opening')continue;
-     begin('Roof pitch',b.t.id);
-     path(`M${px-sign*w} ${gy}H${px}v${h}`,.067);
-     text(cx,gy-.16,12,.44);
-     text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.44,sign>0?'start':'end');
-     close();
-     reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);break
+    const sign=Math.sign(m);
+    for(const w of [2.35,1.75,1.22]){
+     if(w>Math.abs(x-u)+.18)continue;
+     const h=w*Math.abs(m);
+     for(const f of [.5,.32,.68,.2,.8]){
+      if(Math.min(f,1-f)*Math.abs(x-u)<w/2-.1)continue;
+      const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
+      if(gy< -top-.7||!free(cx+sign*.38,gy+h/2-.24,w+1,h+.83)||!clearLevel(gy-.3)||!clearLevel(gy+h/2))continue;
+      if(pick(cx,gy)?.kind==='opening')continue;
+      begin('Roof pitch',b.t.id);
+      path(`M${px-sign*w} ${gy}H${px}v${h}`,.055);
+      text(cx,gy-.18,12,.46);
+      text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.46,sign>0?'start':'end');
+      close();
+      reserve(cx+sign*.38,gy+h/2-.24,w+1,h+.83);done.add(rise);break
+     }
+     if(done.has(rise))break
     }
    }
    return done.size
@@ -312,17 +425,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    // facing plane with a vertical run/rise symbol on its surface.
    const face=planes.find(p=>p.s===facing);
    if(face&&!extension?.swept&&r.type!=='flat'&&face.p>0){
-    const rise=face.p*12;
-    for(const f of [.25,.75,.4,.6,.5,.18,.82]){
-     const x=b.x0+(b.x1-b.x0)*f,y=(b.y0+b.y1)/2;
-     if(!free(x,y,1.7,4.4)||!clearLevel(y+1.95)||!clearLevel(y))continue;
-     if(![-.7,0,.7].every(i=>[-2,-1,0,1,2].every(j=>pick(x+i,y+j)?.id===r.id)))continue;
-     begin('Roof pitch',r.id);
-     path(`M${x} ${y-1.6}v3.2`,.07);
-     text(x,y+2.08,'12');text(x-.18,y+.14,+rise.toFixed(2),.44,'end');
-     close();
-     reserve(x,y,1.7,4.4);done.add(rise);break
-    }
+    if(facePitch(b,face.p*12))done.add(face.p*12)
    }
    if(!extension?.swept)markSlopes(b,pitches,done);
    if(!done.size&&r.type!=='flat'){
@@ -338,7 +441,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
    if(!G)continue;
    marks.push(`<g data-roof-pitch="${esc(dm.id)}">`);
-   if(!markSlopes(b,[G.pd*12]))compact(b,G.pd*12);
+   if(!markSlopes(b,[G.pd*12])&&!facePitch(b,G.pd*12))compact(b,G.pd*12);
    marks.push('</g>')
   }
  }
@@ -350,16 +453,21 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    if(!G)continue;
    const c=dormerCeiling(dm,G),z=c.top(0),height=fmtF(z-lvZ(dormerLevel(G)));
    if(!c.flat||noted.has(height))continue;
-   for(const sign of [1,-1]){
-    const x=sign>0?b.x1:b.x0,cx=x+sign*4.1,y=-z+1.55;
-    if(!clearLevel(y)||!free(cx,y,4.8,1.25)||Math.abs(cx)+2.5>hw)continue;
-    const target=pick(cx,y);
-    if(target&&target.kind!=='roof')continue;
-    begin('Dormer ceiling',dm.id);
-    leader(x,-z,x+sign*1.28,y);
-    text(cx,y-.1,height+' DORMER',.43);text(cx,y+.42,'CEILING HT.',.43);
-    close();
-    reserve(cx,y,4.8,1.25);noted.add(height);break
+   const line=height+' DORMER',width=Math.max(3.5,line.length*.251);
+   for(const dy of [1.55,2.35,3.15,-1.65,-2.6]){
+    for(const sign of [1,-1]){
+     const x=sign>0?b.x1:b.x0,cx=x+sign*(1.95+width/2),y=-z+dy;
+     if(!clearLevel(y)||!free(cx,y,width,1.25)||Math.abs(cx)+width/2>hw||y< -top)continue;
+     const target=pick(cx,y);
+     if((target&&target.kind!=='roof')||!continuous(cx,y,width,1.2))continue;
+     begin('Dormer ceiling',dm.id);
+     leader(x,-z,x+sign*1.28,y);
+     text(cx,y-.1,line,.445);text(cx,y+.44,'CEILING HT.',.445);
+     close();
+     reserve(cx,y,width,1.25);reserve(x+sign*.7,-z+dy/2,1.4,Math.abs(dy));
+     noted.add(height);break
+    }
+    if(noted.has(height))break
    }
   }
   const {x:ux,z:uy}=d.rv;
@@ -375,20 +483,28 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    close();
    reserve(x+4,-lo+.9,6.5,.72)
   }
-  for(const s of SECS()){
-   if(s.room)continue;
-   const x=s.a.x*ux+s.a.y*uy-d.off;
-   if(Math.abs(x-(s.b.x*ux+s.b.y*uy-d.off))>.01||x<left||x>right)continue;
-   const y=-top-.48;
-   begin('Section reference',s.id);
-   path(`M${x} ${y+.72}v2.5M${x} ${-lo-1.25}V${-lo}`,.065);
-   marks.push(`<circle cx="${x}" cy="${y}" r=".72" stroke="${blue}" stroke-width=".045" fill="white"/>`);
-   text(x,y+.16,secTag(s),.48,'middle',blue)
-   close();
+  // Pick a visible post, with the note below grade clear of the steps.
+  for(const room of levelArr(0,'rooms')){
+   if(!room.porch)continue;
+   const posts=porchPosts(room).map(q=>({q,b:visible.get('ppost:'+ppostId(room,q))})).filter(({b})=>b&&b.y1-b.y0>3);
+   posts.sort((a,b)=>a.b.x0-b.b.x0);
+   let done=false;
+   for(const {b,q} of posts){
+    const x=(b.x0+b.x1)/2,y=b.y1-.45;
+    if(pick(x,y)?.id!==b.t.id)continue;
+    const label=fmtIn(q.s*12)+' PORCH POST',width=label.length*.26;
+    for(const side of [-1,1]){
+     const X=x+side*1.05,Y=-lo+.85,cx=X+side*(width/2+.57);
+     if(cx-width/2< -hw||cx+width/2>right||!free(cx,Y,width+.7,.8))continue;
+     begin('Porch post',room.id);leader(x,y,X,Y);text(cx,Y+.15,label,.44);close();
+     reserve(cx,Y,width+.7,.8);done=true;break
+    }
+    if(done)break
+   }
   }
  }
  if(opt.finishNotes){
-  const labels=new Set();
+  const labels=new Map();
   for(const b of spans){
    const {t,x0,x1,y0,y1}=b;
    let lines;
@@ -401,25 +517,28 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     const f=exWallType(WT(w.type),w)?.finish;
     if(f)lines=({brick:f.pattern==='painted'?['PAINTED','BRICK']:['BRICK'],lap:['LAP','SIDING'],bb:['BOARD &','BATTEN'],stone:['STONE'],stucco:['STUCCO'],shingle:['SHINGLE','SIDING']})[f.kind]
    }
-   if(!lines||labels.has(lines.join(' ')))continue;
-   const width=Math.max(...lines.map(l=>l.length))*.295+.18,height=lines.length*.52;
+   if(!lines)continue;
+   const key=lines.join(' '),prior=labels.get(key)||[];
+   if(prior.length>=2||prior.length&&x1-x0<7)continue;
+   const leading=.62,width=Math.max(...lines.map(l=>l.length))*.335+.16,height=lines.length*leading;
    let best=null;
    for(let x=x0+width/2;x<x1-width/2;x+=.45)for(let y=y0+height/2;y<y1-height/2;y+=.45){
     const score=Math.abs(x-(x0+x1)/2)+Math.abs(y-(y0+y1)/2);
-    if(best&&score>=best.score||!clearLevel(y)||!free(x,y,width,height))continue;
-    if(![-.5,0,.5].every(i=>[-.5,0,.5].every(j=>pick(x+i*(width+.38),y+j*(height+.36))?.id===t.id)))continue;
+    if(best&&score>=best.score||!clearLevel(y)||!free(x,y,width+.58,height+.34))continue;
+    if(prior.some(p=>Math.abs(p-x)<Math.max(18,(right-left)*.31)))continue;
+    if(!continuous(x,y,width+.45,height+.45,t.id))continue;
     best={x,y,score}
    }
    if(!best)continue;
    const {x,y}=best;
    begin('Material',t.id);
-   lines.forEach((l,i)=>text(x,y+.16+(i-(lines.length-1)/2)*.52,l));
+   lines.forEach((l,i)=>text(x,y+.175+(i-(lines.length-1)/2)*leading,l));
    close();
-   reserve(x,y,width,height);labels.add(lines.join(' '))
+   reserve(x,y,width,height);labels.set(key,[...prior,x])
   }
  }
  const raw=`<g data-elevation-marks="${md}" pointer-events="none">${marks.join('')}</g>`;
- return {raw,g:editedElevationMarks(raw,M.elevationEdits?.[md]),extra:Math.max(0,(opt.levels?end+1:opt.heightDims?rail+1:hw)-hw)}
+ return {raw,g:editedElevationMarks(raw,M.elevationEdits?.[md]),extra:extent-hw}
 }
 // Sheet output and the interactive canvas share the same display overrides.
 function editedElevationMarks(raw,edits){

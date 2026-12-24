@@ -63,6 +63,50 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.doesNotMatch(sample[3],/4\/12/)
  assert.match(sample[3],/text-anchor="start"[^>]*>4</)
  assert.match(sample[3],/text-anchor="end"[^>]*>4</)
+ // A manual upper dimension outside the normal crop sets the rail, even
+ // if the world origin is offset from the centre of the projection.
+ const layout=await run(`(()=>{
+  const R={box:{u0:-10,u1:10},byTag:{a:[0,4,4,-1]},tags:{a:{kind:'opening',id:'a'}},pick:()=>null};
+  const d={R,cy:5,lo:-2,top:22,hw:13,off:3,rv:{x:1,z:0}};
+  const M={enotes:[{view:'front',k:'dim',o:'v',pts:[[19,11],[19,19],[23,14]]}],
+    sheets:[{no:'A9',views:[{k:'sec:z'},{k:'sec:a'}]}]};
+  const ctx={drawingOptions:()=>({heightDims:true,levels:true,detailNotes:true}),esc,fmtF,M,secDir,secTag,isExtW,
+   planLevels:()=>[{z:0,h:10},{z:11,h:8}],
+   levelArr:(i,k)=>i===1&&k==='rooms'?[{id:'bonus'}]:i===0&&k==='openings'?[{id:'a',sill:2,h:7}]:[],
+   SECS:()=>[{id:'a',name:'Section A',a:{x:1,y:5},b:{x:1,y:-5}}]};
+  const doc=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const marks=exteriorElevationMarks('front',d,ctx);
+  doc.innerHTML=marks.raw;
+  const group=k=>doc.querySelector('[data-auto-mark="Height dimension|'+k+'|0"]');
+  const ref=()=>Array.from(doc.querySelectorAll('[data-kind="Section reference"] text'),t=>t.textContent);
+  const result={end:d.hw+marks.extra,rail:group('MAIN PLATE').firstElementChild.getAttribute('d'),
+   duplicate:!!group('CEILING'),head:group('HEAD HT.').querySelector('g').getAttribute('transform'),ref:ref()};
+  M.sheets=[];doc.innerHTML=exteriorElevationMarks('front',d,ctx).raw;
+  return {...result,unplaced:ref()}
+ })()`)
+ assert.ok(layout.end>20)
+ assert.match(layout.rail,/^M20 /)
+ assert.equal(layout.duplicate,false)
+ assert.match(layout.head,/translate\(11\.45 /)
+ assert.deepEqual(layout.ref,['2','A9'])
+ assert.deepEqual(layout.unplaced,['A'])
+ // Moving a section between detail numbers changes the callout. Adding
+ // an unrelated view after it doesn't require a fresh projection.
+ const refs=await run(`(()=>{
+  const saved=M.sheets;
+  try{
+   const s={no:'A9',views:[{k:'sec:a'}]};
+   M.sheets=[s];
+   const key=()=>sectionSheetKey('left'),old=key();
+   s.views.push({k:'rear'});
+   const same=old===key();
+   s.views.reverse();
+   const moved=key();
+   s.no='A10';
+   return [same,old!==moved,moved!==key()]
+  }finally{M.sheets=saved}
+ })()`)
+ assert.deepEqual(refs,[true,true,true])
  // Select a generated datum through the actual SVG hit target.
  assert.equal(await marks.locator('text').evaluateAll(ts=>ts.every(t=>!!t.closest('[data-auto-mark]'))),true)
  const datum=marks.locator('[data-kind="Level"] text').filter({hasText:'FIRST FLOOR'})

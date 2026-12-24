@@ -874,7 +874,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js?v=828689035f"></script>
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
-<script src="src/elevation-marks.js?v=2ca50e269c"></script>
+<script src="src/elevation-marks.js?v=f8e9c65328"></script>
 <script src="src/wall-sections.js?v=d7c3b12070"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
@@ -14692,6 +14692,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  /* gable vents */
  const vents=[];
  for(const v of GV()){const g=gvGeo(v,LI);if(!g)continue;TAG={kind:'gvent',id:v.id};
+  if(sight){TAG.size=[g.bw,g.bh];TAG.sill=g.yb+lvZ(LI)}
   vents.push({v,g});
   if(g.separate&&g.mas){
    const key=v.roofId+'|'+v.end,cuts=ventCuts.get(key)||[];
@@ -16749,7 +16750,7 @@ function elevationShadow(tris,{u0,v0,u1,v1}){
  return {x:u0,y:-v1,w:W/scale,h:H/scale,url:canvas.toDataURL()}
 }
 function shadowSVG(s,k,x=0,y=0){
- return s?`<image class="elevation-shadow" pointer-events="none" x="${(s.x+x)*k}" y="${(s.y-y)*k}" width="${s.w*k}" height="${s.h*k}" href="${s.url}"/>`:''
+ return s?`<image class="elevation-shadow" opacity=".67" pointer-events="none" x="${(s.x+x)*k}" y="${(s.y-y)*k}" width="${s.w*k}" height="${s.h*k}" href="${s.url}"/>`:''
 }
 // courses on every roof face: lines parallel to the eave about 5" apart, so roofs read as shingle on the elevations
 function roofCourses(step=.42,sight=null){const out=[];for(const r of M.roofs.filter(r=>['cedar','asphalt','slate'].includes(exRoof(r).value.pattern)))for(const f of roofFaces(r).faces){if(f.length<3)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.05||sight&&pl.a*sight.x+pl.b*sight.y<=0)continue;
@@ -16862,8 +16863,8 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,grade:sec?undefined:lo-cy,extra:!ie&&drawingOptions(md).detail==='fine'?roofCourses(.42,full?secDir(S2).n:null):[],detail:drawingOptions(md).detail,shadows:!sec&&drawingOptions(md).shadows});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
   const gy=(lo-cy)*k,gx0=(R.box.u0-1.5)*k,gx1=(R.box.u1+1.5)*k;
-  const g=full?'':shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="${sec?'#3a3c40':'#76787b'}" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-   ${ie?'':`<line x1="${gx0.toFixed(1)}" y1="${(-gy).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${(-gy).toFixed(1)}" stroke="#111214" stroke-width="2.6"/>`}`;
+  const g=full?'':shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="${sec?'#3a3c40':'#98999c'}" stroke-width="${sec?'.38':'.32'}" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="${sec?'#111214':'#4c4f53'}" stroke-width="${sec?'.8':'.62'}" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="${sec?'#111214':'#313337'}" stroke-width="${sec?'1.7':'1.04'}" stroke-linecap="round" stroke-linejoin="round"/>
+   ${ie?'':`<line x1="${gx0.toFixed(1)}" y1="${(-gy).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${(-gy).toFixed(1)}" stroke="#111214" stroke-width="${sec?'2.6':'1.9'}"/>`}`;
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(full){
@@ -16871,7 +16872,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){
-   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide});
+   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide,fmtIn,secDir,porchPosts,ppostId});
    out.g+=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.marks.g}</g>`
   }}
  finally{buildingCut=false;view3.mode=keep;if(keep!==md){if(keep==='3d'&&hidden3d())R3STALE=true;else build3d()}EVcap--}
@@ -17191,7 +17192,15 @@ function elevLevels(k,im){const ord=['First','Second','Third','Fourth'],L=planLe
   const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;g+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmt(z)}</text>`;lastY=ly}
  return{g,extra:g?.25*DPI+2*r+6+1.05*DPI*kk:0}}
 const VPC=new Map();
-function sectionSheetKey(k){return k.startsWith('sec:')?JSON.stringify(SHEETS().map(s=>[s.no,(s.views||[]).map(v=>v.k)])):''}
+function sectionSheetKey(k){
+ if(k.startsWith('sec:'))return JSON.stringify(SHEETS().map(s=>[s.no,(s.views||[]).map(v=>v.k)]));
+ if(!['front','rear','left','right'].includes(k))return '';
+ // Only the section's sheet and detail number affect an elevation.
+ // Placing another view should leave the cached elevations intact.
+ const refs=[];
+ for(const s of M.sheets||[])(s.views||[]).forEach((v,i)=>{if(v.k.startsWith('sec:'))refs.push([v.k,s.no,i])});
+ return JSON.stringify(refs)
+}
 function vpKey(k,sc){
  const view=k==='fdn'?'plan:fdn':levelPlan(k)?drawingKey(k):k;
  const marks=(M.enotes||[]).filter(n=>n.view===view);
@@ -17274,7 +17283,7 @@ function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browse
  fdnView=false;sel=null;typeEdit=null;if(tool!=='select')setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}renderInsp();insp.scrollTop=0;elevSync()}
 function elevLeave(){if(SV.kind!=='elev')return;clearElevationMark();SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();renderInsp()}
-function elevationViewKey(md){return elevKey(true)+sectionSheetKey(md)+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
+function elevationViewKey(md){return elevKey(true)+sectionSheetKey(md)+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts))}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevationViewKey(md);
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -17291,9 +17300,9 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;
  const ends=[];for(const w of[2,3])for(let i=0;i<d.R.lines[w].length;i+=2)ends.push(d.R.lines[w][i]+d.off,d.R.lines[w][i+1]+d.cy);
  const P=arr=>{let s='';for(let i=0;i<arr.length;i+=4)s+=`M${(arr[i]+d.off).toFixed(3)} ${(-(arr[i+1]+d.cy)).toFixed(3)}L${(arr[i+2]+d.off).toFixed(3)} ${(-(arr[i+3]+d.cy)).toFixed(3)}`;return s};
  const b=d.R.box,h0=b.u0+d.off,h1=b.u1+d.off,ns='vector-effect="non-scaling-stroke" fill="none" stroke-linecap="round"';
- let g=d.section?`<g transform="translate(${d.off} 0)">${d.section.g}</g>`:shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="${d.marks?'#808186':'#55585e'}" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
+ let g=d.section?`<g transform="translate(${d.off} 0)">${d.section.g}</g>`:shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="${d.marks?'#a5a6a9':'#55585e'}" stroke-width="${d.marks?'.49':'.6'}"/><path d="${P(d.R.lines[2])}" ${ns} stroke="${d.marks?'#47494e':'#111214'}" stroke-width="${d.marks?'.83':'1.05'}"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="${d.marks?'#2b2c30':'#111214'}" stroke-width="${d.marks?'1.4':'2.1'}"/>`;
 
- if(d.gv)g+=d.gv;if(!d.ie&&!d.section)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="3"/>`;
+ if(d.gv)g+=d.gv;if(!d.ie&&!d.section)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="${d.marks?'2.1':'3'}"/>`;
  // level lines with targets, as on the sheets
  if(d.marks)g+=`<g class="auto-marks" transform="translate(${d.off} 0)"></g>`;
  const L=d.marks||d.ie||!drawingOptions(md).levels?[]:planLevels(),ord=['First','Second','Third','Fourth'],lv=[];L.forEach((l,i)=>{const z=l.z||0,h=l.h||M.wallH;lv.push([(ord[i]||l.name).toUpperCase()+' FLOOR',z]);lv.push([i===0?'MAIN PLATE':i===1?'UPPER PLATE':(l.name.toUpperCase()+' PLATE'),z+h])});
