@@ -26,7 +26,19 @@ function createGableGeometry({
     const support=gableSupport(r,B,e.k,GLV,e.v),{cover,separate}=support;
     if(!separate)continue; // the walls below rise to fill this gable
     const gt2=gableConstruction(support),gth=wtThick(gt2);
-    const {stations:qs,under}=gableEndProfile(r,B,e.k,H,baseStations,baseUnder);
+    const {stations,under}=gableEndProfile(r,B,e.k,H,baseStations,baseUnder);
+    // End the infill at the plate intersection. A flat bottom extending
+    // beyond this point can poke through a steep roof over thick veneer.
+    const qs=stations.slice();
+    for(const last of [false,true]){
+     if(last)qs.reverse();
+     while(qs.length>1&&under(qs[0])<H){
+      const a=qs.shift(),b=qs[0],za=under(a),zb=under(b);
+      if(zb>H) {qs.unshift(a+(b-a)*(H-za)/(zb-za));break}
+     }
+     if(last)qs.reverse()
+    }
+    if(qs.length<2)continue;
     const gableMat=gt2.fn==='ext'&&!elev?finishTex(gt2.finish,false):m.wall;
     const sgn=e.k.endsWith('1')?1:-1,ev=e.v,eb=ev-sgn*gth,q2=e.ax==='x'?'y':'x';
     const P3=(q,z,v)=>e.ax==='x'?[v,z,q]:[q,z,v],Lq=qs[0],Hq=qs[qs.length-1];

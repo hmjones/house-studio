@@ -97,6 +97,42 @@ const {chromium}=require('playwright')
    await page.evaluate(m=>{window.fixture=m},model)
    const moved=await run(`(()=>{
     M=window.fixture;curLv=M.curLv||0;sel=null;ensureTypes();changed();
+    // Sample the finished wall and gable triangles, including the returns
+    // behind valleys where the visible rafter tail run stops early.
+    build3dMain();R3.group.updateMatrixWorld(true);
+    const surfaces=M.roofs.flatMap(r=>roofFaces(r).faces.filter(f=>!f.inner)
+     .map(f=>({f,pl:plane3(...f)}))).filter(s=>s.pl);
+    let checked=0;
+    R3.group.traverse(o=>{
+     const tag=o.userData.tag;
+     if(!o.isMesh||!['wall','gable'].includes(tag?.kind))return;
+     function probe({x,y:h,z:y}){
+      if(h<7)return;
+      let high=-Infinity;
+      for(const {f,pl} of surfaces){
+       let inside=false;
+       for(let i=0,j=f.length-1;i<f.length;j=i++){
+        const a=f[i],b=f[j];
+        if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside
+       }
+       if(inside)high=Math.max(high,pl.a*x+pl.b*y+pl.c)
+      }
+      if(!Number.isFinite(high))return;
+      checked++;
+      if(h>high+.001)throw Error(tag.kind+' '+tag.id+' through roof by '+(h-high)*12+' inches')
+     }
+     const a=o.geometry.attributes.position,idx=o.geometry.index;
+     const pt=i=>new THREE.Vector3().fromBufferAttribute(a,idx?idx.getX(i):i).applyMatrix4(o.matrixWorld);
+     const v=new THREE.Vector3();
+     for(let i=0;i<(idx?.count||a.count);i+=3)for(let j=0;j<3;j++){
+      const u=pt(i+j),w=pt(i+(j+1)%3);
+      probe(u);
+      if(u.y<7||w.y<7)continue;
+      const n=Math.ceil(u.distanceTo(w)*5);
+      for(let k=1;k<n;k++)probe(v.lerpVectors(u,w,k/n))
+     }
+    });
+    if(!checked)throw Error('No wall samples under roof');
     // Check the finished deck, independently of how the seats are drawn.
     for(const r of M.roofs){
      if(!framedDeck(r))continue;

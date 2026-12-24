@@ -152,6 +152,12 @@ button,input,select{font:inherit;color:inherit}
 #viewRoom{width:100%;justify-content:center;margin:0 0 14px}
 
 .vcap{position:absolute;left:16px;bottom:16px;max-width:calc(100% - 32px);padding:8px 14px;border-radius:16px;background:var(--panel);font-size:12px;line-height:1.4;color:var(--ink);pointer-events:none}
+.evd [data-auto-mark]{pointer-events:visiblePainted;cursor:move}
+.evd [data-auto-mark] text{pointer-events:bounding-box}
+.evd .mark-hit{stroke:transparent;stroke-width:7;stroke-dasharray:none;pointer-events:stroke;cursor:move}
+.evd [data-auto-mark]:is(:hover,.mark-picked) path[stroke]:not(.mark-hit){stroke:#2853df}
+.evd [data-auto-mark]:is(:hover,.mark-picked) text{fill:#2853df}
+.evd .evs,.evd .evh{pointer-events:none}
 .ev{position:absolute;inset:0;background:var(--gffffff);touch-action:none;user-select:none;-webkit-user-select:none}.ev[hidden]{display:none}.ev svg.evd{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}.ev.drag svg.evd{cursor:grabbing}
 .evst{position:absolute;left:50%;top:16px;transform:translateX(-50%);font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
 .mk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;cursor:crosshair}.mk .an{pointer-events:none}.mk.sel .an{pointer-events:all;cursor:move}
@@ -976,8 +982,10 @@ function commit(before){
   }
  }
  try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear();try{refitRooms()}catch(e){console.warn(e)}JK=null;recordChange(before)}
-function recordChange(before){if(before!==snapshot()){hist.push(before);if(hist.length>120)hist.shift();fut=[];changed()}}
+function pushHistory(before){hist.push(before);if(hist.length>120)hist.shift();fut=[]}
+function recordChange(before){if(before!==snapshot()){pushHistory(before);changed()}}
 function restoreEdit(state){
+ if(EV.mark)clearElevationMark();
  const plan=planIndex();M=JSON.parse(state);sel=null;restoreActiveLevel();
  // History snapshots contain the edited object's arrays. Restore those
  // before rebinding to the drawing that is actually on screen.
@@ -10487,6 +10495,7 @@ function setHint(){
  $('#hint').innerHTML=joinFrom?'Click the roof to join to · <kbd>Esc</kbd> to cancel':tool==='roof'&&TOPT.roof.mode==='walls'?'Click the walls the roof sits on · click again to drop one · <kbd>Enter</kbd> makes the roof':HINT[tool]}
 function snapRoof(p){let best=null,bd=12/view.s;for(const w of M.walls)for(const q of wallShape(w)){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best={x:q.x,y:q.y,end:true}}}return best||{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}}
 function setTool(t,refresh=true){
+ if(t!=='select'&&EV.mark)clearElevationMark();
  if((t==='light'||t==='ilight')&&levelPlan(pbCur())&&!electricalPlan())pbGo('el:'+curLv);
  if(tool==='stair'||t==='stair')cursor=null;
  if(t!=='select'&&planSession().reveal){planSession().reveal=false;planSession().picked.clear()}
@@ -12013,6 +12022,11 @@ function guidePorch(D,r,at,e){
 }
 
 function renderInsp(){
+ if(SV.kind==='elev'&&EV.mark){
+  const node=elevationMarkNode();
+  if(node&&!sel&&!EV.sel)return elevationMarkInspector(node);
+  clearElevationMark()
+ }
  renderInsp0();
  layoutInspector({sel,tool,fdnView,typeEdit,curLv});
  exteriorInspector();
@@ -12564,11 +12578,14 @@ function viewSection(key){
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
  if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
+ if(Object.values(M.elevationEdits?.[key]||{}).some(v=>v.hidden))fields+='<button class="btn" id="show-marks">Restore hidden annotations</button>';
  if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
  return `<section class="drawing-view"  aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
 }
 function bindViewSection(key){
  const section=insp.querySelector('.drawing-view');
+ const show=section?.querySelector('#show-marks');
+ if(show)show.onclick=()=>changeElevationMark({hidden:false});
  const dup=section?.querySelector('#copy-plan');
  if(dup)dup.onclick=()=>{const r=dup.getBoundingClientRect();ctxMenu(r.left,r.bottom,copyActions(planId()))};
  if(!section)return;
@@ -14584,7 +14601,12 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const sign=q.o.x+q.o.y,axis=q.k[0],v=w.a[axis],outer=dimensionFrame(w).outer;
     const atFrame=q.z-TDECK-lvZ(LI)+q.m*((q.v-v)*sign-outer);
     if(atFrame-q.m*(w.t/2-outer)>=wallPlate(w,LI))continue;
-    const cap={axis,sign,v,outer,atFrame,m:q.m,a:q.a,b:q.b,max:w.t/2-outer+.001};
+    // A valley cuts back the visible tail run, but the bearing wall
+    // continues under the adjoining roof, including its mitered ends.
+    const along=axis==='x'?'y':'x';
+    const a=Math.min(q.a,w.a[along]-w.t/2,w.b[along]-w.t/2);
+    const b=Math.max(q.b,w.a[along]+w.t/2,w.b[along]+w.t/2);
+    const cap={axis,sign,v,outer,atFrame,m:q.m,a,b,max:w.t/2-outer+.001};
     // The return owns the other half of a mitered veneer corner.
     for(const wall of M.walls){
      if(wall!==w&&(!isExtW(wall)||![wall.a,wall.b].some(p=>
@@ -16862,15 +16884,19 @@ const EV={data:{},key:{},vb:null,sel:null,draft:null,el:null,t:null,ptr:new Map(
 const EVTS=.5;// note text height in feet (1/8" at 1/4" scale)
 const MKT=['dim','text','leader','cloud'];// markup tools; on a plan, dimension and text keep their plan versions
 const elevName=md=>md==='roof'?'Roof Plan':String(md).startsWith('sec:')?((SECN(md.slice(4))||{}).name||'Section'):md[0].toUpperCase()+md.slice(1)+' Elevation';
-function elevKey(){const n=M.enotes,sh=M.sheets;delete M.enotes;delete M.sheets;const k=snapshot()+'|'+LOOK;if(n)M.enotes=n;if(sh)M.sheets=sh;return k}
+function elevKey(canvas=false){
+ const {enotes,sheets,elevationEdits,...model}=M;
+ if(!canvas&&elevationEdits)model.elevationEdits=elevationEdits;
+ return JSON.stringify(model)+'|'+LOOK
+}
 function mkKey(){return SV.kind==='elev'?SV.md:planKey()}
 function mkActive(){return SV.kind==='elev'?MKT.includes(tool):(tool==='leader'||tool==='cloud')}
 function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browser does not support');if(SHV.id)sheetClose();const app=$('#app');if(app.classList.contains('m-3d'))setMode('plan');
- const was=SV.kind==='elev'?SV.md:null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;
+ clearElevationMark();const was=SV.kind==='elev'?SV.md:null;SV={kind:'elev',md};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;
  fdnView=false;sel=null;typeEdit=null;if(tool!=='select')setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}renderInsp();insp.scrollTop=0;elevSync()}
-function elevLeave(){if(SV.kind!=='elev')return;SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();renderInsp()}
-function elevationViewKey(md){return elevKey()+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
+function elevLeave(){if(SV.kind!=='elev')return;clearElevationMark();SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();renderInsp()}
+function elevationViewKey(md){return elevKey(true)+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevationViewKey(md);
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -16882,7 +16908,7 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try
  let g=shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="${d.marks?'#808186':'#55585e'}" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
  if(d.gv)g+=d.gv;if(!d.ie)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="3"/>`;
  // level lines with targets, as on the sheets
- if(d.marks)g+=`<g transform="translate(${d.off} 0)">${d.marks.g}</g>`;
+ if(d.marks)g+=`<g class="auto-marks" transform="translate(${d.off} 0)"></g>`;
  const L=d.marks||d.ie||!drawingOptions(md).levels?[]:planLevels(),ord=['First','Second','Third','Fourth'],lv=[];L.forEach((l,i)=>{const z=l.z||0,h=l.h||M.wallH;lv.push([(ord[i]||l.name).toUpperCase()+' FLOOR',z]);lv.push([i===0?'MAIN PLATE':i===1?'UPPER PLATE':(l.name.toUpperCase()+' PLATE'),z+h])});
  const ex=h1+2.2,r=.32;let last=-1e9;for(const[lab,z]of lv.sort((a,b)=>a[1]-b[1])){const y=-z;
   g+=`<line x1="${h0-1}" y1="${y}" x2="${ex}" y2="${y}" vector-effect="non-scaling-stroke" stroke="#8a8d93" stroke-width=".8" stroke-dasharray="10 4 2 4"/><circle cx="${ex+r}" cy="${y}" r="${r}" fill="#fff" stroke="#111214" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="M${ex+r} ${y}V${y-r}A${r} ${r} 0 0 1 ${ex+2*r} ${y}Z M${ex+r} ${y}V${y+r}A${r} ${r} 0 0 1 ${ex} ${y}Z" fill="#111214"/>`;
@@ -16897,7 +16923,7 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try
  const SG=[];for(const w of[2,3]){const a=d.R.lines[w];for(let i=0;i<a.length;i+=4){const ax=a[i]+d.off,az=a[i+1]+d.cy,bx=a[i+2]+d.off,bz=a[i+3]+d.cy,L=Math.hypot(bx-ax,bz-az);if(L<.15)continue;if(Math.abs(bz-az)<.01*L||Math.abs(bx-ax)<.01*L)SG.push(ax,az,bx,bz)}}
  for(const[,z]of lv)SG.push(h0-1,z,ex,z);SG.push(h0-2,d.lo,h1+2,d.lo);
  const sgrid=new Map(),CS=2;for(let i=0;i<SG.length;i+=4){const x0=Math.min(SG[i],SG[i+2]),x1=Math.max(SG[i],SG[i+2]),z0=Math.min(SG[i+1],SG[i+3]),z1=Math.max(SG[i+1],SG[i+3]);for(let gx=Math.floor(x0/CS);gx<=Math.floor(x1/CS);gx++)for(let gz=Math.floor(z0/CS);gz<=Math.floor(z1/CS);gz++){const k2=gx+','+gz;let c=sgrid.get(k2);if(!c)sgrid.set(k2,c=[]);c.push(i)}}
- EV.data[md]={g,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:{x0:h0-2.5,x1:d.marks?d.off+d.hw+d.marks.extra:ex+5,y0:-d.top-1.5,y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
+ EV.data[md]={g,raw:d.marks?.raw,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:{x0:h0-2.5,x1:d.marks?d.off+d.hw+d.marks.extra:ex+5,y0:-d.top-1.5,y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
 function elevMount(){const el=document.createElement('div');el.className='ev';el.hidden=true;
  el.innerHTML=`<svg class="evd" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><div class="evst"></div>`;
  stage.insertBefore(el,svg.nextSibling);EV.el=el;EV.svg=el.querySelector('svg');
@@ -16911,6 +16937,7 @@ function elevStatus(){if(EV.el)EV.el.querySelector('.evst').textContent=EV.busy?
 function elevRender(){const d=EV.data[SV.md],S=EV.svg;elevStatus();
  if(!d){S.innerHTML=EV.busy?'':`<text x="0" y="0" ${FONT} font-size="1" text-anchor="middle" fill="#8b8e94">Draw walls to see this elevation</text>`;S.dataset.g='';if(!EV.vb){EV.vb={x:-20,y:-10,w:40};elevApplyVB()}return}
  if(S.dataset.g!==SV.md+EV.key[SV.md]){S.innerHTML=d.g;S.dataset.g=SV.md+EV.key[SV.md]}
+ renderElevationMarks();
  if(!EV.vb)elevFit();else mkRender()}
 function elevFit(){const d=EV.data[SV.md];if(!d)return;const b=d.box,r=EV.el.getBoundingClientRect(),asp=r.height/Math.max(1,r.width),w=Math.max(b.x1-b.x0,(b.y1-b.y0)/asp)*1.08;
  EV.vb={x:(b.x0+b.x1)/2-w/2,y:(b.y0+b.y1)/2-w*asp/2,w};EV.fitW=w;elevApplyVB()}
@@ -16920,7 +16947,107 @@ function elevZoom(f,cx,cy){if(!EV.vb)return;const p=elevPt(cx,cy),w=Math.min(400
 function elevPt(cx,cy){const r=EV.el.getBoundingClientRect(),h=EV.vb.w*r.height/Math.max(1,r.width);return{x:EV.vb.x+(cx-r.left)/r.width*EV.vb.w,y:EV.vb.y+(cy-r.top)/r.height*h}}
 const elevPx=()=>EV.vb.w/Math.max(1,EV.el.getBoundingClientRect().width);// feet per screen pixel
 // pan and zoom on the elevation itself; clicking empty paper clears the markup selection
+function elevationMarkNode(){
+ return EV.mark&&Array.from(EV.svg.querySelectorAll('[data-auto-mark]')).find(n=>n.dataset.autoMark===EV.mark)
+}
+function clearElevationMark(){
+ EV.svg?.querySelector('.mark-picked')?.classList.remove('mark-picked');
+ EV.mark=EV.markDrag=null
+}
+function renderElevationMarks(){
+ const d=EV.data[SV.md],layer=EV.svg.querySelector('.auto-marks');
+ if(!layer||!d?.raw)return;
+ const edits=M.elevationEdits?.[SV.md],key=JSON.stringify(edits||{});
+ if(layer.dataset.edits===key)return;
+ layer.dataset.edits=key;
+ layer.innerHTML=editedElevationMarks(d.raw,edits);
+ // Generous screen-space hit targets only on the canvas, behind the text.
+ const hits=document.createElementNS('http://www.w3.org/2000/svg','g');
+ for(const path of layer.querySelectorAll('[data-auto-mark] path[stroke]')){
+  const owner=path.closest('[data-auto-mark]');
+  const hit=path.cloneNode(false);
+  hit.setAttribute('class','mark-hit');
+  hit.setAttribute('vector-effect','non-scaling-stroke');
+  hit.setAttribute('transform',owner.getAttribute('transform')||'');
+  hit.markOwner=owner;
+  hits.append(hit)
+ }
+ layer.prepend(hits);
+ elevationMarkNode()?.classList.add('mark-picked')
+}
+function changeElevationMark(patch){
+ const before=snapshot(),md=SV.md,id=EV.mark;
+ const views=M.elevationEdits||={},edits=views[md]||={};
+ if(!id){
+  for(const [k,v] of Object.entries(edits))if(v.hidden)delete v.hidden
+ }else if(patch)edits[id]={...edits[id],...patch};
+ else delete edits[id];
+ if(patch?.hidden)clearElevationMark();
+ // Drawing edits need history and persistence, without rebuilding the house.
+ if(before!==snapshot()){
+  pushHistory(before);$('#undo').disabled=false;$('#redo').disabled=true;
+  if(PID)saveSoon()
+ }
+ renderElevationMarks();
+ if(!EV.mark||!patch)renderInsp()
+}
+function elevationMarkInspector(node){
+ const edit=M.elevationEdits?.[SV.md]?.[EV.mark]||{};
+ const texts=Array.from(node.querySelectorAll('text'));
+ insp.innerHTML=`<section class="drawing-view"><h5>${esc(node.dataset.kind)}</h5>
+  ${texts.map((t,i)=>`<div class="f"><label for="mark-${i}">Text${texts.length>1?' '+(i+1):''}</label><input type="text" id="mark-${i}" value="${esc(t.textContent)}"></div>`).join('')}
+  ${node.querySelector('path[stroke]')?'<div class="f"><label for="mark-line">Line</label><select id="mark-line"><option value="">Automatic</option><option value="solid">Solid</option><option value="dash">Dashed</option></select></div>':''}
+  <p style="font-size:12px;line-height:1.5;margin:12px 0">Drag to reposition in this elevation. Text edits override displayed values only. Reset to follow the model again.</p>
+  <button class="btn" id="mark-reset">Reset annotation</button>
+  <button class="btn" id="mark-hide">Hide in this view</button></section>`;
+ texts.forEach((t,i)=>{
+  const input=$('#mark-'+i);
+  input.oninput=()=>{
+   const current=elevationMarkNode()?.querySelectorAll('text')[i];
+   if(current)current.textContent=input.value
+  };
+  input.onchange=()=>{input.defaultValue=input.value;changeElevationMark({labels:{...M.elevationEdits?.[SV.md]?.[EV.mark]?.labels,[i]:input.value}})};
+  input.onkeydown=e=>{
+   if(e.key==='Enter')input.blur();
+   if(e.key==='Escape'){input.value=input.defaultValue;input.oninput();input.blur()}
+  }
+ });
+ const line=$('#mark-line');
+ if(line){line.value=edit.line||'';line.onchange=()=>changeElevationMark({line:line.value})}
+ $('#mark-reset').onclick=()=>changeElevationMark(null);
+ $('#mark-hide').onclick=()=>changeElevationMark({hidden:true})
+}
+function startElevationMark(e,node){
+ e.preventDefault();EV.svg.setPointerCapture(e.pointerId);
+ clearElevationMark();
+ EV.mark=node.dataset.autoMark;
+ sel=EV.sel=EV.hov=null;
+ node.classList.add('mark-picked');
+ const edit=M.elevationEdits?.[SV.md]?.[EV.mark];
+ EV.markDrag={node,px:e.clientX,py:e.clientY,x:edit?.x||0,y:edit?.y||0,pointer:e.pointerId};
+ mkRender();renderInsp();insp.scrollTop=0
+}
+function moveElevationMark(e){
+ const d=EV.markDrag;
+ if(e.pointerId!==d.pointer)return;
+ const dx=e.clientX-d.px,dy=e.clientY-d.py;
+ if(!d.next&&Math.hypot(dx,dy)<3)return;
+ const x=d.x+dx*elevPx(),y=d.y+dy*elevPx();
+ d.next={x,y};d.node.setAttribute('transform',`translate(${x} ${y})`)
+}
+function finishElevationMark(e){
+ const d=EV.markDrag;
+ if(e.pointerId!==d.pointer)return;
+ EV.markDrag=null;
+ if(e.type==='pointercancel')d.node.setAttribute('transform',`translate(${d.x} ${d.y})`);
+ else if(d.next)changeElevationMark(d.next)
+}
 function elevDown(e){if(!EV.vb)return;
+ if(e.button===0&&tool==='select'&&!CHE&&!EV.ptr.size){
+  const mark=e.target.markOwner||e.target.closest('[data-auto-mark]');
+  if(mark)return startElevationMark(e,mark);
+  if(EV.mark){clearElevationMark();renderInsp()}
+ }
  if(tool==='select'&&!CHE&&!EV.ptr.size&&e.button===0){
   const rv=EV.data[SV.md]?.rv;
   if(rv&&startSelectionGesture(e,'elev',elevHit(e),(_,dx)=>[dx*elevPx()*rv.x,dx*elevPx()*rv.z]))return
@@ -16938,13 +17065,13 @@ function elevDown(e){if(!EV.vb)return;
   }
   if(tg.kind==='opening'){const o=M.openings.find(x=>x.id===tg.id);if(o){EV.odrag=opDragStart(o,e);return}}if(tg.kind==='light'){const l=LT(tg.id),F=l&&lightFrame(l),d=EV.data[SV.md],p=elevPt(e.clientX,e.clientY);if(F?.w&&d.rv){EV.odrag={k:'light',l,dot:d.rv.x*F.u.x+d.rv.z*F.u.y,h0:p.x,z0:-p.y,s0:l.s,zz0:l.z,L:len(F.w),moved:false,tx:0,ty:0};return}}if(tg.kind==='cab'&&was){const c=CB(tg.id),d=EV.data[SV.md],p=elevPt(e.clientX,e.clientY);if(c&&isU(c)&&d.rv){EV.odrag={k:'cu',c,h0:p.x,b0:cuBody(c),rv:d.rv,before:snapshot(),moved:false,tx:0,ty:0};return}}if(tg.kind==='chim'){const c=CH(tg.id),d=EV.data[SV.md],p=elevPt(e.clientX,e.clientY);if(c&&d.rv){EV.odrag={k:'chim',c,h0:p.x,x0:c.x,y0:c.y,rv:d.rv,moved:false,tx:0,ty:0};return}}EV.drag={k:'pan',c:{x:e.clientX,y:e.clientY},vb:{...EV.vb},sel:true};return}}
  if(sel&&e.button===0){sel=null;changedSel()}EV.drag={k:'pan',c:{x:e.clientX,y:e.clientY},vb:{...EV.vb}};EV.el.classList.add('drag')}
-function elevMove(e){if(!EV.vb)return;if(cheMarqMove(e))return;if(EV.ptr.has(e.pointerId))EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+function elevMove(e){if(!EV.vb)return;if(EV.markDrag)return moveElevationMark(e);if(cheMarqMove(e))return;if(EV.ptr.has(e.pointerId))EV.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(EV.pinch&&EV.ptr.size===2){const[a,b]=[...EV.ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},px=elevPx();EV.vb.x-=(m.x-EV.pinch.m.x)*px;EV.vb.y-=(m.y-EV.pinch.m.y)*px;elevZoom(EV.pinch.d/Math.max(1,d),m.x,m.y);EV.pinch={d,m};return}
  if(EV.odrag){opDragMove(EV.odrag,e);return}
  if(!EV.drag&&ELEVT.includes(tool)&&!e.buttons){const P=elevWallPt(e);EV.place=P?elevGhost(P):null;EV.svg.style.cursor=EV.place?'copy':'not-allowed';mkRender()}
  if(!EV.drag&&tool==='select'&&!e.buttons){const tg=elevHit(e),k2=tagKey(tg);if(k2!==EV.hov){EV.hov=k2;EV.svg.style.cursor=tg?(tg.dm?'move':'pointer'):'';elevHL()}}
  const D=EV.drag;if(D&&D.k==='pan'){const px=D.vb.w/Math.max(1,EV.el.getBoundingClientRect().width);EV.vb={x:D.vb.x-(e.clientX-D.c.x)*px,y:D.vb.y-(e.clientY-D.c.y)*px,w:D.vb.w};elevApplyVB()}}
-function elevUp(e){EV.ptr.delete(e.pointerId);if(cheMarqUp())return;if(EV.ptr.size<2)EV.pinch=null;if(EV.odrag){const D=EV.odrag;EV.odrag=null;if(D.k!=='dormer'||e.type!=='pointercancel')opDragEnd(D);elevHL()}EV.drag=null;EV.el.classList.remove('drag')}
+function elevUp(e){if(EV.markDrag)return finishElevationMark(e);EV.ptr.delete(e.pointerId);if(cheMarqUp())return;if(EV.ptr.size<2)EV.pinch=null;if(EV.odrag){const D=EV.odrag;EV.odrag=null;if(D.k!=='dormer'||e.type!=='pointercancel')opDragEnd(D);elevHL()}EV.drag=null;EV.el.classList.remove('drag')}
 
 // selecting and editing model elements right on an elevation
 function selTag(tg,e){if(!tg){if(sel){sel=null;changedSel()}return}
@@ -17018,7 +17145,7 @@ function elevPlace(e){const P=elevWallPt(e);const how={garage:'Click a wall to p
  const preview=elevGhost(P);if(!preview)return toast(how);
  const u=dir(P.w);p.x=P.w.a.x+u.x*preview.station;p.y=P.w.a.y+u.y*preview.station;
  const n0=M.openings.length;addOpening(tool,p.x,p.y,null,tool==='opening'?passageExtra():{});const o=M.openings.length>n0?M.openings[M.openings.length-1]:null;if(!o){toast(how);return}clampO(o);sel={kind:'opening',id:o.id};commit(b)}
-function elevHit(e){const d=EV.data[SV.md];if(!d||!d.pick)return null;const p=elevPt(e.clientX,e.clientY),tg=d.pick(p.x,-p.y);return tg&&tg.kind==='ctop'?{kind:'cab',id:tg.id}:tg}
+function elevHit(e){if(e.target?.markOwner||e.target?.closest?.('[data-auto-mark]'))return null;const d=EV.data[SV.md];if(!d||!d.pick)return null;const p=elevPt(e.clientX,e.clientY),tg=d.pick(p.x,-p.y);return tg&&tg.kind==='ctop'?{kind:'cab',id:tg.id}:tg}
 function elevHL(){if(SV.kind!=='elev'||!EV.svg)return;const d=EV.data[SV.md];if(!d||!d.byKey)return;const hs=EV.svg.querySelector('.evs'),hh=EV.svg.querySelector('.evh');if(!hs)return;
  const sk=sel?tagKey(sel):'',hk=EV.hov&&EV.hov!==sk?EV.hov:'';
  const {sections,inPorch}=porchHighlight(sel);
@@ -17952,6 +18079,12 @@ mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=nul
  if(EV.cdrag){EV.cdrag=false;const[a,b]=EV.draft.pts;EV.draft=null;if(Math.abs(b[0]-a[0])*mkScale()>8&&Math.abs(b[1]-a[1])*mkScale()>8)mkNew('cloud',[a,b]);mkDone()}});
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();
+ if(EV.mark&&['delete','backspace','escape'].includes(k)){
+  e.preventDefault();e.stopImmediatePropagation();
+  if(k==='escape'){clearElevationMark();renderInsp()}
+  else changeElevationMark({hidden:true});
+  return
+ }
  if((k==='delete'||k==='backspace')&&EV.sel){e.preventDefault();e.stopImmediatePropagation();const b=snapshot();M.enotes=ENOTES().filter(x=>x.id!==EV.sel);EV.sel=null;commit(b);return}
  if(k==='escape'&&(EV.draft||EV.sel)){e.stopImmediatePropagation();EV.draft=null;EV.sel=null;mkRender();return}
  if(SV.kind==='elev'&&k==='f'&&!e.metaKey&&!e.ctrlKey){e.stopImmediatePropagation();elevFit()}},true);

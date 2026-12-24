@@ -4,13 +4,22 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
  const opt=drawingOptions(md),{R,cy,lo,top,hw}=d,ink='#161718',blue='#2159cf';
  const left=R.box.u0,right=R.box.u1,rail=right+2.3,end=rail+4.6;
  const marks=[],occupied=[],levels=[],walls=new Map(),openings=new Map();
+ // Keep the original drawing available for resets and model updates.
+ const counts=new Map();
+ function begin(kind,source){
+  const key=kind+'|'+source,i=counts.get(key)||0;
+  counts.set(key,i+1);
+  marks.push(`<g data-auto-mark="${esc(key+'|'+i)}" data-kind="${kind}">`)
+ }
+ const close=()=>marks.push('</g>');
  const path=(p,width=.045,color=ink,attrs='')=>marks.push(`<path d="${p}" fill="none" stroke="${color}" stroke-width="${width}" ${attrs}/>`);
  const text=(x,y,s,size=.46,anchor='middle',color=ink,attrs='')=>marks.push(`<text x="${x}" y="${y}" font-family="Arial,sans-serif" font-size="${size}" text-anchor="${anchor}" fill="${color}" stroke="white" stroke-width=".13" paint-order="stroke" ${attrs}>${esc(String(s))}</text>`);
  const free=(x,y,w,h)=>occupied.every(b=>Math.abs(x-b.x)>(w+b.w)/2+.22||Math.abs(y-b.y)>(h+b.h)/2+.18);
  const reserve=(x,y,w,h)=>occupied.push({x,y,w,h});
  const tick=(x,y)=>path(`M${x-.16} ${y+.16}l.32 -.32`,.09);
- function vertical(x,z0,z1,label='',from=x-.38){
+ function vertical(x,z0,z1,label='',from=x-.38,id=label||'foundation'){
   if(!Number.isFinite(z1-z0)||z1-z0<.05)return;
+  begin('Height dimension',id);
   const y=-(z0+z1)/2;
   path(`M${x} ${-z0+.24}V${-z1-.24}M${from} ${-z0}H${x+.32}M${from} ${-z1}H${x+.32}`);
   tick(x,-z0);tick(x,-z1);
@@ -23,6 +32,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    if(label)text(0,.49,label,.4);
    marks.push('</g>')
   }
+  close();
  }
  planLevels().forEach((l,i)=>{
   const z=l.z||0,ws=levelArr(i,'walls');
@@ -38,17 +48,19 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
  for(const [i,[z,name]] of datums.entries()){
   const y=-z;
   if(opt.levels){
+   begin('Level',name);
    path(`M${left-1.2} ${y}H${end}`,.035,'#45484b','stroke-dasharray="2 .32 .4 .32"');
    const dy=i&&z-datums[i-1][0]<1.5?-.52:datums[i+1]?.[0]-z<1.5?.52:0;
    path(`M${end-3.85} ${y}l.6 ${dy}h3.25`,.04);
    text(end-.18,y+dy-.15,name,.42,'end');
    marks.push(`<g transform="translate(${end+.38} ${y+dy})"><circle r=".38" fill="#fff" stroke="${blue}" stroke-width=".035"/><path fill="${blue}" d="M0 0V-.38A.38 .38 0 0 1 .38 0ZM0 0V.38A.38 .38 0 0 1 -.38 0Z"/></g>`);
+   close();
   }
   if(opt.heightDims&&i){
    const base=datums[i-1][0];
    const manual=(M.enotes||[]).some(n=>n.view===md&&n.k==='dim'&&n.o==='v'&&
     Math.abs(Math.min(n.pts[0][1],n.pts[1][1])-base)<.01&&Math.abs(Math.max(n.pts[0][1],n.pts[1][1])-z)<.01);
-   if(!manual)vertical(rail,base,z)
+   if(!manual)vertical(rail,base,z,'',rail-.38,name)
   }
  }
  if(opt.heightDims&&lo<-.1)vertical(rail,lo,0,'',right+.2);
@@ -145,10 +157,12 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     if(!pos)continue;
     const {x,y}=pos,dir=Math.sign(y+tip);
     const a=Math.min(frame,edge,x-width/2)-.16,c=Math.max(frame,edge,x+width/2)+.16;
+    begin('Overhang',r.id+'|'+s);
     marks.push(`<g data-overhang="${esc(r.id)}" data-side="${s}" data-run="${run}">`);
     path(`M${frame} ${-tip+dir*.1}V${y+dir*.21}M${edge} ${-tip+dir*.1}V${y+dir*.21}M${a} ${y}H${c}`,.04);
     tick(frame,y);tick(edge,y);text(x,y-.18,label,.44);
     marks.push('</g>');
+    close();
     reserve((a+c)/2,y-.28,c-a,.8);placed.push({edge,tip,run})
    }
   }
@@ -183,6 +197,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    const dash='stroke-dasharray=".35 .16"';
    const {outer:offset,center}=dimensionFrame(w),inner=outer-sign*2*(offset-center);
    const start=endOn?outer:a,finish=endOn?outer-sign*2.9:c;
+   begin('Framing',w.id+'|'+rid);
    marks.push(`<g data-bearing="${esc(w.id)}" data-plate="${plate}" data-seat="${bearing}">`);
    if(endOn){
     const bottom=Math.min(plate,bearing)-2.1;
@@ -191,6 +206,8 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    }
    path(`M${start} ${-bearing}H${finish}`,.052,ink,dash);
    if(Math.abs(plate-bearing)>.02)path(`M${start} ${-plate}H${finish}`,.04,ink,dash);
+   marks.push('</g>');
+   close();
    if(opt.heightDims){
     for(const [z,label] of [[plate,'PLATE'],[bearing,'BEARING']]){
      if(label==='BEARING'&&Math.abs(plate-bearing)<.02||datums.some(([v])=>Math.abs(v-z)<.02))continue;
@@ -200,7 +217,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      if(dimmed.some(p=>Math.abs(z-p.z)<.02&&Math.abs(candidates[0]-p.x)<5))continue;
      const x=candidates.find(v=>free(v,mid,1.05,z-floor-.5));
      if(x!=null){
-      vertical(x,floor,z,label,start);
+      vertical(x,floor,z,label,start,w.id+'|'+label);
       reserve(x,mid,1.05,z-floor-.5);dimmed.push({x,z,rid})
      }else{
       const cx=(start+finish)/2;
@@ -208,11 +225,13 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      }
     }
    }
-   marks.push('</g>')
+
   }
   for(const {cx,z,floor,label,rid} of pending){
    if(dimmed.some(p=>p.rid===rid&&Math.abs(p.z-z)<.02))continue;
+   begin('Height note',rid+'|'+label);
    text(cx,-z-.2,fmtF(z-floor)+' '+label,.42);
+   close();
    reserve(cx,-z-.4,3.8,.6);dimmed.push({x:cx,z,rid})
   }
  }
@@ -240,13 +259,15 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    points.sort((a,b)=>a.score-b.score);
    for(const {x,y} of points.slice(0,60)){
     if((!swept||edge==null)&&free(x,y,width,.7)&&clearLevel(y)&&[-.5,.5].every(i=>[-.38,.38].every(j=>pick(x+i*width,y+j)?.id===b.t.id))){
-     text(x,y+.15,label,.45);reserve(x,y,width,.7);return
+     begin('Roof pitch',b.t.id);
+     text(x,y+.15,label,.45);close();reserve(x,y,width,.7);return
     }
     for(const dy of [-1.35,-2.15,-3,1.4,2.25])for(const sign of [1,-1]){
      const cx=x+sign*(1.6+width/2),cy=y+dy;
      if(Math.hypot(cx-x,dy)>6||Math.abs(cx)+width/2>hw||cy< -top-.8||!clearLevel(cy)||!free(cx,cy,width,.7)||!free(x+sign*.55,y+dy/2,.7,.55))continue;
+     begin('Roof pitch',b.t.id);
      leader(x,y,x+sign*1.05,cy);
-     text(cx,cy+.15,label,.45);reserve(cx,cy,width,.7);reserve(x+sign*.6,y+dy/2,1,Math.abs(dy));return
+     text(cx,cy+.15,label,.45);close();reserve(cx,cy,width,.7);reserve(x+sign*.6,y+dy/2,1,Math.abs(dy));return
     }
    }
   };
@@ -263,8 +284,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      const x=b.x0+(b.x1-b.x0)*f,y=(b.y0+b.y1)/2;
      if(!free(x,y,1.7,4.4)||!clearLevel(y+1.95)||!clearLevel(y))continue;
      if(![-.7,0,.7].every(i=>[-2,-1,0,1,2].every(j=>pick(x+i,y+j)?.id===r.id)))continue;
+     begin('Roof pitch',r.id);
      path(`M${x} ${y-1.6}v3.2`,.07);
      text(x,y+2.08,'12');text(x-.18,y+.14,+rise.toFixed(2),.44,'end');
+     close();
      reserve(x,y,1.7,4.4);done.add(rise);break
     }
    }
@@ -276,9 +299,11 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
      const cx=x+(u-x)*f,gy=y+(v-y)*f-h/2-.45,px=cx+sign*w/2;
      if(gy< -top-.7||!free(cx,gy+h/2,w+1.6,h+1.1)||!clearLevel(gy-.2))continue;
      if(pick(cx,gy)?.kind==='opening')continue;
+     begin('Roof pitch',r.id);
      path(`M${px-sign*w} ${gy}H${px}v${h}`,.067);
      text(cx,gy-.16,12,.44);
      text(px+.18*sign,gy+h/2+.15,+rise.toFixed(2),.44,sign>0?'start':'end');
+     close();
      reserve(cx,gy+h/2,w+1.6,h+1.1);done.add(rise);break
     }
    }
@@ -312,8 +337,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     if(!clearLevel(y)||!free(cx,y,4.8,1.25)||Math.abs(cx)+2.5>hw)continue;
     const target=pick(cx,y);
     if(target&&target.kind!=='roof')continue;
+    begin('Dormer ceiling',dm.id);
     leader(x,-z,x+sign*1.28,y);
     text(cx,y-.1,height+' DORMER',.43);text(cx,y+.42,'CEILING HT.',.43);
+    close();
     reserve(cx,y,4.8,1.25);noted.add(height);break
    }
   }
@@ -324,8 +351,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    if(!s||s.o.y*ux-s.o.x*uy<.99)continue;
    const x=s.mid*(s.ax==='x'?ux:uy)-d.off;
    if(!free(x+4,-lo+.9,6.5,.72))continue;
+   begin('Steps',room.id);
    leader(x,-lo+.13,x+1.45,-lo+.88);
    text(x+2,-lo+1.02,'STEPS AS PER GRADE',.42,'start');
+   close();
    reserve(x+4,-lo+.9,6.5,.72)
   }
   for(const s of SECS()){
@@ -333,9 +362,11 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    const x=s.a.x*ux+s.a.y*uy-d.off;
    if(Math.abs(x-(s.b.x*ux+s.b.y*uy-d.off))>.01||x<left||x>right)continue;
    const y=-top-.48;
+   begin('Section reference',s.id);
    path(`M${x} ${y+.72}v2.5M${x} ${-lo-1.25}v2h1`,.065);
    marks.push(`<circle cx="${x}" cy="${y}" r=".72" stroke="${blue}" stroke-width=".045" fill="white"/>`);
    text(x,y+.16,secTag(s),.48,'middle',blue)
+   close();
   }
  }
  if(opt.finishNotes){
@@ -363,9 +394,31 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    }
    if(!best)continue;
    const {x,y}=best;
+   begin('Material',t.id);
    lines.forEach((l,i)=>text(x,y+.16+(i-(lines.length-1)/2)*.52,l));
+   close();
    reserve(x,y,width,height);labels.add(lines.join(' '))
   }
  }
- return {g:`<g data-elevation-marks="${md}" pointer-events="none">${marks.join('')}</g>`,extra:Math.max(0,(opt.levels?end+1:opt.heightDims?rail+1:hw)-hw)}
+ const raw=`<g data-elevation-marks="${md}" pointer-events="none">${marks.join('')}</g>`;
+ return {raw,g:editedElevationMarks(raw,M.elevationEdits?.[md]),extra:Math.max(0,(opt.levels?end+1:opt.heightDims?rail+1:hw)-hw)}
+}
+// Sheet output and the interactive canvas share the same display overrides.
+function editedElevationMarks(raw,edits){
+ if(!edits||!Object.keys(edits).length)return raw;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.innerHTML=raw;
+ for(const node of svg.querySelectorAll('[data-auto-mark]')){
+  const edit=edits[node.dataset.autoMark];
+  if(!edit)continue;
+  if(edit.hidden){node.remove();continue}
+  node.setAttribute('transform',`translate(${Number(edit.x)||0} ${Number(edit.y)||0})`);
+  node.querySelectorAll('text').forEach((t,i)=>{
+   if(edit.labels?.[i]!=null)t.textContent=edit.labels[i]
+  });
+  if(edit.line)for(const path of node.querySelectorAll('path[stroke]')){
+   path.setAttribute('stroke-dasharray',edit.line==='dash'?'.35 .16':'none')
+  }
+ }
+ return svg.innerHTML
 }
