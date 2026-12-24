@@ -31,7 +31,7 @@ function sectionDeckCuts(sec,rv,levels,{sectionFloorBearings,levelArr,RRECTS,sta
     if(center<=lo||center>=hi||end<=start)continue;
     const span=cut({[axis+'0']:lo,[axis+'1']:hi,[along+'0']:start,[along+'1']:end});
     if(!span)continue;
-    runs.push({...span,l,h,i});
+    runs.push({...span,l,h,i,axis});
     if(Math.abs(v[axis])<1e-7)continue;
     for(const {outside,inside,z,id,pitch,depth} of edges){
      const x=(outside-mid[axis])/v[axis],u=(inside-mid[axis])/v[axis];
@@ -118,7 +118,7 @@ function buildingSection(sec,d,ctx){
   for(const w of levelArr(i,'walls'))walls.set(w.id,{w,i})
  });
  const decks=sectionDeckCuts(sec,rv,levels,ctx);
- const cutWalls=new Map(),floors=[...decks],ceilings=[],garageSpans=[],stems=[],feet=[],used=new Set();
+ const cutWalls=new Map(),floors=[...decks],floorRects=[],ceilings=[],garageSpans=[],stems=[],feet=[],used=new Set();
  let outlines='',details='';
  for(const [ti,points,mi,closed] of R.cut){
   const t=R.tags[ti],kind=t?.kind;
@@ -128,14 +128,25 @@ function buildingSection(sec,d,ctx){
 
   // Keep the habitable span for labels and knee wall dimensions. Replace
   // just the rectangular floor solids, including their internal seams.
-  if(closed&&(kind==='room'||!kind)&&decks.some(s=>Math.abs(s.l-l)<.001&&Math.abs(s.h-h)<.001&&a>=s.a-.001&&b<=s.b+.001)){
+  const matches=closed&&(kind==='room'||!kind)&&decks.filter(s=>
+   Math.abs(s.l-l)<.001&&Math.abs(s.h-h)<.001&&a<s.b&&b>s.a);
+  if(matches&&matches.length){
    const room=rooms.get(t?.id);
    if(room){room.spans.push({a,b,h});used.add(room.i)}
+   // The upper room mesh is sampled on a 3-inch grid. Prefer the exact
+   // stair and bearing cuts within half a cell. Retain only the part of
+   // an adjoining floor that extends beyond the structural deck.
+   let rest=[[a,b]];
+   for(const s of matches)rest=rest.flatMap(([x,u])=>s.b<=x||s.a>=u?[[x,u]]:
+    [[x,s.a],[s.b,u]].filter(([x,u])=>u-x>.125+.001));
+   for(const [x,u] of rest){
+    floorRects.push({a:x,b:u,l,h,i:matches[0].i});
+    loops.push({mi,kind,outline:'M'+pt(x,l)+'H'+n(u)+'V'+n(-h)+'H'+n(x)})
+   }
    continue
   }
   const outline='M'+p.map(q=>pt(...q)).join('L');
-  if(['opening','light','cab','fix'].includes(kind))details+=outline;
-  else outlines+=outline;
+  let floorRect=false;
   if(closed&&b-a>.002&&h-l>.002)loops.push({mi,outline,kind});
   if(kind==='foundationPart'&&h-l>.2)stems.push({a,b,l,h});
   if(kind==='fdn'&&closed&&Math.abs(l-lo)<.01)feet.push({a,b,l,h});
@@ -149,9 +160,14 @@ function buildingSection(sec,d,ctx){
    if(h<=z+.16&&h>=z-6){
     room.spans.push({a,b,h});used.add(room.i);
     if(room.i===0&&h<-.2)garageSpans.push({a,b});
-    if(h-l>.48&&b-a>1)floors.push({a,b,l,h})
+    if(h-l>.48&&(room.i||ctx.groundFloorType(room.r,F)!=='slab')){
+     floorRect=p.every(([x,z])=>Math.min(x-a,b-x,z-l,h-z)<.001);
+     (floorRect?floorRects:floors).push({a,b,l,h,i:room.i})
+    }
    }
   }
+  if(['opening','light','cab','fix'].includes(kind))details+=outline;
+  else if(!floorRect)outlines+=outline;
   // A cut through a triangle vertex can also return a zero-length
   // loop. It must not raise the bottom of the adjacent wall prism.
   if(kind==='wall'&&walls.has(t.id)&&(h-l>.0001||b-a>.0001)){
@@ -168,6 +184,17 @@ function buildingSection(sec,d,ctx){
    }
   }
  }
+ // Adjacent rooms create separate meshes, but share one floor assembly.
+ // Keep their individual label spans and outline the continuous cut once.
+ const continuous=[];
+ for(const s of floorRects.sort((p,q)=>p.i-q.i||p.a-q.a)){
+  const last=continuous.at(-1);
+  if(last&&last.i===s.i&&Math.abs(last.h-s.h)<.001&&Math.abs(last.l-s.l)<.001&&s.a<=last.b+.001)
+   last.b=Math.max(last.b,s.b);
+  else continuous.push(s)
+ }
+ for(const {a,b,l,h} of continuous)outlines+='M'+pt(a,l)+'H'+n(b)+'V'+n(-h)+'H'+n(a)+'Z';
+ floors.push(...continuous);
  // The framed underside, measured normal to the roof, also controls the
  // knee-wall witness points and the limit of the insulation symbol.
  const rafters=[];
@@ -317,10 +344,19 @@ function buildingSection(sec,d,ctx){
    }
   }
  }
+ const joists=options.sectionJoists&&options.detail!=='coarse'?sectionJoistLayout(sec,rv,levels,ctx):null;
+ const bands=[],joistPaths=[];
+ function framingBand(kind,i,a,b,l,h,insulated,room,axis){
+  if(b<=a||h-l<.08)return;
+  const run=joists?.(kind,i,room,axis);
+  bands.push({kind,i,a,b,l,h,insulated,run})
+ }
  // Align rim and sill with the framing face at true perimeter cuts.
  // An internal room boundary can split a single floor into many strips.
- for(const {a,b,l,h,plates} of floors){
-  const deck=h-.0625;
+ for(const {a,b,l,h,plates,i,axis} of floors){
+  // The ground floor mesh includes the finish above the floor datum.
+  // The framing starts at the sill and stops under the subfloor.
+  const deck=(i?h:levels[0].z||0)-.0625;
   let start=a,end=b;
   if(plates){
    deckCuts.push(`<rect data-bearing-deck="true" x="${n(a)}" y="${n(-h)}" width="${n(b-a)}" height="${n(h-l)}" fill="white" stroke="${ink}" stroke-width=".068"/>`);
@@ -339,8 +375,8 @@ function buildingSection(sec,d,ctx){
   }
   if(options.detail!=='coarse'){
    line(a,deck,b,deck);
-   for(const {x,u,base,i} of rims){
-    if(Math.abs(base-h)>.16)continue;
+   for(const {x,u,base,i:rimLevel} of rims){
+    if(rimLevel!==i||Math.abs(base-h)>.16)continue;
     const left=u>x,sign=left?1:-1,edge=left?a:b;
     if((edge-x)*sign<-.05||(edge-u)*sign>.05)continue;
     const z=l+(i?0:.125),inside=x+sign*.125;
@@ -350,8 +386,10 @@ function buildingSection(sec,d,ctx){
     if(left)start=Math.max(start,inside);else end=Math.min(end,inside)
    }
   }
-  if(l<0||garageSpans.some(s=>plates?s.a<(a+b)/2&&s.b>(a+b)/2:s.a<=a+.03&&s.b>=b-.03))
-   batt(end-start,deck-l,(s,f)=>pt(start+s,l+f*(deck-l)))
+  const bottom=i?l:l+.125;
+  if(!i&&options.detail!=='coarse')line(start,bottom,end,bottom);
+  const insulated=l<0||garageSpans.some(s=>plates?s.a<(a+b)/2&&s.b>(a+b)/2:s.a<=a+.03&&s.b>=b-.03);
+  framingBand('floor',i,start,end,bottom,deck,insulated,null,axis)
  }
  // Use the actual footing outline, keeping concrete legible at 1/4 scale.
  if(hatch){
@@ -372,15 +410,15 @@ function buildingSection(sec,d,ctx){
  // Cut only through a ceiling actually present in the room. Exclude
  // upper floors and holes already cut for stairs. The horizontal
  // insulation layer continues over partition plates.
- const band=.46;
+ const band=5.5/12;
  const cover=(x,u,h,depth)=>g.push(`<rect x="${x}" y="${-h-depth}" width="${u-x}" height="${depth}" fill="white"/>`);
- for(const {a,b,h} of ceilings){
+ for(const {a,b,h,id} of ceilings){
   let runs=[[a,b]];
   for(const s of floors){
    if(Math.abs(s.l-h)>.02)continue;
    runs=runs.flatMap(([x,u])=>s.b<=x||s.a>=u?[[x,u]]:[[x,s.a],[s.b,u]].filter(([x,u])=>u-x>.06))
   }
-  if(!hatch)continue;
+  if(!hatch&&!joists)continue;
   // Subtract every interval where even a short curved eave facet
   // enters the band. A single test at the wall misses swept tails.
   for(const r of roof){
@@ -398,8 +436,36 @@ function buildingSection(sec,d,ctx){
    if(u-x<.2)continue;
    cover(x,u,h,band);
    line(x,h+band,u,h+band);
-   batt(u-x,band,(s,f)=>pt(x+s,h+f*band))
+   const {r,i}=rooms.get(id);
+   framingBand('ceiling',i,x,u,h,h+band,true,r)
   }
+ }
+ // Merge adjacent strips before laying out the bays. A stair hole or a
+ // change of direction breaks a run, but a partition or mesh edge does not.
+ const runs=[];
+ for(const strip of bands.sort((a,b)=>a.l-b.l||a.a-b.a)){
+  const prev=runs.at(-1);
+  if(prev&&prev.kind===strip.kind&&prev.i===strip.i&&prev.run?.axis===strip.run?.axis&&
+     prev.insulated===strip.insulated&&Math.abs(prev.l-strip.l)<.001&&Math.abs(prev.h-strip.h)<.001&&strip.a<=prev.b+.001)
+   prev.b=Math.max(prev.b,strip.b);
+  else runs.push(strip)
+ }
+ for(const {a,b,l,h,kind,i,insulated,run} of runs){
+  const cavity=(x,u)=>{if(insulated)batt(u-x,h-l,(s,f)=>pt(x+s,l+f*(h-l)))};
+  const engineered=kind==='floor'&&!i&&Math.abs(F.fd-14.125/12)<.001;
+  const ends=run?sectionJoistEnds(run,a,b,(engineered?2.5:1.5)/12):[];
+  let start=a,d='';
+  for(const [x,u] of ends){
+   cavity(start,x);start=u;
+   if(engineered){
+    const lo=l+.125,hi=h-.125,mid=(x+u)/2,web=(u-x)*.075;
+    d+='M'+pt(x,l)+'H'+n(u)+'V'+n(-lo)+'H'+n(mid+web)+'V'+n(-hi)+'H'+n(u)+'V'+n(-h)+'H'+n(x)+'V'+n(-hi)+'H'+n(mid-web)+'V'+n(-lo)+'H'+n(x)+'Z'
+   }else{
+    d+='M'+pt(x,l)+'H'+n(u)+'V'+n(-h)+'H'+n(x)+'ZM'+pt(x,l)+'L'+pt(u,h)+'M'+pt(x,h)+'L'+pt(u,l)
+   }
+  }
+  cavity(start,b);
+  if(d)joistPaths.push(`<path data-joists="${kind}" data-level="${i}" data-axis="${run.axis}" d="${d}" fill="white" stroke="${ink}" stroke-width=".019" stroke-linejoin="round"/>`)
  }
  // Follow the underside of the actual roof above knee walls. Split
  // overlapping deck and rafter facets at every change of slope.
@@ -436,7 +502,7 @@ function buildingSection(sec,d,ctx){
  g.push(path(outlines,.068),...deckCuts);
  if(frameLines.length)g.push(path(frameLines.join(''),.018,ink,'data-framing="cut"'));
  if(insulation.length)g.push(path(insulation.join(''),.016,'#414448','data-insulation="schematic"'));
- g.push(path(details,.04));
+ g.push(...joistPaths,path(details,.04));
  const rail=right+2.6,end=right+8.1,heights=[],datums=[];
  const datum=(z,label)=>datums.push({z,label});
  if(stems.length||feet.length){

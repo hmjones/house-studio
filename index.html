@@ -850,6 +850,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js"></script>
 <script src="src/wall-sections.js"></script>
+<script src="src/section-joists.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
@@ -9994,7 +9995,7 @@ function drawingOptions(key){
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
   roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
-  sectionRooms:true,sectionCeilings:true,sectionRefs:true,sectionHatch:true,levels:true,slopes:true,heightDims:true,overhangs:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
+  sectionRooms:true,sectionCeilings:true,sectionRefs:true,sectionHatch:true,sectionJoists:true,levels:true,slopes:true,heightDims:true,overhangs:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
  if(drawingOptions(key)[field]===value)return;
@@ -12558,6 +12559,21 @@ function foundationPanel(){
   }
  }
 }
+function joistFields(){
+ const axes=[['auto','Auto'],['y','Front to back'],['x','Left to right']];
+ const spacing=[12,16,19.2,24].map(v=>[v,v+'″']);
+ return planLevels().map((lv,i)=>{
+  const row=(kind,label)=>{
+   const p=joistSettings(lv,kind),id='joists-'+i+'-'+kind;
+   return `<div class="f2 joist-row" data-level="${i}" data-joist="${kind}">
+    <div class="f"><label>${label} direction</label>${segHTML(id+'-axis',axes,p.axis)}</div>
+    <div class="f"><label>Spacing (O.C.)</label>${segHTML(id+'-spacing',spacing,p.spacing)}</div></div>`
+  };
+  const framed=i||levelArr(0,'rooms').some(r=>!r.porch&&groundFloorType(r,FDN())!=='slab');
+  return `<h5 class="range-title">${esc(lv.name)} joists</h5>${i?'':'<div class="view-hint">Direction and spacing apply to all sections.</div>'}
+   ${row('ceiling','Ceiling')}${framed?row('floor','Floor'):''}`
+ }).join('')
+}
 function viewSection(key){
  const plan=key.startsWith('plan:'),roof=key==='roof',level=plan&&key!=='plan:fdn',v=drawingOptions(key);
  const menu=(field,label,options)=>`<div class="f"><label>${label}</label>${segHTML('view-'+field,options,v[field])}</div>`;
@@ -12587,7 +12603,10 @@ function viewSection(key){
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
- if(key.startsWith('sec:')&&!SECN(key.slice(4))?.room)fields+=toggle('heightDims','Height dimensions')+toggle('sectionRooms','Room names')+toggle('sectionCeilings','Ceiling heights')+toggle('slopes','Roof pitches')+toggle('sectionRefs','Section references')+toggle('sectionHatch','Material hatches');
+ if(key.startsWith('sec:')&&!SECN(key.slice(4))?.room){
+  fields+=toggle('heightDims','Height dimensions')+toggle('sectionRooms','Room names')+toggle('sectionCeilings','Ceiling heights')+toggle('slopes','Roof pitches')+toggle('sectionRefs','Section references')+toggle('sectionHatch','Material hatches');
+  if(v.detail!=='coarse')fields+=toggle('sectionJoists','Joist ends')+(v.sectionJoists?joistFields():'')
+ }
  if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
  if(Object.values(M.elevationEdits?.[key]||{}).some(v=>v.hidden))fields+='<button class="btn" id="show-marks">Restore hidden annotations</button>';
  if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
@@ -12622,7 +12641,16 @@ function bindViewSection(key){
  for(const el of section.querySelectorAll('.sx,input[id^="view-"]')){
   const set=v=>{
    const id=el.id;
-   setDrawingOption(key,id.slice(5),v);
+   const row=el.closest('[data-joist]');
+   if(row){
+    const level=planLevels()[+row.dataset.level],kind=row.dataset.joist;
+    const pref=joistSettings(level,kind),field=id.endsWith('-axis')?'axis':'spacing';
+    const value=field==='axis'?v:+v;
+    if(pref[field]===value)return;
+    const before=snapshot();
+    (level.joists||={})[kind]={...pref,[field]:value};
+    recordChange(before)
+   }else setDrawingOption(key,id.slice(5),v);
    insp.querySelector('#'+id+' .sxb, input#'+id)?.focus({preventScroll:true})
   };
   if(el.matches('input'))el.onchange=()=>set(el.checked);
@@ -16594,7 +16622,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(full){
-   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS,sectionFloorBearings,RRECTS,stairs:STAIRS(),stairRects});
+   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS,sectionFloorBearings,RRECTS,stairs:STAIRS(),stairRects,groundFloorType,fdnCalc,roofs:M.roofs,roofBase});
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){

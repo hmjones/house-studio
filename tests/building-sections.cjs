@@ -1,6 +1,18 @@
 const {chromium}=require('playwright')
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const sectionDeckCuts=Function(fs.readFileSync('src/building-sections.js','utf8')+';return sectionDeckCuts')()
+const sectionJoistEnds=Function(fs.readFileSync('src/section-joists.js','utf8')+';return sectionJoistEnds')()
+// A diagonal cut projects both lumber width and center spacing. Direction
+// reversals and openings cannot shift the underlying grid.
+const grid={component:.5,offset:.25,spacing:12}
+assert.deepEqual(sectionJoistEnds(grid,0,5,.125),[[.375,.625],[2.375,2.625],[4.375,4.625]])
+assert.deepEqual(sectionJoistEnds({...grid,component:-.5},-5,-3,.125),[[-4.625,-4.375]])
+assert.deepEqual(sectionJoistEnds({...grid,component:0},-5,5,.125),[])
+function joistCenters(svg,kind,level=0){
+ const paths=svg.matchAll(/data-joists="(\w+)" data-level="(\d+)" data-axis="[xy]" d="([^"]+)"/g)
+ return [...paths].filter(q=>q[1]===kind&&+q[2]===level).flatMap(q=>
+  [...q[3].matchAll(/M([-\d.]+) [-\d.]+H([-\d.]+)/g)].map(m=>(+m[1]+ +m[2])/2))
+}
 // A transverse cut continues behind the knees, a cut along the eave
 // ends with the room, and both leave the stair opening clear.
 for(const axis of ['x','y']){
@@ -81,6 +93,12 @@ function checkDeck(svg,flip=false,inches=12.5){
   assert.match(svg,/T.O. FOOTING/)
   assert.match(svg,/Roof pitch/)
   checkDeck(svg)
+  for(const kind of ['ceiling','floor']){
+   const ends=joistCenters(svg,kind)
+   assert.ok(ends.length>20&&ends[0]>-8.61,kind+' ends stay clear of garage slab and upper deck')
+   assert.ok(ends.slice(1).every((x,i)=>Math.abs(x-ends[i]-16/12)<.001))
+   assert.deepEqual(joistCenters(svg,kind,1),[],'cut runs along the bonus room framing')
+  }
   // Change the assembly while keeping the same total roof offset.
   // The placed detail and the cut must both follow the subfloor.
   const changes=await run(`(()=>{
@@ -107,7 +125,17 @@ function checkDeck(svg,flip=false,inches=12.5){
   await run("M.sheets.pop()")
   const b=await run("vpDraw('sec:b',.25).inner")
   assert.match(b,/LIVING ROOM/)
-  assert.doesNotMatch(b,/SECOND FLOOR|data-bearing-deck/)
+  assert.doesNotMatch(b,/SECOND FLOOR|data-bearing-deck|data-joists=/)
+  const garage=await run(`(()=>{
+   M.sections.push({id:'garage',a:{x:-27,y:-34},b:{x:-27,y:34}})
+   try{return vpDraw('sec:garage',.25).inner}finally{M.sections.pop()}
+  })()`)
+  for(const kind of ['ceiling','floor']){
+   const ends=joistCenters(garage,kind,1)
+   assert.ok(ends.length>15&&ends.slice(1).every((x,i)=>Math.abs(x-ends[i]-16/12)<.001),
+    'one row of '+kind+' joists across the bonus room')
+  }
+  assert.ok(joistCenters(garage,'floor',1).every(x=>x>6.58),'clear of the stair opening')
   const hidden=await run("M.viewSettings={...M.viewSettings,'sec:a':{heightDims:false}};vpDraw('sec:a',.25).inner")
   assert.ok(!hidden.includes('Knee wall height')&&!hidden.includes('Height dimension'))
   await run("delete M.viewSettings['sec:a']")
@@ -134,7 +162,29 @@ function checkDeck(svg,flip=false,inches=12.5){
  const flipped=await run("M.sections[0].flip=true;M.viewSettings={'sec:a':{levels:false,sectionRooms:false,sectionRefs:false,sectionHatch:false}};vpDraw('sec:a',.25).inner")
  assert.doesNotMatch(flipped,/NaN|Infinity|>FIRST FLOOR<|>CUSTOM NAME<|>A10<|data-insulation/)
  assert.match(flipped,/Height dimension/)
- if(house)checkDeck(flipped,true)
+ if(house){
+  checkDeck(flipped,true)
+  for(const kind of ['ceiling','floor']){
+   const before=joistCenters(svg,kind),after=joistCenters(flipped,kind).reverse()
+   assert.ok(before.length===after.length&&before.every((x,i)=>Math.abs(x+after[i])<.001))
+  }
+  // Section settings affect all cuts on this level and survive undo.
+  const choose=async(id,v)=>{
+   await page.locator('#joists-0-'+id+' .sxb').click()
+   await page.locator('#joists-0-'+id+' [data-v="'+v+'"]').click()
+  }
+  await choose('floor-axis','x')
+  await choose('ceiling-spacing','24')
+  const across=await run("vpDraw('sec:a',.25).inner")
+  assert.deepEqual(joistCenters(across,'floor'),[])
+  const ends=joistCenters(across,'ceiling')
+  assert.ok(ends.length>10&&ends.slice(1).every((x,i)=>Math.abs(x-ends[i]-2)<.001))
+  assert.ok(joistCenters(await run("vpDraw('sec:b',.25).inner"),'floor').length>15)
+  await run("undo();undo()")
+  assert.equal(await run("planLevels()[0].joists==null"),true)
+  await page.locator('#view-sectionJoists').click()
+  assert.doesNotMatch(await run("vpDraw('sec:a',.25).inner"),/data-joists=/)
+ }
  assert.equal(await run('buildingCut'),false)
  assert.deepEqual(errors,[])
  console.log('Building section canvas, sheet references, level cuts, overrides and flip passed')
