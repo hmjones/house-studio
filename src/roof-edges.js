@@ -29,7 +29,7 @@ function createRoofSampler(roofs,roofFaces,plane3){
 function buildRoofEdges({
   m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
   chopPoly,chopShape,coveringMaterial,exRoof,buildTails,joinedRakeTrim,dormerHoleFaces,
-  roomEaveFaces,rakeEdges,plane3,roofFaceAt,finishTex,roofs,tag
+  roomEaveFaces,rakeEdges,plane3,roofFaceAt,finishTex,hatchProfile,roofs,tag
 }){
  // Keep each run list for this scene only. Framing, gutters and deck cuts
  // must all see the same clipped eaves.
@@ -119,11 +119,12 @@ function buildRoofEdges({
     if(!low||!high)return null;
     return {x,y,q,base:low.h-.025,top:Math.max(low.h-.025,high.h-.04)}
    };
-   const n=Math.ceil(Math.abs(b-a)*6);
+   const n=Math.ceil(Math.abs(b-a)*6),strips=[];
    let prev=sample(a);
    for(let i=1;i<=n;i++){
     const next=sample(a+(b-a)*i/n);
     if(prev&&next&&(prev.top>prev.base||next.top>next.base)){
+     if(elev)strips.push([[prev.q,prev.base],[next.q,next.base],[next.q,next.top],[prev.q,prev.top]]);
      const forward=(p.i?-1:1)*(side?p.sg:sign)*(b-a)>0;
      const [l,h]=forward?[prev,next]:[next,prev];
      for(const [v,z] of [[l,l.base],[h,h.base],[h,h.top],[l,l.base],[h,h.top],[l,l.top]]){
@@ -132,6 +133,10 @@ function buildRoofEdges({
     }
     prev=next
    }
+   if(elev)hatchProfile(finish,strips,(q,z)=>{
+    const [x,y]=side?pt(corner+p.sg*.012,q):pt(q,edge+sign*.012);
+    return [x,z,y]
+   })
   };
   panel(false,p.start,corner);if(!joined)panel(true,edge,front);
   if(!V.length)continue;

@@ -294,7 +294,24 @@ const {chromium}=require('playwright')
    };
    return [at(0,sill+.65),at(dm.w/2+.14,sill+2),at(.05,sill-.2),at(.05,sill+dm.h+.2)]
   })()`)
+  // The front elevation looks across this dormer's side. Changing its
+  // assembly should replace the lap courses with brick and head joints.
+  const cheekPattern=()=>run(`(()=>{
+   const {R}=captureElev('front',.25),a=R.lines[1];
+   let horizontal=0,vertical=0;
+   for(let i=0;i<a.length;i+=4){
+    const [x,y,X,Y]=a.slice(i,i+4);
+    if(R.pick((x+X)/2,(y+Y)/2)?.kind!=='dwall')continue;
+    if(Math.abs(x-X)>.1&&Math.abs(y-Y)<.001)horizontal++;
+    if(Math.abs(x-X)<.001&&Math.abs(y-Y)>.1)vertical++
+   }
+   return [horizontal,vertical]
+  })()`)
+  const lap=await cheekPattern()
+  assert.ok(lap[0]>3&&lap[1]===0,`lap cheek courses: ${lap}`)
   await changeWall('Left wall','wt-brick4')
+  const brick=await cheekPattern()
+  assert.ok(brick[0]>lap[0]&&brick[1]>3,`brick cheek joints: ${brick}`)
   await windowDetails()
   assert.equal(await page.locator('#ohdr,#osil').count(),0,'side wall alone does not change the window')
   assert.equal((await windowDepth())[1][0],'dwin','siding still has casing')

@@ -2,7 +2,7 @@ function createDormerGeometry({
  RF,eaveRunsFB,rakeEdgesFB,tailSlab,slab,exDormer,sweptHip,dormerT,exWallType,
  elev,finishTex,paint,dormerLevel,dormerHostLevel,levelArr,lvZ,dormerReach,dormerInside,boxUV,
  TDECK,masonryDetails,RPL,lines,winParts,LVL,masonryCourses,hatch2d,dormerCeiling,dormerCeilingSides,
- m,add,tailMesh,buildTails,roofSkin,
+ m,add,tailMesh,buildTails,roofSkin,hatchProfile,
  tag,addLines,recordRoof
 }){
  // Limit the tail layout to the exposed part of the dormer, before it meets the host slope.
@@ -29,8 +29,8 @@ function createDormerGeometry({
   if(V.length){roofSkin(V,faces,E,exDormer(dm).value,sweptHip(dm));addLines(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
   if(!preview)recordRoof(faces,TE);
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};
-  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),
-   mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(exWallType(DTY.sty).finish,false),
+  const DTY=dormerT(dm),tF=DTY.tF,tS=DTY.tS,frontType=exWallType(DTY.fty),sideType=exWallType(DTY.sty),
+   mF=elev?m.wall:finishTex(frontType.finish,false),mS=elev?m.wall:finishTex(sideType.finish,false),
    /* inside the dormer the walls are painted drywall, like the rooms; siding only outside */mI=paint,inZ=(-u.y*d.x+u.x*d.y)>0?5:4,mFI=elev?mF:[0,1,2,3,4,5].map(i=>i===inZ?mI:mF),/* the window opening's sides, head and sill inside are drywall returns, not siding; only the wall's outer corners keep the siding */mFIo=keep=>elev?mF:[0,1,2,3,4,5].map(i=>i===inZ||(i<4&&i!==keep)?mI:mF),
    // An empty plan is a drawing datum, not a new dormer floor.
    planLv=dormerLevel(G3),floorLv=planLv>dormerHostLevel(G3)&&!levelArr(planLv,'walls').length&&!levelArr(planLv,'rooms').length?dormerHostLevel(G3):planLv,
@@ -104,10 +104,10 @@ function createDormerGeometry({
    if(z1>lim){const h=z1-z0;if(h<.35){z0-=z1-lim;z1=lim}else z1=lim}
    dbox(s0,s1,z0,z1,mat,thk,off,...r)
   },tF,frontType,DMS);
-  if(elev&&DTY.fty&&DTY.fty.finish&&!['paint','stucco'].includes(DTY.fty.finish.kind)){const exp=(DTY.fty.finish.exp||5)/12,lz=lvZ(Math.min((G3.hit.r.onLv)||0,LVL().length-1)),z0h=lz+Math.floor((bF-lz)/exp)*exp,ztop=dm.type==='gable'?(t=>zt-kR+pd*Math.max(0,W/2-Math.abs(t))):(()=>ztw);
+  if(elev&&frontType?.finish&&!['paint','stucco'].includes(frontType.finish.kind)){const exp=(frontType.finish.exp||5)/12,lz=lvZ(Math.min((G3.hit.r.onLv)||0,LVL().length-1)),z0h=lz+Math.floor((bF-lz)/exp)*exp,ztop=dm.type==='gable'?(t=>zt-kR+pd*Math.max(0,W/2-Math.abs(t))):(()=>ztw);
    const openings=DMS?[[wa,wb,z0w,z1w]]:[[wa-.3,wb+.3,z0w-.35,z1w+.52]],HP=[];
    if(DMS)masonryCourses(wa,wb,z0w,z1w,DMS,openings,P3,HP,headLimit);
-   const hs=hatch2d(DTY.fty.finish,-W/2,W/2,z0h,zt+pd*W/2,[[-1e3,1e3,-1e3,bF+.01],...openings],ztop,DMS?axisStart:0);
+   const hs=hatch2d(frontType.finish,-W/2,W/2,z0h,zt+pd*W/2,[[-1e3,1e3,-1e3,bF+.01],...openings],ztop,DMS?axisStart:0);
    for(let i=0;i<hs.length;i+=2)HP.push(...P3(hs[i],-.012,hs[i+1]));
    if(HP.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));addLines(new THREE.LineSegments(hg,m.hatch))}
   }
@@ -126,6 +126,18 @@ function createDormerGeometry({
    if(q>breaks[breaks.length-1]+.00001&&q<Dc-.00001)breaks.push(q)
   }
   breaks.push(Dc);
+  if(elev){
+   // Only the outside of each cheek carries siding. Stop at the line
+   // where the dormer deck's underside meets the host roof surface.
+   const strips=[],top=q=>zt-kR+(zc-zt)*q/Dc;
+   for(let i=1;i<breaks.length;i++){
+    const a=breaks[i-1],b=breaks[i],ha=top(a)-hostZ(a),hb=top(b)-hostZ(b);
+    if(ha<=0&&hb<=0)continue;
+    const end=hb<0?a+(b-a)*ha/(ha-hb):b;
+    strips.push([[a,hostZ(a)],[end,hostZ(end)],[end,top(end)],[a,top(a)]])
+   }
+   for(const sd of [-1,1])hatchProfile(sideType.finish,strips,(q,h)=>P3(sd*(W/2+.012),q,h),-dm.x*d.x-dm.y*d.y)
+  }
   const curvedCheek=(t,mat,start,offset)=>{
    const T=[],U=[],top=q=>zt-kR+(zc-zt)*q/Dc,bot=q=>Math.min(top(q),hostZ(q)-offset);
    for(let i=1;i<breaks.length;i++){

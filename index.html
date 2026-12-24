@@ -834,11 +834,11 @@ html.dark #insp{background:var(--panel)}
 <script>if(AR.on){try{AR.sb=supabase.createClient(AR.url,AR.key);AR.sb.auth.getSession().then(({data})=>{const ss=data&&data.session;if(!ss){location.replace('/auth?redirect='+encodeURIComponent(location.pathname+location.search));return}AR.user=ss.user;/* admin only until launch: anyone else goes back to the app */return AR.sb.from('user_roles').select('role').eq('user_id',ss.user.id).eq('role','admin').maybeSingle().then(({data:ad,error})=>{if(error||!ad){location.replace('/');return}AR.ok=true;if(AR.boot)AR.boot()})}).catch(()=>location.replace('/'))}catch(e){document.documentElement.classList.remove('argate')}}</script>
 <script src="vendor/three.r187.min.js"></script>
 <script src="vendor/polygon-clipping.umd.min.js"></script>
-<script src="src/roof-edges.js"></script>
+<script src="src/roof-edges.js?v=0bff3337a7"></script>
 <script src="src/wall-roof-cuts.js"></script>
 <script src="src/roof-surfaces.js"></script>
 <script src="src/gable-geometry.js"></script>
-<script src="src/dormer-geometry.js"></script>
+<script src="src/dormer-geometry.js?v=09c96cc1ce"></script>
 <script src="src/exterior-details.js"></script>
 <script src="src/opening-geometry.js"></script>
 <script src="src/wall-geometry.js?v=ecf6d667bb"></script>
@@ -3107,6 +3107,31 @@ function hatch2d(f,s0,s1,z0,z1,holes,top,axisStart=0){const out=[],k=f.kind,exp=
  else if(k==='stone'){let z=z0;while(z<z1-.05){const ch=Math.min(z1-z,.45+rnd()*.7);H(z+ch,s0,s1);let x=s0+rnd()*.8;while(x<s1){V2(x,z,z+ch);x+=.8+rnd()*1.6}z+=ch}}
  function V2(x,a,b){if(x<=s0||x>=s1)return;for(const h of holes){if(h.poly){const ch=polyChordX(h.poly,x);if(ch&&b>ch[0]&&a<ch[1])return;continue}if(x>h[0]&&x<h[1]&&b>h[2]&&a<h[3])return}const t=zTop(x);if(a>=t)return;out.push(x,a,x,Math.min(b,t))}
  return out}
+// Lay out a finish once across a wall between two roof profiles. Clip each
+// course or vertical joint to the exposed strips, joining adjacent pieces
+// so neither a curved roof nor a gap in the wall restarts the pattern.
+function hatchWallProfile(finish,strips,point,axisStart=0){
+ if(!strips.length||!finish||['paint','stucco'].includes(finish.kind))return [];
+ const corners=strips.flat(),xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
+ const grid=hatch2d(finish,Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs),[],null,axisStart),out=[];
+ for(let i=0;i<grid.length;i+=4){
+  const horizontal=grid[i+1]===grid[i+3],j=i+(horizontal?0:1),at=grid[horizontal?i+1:i];
+  const chord=horizontal?polyChordY:polyChordX,parts=[];
+  for(const strip of strips){
+   const span=chord(strip,at);if(!span)continue;
+   const a=Math.max(span[0],grid[j]),b=Math.min(span[1],grid[j+2]);
+   if(b>a)parts.push([a,b])
+  }
+  const pos=q=>horizontal?point(q,at):point(at,q);
+  parts.sort((a,b)=>a[0]-b[0]);
+  for(let n=0;n<parts.length;n++){
+   let [a,b]=parts[n];
+   while(n+1<parts.length&&parts[n+1][0]<=b+1e-6)b=Math.max(b,parts[++n][1]);
+   if(b-a>.005)out.push(...pos(a),...pos(b))
+  }
+ }
+ return out
+}
 // Masonry veneer: openings sit back at the sheathing, with no casing; they get a masonry sill and a chosen header
 const HEADERS=[['soldier','Brick soldier course'],['stone','Cut stone'],['cast','Cast stone with keystone'],['cedar','Cedar beam'],['none','None']];
 const SILLS=[['stone','Cut stone'],['rowlock','Brick rowlock'],['cast','Cast stone'],['none','None']];
@@ -15345,11 +15370,17 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    TAG=null}}
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
+ const hatchProfile=(...args)=>{
+  const pts=hatchWallProfile(...args);if(!pts.length)return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  GT.add(new THREE.LineSegments(geo,m.hatch))
+ };
  const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,eaveWalls,dimensionFrame,RPL,plateOff});
  const {tailMesh,runsFor}=buildRoofEdges({
   m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
   chopPoly,chopShape,coveringMaterial,exRoof,buildTails,joinedRakeTrim,dormerHoleFaces,
-  roomEaveFaces,rakeEdges,plane3,roofFaceAt,finishTex,
+  roomEaveFaces,rakeEdges,plane3,roofFaceAt,finishTex,hatchProfile,
   roofs:cutaway&&!elev?[]:M.roofs,tag:value=>{TAG=value}
  });
  const drawGables=createGableGeometry({
@@ -15370,7 +15401,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  RF,eaveRunsFB,rakeEdgesFB,tailSlab,slab,exDormer,sweptHip,dormerT,exWallType,
  elev,finishTex,paint,dormerLevel,dormerHostLevel,levelArr,lvZ,dormerReach,dormerInside,boxUV,
  TDECK,masonryDetails,RPL,lines,winParts,LVL,masonryCourses,hatch2d,dormerCeiling,dormerCeilingSides,
- m,add,tailMesh,buildTails,roofSkin,
+ m,add,tailMesh,buildTails,roofSkin,hatchProfile,
  tag:value=>{TAG=value},addLines:obj=>GT.add(obj),
  recordRoof
  });

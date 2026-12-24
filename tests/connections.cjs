@@ -42,6 +42,23 @@ const {chromium}=require('playwright')
     eaveRuns(r).length===1]
   })()`)
   assert.deepEqual(await check(),Array(9).fill(true))
+  // On a swept host, visible cheek courses must stop at the curved roof.
+  const cheek=await run(`(()=>{
+   const dm=DORS()[0],g=dormerGeo(dm),{R,off,cy,rv}=captureElev('right',.25);
+   const lines=R.lines[1],rows=[];
+   for(let i=0;i<lines.length;i+=4){
+    const [x,y,X,Y]=lines.slice(i,i+4);
+    if(Math.abs(y-Y)>.001||Math.abs(X-x)<.1||R.pick((x+X)/2,y)?.kind!=='dwall')continue;
+    const z=y+cy,depth=q=>dm.y-(q+off)*rv.z;
+    for(const q of [depth(x),depth(X)]){
+     const low=Math.max(...g.bands.map(b=>b.c+b.m*q));
+     if(q<-.01||z<low-.01||z>g.zt+g.pd*q+.01)return false
+    }
+    rows.push(z)
+   }
+   return rows.length>3
+  })()`)
+  assert.ok(cheek,'visible siding follows the swept host and shed roof')
   // Repeated selection queries reuse host faces, but a pitch edit must
   // invalidate them even before the next 3D rebuild.
   assert.deepEqual(await run(`(()=>{
@@ -314,6 +331,19 @@ const {chromium}=require('playwright')
     const edge=eaveRuns(upper).find(q=>q.k==='y1');
     checks.push(!!edge&&edge.ca===edge.a&&edge.a<upper.x0);
     const front=M.walls.find(w=>w.a.y===12&&w.b.y===12);
+    if(!${reverse}&&upper.connection==='swept'){
+     const {R,off,cy}=captureElev('front',.25),a=R.lines[1];
+     const courses=x=>{
+      const rows=[];
+      for(let i=0;i<a.length;i+=4){
+       const [u,v,U,V]=a.slice(i,i+4),z=v+cy;
+       if(z>9.2&&z<9.95&&Math.abs(v-V)<.001&&(u+off-x)*(U+off-x)<0)rows.push(z)
+      }
+      return rows
+     };
+     const left=courses(6.8),right=courses(8.4);
+     if(!left.length||!left.every(z=>right.some(h=>Math.abs(h-z)<.001)))return {left,right}
+    }
     R3.group.updateMatrixWorld(true);
     for(const x of [6.8,7.69,7.71,8.4]){
      const ray=new THREE.Raycaster(new THREE.Vector3(x,9.5,12.8),new THREE.Vector3(0,0,-1));
