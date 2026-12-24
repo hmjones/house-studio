@@ -105,6 +105,22 @@ button,input,select{font:inherit;color:inherit}
 #plan-vis-bar[hidden],.stage:is(.elev,.sheet) :is(#plan-eye,#plan-vis-bar){display:none}
 #cut-slider{width:100%;padding:0;margin:0 0 9px;accent-color:#3156da;cursor:ew-resize}
 .drawing-view #copy-plan{width:100%;border-radius:8px;margin:8px 0 4px}
+#presentation-view{width:100%;padding:0 12px;border-radius:8px;margin:12px 0 4px;justify-content:flex-start}
+#presentation-view svg:last-child{margin-left:auto;color:var(--mut)}
+.ink-preview{margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;color:var(--ink);background:var(--ground);overflow:hidden}
+.ink-preview[open]{display:flex;flex-direction:column}
+.ink-preview header{display:flex;align-items:center;gap:18px;padding:12px 18px;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+.ink-preview strong{font-size:15px;font-weight:600}
+.ink-preview select,.ink-preview input[type=text]{border:1px solid var(--line);background:var(--inset);height:34px;padding:0 10px;border-radius:8px;max-width:175px}
+.ink-preview label{gap:9px}
+.ink-preview .btn{height:34px;border-radius:8px}
+.ink-preview .close,.ink-preview .fit{width:34px;padding:0;justify-content:center}
+.ink-preview .fit{margin-left:auto}
+.ink-preview .ink-stage{position:relative;min-height:0;flex:1;overflow:hidden;display:grid;place-items:center;cursor:grab;touch-action:none}
+.ink-stage:active{cursor:grabbing}
+.ink-preview canvas{position:absolute;box-shadow:0 2px 12px #0001,0 0 0 1px #0001}
+.ink-preview [role=status]:not(:empty){position:absolute;z-index:1;top:48%;background:var(--panel);padding:8px 14px;border-radius:8px;font-size:13px}
+@media(max-width:950px){.ink-preview header{gap:9px;padding:9px}.ink-preview strong{display:none}.ink-preview header label,.ink-preview header input[type=text]{order:1}}
 .drawing-view h5.range-title{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 #plan-visibility{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 #plan-visibility summary{cursor:pointer;font-size:13px;font-weight:500;padding:4px 0}
@@ -862,7 +878,7 @@ html.dark #insp{background:var(--panel)}
 <script src="vendor/polygon-clipping.umd.min.js"></script>
 <script src="src/roof-edges.js?v=0bff3337a7"></script>
 <script src="src/wall-roof-cuts.js"></script>
-<script src="src/roof-surfaces.js"></script>
+<script src="src/roof-surfaces.js?v=99e329cfa9"></script>
 <script src="src/gable-geometry.js"></script>
 <script src="src/dormer-geometry.js?v=09c96cc1ce"></script>
 <script src="src/exterior-details.js"></script>
@@ -875,6 +891,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js?v=f8e9c65328"></script>
+<script src="src/elevation-presentation.js?v=0e4f69bdca"></script>
 <script src="src/wall-sections.js?v=d7c3b12070"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
@@ -12830,13 +12847,21 @@ function viewSection(key){
   if(planLevels().length>1)fields+=toggle('bearingBeams','Bearing beams');
   if(v.detail!=='coarse')fields+=toggle('sectionJoists','Joist ends')+(v.sectionJoists?joistFields():'')
  }
- if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
+ if(['front','rear','left','right'].includes(key)){
+  fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
+  fields+=`<button class="btn" id="presentation-view" aria-haspopup="dialog" title="Preview and export a pen and ink elevation">
+   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 3 12 3 3 8-4 4-8-3zM3 3l6 6m4 10 6-6 2 2-6 6z"/><circle cx="10.5" cy="10.5" r="1.7"/></svg>
+   Presentation view<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 12l8-8M4 4h8v8"/></svg></button>`
+ }
  if(Object.values(M.elevationEdits?.[key]||{}).some(v=>v.hidden))fields+='<button class="btn" id="show-marks">Restore hidden annotations</button>';
  if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
  return `<section class="drawing-view"  aria-label="View"><h5>View</h5>${fields}${plan?planVisibilityPanel():''}</section>`
 }
 function bindViewSection(key){
  const section=insp.querySelector('.drawing-view');
+ const present=section?.querySelector('#presentation-view');
+ if(present)present.onclick=()=>ElevationPresentation.present(key,md=>captureElev(md,1/DPI,true),
+  (md,blob)=>saveFile(fileBase()+' - '+elevName(md)+'.png',blob,'image/png','Elevation saved'));
  const show=section?.querySelector('#show-marks');
  if(show)show.onclick=()=>changeElevationMark({hidden:false});
  const dup=section?.querySelector('#copy-plan');
@@ -16495,6 +16520,7 @@ const elevTop=()=>Math.max(lastTop,M.wallH,...(typeof CHIMS==='function'?CHIMS()
 function hlClip(poly,pl){const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],sp=pl[0]*p[0]+pl[1]*p[1]+pl[2]*p[2]-pl[3],sq=pl[0]*q[0]+pl[1]*q[1]+pl[2]*q[2]-pl[3];if(sp>=0)out.push(p);if((sp>=0)!==(sq>=0)){const t=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t])}}return out}
 function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const inv=camera.matrixWorldInverse,P=new THREE.Vector3(),visUp=x=>{for(let o=x;o;o=o.parent)if(!o.visible)return false;return true};
  const roofTriangles=[],roofGroups=new Map(),casters=opt.shadows?[]:null;
+ const finishes=opt.presentation?[]:null;
  const sweeps=new Map();
  if(!CL&&!opt.roofPlan)for(const r of M.roofs)if(r.connection==='swept'){
   const p=roofFaces(r).B.extension;
@@ -16537,8 +16563,12 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
      if(poly.length<3)continue;polys=[];for(let k=1;k+1<poly.length;k++)polys.push([poly[0],poly[k],poly[k+1]])}
     for(const w of polys){const a=pj(w[0]),b=pj(w[1]),c=pj(w[2]),ar=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
     // world-space normal for the crease test
-    if(casters)casters.push(...a,...b,...c);
-    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const nl=Math.hypot(nx,ny,nz);if(nl<1e-9)continue;nx/=nl;ny/=nl;nz/=nl;
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const nl=Math.hypot(nx,ny,nz);
+    if(casters){
+     casters.push(...a,...b,...c);
+     if(finishes)finishes.push(ElevationPresentation.finish(x,R3.m,nl?ny/nl:0))
+    }
+    if(nl<1e-9)continue;nx/=nl;ny/=nl;nz/=nl;
     if(Math.abs(ar)>1e-7){
      if(x.userData.roofSkin&&!opt.roofPlan&&!CL&&Math.abs(ny)>.01)roofTriangles.push(TGI.length);
      T.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);TGI.push(ti)}
@@ -16757,17 +16787,22 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  // what is under a point: the nearest surface's owner
  const pick=(u,v)=>{if(v<grade)return null;const f=front(u,v);return f&&TGI[f.t]>=0?TGL[TGI[f.t]]:null};
  const box={u0,v0:Math.max(v0,grade),u1,v1};
+ if(finishes)return {lines:out,box,ink:elevationShadow(casters,box,finishes)};
  return{lines:out,box,pick,byTag:BT,tags:TGL,cut:CUT,cutStart,shadow:casters&&elevationShadow(casters,box)}}
 // Cast light from above the viewer's left. The two depth maps share the
 // elevation camera's coordinates, including faces seen edge-on by the viewer.
-function elevationShadow(tris,{u0,v0,u1,v1}){
+function elevationShadow(tris,{u0,v0,u1,v1},finishes){
  const w=u1-u0,h=v1-v0;
  if(!(w>0&&h>0))return null;
  const sx=.55,sy=.8;
  let near=Infinity,far=-Infinity;
  for(let i=2;i<tris.length;i+=3){near=Math.min(near,tris[i]);far=Math.max(far,tris[i])}
- const span=far-near,scale=Math.min(40,2400/Math.max(w,h),3200/Math.max(w+sx*span,h+sy*span));
+ const span=far-near,scale=finishes?Math.min(3500/Math.max(w,h),5200/Math.max(w+sx*span,h+sy*span)):
+  Math.min(40,2400/Math.max(w,h),3200/Math.max(w+sx*span,h+sy*span));
  const W=Math.ceil(w*scale),H=Math.ceil(h*scale);
+ // During a presentation capture, record the visible finish in the same pass
+ // as the receiving surface. This keeps panes, trim and shadows registered.
+ const surface=finishes?new Uint8Array(W*H):null;
  function depthMap(light){
   const width=light?Math.ceil((w+sx*span)*scale)+2:W,height=light?Math.ceil((h+sy*span)*scale)+2:H;
   const depth=new Float32Array(width*height).fill(Infinity);
@@ -16788,15 +16823,16 @@ function elevationShadow(tris,{u0,v0,u1,v1}){
     const last=Math.min(width,Math.ceil(Math.max(x0,x1)-.5));
     for(let x=Math.max(0,Math.ceil(Math.min(x0,x1)-.5));x<last;x++){
      const j=y*width+x,z=z0+(x+.5-x0)*dz;
-     if(z<depth[j])depth[j]=z
+     if(z<depth[j]){depth[j]=z;if(surface&&!light)surface[j]=finishes[i/9]}
     }
    }
   }
   return {width,depth}
  }
- const view=depthMap(false),sun=depthMap(true),canvas=document.createElement('canvas');
- canvas.width=W;canvas.height=H;
- const ctx=canvas.getContext('2d'),img=ctx.createImageData(W,H);
+ const view=depthMap(false),sun=depthMap(true),canvas=finishes?null:document.createElement('canvas');
+ const shade=finishes?new Uint8Array(W*H):null;
+ if(canvas){canvas.width=W;canvas.height=H}
+ const ctx=canvas?.getContext('2d'),img=ctx?.createImageData(W,H);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const i=y*W+x,z=view.depth[i];if(!Number.isFinite(z))continue;
   const d=(span-z)*scale,u=Math.round(x+sx*d),v=Math.round(y+sy*d);
@@ -16804,8 +16840,9 @@ function elevationShadow(tris,{u0,v0,u1,v1}){
   for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
    if(u+k>=0&&sun.depth[(v+j)*sun.width+u+k]<z-1.8/scale)count++
   }
-  img.data[i*4+3]=count*6
+  if(shade)shade[i]=count;else img.data[i*4+3]=count*6
  }
+ if(shade)return {surface,shade,W,H,scale};
  ctx.putImageData(img,0,0);
  return {x:u0,y:-v1,w:W/scale,h:H/scale,url:canvas.toDataURL()}
 }
@@ -16915,12 +16952,15 @@ function floorFraming(i,showBeams){
 let ELMD='',buildingCut=false;
 /* a wall this elevation looks straight at: only there is a round window drawn proud of an uncut wall; seen edge-on (or in a section) it is built in its hole like any window */
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
-function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
+function captureElev(md,scaleIn,presentation=false){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
  const full=!!sec&&!sec.room&&sec.z1==null,F=FDN();
  buildingCut=full;
  try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=buildingBounds();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:F.type==='none'?0:full?footingTop(F)-F.fdp:-F.ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
   let hw=wide/2+3;const hh=(top-lo)/2+(full?2.6:1.5),cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
-  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,grade:sec?undefined:lo-cy,extra:!ie&&drawingOptions(md).detail==='fine'?roofCourses(.42,full?secDir(S2).n:null):[],detail:drawingOptions(md).detail,shadows:!sec&&drawingOptions(md).shadows});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
+  const detail=presentation?'fine':drawingOptions(md).detail;
+  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,grade:sec?undefined:lo-cy,extra:!presentation&&!ie&&detail==='fine'?roofCourses(.42,full?secDir(S2).n:null):[],detail,presentation,shadows:!sec&&(presentation||drawingOptions(md).shadows)});
+  if(presentation)return R;
+  hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
   const gy=(lo-cy)*k,gx0=(R.box.u0-1.5)*k,gx1=(R.box.u1+1.5)*k;
   const g=full?'':shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="${sec?'#3a3c40':'#98999c'}" stroke-width="${sec?'.38':'.32'}" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="${sec?'#111214':'#4c4f53'}" stroke-width="${sec?'.8':'.62'}" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="${sec?'#111214':'#313337'}" stroke-width="${sec?'1.7':'1.04'}" stroke-linecap="round" stroke-linejoin="round"/>
@@ -18543,6 +18583,7 @@ mkSvg.addEventListener('pointerup',e=>{if(cheUp())return;if(EV.mpan){EV.mpan=nul
  if(EV.cdrag){EV.cdrag=false;const[a,b]=EV.draft.pts;EV.draft=null;if(Math.abs(b[0]-a[0])*mkScale()>8&&Math.abs(b[1]-a[1])*mkScale()>8)mkNew('cloud',[a,b]);mkDone()}});
 mkSvg.addEventListener('dblclick',e=>{const a=e.target.closest('.an');if(!a)return;const n=ENOTES().find(x=>x.id===a.dataset.id);if(n&&(n.k==='text'||n.k==='leader'))elevAsk(n.k==='text'?n.pts[0]:n.pts[1],n.text,t=>{const b=snapshot();n.text=t;commit(b)})});
 document.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();
+ if(e.target.closest?.('.ink-preview'))return;
  if(EV.mark&&['delete','backspace','escape'].includes(k)){
   e.preventDefault();e.stopImmediatePropagation();
   if(k==='escape'){clearElevationMark();renderInsp()}

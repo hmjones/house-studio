@@ -10,7 +10,9 @@ function buildRoofSurfaces({
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(V,3));geo.computeVertexNormals();
   if(curvedHip&&m===MAT.color)smoothHip(geo);
-  add(geo,skin,0,0,0).userData.roofSkin=true;
+  const surface=add(geo,skin,0,0,0);
+  surface.userData.roofSkin=true;
+  if(metal)surface.userData.metalRoof=true;
   if(metal||curvedHip){
    const folds=roofFolds(faces,E,metal);
    if(folds)add(folds,metal?coveringMaterial(m,cover,'rib'):skin,0,0,0).userData.roofFolds=true
