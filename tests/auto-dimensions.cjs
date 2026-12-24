@@ -24,6 +24,8 @@ const {chromium}=require('playwright')
   const pause=()=>page.waitForTimeout(100)
   page.setDefaultTimeout(4000)
   await run(`PBON=true;pbApply();pbGo('lv:0');
+   // The exterior-only checks below also run on saved plans with both sets enabled.
+   if(interiorSettings())setAutoDimensions(false,true);
    if(!M.walls.length)addRoom(-15,-8,30,16,'Living');
    if(!M.openings.length)M.openings.push({id:'testWindow',wallId:M.walls[0].id,type:'window',s:4,w:3,h:4,sill:3});
    fit();draw();renderLevels()`)

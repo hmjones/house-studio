@@ -925,7 +925,7 @@ const $=s=>document.querySelector(s);
 const uid=p=>p+Math.random().toString(36).slice(2,9);
 const EPS=1e-6;
 const fmt=v=>{let s=v<0?'-':'';v=Math.abs(v);let f=Math.floor(v+1e-9),i=Math.round((v-f)*12);if(i===12){f++;i=0}return `${s}${f}'-${i}"`};
-const fs=v=>{const t=fmt(v);return t.endsWith(`'-0"`)?t.slice(0,-3):t};
+const fs=(v,format=fmt)=>{const t=format(v);return t.endsWith(`'-0"`)?t.slice(0,-3):t};
 const fmtA=v=>`${Math.round(v).toLocaleString()} sq ft`;
 function parseLen(t){t=String(t).trim().replace(/[”″]/g,'"').replace(/[’′]/g,"'");if(!t)return NaN;
  let m=t.match(/^(-?\d+(?:\.\d+)?)\s*'?\s*[- ]?\s*(\d+(?:\.\d+)?)?\s*"?$/);
@@ -955,12 +955,30 @@ function alignUpperWalls(){if(curLv<1)return;const lw=levelArr(curLv-1,'walls').
   for(const o of lw){const ou=dir(o);if(Math.abs(ou.x*u.y-ou.y*u.x)>.02)continue;const off=(o.a.x-w.a.x)*-u.y+(o.a.y-w.a.y)*u.x;if(Math.abs(off)>o.t/2+.45)continue;
    const s0=(o.a.x-w.a.x)*u.x+(o.a.y-w.a.y)*u.y,s1=(o.b.x-w.a.x)*u.x+(o.b.y-w.a.y)*u.y;if(Math.min(s0,s1)-o.t/2<=.05&&Math.max(s0,s1)+o.t/2>=L-.05){hit={o,off};break}}
   if(!hit)continue;if(Math.abs(hit.off)>.001)moveSeg(w.id,hit.off);const w2=M.walls.find(x=>x.id===w.id);if(w2){w2.type=hit.o.type;w2.t=hit.o.t}}}
-// two walls of different thickness meeting end to end on one line, with the same room along one side of both (a bump-out pulled back to
-// an interior wall, say): the thinner one moves over so that room's wall face runs straight, and the step falls on the other side
-function alignCollinear(){const roomAt=(x,y)=>{const r=M.rooms.find(r=>!r.porch&&inRm(r,x,y));return r&&r.id};
- for(const A of M.walls)for(const B of M.walls){if(A===B||A.t<=B.t+.01)continue;const ua=dir(A),ub=dir(B);if(Math.abs(ua.x*ub.y-ua.y*ub.x)>.001)continue;
-  const na={x:-ua.y,y:ua.x},off=(B.a.x-A.a.x)*na.x+(B.a.y-A.a.y)*na.y;if(Math.abs(off)>A.t/2)continue;
-  let P=null;for(const p of[A.a,A.b])for(const q of[B.a,B.b])if(Math.hypot(p.x-q.x,p.y-q.y-0)<.05+Math.abs(off)+.01&&Math.abs(((q.x-p.x)*ua.x+(q.y-p.y)*ua.y))<.05)P={p,q};if(!P)continue;
+function collinearJoin(A,B){
+ const ua=dir(A),ub=dir(B);
+ if(Math.abs(ua.x*ub.y-ua.y*ub.x)>.001)return;
+ const na={x:-ua.y,y:ua.x},off=(B.a.x-A.a.x)*na.x+(B.a.y-A.a.y)*na.y;
+ if(Math.abs(off)>A.t/2)return;
+ for(const p of [A.a,A.b])for(const q of [B.a,B.b]){
+  if(Math.hypot(p.x-q.x,p.y-q.y)<.06+Math.abs(off)&&Math.abs((q.x-p.x)*ua.x+(q.y-p.y)*ua.y)<.05)
+   return {ub,na,off,P:{p,q}}
+ }
+}
+// Flush the room face when walls first meet or change thickness. Reapplying
+// this to existing joints on every edit can shift both ends of a dimension.
+function alignCollinear(before){
+ const roomAt=(x,y)=>{const r=M.rooms.find(r=>!r.porch&&inRm(r,x,y));return r&&r.id};
+ let previous;
+ for(const A of M.walls)for(const B of M.walls){
+  if(A===B||A.t<=B.t+.01)continue;
+  const join=collinearJoin(A,B);if(!join)continue;
+  if(before){
+   previous??=new Map(JSON.parse(before).walls.map(w=>[w.id,w]));
+   const a=previous.get(A.id),b=previous.get(B.id);
+   if(a?.t===A.t&&b?.t===B.t&&collinearJoin(a,b))continue
+  }
+  const {ub,na,off,P}=join;
   const ca={x:(A.a.x+A.b.x)/2,y:(A.a.y+A.b.y)/2},cb={x:(B.a.x+B.b.x)/2,y:(B.a.y+B.b.y)/2},pa=t=>({x:P.p.x+(ca.x-P.p.x)*t,y:P.p.y+(ca.y-P.p.y)*t}),pb=t=>({x:P.q.x+(cb.x-P.q.x)*t,y:P.q.y+(cb.y-P.q.y)*t});
   for(const sd of[1,-1]){const a=pa(Math.min(1,1/len(A))),b=pb(Math.min(1,1/len(B))),ra=roomAt(a.x+na.x*sd*(A.t/2+.5),a.y+na.y*sd*(A.t/2+.5)),rb=roomAt(b.x+na.x*sd*(B.t/2+.5),b.y+na.y*sd*(B.t/2+.5));
    if(!ra||ra!==rb)continue;const want=sd*(A.t/2-B.t/2),d=want-off;if(Math.abs(d)<.005)break;
@@ -985,7 +1003,7 @@ function commit(before){
    }
   }
  }
- try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear();try{refitRooms()}catch(e){console.warn(e)}JK=null;recordChange(before)}
+ try{followStacked()}catch(e){console.warn(e)}alignUpperWalls();adoptUpperWindows();alignCollinear(before);try{refitRooms()}catch(e){console.warn(e)}JK=null;recordChange(before)}
 function pushHistory(before){hist.push(before);if(hist.length>120)hist.shift();fut=[]}
 function recordChange(before){if(before!==snapshot()){pushHistory(before);changed()}}
 function restoreEdit(state){
@@ -7631,7 +7649,7 @@ function dimRefOK(D,sn){if(!sn||!sn.hit)return false;const u=dimAxis(D);if(!sn.p
 function dimChain(D,p,extra){const u=dimAxis(D),P=[...D.pts,...(extra?[extra]:[])].sort((a,b)=>(a.x*u.x+a.y*u.y)-(b.x*u.x+b.y*u.y)),out=[];
  for(let i=0;i+1<P.length;i++){const d={a:P[i],b:P[i+1],dir:D.dir,at:0};d.at=dimAt(d,p);out.push(d)}return out}
 function dimPlace(p){const D=dimD;if(!D||D.pts.length<2)return;const ch=D.pts.length>2?uid('dc'):null,b=snapshot(),list=dimChain(D,p).map(d=>({id:uid('dm'),...d,...(ch?{ch}:{})}));dimD=null;dimSnap=null;DIMS().push(...list);commit(b);
- toast(list.length>1?`Chain of ${list.length} · ${list.map(d=>fmt(dimGeo(d).v)).join(' + ')}`:`${fmt(dimGeo(list[0]).v)} · click two more points for the next one, or press V to select`);draw()}
+ toast(list.length>1?`Chain of ${list.length} · ${list.map(d=>fmtF(dimGeo(d).v)).join(' + ')}`:`${fmtF(dimGeo(list[0]).v)} · click two more points for the next one, or press V to select`);draw()}
 function dimGeo(d){if(d.dir==='h')return{A:{x:d.a.x,y:d.at},B:{x:d.b.x,y:d.at},v:Math.abs(d.b.x-d.a.x)};if(d.dir==='v')return{A:{x:d.at,y:d.a.y},B:{x:d.at,y:d.b.y},v:Math.abs(d.b.y-d.a.y)};
  const dx=d.b.x-d.a.x,dy=d.b.y-d.a.y,L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;return{A:{x:d.a.x+nx*d.at,y:d.a.y+ny*d.at},B:{x:d.b.x+nx*d.at,y:d.b.y+ny*d.at},v:L}}
 const slash=(P,ux,uy,col)=>{const sx=(ux-uy)*3.2,sy=(uy+ux)*3.2;return`<line x1="${N(P.x-sx)}" y1="${N(P.y-sy)}" x2="${N(P.x+sx)}" y2="${N(P.y+sy)}" stroke="${col}" stroke-width="1.2"/>`};
@@ -7639,7 +7657,7 @@ const dimText=(x,y,ang,t,col)=>`<text transform="translate(${N(x)} ${N(y)}) rota
 function dimSVG(d,col,hit){const G=dimGeo(d),A=toS(G.A),B=toS(G.B),a=toS(d.a),b=toS(d.b),dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
  const ext=(p,P)=>{const vx=P.x-p.x,vy=P.y-p.y,l=Math.hypot(vx,vy);if(l<6)return'';const ex=vx/l,ey=vy/l;return`<line x1="${N(p.x+ex*4)}" y1="${N(p.y+ey*4)}" x2="${N(P.x+ex*5)}" y2="${N(P.y+ey*5)}" stroke="${col}" stroke-width=".7"/>`};
  let ang=Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<=-90)ang+=180;
- const body=ext(a,A)+ext(b,B)+`<line x1="${N(A.x-ux*5)}" y1="${N(A.y-uy*5)}" x2="${N(B.x+ux*5)}" y2="${N(B.y+uy*5)}" stroke="${col}" stroke-width=".8"/>`+slash(A,ux,uy,col)+slash(B,ux,uy,col)+dimText((A.x+B.x)/2,(A.y+B.y)/2,ang,fmt(G.v),col);
+ const body=ext(a,A)+ext(b,B)+`<line x1="${N(A.x-ux*5)}" y1="${N(A.y-uy*5)}" x2="${N(B.x+ux*5)}" y2="${N(B.y+uy*5)}" stroke="${col}" stroke-width=".8"/>`+slash(A,ux,uy,col)+slash(B,ux,uy,col)+dimText((A.x+B.x)/2,(A.y+B.y)/2,ang,fmtF(G.v),col);
  return hit?`<g data-dim="${d.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#000" stroke-opacity="0" stroke-width="14"/>${body}</g>`:`<g pointer-events="none">${body}</g>`}
 // Store only view-specific overrides. Rebuild references from the current
 // silhouette so a split wall, new window or deleted opening cannot leave stale numbers.
@@ -10177,8 +10195,8 @@ function withPlanRoofs(read){
 // Meadowbrook A2 at 1/4 inch per foot: 16.5 px room names over 12 px notes.
 // Measure at draw time so zoom never has to read SVG layout.
 const roomLabelContext=document.createElement('canvas').getContext('2d');
-function roomLabelWidth(name){
- roomLabelContext.font='700 16.5px Arial, sans-serif';
+function roomLabelWidth(name,font='700 16.5px Arial, sans-serif'){
+ roomLabelContext.font=font;
  return roomLabelContext.measureText(name).width
 }
 function viewFast(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform&&!(drag&&drag.type==='pan'))svg.style.transform='';const w=svg.querySelector(':scope>#panwrap');if(!w||!DRAWN)return draw();const k=view.s/S_REF,M2=`matrix(${k} 0 0 ${k} ${view.tx} ${view.ty})`;
@@ -10193,7 +10211,7 @@ function viewFast(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform&&!(
   l.style.display=scale<.39?'none':'';
   if(scale<.39)continue;
   l.parentNode.style.setProperty('--ik',(scale/k).toFixed(4));
-  const z=l.querySelector('[data-sz]'),details=z&&W>scale*(z.textContent.length*7.3+10)&&H>scale*40;
+  const z=l.querySelector('[data-sz]'),details=z&&W>scale*(+z.dataset.width+10)&&H>scale*40;
   if(z)z.style.display=details?'':'none';
   label.setAttribute('dy',details?'0':'7');
  }
@@ -10238,7 +10256,7 @@ function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='stair')
  const marker=draftWall?.b||cursor;
  if(tool==='split'&&splitHover){const{w,s:sv,bad}=splitHover,u=dir(w),nx=-u.y,ny=u.x,P={x:w.a.x+u.x*sv,y:w.a.y+u.y*sv},h=w.t/2+.9,A=toS({x:P.x+nx*h,y:P.y+ny*h}),B2=toS({x:P.x-nx*h,y:P.y-ny*h}),c=bad?'#c2412d':'#2f55d4';
   o+=`<g pointer-events="none"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B2.x)}" y2="${N(B2.y)}" stroke="${c}" stroke-width="2.2"/><circle cx="${N((A.x+B2.x)/2)}" cy="${N((A.y+B2.y)/2)}" r="3.5" fill="${c}"/></g>`;
-  const L=len(w),q1=toS({x:w.a.x+u.x*sv/2,y:w.a.y+u.y*sv/2}),q2=toS({x:w.a.x+u.x*(sv+L)/2,y:w.a.y+u.y*(sv+L)/2});if(!bad){o+=pill(q1.x,q1.y,fmt(sv),true)+pill(q2.x,q2.y,fmt(L-sv),true)}}
+  const L=len(w),q1=toS({x:w.a.x+u.x*sv/2,y:w.a.y+u.y*sv/2}),q2=toS({x:w.a.x+u.x*(sv+L)/2,y:w.a.y+u.y*(sv+L)/2});if(!bad){o+=pill(q1.x,q1.y,fmtF(sv),true)+pill(q2.x,q2.y,fmtF(L-sv),true)}}
  if(drag&&drag.type==='room'&&!drag.porch&&drag.end){const q=sepLine(drag.start,drag.end,true);if(q){const A=toS(q.a),B=toS(q.b);o+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#2f55d4" stroke-width="1.8" stroke-dasharray="7 4" pointer-events="none"/>`+pill((A.x+B.x)/2,(A.y+B.y)/2-18,fmt(Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y)),true)}}
  else if(drag&&drag.type==='room'&&drag.end){const {x,y,w,h}=porchRectangle(drag.start,drag.end);
   o+=`<polygon points="${P([{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}])}" fill="rgba(47,85,212,.07)" stroke="#2f55d4" stroke-width="${Math.max(2,.5*view.s)}" data-ws="1" stroke-linejoin="miter" opacity=".9"/>`;
@@ -10246,7 +10264,7 @@ function previewSVG(){let o=PRINT?"":centerGuideSVG();if(!PRINT&&tool==='stair')
  if(tool==='wall'&&drag&&drag.type==='wall'){const pts=[draftWall?.a||drag.pts[0]];if(marker)pts.push(marker);for(let i=0;i<pts.length-1;i++){const tid=draftWall?.type||wallTypeFor(pts[i],pts[i+1]),w={a:pts[i],b:pts[i+1],t:WT(tid)?wtThick(WT(tid)):.5};if(len(w)<EPS)continue;const ty=WT(tid);w.type=tid;const pts2=wallPoly(w),PT=pts2.map(t=>{const q=toS(t);return N(q.x)+' '+N(q.y)}).join('L'),mid='wg'+i;
    if(ty&&ty.layers.length>1&&DETAIL()!=='coarse')o+=`<g pointer-events="none"><defs>${i?'':WLDEFS}<mask id="${mid}"><path d="M${PT}Z" fill="#fff"/></mask></defs><path d="M${PT}Z" fill="#fff" stroke="#1d1e20" stroke-width="1.6" stroke-linejoin="miter"/>${wallLayersSVG(w,ty,mid,DETAIL()==='fine')}</g>`;
    else o+=`<path d="M${PT}Z" fill="#1d1e20" pointer-events="none"/>`}
-  if(cursor&&pts.length>1){const [a,b]=pts,c=toS({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),d=Math.hypot(b.x-a.x,b.y-a.y);if(d>EPS||drag.text)o+=pill(c.x,c.y-22,drag.text?esc(drag.text):fmt(d),true)}}
+  if(cursor&&pts.length>1){const [a,b]=pts,c=toS({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),d=Math.hypot(b.x-a.x,b.y-a.y);if(d>EPS||drag.text)o+=pill(c.x,c.y-22,drag.text?esc(drag.text):fmtF(d),true)}}
  {const G=(drag&&drag.type==='end'&&drag.al)?drag.al:(marker?.al&&tool==='wall'?{p:marker,al:marker.al}:null);if(G){const Q=toS(G.p);for(const e of G.al){const E=toS(e);o+=`<g pointer-events="none"><line x1="${N(E.x)}" y1="${N(E.y)}" x2="${N(Q.x)}" y2="${N(Q.y)}" stroke="#2f55d4" stroke-width="1.2" stroke-dasharray="5 4"/><path d="M${N(E.x-5)} ${N(E.y-5)}L${N(E.x+5)} ${N(E.y+5)}M${N(E.x-5)} ${N(E.y+5)}L${N(E.x+5)} ${N(E.y-5)}" stroke="#2f55d4" stroke-width="1.6"/></g>`}}}
  if(cursor&&(tool==='wall'||tool==='room'||tool==='porch'||tool==='roof')){const S=toS(marker);o+=`<g pointer-events="none"><circle cx="${N(S.x)}" cy="${N(S.y)}" r="${marker.end?7:4}" fill="${marker.end?'none':'#2f55d4'}" stroke="#2f55d4" stroke-width="1.5"/></g>`}
  return o}
@@ -10431,7 +10449,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  if(tool==='roof'&&TOPT.roof.mode==='walls'){for(const w of visibleWalls){const on=RPICK.has(w.id),hv=RPH===w.id;if(!on&&!hv)continue;g+=`<polygon points="${P(wallShape(w))}" fill="${on?'rgba(47,85,212,.32)':'rgba(47,85,212,.12)'}" stroke="#2f55d4" stroke-width="${on?1.6:1}"${on?'':' stroke-dasharray="4 3"'} pointer-events="none"/>`}}
  if(drag&&drag.type==='roofdraw'&&drag.end){const a=drag.start,q=drag.end,x=Math.min(a.x,q.x),y=Math.min(a.y,q.y),w=Math.abs(q.x-a.x),h=Math.abs(q.y-a.y);g+=`<polygon points="${P([{x:x-1,y:y-1},{x:x+w+1,y:y-1},{x:x+w+1,y:y+h+1},{x:x-1,y:y+h+1}])}" fill="rgba(47,85,212,.06)" stroke="#2f55d4" stroke-width="1.5" stroke-dasharray="7 4"/>`;const c=toS({x:x+w/2,y:y+h/2});g+=pill(c.x,c.y,`${fmt(w)} × ${fmt(h)}`,true)}
  if(drag&&drag.type==='wmove'&&drag.moved&&drag.snap){const w=W(drag.id);if(w){const u=dir(w),f=drag.sf||0,ox=w.a.x-u.y*f,oy=w.a.y+u.x*f,A=toS({x:ox-u.x*400,y:oy-u.y*400}),B=toS({x:ox+u.x*400,y:oy+u.y*400});g+=`<line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="#2f55d4" stroke-width="1" stroke-dasharray="4 4" pointer-events="none"/>`}}
- if(drag&&drag.type==='wmove'&&drag.moved&&drag.at){drag.pillAt=drag.at;g+='<g id="wall-distance">'+pill(drag.at.x+46,drag.at.y-22,(drag.d>0?'+':drag.d<0?'−':'')+fmt(Math.abs(drag.d)),true)+'</g>'}
+ if(drag&&drag.type==='wmove'&&drag.moved&&drag.at){drag.pillAt=drag.at;g+='<g id="wall-distance">'+pill(drag.at.x+46,drag.at.y-22,(drag.d>0?'+':drag.d<0?'−':'')+fmtF(Math.abs(drag.d)),true)+'</g>'}
  {const o=sel&&sel.kind==='opening'&&M.openings.find(x=>x.id===sel.id),gg=o&&planOpeningGeo(o);if(gg)for(const[k,p]of[[0,gg.p0],[1,gg.p1]]){const q=toS(p);g+=`<circle cx="${N(q.x)}" cy="${N(q.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-oend="${k}" style="cursor:${Math.abs(gg.u.x)>.5?'ew-resize':'ns-resize'}"/>`}}
  g+=dormerPlanSVG();
  // labels
@@ -10449,7 +10467,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   if(rm.tagDetail==='name'||(!rm.tagDetail&&!rm.porch&&(rm.roomUse==='Hall'||rm.roomUse==='Closet'||rmArea(rm)<=40)))RT='name';
   const closet=rm.roomUse==='Closet'&&rm.name==='Closet';
   const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<(closet?31:44)||hpx<(closet?22:26)))continue;const big=PR?wpx>96:true;
-  const halo=rm.porch&&autoSettings()?' style="paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round"':'';
+  const halo=(!PR||rm.porch&&autoSettings())?' style="paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round"':'';
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
    // Measure clearance under the framing from the slab, as in section.
    const slab=!curLv&&!rm.porch&&groundFloorType(rm,FDN())==='slab'?roomFloor(rm).top:0;
@@ -10466,8 +10484,8 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
    let detail;
    if(!size)detail=Math.round(roomArea(rm,DA0))+' sq ft';
    else if(rm.porch){const A=porchAxes(rm);detail=`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`}
-   else detail=`${fs(size.w)} × ${fs(size.h)}`+(DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:'');
-   g+=`<text${halo} data-sz="1" x="${N(c.x)}" y="${N(c.y+17)}" text-anchor="middle" font-size="12" font-family="Arial,sans-serif" fill="#575a60" pointer-events="none">${detail}</text>`
+   else detail=`${fs(size.w,fmtF)} × ${fs(size.h,fmtF)}`+(DA0[rm.id]?` · ${Math.round(roomArea(rm,DA0))} sf`:'');
+   g+=`<text${halo} data-sz="1" data-width="${roomLabelWidth(detail,'12px Arial, sans-serif')}" x="${N(c.x)}" y="${N(c.y+17)}" text-anchor="middle" font-size="12" font-family="Arial,sans-serif" fill="#575a60" pointer-events="none">${detail}</text>`
   }
   g+='</g>'}
  // overall dims
@@ -10482,7 +10500,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);
  }
  // selection extras
- if(sel&&sel.kind==='wall'){const w=W(sel.id);if(w){g+=dimLine(w.a,w.b,w.t/2*s+22,fmt(len(w)),'#2f55d4');if(!drag)g+=tdimSVG(w);for(const q of[w.a,w.b]){const S=toS(q);g+=`<circle cx="${N(S.x)}" cy="${N(S.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-handle="${q===w.a?'a':'b'}"/>`}}}
+ if(sel&&sel.kind==='wall'){const w=W(sel.id);if(w){g+=dimLine(w.a,w.b,w.t/2*s+22,fmtF(len(w)),'#2f55d4');if(!drag)g+=tdimSVG(w);for(const q of[w.a,w.b]){const S=toS(q);g+=`<circle cx="${N(S.x)}" cy="${N(S.y)}" r="6" fill="#fff" stroke="#2f55d4" stroke-width="2" data-handle="${q===w.a?'a':'b'}"/>`}}}
  if(sel&&sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id),q=o&&planOpeningGeo(o);if(q){g+=dimLine(q.p0,q.p1,(q.w.t/2*s+20)*(o.rec?extSide(q.w,q.n):1),fmt(o.w),'#2f55d4')}}
  // drawing previews
  g+='<g id="ovl">'+previewSVG()+'</g>';
@@ -10580,12 +10598,19 @@ function startWall(q,press){
 }
 // The 3D tools also have a local quarter-foot snap for objects.
 const snapWallPoint=snap;
+function wallInputLength(text){
+ const t=text.trim();
+ if(/\/\s*0+\s*"?$/.test(t))return NaN;
+ if(/^\d+[- ]\d+(?:\.\d+)?$/.test(t))return parseLen(t);
+ const parsed=tdParse(t);
+ return parsed&&!parsed.rel?parsed.v:NaN
+}
 function wallTip(q){
  const a=drag.pts[0],s=drag.text;
  if(!s)return q;
- const v=/^\d+[- ]\d+(?:\.\d+)?$/.test(s.trim())?parseLen(s):tdParse(s)?.v;
+ const v=wallInputLength(s);
  const d=Math.hypot(q.x-a.x,q.y-a.y);
- if(!Number.isFinite(v)||v<=.25||/\/\s*0+\s*"?$/.test(s)||d<EPS)return null;
+ if(!Number.isFinite(v)||v<=.25||d<EPS)return null;
  return {x:a.x+(q.x-a.x)*v/d,y:a.y+(q.y-a.y)*v/d}
 }
 // At a corner keep the face opposite the return continuous. The signed
@@ -10719,7 +10744,7 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
   else startWall(q,L);
   return
  }
- if(tool==='split'){const g=splitAt(p);if(!g){toast('Click on a wall to split it');return}if(g.bad){toast(g.bad);return}const b=snapshot(),w2=splitWall(g.w,g.s);sel={kind:'wall',id:w2.id};splitHover=null;commit(b);toast(`Split into ${fmt(g.s)} and ${fmt(len(w2))}`);return}
+ if(tool==='split'){const g=splitAt(p);if(!g){toast('Click on a wall to split it');return}if(g.bad){toast(g.bad);return}const b=snapshot(),w2=splitWall(g.w,g.s);sel={kind:'wall',id:w2.id};splitHover=null;commit(b);toast(`Split into ${fmtF(g.s)} and ${fmtF(len(w2))}`);return}
  if(placingLight()){
   const g=tool==='ilight'?interiorPlace(p):lightPlace(p,LTOOL.type,LTOOL.size);
   if(!g){toast(tool==='ilight'?interiorHint():'Click an outside wall to hang a light');return}
@@ -10854,8 +10879,9 @@ svg.addEventListener('pointermove',e=>{const L=local(e),p=toW(L.x,L.y);
  if(drag&&drag.type==='end'){const q=snap(p,drag.fixed,e.shiftKey,drag.w);drag.al=q.al?{p:{x:q.x,y:q.y},al:q.al}:null;// square to the other end: snaps to 90° and 45°, Shift locks to 90°
  for(const{w,k}of drag.linked){w[k]={x:q.x,y:q.y}}// openings keep their place in the world, not their distance from the wall's start
  for(const{o,p:c}of drag.opsAt){const x=W(o.wallId),u=dir(x);o.s=(c.x-x.a.x)*u.x+(c.y-x.a.y)*u.y}for(const o of M.openings)clampO(o);draw();schedule3d();return}
- if(drag&&drag.type==='wmove'){const w=W(drag.id);if(!w)return;const u=dir(w),raw=(p.x-drag.start.x)*-u.y+(p.y-drag.start.y)*u.x;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const stp=[1,2,3,6,12].map(x=>x/12).find(x=>x*view.s>=9)||1;let d=Math.round(raw/stp)*stp;drag.snap=false;{let bd=10/view.s;for(const q of drag.lines){if(Math.abs(raw-q.d)<bd){bd=Math.abs(raw-q.d);d=q.d;drag.snap=true;drag.sf=q.f}}}const aligned=guideWall(drag,{x:-u.y,y:u.x},raw,e);
-  if(aligned!=null){d=aligned;drag.snap=false}else d=Math.round(d*1000)/1000;drag.at=L;
+ if(drag&&drag.type==='wmove'){const w=W(drag.id);if(!w)return;const u=dir(w),raw=(p.x-drag.start.x)*-u.y+(p.y-drag.start.y)*u.x;if(!drag.moved&&Math.abs(raw)*view.s<5)return;drag.moved=true;const stp=[1,2,3,6,12].map(x=>x/12).find(x=>x*view.s>=9)||1;let d=Math.round(raw/stp)*stp;drag.snap=false;{let bd=10/view.s;for(const q of drag.lines){if(raw*q.d>0&&Math.abs(raw-q.d)<bd){bd=Math.abs(raw-q.d);d=q.d;drag.snap=true;drag.sf=q.f}}}const aligned=guideWall(drag,{x:-u.y,y:u.x},raw,e);
+  // Both the inch step and the wall snap already supply an exact offset.
+  if(aligned!=null){d=aligned;drag.snap=false}drag.at=L;
   // Within a snap interval only the cursor distance badge moves.
   const snapFace=drag.snap?drag.sf:null;
   if(d===drag.d&&drag.lastFace===snapFace&&drag.pillAt){
@@ -12018,6 +12044,8 @@ function dragAlignment(D,tag,travel,e,k){
  for(const pair of D.align.pairs){
   const {delta,s,target}=pair,ax=s.ax;
   if(!Number.isFinite(travel[ax]))continue;
+  // A close parallel face may be within snap range behind the start point.
+  if(tag.kind==='wall'&&travel[ax]*delta<0)continue;
   const gap=Math.abs(travel[ax]-delta);
   if(gap>.4)continue;
   const a=alignmentProject(s.A,r),b=alignmentProject({...s.A,[ax]:s.v+1},r);
@@ -13139,7 +13167,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   ${withPlanRoofs(()=>wallHeightReadout(settings[0]))}
   ${Math.abs(adjust)>EPS?'<div class="acts"><button class="btn" id="alignDormer">Align to dormer</button></div>':''}
   ${passages.map((o,i)=>`<div class="acts"><button class="btn" data-passage="${esc(o.id)}">Passage${passages.length>1?' '+(i+1):''} · ${esc(fmt(o.w))} × ${esc(fmt(o.h))} ›</button></div>`).join('')}
-  <div class="f2"><div class="f"><label for="wlen">Length</label><input type="text" id="wlen" value="${esc(fmt(len(w)))}"></div><div class="f"><label for="wht">Plate height</label><input type="text" id="wht" value="${esc(fmt(settings[0].plate))}" placeholder="${esc(fmt(M.wallH))}"></div></div>
+  <div class="f2"><div class="f"><label for="wlen">Length</label><input type="text" id="wlen" value="${esc(fmtF(len(w)))}"></div><div class="f"><label for="wht">Plate height</label><input type="text" id="wht" value="${esc(fmt(settings[0].plate))}" placeholder="${esc(fmt(M.wallH))}"></div></div>
   ${wallLimitsHTML(settings)}
   ${w.ht>0?'<div class="acts"><button class="btn" id="wall-height-reset">Reset plate height</button></div>':''}
   ${(()=>{const bearing=M.roofs.map(roofBearing).find(b=>b?.walls.has(w.id));
@@ -13177,7 +13205,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#weave'))$('#weave').onclick=()=>{const WE=wallEave(w);if(!WE)return;const b=snapshot();for(const o of WE.E.ws)o.w.ht=w.ht;commit(b)};
   bindSeg('wthru',v=>{if(v==='thru')w.thru=true;else delete w.thru});
   bindWallHeight(settings);
-  $('#wlen').onchange=e=>{const v=parseLen(e.target.value);if(!(v>=1)){toast('Type a length like 12\' 6" or 12.5');return renderInsp()}const b=snapshot(),u=dir(w),old={...w.b},nb={x:w.a.x+u.x*v,y:w.a.y+u.y*v};
+  $('#wlen').onchange=e=>{const v=wallInputLength(e.target.value);if(!(v>=1)){toast('Type a length like 12\' 6" or 12.5');return renderInsp()}const b=snapshot(),u=dir(w),old={...w.b},nb={x:w.a.x+u.x*v,y:w.a.y+u.y*v};
    for(const x of M.walls)for(const k of['a','b'])if(Math.hypot(x[k].x-old.x,x[k].y-old.y)<EPS)x[k]={...nb};for(const o of M.openings)clampO(o);commit(b)};
   insp.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>setTool(x.dataset.go));$('#del').onclick=delSel;return}
  if(sel.kind==='opening'){const o=M.openings.find(x=>x.id===sel.id);if(!o){sel=null;return renderInsp()}
@@ -13472,7 +13500,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    insp.innerHTML=`<h4>${d.kind==='interior'?'Interior':'Exterior'} dimension</h4><div class="sub">${fmtF(dimGeo(d).v)} · Drag the line to move this row</div><p class="note">${d.kind==='interior'?'Measured to interior framing centers and the outside face of exterior framing.':'Measured to the outside face of framing and opening centers.'}</p><div class="acts"><button class="btn" id="del">Delete dimension</button></div>`;
    $('#del').onclick=delSel;return
   }
-  insp.innerHTML=`<h4>Dimension</h4><div class="sub">${fmt(dimGeo(d).v)} · drag the line to move it</div>
+  insp.innerHTML=`<h4>Dimension</h4><div class="sub">${fmtF(dimGeo(d).v)} · drag the line to move it</div>
   <div class="f"><label>Measures</label>${segHTML('dmdir',[['h','Across'],['v','Up and down'],['a','Aligned']],d.dir)}</div>
   ${fdnView?'':`<div class="f"><label>Exterior walls</label>${segHTML('dtoe',[['frame','Framing'],['face','Finish face']],DTO().ext)}</div>
   <div class="f"><label>Interior walls</label>${segHTML('dtoi',[['center','Centerline'],['face','Faces']],DTO().int)}</div>`}
@@ -13731,7 +13759,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    const lowRoofs=lowRoofsOver(r);
    return {lowRoofs,headroom:lowRoofs.length?null:headroomMap()?.[r.id]}
   }):{lowRoofs:[]};
-  insp.innerHTML=`<h4>Room</h4><div class="sub">${size?`${fmt(size.w)} × ${fmt(size.h)}${NETA()?' inside':''}`:fmtA(roomArea(r))}</div>
+  insp.innerHTML=`<h4>Room</h4><div class="sub">${size?`${fmtF(size.w)} × ${fmtF(size.h)}${NETA()?' inside':''}`:fmtA(roomArea(r))}</div>
   <div class="acts"><button class="btn" id="viewRoom"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View room in 3D</button></div>
   <div class="f"><label for="rname">Name</label><input type="text" id="rname" value="${esc(r.name)}"></div>
   <div class="f"><label>Square footage</label>${segHTML('rarea',[['auto',areaGroup({...r,areaGroup:null})==='garage'?'Auto · Garage':'Auto · Heated'],['heated','Heated'],['garage','Garage'],['porch','Porch']],r.areaGroup||'auto')}</div>

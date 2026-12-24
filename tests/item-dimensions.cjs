@@ -81,6 +81,66 @@ const {chromium}=require('playwright')
     dimSync()
     return [kept,d.b.r.w===right.id,d.b.x,dimGeo(d).v]
   })()`),[true,true,20,11.75])
+  // An existing offset at the opposite end of a kitchen dimension must
+  // survive a small move, even where thicker and thinner walls meet.
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();setTool('select');
+   M.rooms=[{id:'kitchen',name:'Kitchen',x:0,y:-5,w:124/12,h:20}];
+   addWallSeg({x:0,y:0},{x:0,y:15},6.5/12,'wt-int6');
+   addWallSeg({x:124/12,y:-5},{x:124/12,y:15},6.5/12,'wt-int6');
+   addWallSeg({x:-9/192,y:-5},{x:-9/192,y:0},7.125/12,'wt-lap');
+   M.dims=[{id:'width',dir:'h',at:10,
+    a:{x:0,y:3,r:{w:M.walls[0].id,s:3,off:0}},
+    b:{x:124/12,y:3,r:{w:M.walls[1].id,s:8,off:0}}}];
+   changed();fit()`)
+  const width=()=>page.locator('[data-dim="width"] text').textContent()
+  assert.equal(await width(),`10'-4"`)
+  for(const [inches,expected] of [[.25,`10'-4 1/4"`],[-.5,`10'-3 1/2"`],[1/16,`10'-4 1/16"`]]){
+   const preview=await run(`(()=>{
+    const before=snapshot();
+    if(!moveSeg(M.walls[1].id,-(${inches})/12))return;
+    draw();
+    const text=svg.querySelector('[data-dim="width"] text').textContent;
+    commit(before);return text
+   })()`)
+   assert.equal(preview,expected)
+   assert.equal(await width(),expected)
+   assert.equal(await run('M.walls[0].a.x'),0)
+   assert.ok(await run(`capturePlan(0,false,()=>[.25,'']).g.includes(${JSON.stringify(expected.replace('-', ' - '))})`))
+   if(inches===.25){
+    assert.match(await page.locator('.rlab[data-room="kitchen"] [data-sz]').textContent(),/^9'-9 3\/4"/)
+    await run("sel={kind:'dim',id:'width'};changedSel()")
+    assert.ok((await page.locator('#insp .sub').textContent()).startsWith(expected))
+   }
+   await run('undo()')
+   assert.equal(await width(),`10'-4"`)
+  }
+  // The short return is just left of the wall. Moving right should
+  // never snap back past the starting point to meet that return.
+  const [x,y]=await run(`(()=>{
+   sel={kind:'wall',id:M.walls[0].id};changedSel();
+   const rect=svg.getBoundingClientRect();
+   Object.assign(view,{s:54,tx:rect.width/2,ty:rect.height/2-54});draw();
+   return [rect.left+view.tx,rect.top+view.ty+54]
+  })()`)
+  await page.mouse.move(x,y)
+  await page.mouse.down()
+  await page.mouse.move(x+6,y)
+  assert.ok(await run("drag?.type==='wmove'&&M.walls[0].a.x>0"))
+  await page.mouse.move(x-1,y)
+  assert.equal(await width(),`10'-4 1/4"`)
+  await page.mouse.up()
+  assert.equal(await width(),`10'-4 1/4"`)
+  await run('undo()')
+  // New connections still make a flush face. Fractional wall lengths
+  // must also round-trip through the editable field.
+  await run(`M.walls.pop();{const before=snapshot();
+   addWallSeg({x:0,y:-5},{x:0,y:0},7.125/12,'wt-lap');commit(before)}
+   sel={kind:'wall',id:M.walls[1].id};changedSel()`)
+  assert.ok(await run("Math.abs(M.walls[0].a.x-5/192)<EPS"))
+  await page.fill('#wlen',`19'-0 9/16"`)
+  await page.press('#wlen','Tab')
+  assert.equal(await page.inputValue('#wlen'),`19'-0 9/16"`)
+  assert.ok(await run('Math.abs(len(M.walls[1])-(19+9/192))<EPS'))
   assert.deepEqual(errors,[])
   console.log('Fixture dimensions, resize, visibility, rotation, wall clearance, cabinets and furniture passed')
  }finally{await browser.close()}
