@@ -93,6 +93,9 @@ function createRoofFraming({
   /* a tail runs back into the wall it sits on and stops inside it: never past the wall's inner face into the room (where the overhang is measured to a roof edge the wall does not follow) */
   /* where an eave runs inside the house (buried under the roof it joins), its tails would hang in the rooms: leave them out there */
   const tailBuried=(q,s2)=>{
+   // Dormers project above the rooms below them. Their exposed runs are
+   // bounded by the dormer cheeks and the actual roof surface (tailUnder).
+   if(B.dormer)return false;
    // A swept valley carries the eave beyond the bearing footprint over
    // a lower roof. Its actual surface (tailUnder) decides clearance.
    const a=q.ax?'y':'x',k=s2<F[a+'0']?a+'0':s2>F[a+'1']?a+'1':null;

@@ -58,6 +58,24 @@ for(const ov of [.5,1,1.5])for(const elev of [true,false]){
  }
 }
 
+// A shed dormer sits inside the footprint of a room on the floor below.
+// Its eave should only lose tails where the host slope actually reaches it.
+for(const elev of [true,false]){
+ const roof={id:'host',x0:-5,x1:10,y0:-5,y1:10},dm={id:'d',tails:'ogee'}
+ const room={x:-2,y:-2,w:8,h:8},F={x0:0,x1:4,y0:0,y1:5}
+ const q={a:-1/3,b:4+1/3,k:'y0',ax:false,v:-.75,m:4/12,ov:.75,z:18,o:{x:0,y:-1}}
+ const {buildTails}=framing({M:{roofs:[roof],wallH:10},curLv:0,elev,DORS:()=>[dm],
+  LVL:()=>[{}],lvZ:()=>0,levelArr:(_,k)=>k==='rooms'?[room]:[],
+  roofFaceAt:x=>({h:x>3?18:12}),tailShared:()=>null,tailSplit:()=>({out:[]}),TDECK:.12})
+ const tips=dormer=>{
+  const v=buildTails(dm,{F,dormer},[],[q],[],.525),edges=new Set()
+  for(let i=0;i<v.length;i+=3)if(close(v[i+2],q.v)&&v[i+1]<q.z-.12-1e-6)edges.add(v[i])
+  return edges.size/2
+ }
+ assert.equal(tips(true),3,'three visible tails and one buried in the host roof')
+ assert.equal(tips(false),0,'ordinary eaves inside the room stay hidden')
+}
+
 // The deck trims only the last inch of a long veneer return. Both the
 // wall and its cap must break at that point and keep the brick UVs.
 for(const axis of ['x','y'])for(const sign of [-1,1]){
