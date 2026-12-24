@@ -16168,6 +16168,23 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
   if(x.isMesh&&x.geometry&&x.geometry.attributes.position){const mt=x.material,ms=Array.isArray(mt)?mt:[mt];if(!mt||ms.every(q=>!q||q.visible===false||(q.transparent&&q.opacity<.6)))return;
    const g=x.geometry,pos=g.attributes.position.array,idx=g.index?g.index.array:null,n=idx?idx.length:pos.length/3,m=x.matrixWorld;
    const Wd=i=>{const j=(idx?idx[i]:i)*3;P.set(pos[j],pos[j+1],pos[j+2]).applyMatrix4(m);return[P.x,P.y,P.z]},pj=w=>{P.set(w[0],w[1],w[2]).applyMatrix4(inv);return[P.x,P.y,-P.z]},mc=CL?[]:null;
+   // Intern rounded endpoints per mesh. Three 17-bit coordinates fit
+   // exactly in a JS number. Keep an unbounded key for distant geometry.
+   const ids=new Map();
+   const vertexId=p=>{
+    const a=Math.round(p[0]*200)+65536,b=Math.round(p[1]*200)+65536,c=Math.round(p[2]*200)+65536;
+    const key=a>=0&&a<131072&&b>=0&&b<131072&&c>=0&&c<131072?
+     (a*131072+b)*131072+c:a+','+b+','+c;
+    let id=ids.get(key);
+    if(id===undefined){id=ids.size;ids.set(key,id)}
+    return id
+   };
+   const edge=(p,q,i,j,normal)=>{
+    const key=Math.min(i,j)*67108864+Math.max(i,j);
+    let e=E.get(key);
+    if(!e){e={p,q,ns:[]};E.set(key,e)}
+    e.ns.push(normal)
+   };
    const E=new Map(),tg=x.userData.tag;let ti=-1;if(tg){const kk=tg.kind+':'+tg.id;ti=TGM.get(kk);if(ti==null){ti=TGL.length;TGL.push(tg);TGM.set(kk,ti)}if(tg.inkRoof)roofGroups.set(tg.id,tg.inkRoof)}
    for(let i=0;i+2<n;i+=3){let polys=[[Wd(i),Wd(i+1),Wd(i+2)]];
     if(CL){// a section: keep what lies past the cut (and within its ends); where a face crosses the cut, note the crossing for the cut outline
@@ -16182,7 +16199,8 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
     if(Math.abs(ar)>1e-7){
      if(x.userData.roofSkin&&!opt.roofPlan&&!CL&&Math.abs(ny)>.01)roofTriangles.push(TGI.length);
      T.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);TGI.push(ti)}
-    for(const[p,q]of[[a,b],[b,c],[c,a]]){const k1=kq(p[0])+','+kq(p[1])+','+kq(p[2]),k2=kq(q[0])+','+kq(q[1])+','+kq(q[2]),key=k1<k2?k1+'|'+k2:k2+'|'+k1;let e=E.get(key);if(!e){e={p,q,ns:[]};E.set(key,e)}e.ns.push([nx,ny,nz])}}}
+    const ia=vertexId(a),ib=vertexId(b),ic=vertexId(c),normal=[nx,ny,nz];
+    edge(a,b,ia,ib,normal);edge(b,c,ib,ic,normal);edge(c,a,ic,ia,normal)}}
    if(mc&&mc.length){// chain the crossings into closed outlines of what the cut passes through
     const key=q=>Math.round(q[0]*1e3)+','+Math.round(q[1]*1e3)+','+Math.round(q[2]*1e3),adj=new Map();mc.forEach((sg,i)=>{for(const e2 of[0,1]){const k=key(sg[e2]);if(!adj.has(k))adj.set(k,[]);adj.get(k).push([i,e2])}});const used=new Uint8Array(mc.length);MI++;
     for(let i=0;i<mc.length;i++){if(used[i])continue;used[i]=1;const loop=[mc[i][0],mc[i][1]];let cur=mc[i][1];for(let gg=0;gg<mc.length;gg++){const nb=(adj.get(key(cur))||[]).find(([j])=>!used[j]);if(!nb)break;used[nb[0]]=1;cur=mc[nb[0]][1-nb[1]];loop.push(cur)}
@@ -16222,18 +16240,28 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  for(const s of opt.extra||[]){const a=prj(s[0],s[1],s[2],new THREE.Matrix4()),b=prj(s[3],s[4],s[5],new THREE.Matrix4());segs.push([...a,...b,s[6]||1])}
  // grid of triangles in 2D
  let u0=1e9,v0=1e9,u1=-1e9,v1=-1e9;for(let i=0;i<T.length;i+=3){u0=Math.min(u0,T[i]);u1=Math.max(u1,T[i]);v0=Math.min(v0,T[i+1]);v1=Math.max(v1,T[i+1])}
- const cs=1.5,nu=Math.max(1,Math.ceil((u1-u0)/cs)+1),nv=Math.max(1,Math.ceil((v1-v0)/cs)+1),G=Array.from({length:nu*nv},()=>[]),nt=T.length/9,PL=new Float64Array(nt*3),BB=new Float64Array(nt*4);
+ const cs=Math.max(.375,(u1-u0)/400,(v1-v0)/400),nu=Math.max(1,Math.ceil((u1-u0)/cs)+1),nv=Math.max(1,Math.ceil((v1-v0)/cs)+1),G=Array.from({length:nu*nv},()=>[]),nt=T.length/9,PL=new Float64Array(nt*3),BB=new Float64Array(nt*4);
  for(let t=0;t<nt;t++){const o=t*9,ax=T[o],ay=T[o+1],az=T[o+2],bx=T[o+3],by=T[o+4],bz=T[o+5],cx=T[o+6],cy=T[o+7],cz=T[o+8],den=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
   // depth as a plane over u,v: d = A u + B v + C
   const A=((bz-az)*(cy-ay)-(cz-az)*(by-ay))/den,B=((cz-az)*(bx-ax)-(bz-az)*(cx-ax))/den;PL[t*3]=A;PL[t*3+1]=B;PL[t*3+2]=az-A*ax-B*ay;
   const mnu=Math.min(ax,bx,cx),mxu=Math.max(ax,bx,cx),mnv=Math.min(ay,by,cy),mxv=Math.max(ay,by,cy);BB[t*4]=mnu;BB[t*4+1]=mxu;BB[t*4+2]=mnv;BB[t*4+3]=mxv;
   for(let i=Math.floor((mnu-u0)/cs);i<=Math.floor((mxu-u0)/cs);i++)for(let j=Math.floor((mnv-v0)/cs);j<=Math.floor((mxv-v0)/cs);j++)G[i+j*nu].push(t)}
+ // Small features cluster densely around windows, fixtures and trim.
  const stamp=new Int32Array(nt);let sid=0;
- const cand=(au,av,bu,bv)=>{sid++;const out=[];const i0=Math.max(0,Math.floor((Math.min(au,bu)-u0)/cs)),i1=Math.min(nu-1,Math.floor((Math.max(au,bu)-u0)/cs)),j0=Math.max(0,Math.floor((Math.min(av,bv)-v0)/cs)),j1=Math.min(nv-1,Math.floor((Math.max(av,bv)-v0)/cs));
-  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)for(const t of G[i+j*nu])if(stamp[t]!==sid){stamp[t]=sid;out.push(t)}return out};
+ const cand=(au,av,bu,bv)=>{const i0=Math.max(0,Math.floor((Math.min(au,bu)-u0)/cs)),i1=Math.min(nu-1,Math.floor((Math.max(au,bu)-u0)/cs)),j0=Math.max(0,Math.floor((Math.min(av,bv)-v0)/cs)),j1=Math.min(nv-1,Math.floor((Math.max(av,bv)-v0)/cs));
+  if(i0===i1&&j0===j1)return G[i0+j0*nu];
+  sid++;
+  const out=[],l=Math.min(au,bu),r=Math.max(au,bu),b=Math.min(av,bv),h=Math.max(av,bv);
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)for(const t of G[i+j*nu])if(stamp[t]!==sid){
+   stamp[t]=sid;
+   if(BB[t*4]<=r&&BB[t*4+1]>=l&&BB[t*4+2]<=h&&BB[t*4+3]>=b)out.push(t)
+  }
+  return out};
  const covered=(u,v)=>{const i=Math.floor((u-u0)/cs),j=Math.floor((v-v0)/cs);if(i<0||j<0||i>=nu||j>=nv)return false;for(const t of G[i+j*nu]){const o=t*9;if(inTri(u,v,T[o],T[o+1],T[o+3],T[o+4],T[o+6],T[o+7]))return true}return false};
  // the nearest surface at a point, with its plane
- const front=(u,v)=>{const i=Math.floor((u-u0)/cs),j=Math.floor((v-v0)/cs);if(!(i>=0&&j>=0&&i<nu&&j<nv))return null;let best=null;for(const t of G[i+j*nu]){const o=t*9;if(!inTri(u,v,T[o],T[o+1],T[o+3],T[o+4],T[o+6],T[o+7]))continue;const d=PL[t*3]*u+PL[t*3+1]*v+PL[t*3+2];if(!best||d<best.d)best={d,A:PL[t*3],B:PL[t*3+1],t}}return best};
+ const front=(u,v)=>{const i=Math.floor((u-u0)/cs),j=Math.floor((v-v0)/cs);if(!(i>=0&&j>=0&&i<nu&&j<nv))return null;let best=null;for(const t of G[i+j*nu]){
+  const k=t*4;if(u<BB[k]||u>BB[k+1]||v<BB[k+2]||v>BB[k+3])continue;
+  const o=t*9;if(!inTri(u,v,T[o],T[o+1],T[o+3],T[o+4],T[o+6],T[o+7]))continue;const d=PL[t*3]*u+PL[t*3+1]*v+PL[t*3+2];if(!best||d<best.d)best={d,A:PL[t*3],B:PL[t*3+1],t}}return best};
  const inTri=(u,v,ax,ay,bx,by,cx,cy)=>{const d1=(u-bx)*(ay-by)-(ax-bx)*(v-by),d2=(u-cx)*(by-cy)-(bx-cx)*(v-cy),d3=(u-ax)*(cy-ay)-(cx-ax)*(v-ay);return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))};
  // A roof can end inside a wall. The visible flashing line is then an
  // intersection of two faces, with no mesh edge for the outline pass.
@@ -16274,7 +16302,12 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    if(seam)flush(i/np);else if(run==null)run=i/np}
   flush(1)}
  const out={1:[],2:[],3:[]},BT={};
- for(const s of segs){const[au,av,ad,bu,bv,bd,wt]=s,du=bu-au,dv=bv-av,L2=du*du+dv*dv;if(L2<1e-8)continue;const hid=[];
+ const edgeLength=new Float64Array(nt*3);
+ for(let t=0;t<nt;t++)for(let k=0;k<3;k++){
+  const j=t*9+k*3,q=k===2?j-6:j+3;
+  edgeLength[t*3+k]=Math.hypot(T[q]-T[j],T[q+1]-T[j+1])
+ }
+ strokes:for(const s of segs){const[au,av,ad,bu,bv,bd,wt]=s,du=bu-au,dv=bv-av,L2=du*du+dv*dv;if(L2<1e-8)continue;const hid=[];
   // Pattern strokes are the finest layer. Roof junctions are geometry.
   if(wt===1&&!opt.roofPlan&&(opt.detail==='medium'||opt.detail==='coarse'))continue;
   // Fine profiles need closer samples and shorter strokes to keep trim returns and shade outlines.
@@ -16282,17 +16315,25 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
   const small=cabinetry||kind==='light'||kind==='opening'||kind==='dwin';
   const EPS=small||wt===1||kind==='roof' ? .001 : .03;
   const minLength=small ? .004 : kind==='roof' ? .01 : .05,inset=wt===1 ? 1e-7 : .001;
-  for(const t of cand(au,av,bu,bv)){if(BB[t*4]>Math.max(au,bu)||BB[t*4+1]<Math.min(au,bu)||BB[t*4+2]>Math.max(av,bv)||BB[t*4+3]<Math.min(av,bv))continue;const o=t*9;
+  const leftBound=Math.min(au,bu),rightBound=Math.max(au,bu),low=Math.min(av,bv),high=Math.max(av,bv);
+  for(const t of cand(au,av,bu,bv)){
+   if(BB[t*4]>rightBound||BB[t*4+1]<leftBound||BB[t*4+2]>high||BB[t*4+3]<low)continue;
+   // Plane depth varies linearly. A triangle behind both endpoints
+   // cannot hide any part of the segment.
+   const A=PL[t*3],B=PL[t*3+1],C=PL[t*3+2],g0=(A*au+B*av+C)-ad+EPS,g1=(A*bu+B*bv+C)-bd+EPS;// hidden where g<0
+   if(g0>=0&&g1>=0)continue;
+   const o=t*9;
    // the stretch of the segment inside the triangle (in 2D)
    let t0=0,t1=1;const ar=(T[o+3]-T[o])*(T[o+7]-T[o+1])-(T[o+6]-T[o])*(T[o+4]-T[o+1]),sg=ar>0?1:-1;let ok=true;
-   for(const[p,q]of[[0,3],[3,6],[6,0]]){const ex=T[o+q]-T[o+p],ey=T[o+q+1]-T[o+p+1],f0=sg*(ex*(av-T[o+p+1])-ey*(au-T[o+p])),f1=sg*(ex*(bv-T[o+p+1])-ey*(bu-T[o+p])),el=Math.hypot(ex,ey);
+   for(let p=0;p<9;p+=3){const q=p===6?0:p+3,ex=T[o+q]-T[o+p],ey=T[o+q+1]-T[o+p+1],f0=sg*(ex*(av-T[o+p+1])-ey*(au-T[o+p])),f1=sg*(ex*(bv-T[o+p+1])-ey*(bu-T[o+p])),el=edgeLength[t*3+p/3];
     // keep where inside (value > 0), with a hair of slack so edges on a triangle's border are not hidden by it
     const a0=f0/el-inset,a1=f1/el-inset;if(a0<0&&a1<0){ok=false;break}if(a0<0||a1<0){const tt=a0/(a0-a1);if(a0<0)t0=Math.max(t0,tt);else t1=Math.min(t1,tt)}}
    if(!ok||t1-t0<1e-6)continue;
-   // in front where the triangle's depth is less than the segment's
-   const A=PL[t*3],B=PL[t*3+1],C=PL[t*3+2],g0=(A*au+B*av+C)-ad+EPS,g1=(A*bu+B*bv+C)-bd+EPS;// hidden where g<0
    let h0=t0,h1=t1;const gt0=g0+(g1-g0)*t0,gt1=g0+(g1-g0)*t1;if(gt0>=0&&gt1>=0)continue;if(gt0<0&&gt1<0){}else{const tt=t0+(t1-t0)*(gt0/(gt0-gt1));if(gt0<0)h1=tt;else h0=tt}
-   if(h1-h0>1e-5)hid.push([h0,h1])}
+   if(h1-h0>1e-5){
+    if(h0===0&&h1===1)continue strokes;
+    hid.push([h0,h1])
+   }}
   hid.sort((a,b)=>a[0]-b[0]);let cur=0;const vis=[];for(const[h0,h1]of hid){if(h0>cur+1e-5)vis.push([cur,h0]);cur=Math.max(cur,h1);if(cur>=1)break}if(cur<1-1e-5)vis.push([cur,1]);
   const Ls=Math.sqrt(L2),nx0=-dv/Ls,ny0=du/Ls;
   // judge each visible stretch along its length (every 3"), since one edge can be a real corner for part of its run and only a joint for the rest
@@ -16829,7 +16870,8 @@ function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browse
  fdnView=false;sel=null;typeEdit=null;if(tool!=='select')setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}renderInsp();insp.scrollTop=0;elevSync()}
 function elevLeave(){if(SV.kind!=='elev')return;SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();renderInsp()}
-function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevKey()+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])));
+function elevationViewKey(md){return elevKey()+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
+function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevationViewKey(md);
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
 function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try{d=captureElev(md,1/DPI)}catch(e){console.error(e)}
