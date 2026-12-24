@@ -14,9 +14,30 @@ function rafterSeat(run,width,bearing,slope,depth,tip){
  if(!(seat>0&&seat*slope<plumb))return null;
  return {run,seat,bearing}
 }
-function rafterTailCut(r,elev,m,zt0,Dv,top){const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
-    :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
-    :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()}// a concave quarter round
+// Fit the end treatment to the exposed run. A steep roof can have a
+// plumb depth nearly as large as the entire overhang. Keep the tip
+// detail and meet the full-depth underside just before the heel or hip.
+function rafterTailCut(r,elev,m,zt0,Dv,top,run=Infinity){
+ const limit=Math.max(0,run-.001);
+ if(r.tails==='plumb'||!limit)return [[0,zt0-Dv]];
+ if(r.tails==='square'){
+  const x=-Math.min(limit,m*Dv/(1+m*m));
+  return [[x,top(x)-Dv]]
+ }
+ if(r.tails==='angled'){
+  const L=Math.min(limit,Dv*1.1);
+  return [[-L*.35/1.1,zt0-Dv*.45],[-L,top(-L)-Dv]]
+ }
+ const ogee=r.tails==='ogee',L=Math.min(limit,ogee?Dv*1.5:Dv*.82/(1+m));
+ const y0=zt0-Dv*(ogee?.3:.18),y1=top(-L)-Dv,n=ogee?(elev?6:12):(elev?4:9);
+ const points=[[0,y0]];
+ for(let i=1;i<=n;i++){
+  const t=i/n;
+  if(ogee)points.push([-L*t,y0+(y1-y0)*t*t*(3-2*t)]);
+  else points.push([-L*Math.sin(t*Math.PI/2),y1+(y0-y1)*Math.cos(t*Math.PI/2)])
+ }
+ return points
+}
 function createRoofFraming({
  M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,
  eaveWalls,dimensionFrame,RPL,plateOff
@@ -53,10 +74,10 @@ function createRoofFraming({
    const Bt=T.map((t,i)=>{const n0=segN(Math.max(0,i-1)),n1=segN(Math.min(n-2,i)),ax=n0[0]+n1[0],az=n0[1]+n1[1],al=Math.hypot(ax,az)||1,ux=ax/al,uz=az/al,k=D/Math.max(.35,ux*n1[0]+uz*n1[1]);return[t[0]-ux*k,t[1]-uz*k]});
    /* both ends are plumb cuts, as on any rafter: at the ridge the two barges meet on a vertical line */
    {const mN=(T[n-1][1]-T[n-2][1])/((T[n-2][0]-T[n-1][0])||1e-6),m00=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6);Bt[n-1]=[T[n-1][0],T[n-1][1]-D*Math.sqrt(1+mN*mN)];Bt[0]=[T[0][0],T[0][1]-D*Math.sqrt(1+m00*m00)]}
-   const m0=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6),Dv0=D*Math.sqrt(1+m0*m0),atEave=runs.some(q=>Math.abs(q.z-P0[2])<.05&&Math.abs((q.ax?P0[0]:P0[1])-q.v)<.05);
+   const m0=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6),Dv0=D*Math.sqrt(1+m0*m0),atEave=runs.find(q=>Math.abs(q.z-P0[2])<.05&&Math.abs((q.ax?P0[0]:P0[1])-q.v)<.05);
    const topRev=T.slice().reverse(),botFwd=Bt.slice(1);
    /* at the eave the barge ends in the same cut as the tails; the cut is shaped on the slope where the rake meets the eave, then the bottom edge carries on up the curve */
-   let prof;if(atEave){const cut=rafterTailCut(r,elev,m0,zt0,Dv0,o=>zt0-m0*o).map(c=>c.slice()),oc=Math.min(...cut.map(c=>c[0]));
+   let prof;if(atEave){const cut=rafterTailCut(r,elev,m0,zt0,Dv0,o=>zt0-m0*o,Math.min(hl,atEave.ov)),oc=Math.min(...cut.map(c=>c[0]));
     /* the cut's last point sits on the real bottom edge of the curved rafter, so the cut runs straight into the curve with no kink */
     const botAt=o=>{for(let i=0;i<n-1;i++){const a2=Bt[i],b2=Bt[i+1];if(o<=a2[0]+1e-9&&o>=b2[0]-1e-9){const t=(a2[0]-o)/((a2[0]-b2[0])||1);return a2[1]+(b2[1]-a2[1])*t}}return null};
     const last=cut[cut.length-1],bh=botAt(last[0]);if(bh!=null){const dz=bh-last[1];/* ease the correction in along the cut */cut.forEach((c,i)=>{c[1]+=dz*((i+1)/cut.length)})}
@@ -89,11 +110,10 @@ function createRoofFraming({
    })
   };
   const tailStop=(q,s2)=>{const px=q.ax?q.v:s2,py=q.ax?s2:q.v,dx=-q.o.x,dy=-q.o.y;let best=1e9;for(const{w,z0,z1}of WALLS_ALL){if(q.z<z0||q.z>z1+4)continue;const ex=w.b.x-w.a.x,ey=w.b.y-w.a.y,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;const qx=w.a.x-px,qy=w.a.y-py,t=(qx*ey-qy*ex)/den,u=(qx*dy-qy*dx)/den;if(u<-.02||u>1.02||t<-w.t)continue;const ang=Math.abs(den)/Math.hypot(ex,ey);best=Math.min(best,t+w.t/2/Math.max(.2,ang)-.04)}return best};
-  for(const q of runs){const m=q.m,Dv=D*Math.sqrt(1+m*m),zt0=q.z-TDECK,top=o=>zt0-m*o,oin=-q.ov-.35;
+  for(const q of runs){const m=q.m,Dv=D*Math.sqrt(1+m*m),zt0=q.z-TDECK,top=o=>zt0-m*o;
    // the end cut, from the top of the tip down to the bottom edge, in (out, height)
-   const cut=rafterTailCut(r,elev,m,zt0,Dv,top);
-   const prof0=[[oin,top(oin)],[0,zt0],...cut,[oin,top(oin)-Dv]];
-   const tri0=THREE.ShapeUtils.triangulateShape(prof0.map(p=>new THREE.Vector2(p[0],p[1])),[]);
+   const cut=rafterTailCut(r,elev,m,zt0,Dv,top,q.ov);
+   const endCut=run=>run>=q.ov?cut:rafterTailCut(r,elev,m,zt0,Dv,top,run);
    // The returning eave of a wrap spans the corner beyond its own floor.
    // Carry the frieze and tail spacing to the outer beam, excluding the overhang.
    const start=q.ax?F.y0:F.x0,end=q.ax?F.y1:F.x1;
@@ -132,16 +152,13 @@ function createRoofFraming({
      // common rafters even when only part of the seat is present.
      const back=Math.max(heel-seat,.04-dEnd);
      if(back>-.2)continue;
-     // A short projection may have no room for the decorative cut.
-     const end=cut.at(-1)[0]>Math.max(heel,back)?cut:[[0,zt0-Dv]];
+     const end=endCut(Math.min(run,-back));
      const foot=back<heel?[[heel,top(heel)-Dv],[heel,bearing],[back,bearing]]:[[back,top(back)-Dv]];
      prism([[back,top(back)],[0,zt0],...end,...foot],Wp,sa,sb);
      continue
     }
     const oi2=-Math.max(.05,Math.min(q.ov+.35,dEnd-.04,tailStop(q,s2)));if(oi2>-.2)continue;
-    const prof=oi2===oin?prof0:[[oi2,top(oi2)],[0,zt0],...cut,[oi2,top(oi2)-Dv]],tri=oi2===oin?tri0:THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-    for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];P.push(...Wp(sa,...m2),...Wp(sb,...m2),...Wp(sb,...n2),...Wp(sa,...m2),...Wp(sb,...n2),...Wp(sa,...n2))}
-    for(const c of tri)for(const sx of[sa,sb])P.push(...Wp(sx,...prof[c[0]]),...Wp(sx,...prof[c[1]]),...Wp(sx,...prof[c[2]]))}}
+    prism([[oi2,top(oi2)],[0,zt0],...endCut(-oi2),[oi2,top(oi2)-Dv]],Wp,sa,sb)}}
   // the underside of the deck between the tails reads as painted boards, not roofing
   if(!elev)for(const f of tailSplit(r,B,faces,runs,rakes).out)for(let i=1;i+1<f.length;i++)for(const p2 of[f[0],f[i],f[i+1]])P.push(p2[0],p2[2]-TDECK-.004,p2[1]);
   return P};

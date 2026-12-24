@@ -234,9 +234,8 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
   line(inner,plate-.042,far,plate-.042);
   note('ceiling',far-.14,plate-.042,c.ceiling.toUpperCase()+' CEILING',true)
  }
- const tail=rafterTailCut(r,false,q.m,q.z-TDECK,raf*Math.hypot(1,q.m),o=>q.z-TDECK-q.m*o)
+ const tip=rafterTailCut(r,false,q.m,q.z-TDECK,raf*Math.hypot(1,q.m),o=>q.z-TDECK-q.m*o,Math.min(q.ov,ov))
   .map(([o,z])=>[edge-o,z]);
- const tip=tail[tail.length-1][0]<stud?tail:[[edge,low(edge)]];
  const seat=tip.concat(xs.filter(x=>x>tip[tip.length-1][0]&&(x<stud||x>back)).map(x=>[x,low(x)]));
  if(edge<stud&&low(stud)<bearing&&low(back)>=bearing-.001){
   const stop=Math.min(back,stud+(bearing-low(stud))/Math.max(.001,facet(stud).m));

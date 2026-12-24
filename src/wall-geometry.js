@@ -1,3 +1,57 @@
+// At a miter the eave cuts only the projecting corner of the return.
+// Split both the face and the top at the deck intersection before
+// folding the clipped part of the top onto the underside of the deck.
+// Moving just the end vertex would taper the entire wall below its gable.
+function trimDeckCorner(vertices,uv,{axis,sign,v,outer,atFrame,m,a,b,max},base){
+ const k=axis==='x'?0:2;
+ const depth=i=>{
+  const out=sign*(vertices[i+k]-v)-outer,along=vertices[i+2-k];
+  const limit=atFrame-m*out,d=vertices[i+1]-limit;
+  if(d>0&&(out<=0||out>max||along<a-.001||along>b+.001||limit<=base))return 0;
+  return Math.abs(d)<1e-9?0:d
+ };
+ const result=[],tex=[];
+ let copied=0;
+ const copyTo=end=>{
+  for(let j=copied;j<end;j++)result.push(vertices[j]);
+  if(uv)for(let j=copied/3*2;j<end/3*2;j++)tex.push(uv[j])
+ };
+ const emit=poly=>{
+  for(let j=2;j<poly.length;j++)for(const p of [poly[0],poly[j-1],poly[j]]){
+   result.push(p[0],p[1],p[2]);
+   if(uv)tex.push(p[3],p[4])
+  }
+ };
+ for(let i=0;i<vertices.length;i+=9){
+  const a0=depth(i),a1=depth(i+3),a2=depth(i+6);
+  if(a0<=0&&a1<=0&&a2<=0)continue;
+  copyTo(i);copied=i+9;
+  const d=[a0,a1,a2];
+  const tri=[i,i+3,i+6].map(j=>{
+   const p=vertices.slice(j,j+3);
+   if(uv)p.push(uv[j/3*2],uv[j/3*2+1]);
+   return p
+  });
+  const below=[],above=[];
+  for(let j=0;j<3;j++){
+   const l=(j+1)%3,p=tri[j],q=tri[l];
+   if(d[j]<=0)below.push(p);
+   if(d[j]>=0)above.push([p[0],p[1]-d[j],p[2],p[3],p[4]]);
+   if(d[j]*d[l]<0){
+    const t=d[j]/(d[j]-d[l]),hit=p.map((x,h)=>x+t*(q[h]-x));
+    below.push(hit);above.push(hit)
+   }
+  }
+  emit(below);
+  // The clipped part of a vertical face projects to a line.
+  const [p,q,r]=tri;
+  if(Math.abs((q[0]-p[0])*(r[2]-p[2])-(q[2]-p[2])*(r[0]-p[0]))>1e-10)emit(above)
+ }
+ if(!copied)return {vertices,uv};
+ copyTo(vertices.length);
+ return {vertices:result,uv:tex}
+}
+
 function createWallPrism({deckCaps,
    M,eNow,ATT,VLT,upOn,attNow,passageWalls,ruF,clipPoly,finishU,finishV,len,inRm,
    vNow,sweepReturns,wdCap,wallRoof,WDE,wdAt,m,paintSpans,wallsById,paint,add,state
@@ -105,7 +159,8 @@ function paintedWallGroups(vertices,spans,base){
   z1=Math.min(z1,stopAt);
   if(z1-z0<.01)return;
   let V=[],X=[];
-  const UV=[],k=poly.length;
+  let UV=[];
+  const k=poly.length;
   const quad=(a,b)=>[a.x,z0,a.y,b.x,z0,b.y,b.x,z1,b.y,a.x,z0,a.y,b.x,z1,b.y,a.x,z1,a.y];
   const dOf=p=>WF?WF.xs*((p.x-WF.w.a.x)*WF.n.x+(p.y-WF.w.a.y)*WF.n.y):0,MV=WF&&WF.cutD!=null;
   const fan=(pl,z,arr,uv)=>{for(let i=1;i<pl.length-1;i++)for(const p of[pl[0],pl[i],pl[i+1]]){arr.push(p.x,z,p.y);if(uv)uv.push((p.x-WF.w.a.x)*WF.u.x+(p.y-WF.w.a.y)*WF.u.y,dOf(p))}};
@@ -157,16 +212,10 @@ function paintedWallGroups(vertices,spans,base){
     UV.push(end?dOf(p):finishU(s),finishV(X[i+1]))
    }}}
   const caps=!lockPlate&&deckCaps?.get(TAG?.id);
-  if(caps)for(const {axis,sign,v,outer,atFrame,m:rise,a,b,max} of caps){
-   const k=axis==='x'?0:2;
-   for(const arr of [V,X])for(let i=0;i<arr.length;i+=3){
-    const out=sign*(arr[i+k]-v)-outer,along=arr[i+2-k];
-    if(out<=0||out>max||along<a-.001||along>b+.001)continue;
-    const limit=atFrame-rise*out;
-    if(arr[i+1]<=limit||limit<=z0)continue;
-    if(arr===X)UV[i/3*2+1]=finishV(limit);
-    arr[i+1]=limit
-   }
+  if(caps)for(const cap of caps){
+   if(z1<=cap.atFrame-cap.m*cap.max)continue;
+   V=trimDeckCorner(V,null,cap,z0).vertices;
+   ({vertices:X,uv:UV}=trimDeckCorner(X,UV,cap,z0))
   }
   const spans=mat===m.wall&&paintSpans.get(TAG?.id);
   const painted=spans&&V.length;
