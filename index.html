@@ -886,7 +886,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/tile-editor.js?v=71bddd3411"></script>
 <script src="src/interior-materials.js?v=2bf045b6b1"></script>
 <script src="src/foundation.js"></script>
-<script src="src/roof-joins.js"></script>
+<script src="src/roof-joins.js?v=f41594fea5"></script>
 <script src="src/wall-moves.js?v=b4f867d34a"></script>
 <script src="src/movement.js"></script>
 <script>/* three.js r187 with its controls, exporter and SVG renderer bundled in. The app works in sRGB numbers itself, as it did on r147, so automatic colour management stays off */THREE.ColorManagement.enabled=false</script>
@@ -1589,7 +1589,7 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
  if(T&&r.type!=='flat'){const cx=(F.x0+F.x1)/2,cy=(F.y0+F.y1)/2,tx=(T.x0+T.x1)/2,ty=(T.y0+T.y1)/2,dx=tx-cx,dy=ty-cy,sx=Math.abs(dx)/((F.x1-F.x0+T.x1-T.x0)/2),sy=Math.abs(dy)/((F.y1-F.y0+T.y1-T.y0)/2);
   const want=r.joinSide?r.joinSide[0]==='x':r.ridge==='x'?true:r.ridge==='y'?false:sx>=sy;alongX=want;side=r.joinSide||(want?(dx>0?'x1':'x0'):(dy>0?'y1':'y0'));
   // a wing coming out of the target's gable end stops at that gable face; any other wing runs into the target's slope and is trimmed there
-  const TB=T.type==='gable'?roofBase(T):null,atEnd=TB&&((side[0]==='y')!==TB.alongX);
+  const TB=joinTargetBase(T),atEnd=joinsGableFace(T,TB,side);
   if(atEnd){r.__atEnd=true;// start where the target's rake edge ends, so the two slabs meet instead of lying one inside the other
    if(side==='x1')E.x1=Math.max(F.x0+.5,TB.E.x0);else if(side==='x0')E.x0=Math.min(F.x1-.5,TB.E.x1);else if(side==='y1')E.y1=Math.max(F.y0+.5,TB.E.y0);else E.y0=Math.min(F.y1-.5,TB.E.y1);
    // The rake edge is the seam for shared planes. Below it the wing
@@ -1618,16 +1618,16 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
    if(!r.__low){if(side==='x1')E.x1=Math.max(E.x1,tx);else if(side==='x0')E.x0=Math.min(E.x0,tx);else if(side==='y1')E.y1=Math.max(E.y1,ty);else E.y0=Math.min(E.y0,ty)}}}
  // A flush rake still clears the finish and its barge board.
  const shedRake=r.type==='shed'&&!r.porchOf&&!r.wrapL;
- if((r.type==='gable'||shedRake)&&r.rov!=null){
+ if((r.type==='gable'||r.type==='hip'&&r.ends||shedRake)&&r.rov!=null){
   const ends=shedRake?(r.high||'y0')[0]==='y':alongX;
-  for(const k of ends?['x0','x1']:['y0','y1'])if(k!==side){
+  for(const k of ends?['x0','x1']:['y0','y1'])if(k!==side&&(shedRake||endStyle(r,k)==='gable')){
    const ro=r.rov||rakeProud(r,F,k)+(r.tails&&r.tails!=='none'?1.5/12:1/12);
    E[k]=F[k]+(k.endsWith('0')?-ro:ro)
   }
  }
  // further joins: this roof also runs into other roofs on its other sides
  const Ts=T&&r.type!=='flat'?[{T,side,atEnd:!!r.__atEnd}]:[];
- if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=T2.type==='gable'?roofBase(T2):null,ae=!!(T2B&&((j.side[0]==='y')!==T2B.alongX)),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
+ if(r.type!=='flat')for(const j of r.joins2||[]){const T2=RF(j.id);if(!T2||T2===r||!j.side||j.side===side)continue;const T2B=joinTargetBase(T2),ae=joinsGableFace(T2,T2B,j.side),tx=(T2.x0+T2.x1)/2,ty=(T2.y0+T2.y1)/2;
   // A shed can join a valley along one side and still need its high
   // edge to run up to a second slope. Extend only for a direct join.
   // A second roof covering the full side of a hip porch replaces that
@@ -1977,6 +1977,16 @@ function resolvePlateOffset(r,s){if(!r||r.porchOf||!(r.type==='gable'||r.type===
  if(!hips.length)return cs.includes(s)?o:0;return[...cs,...hips].every(k=>Math.abs(plateRaw(r,k)-o)<.01)?o:0}
 const hasPlate=r=>['x0','x1','y0','y1'].some(k=>Math.abs(plateOff(r,k))>.01);
 const endStyle=(r,k)=>(r.ends&&r.ends[k])||(r.type==='hip'?'hip':'gable');
+// A mixed roof can present a vertical gable at just one of its ends.
+// Decide where a wing stops from the end it actually approaches.
+function joinTargetBase(r){
+ const hasGable=r.type==='gable'||(r.type==='hip'&&Object.values(r.ends||{}).includes('gable'));
+ return hasGable?roofBase(r):null
+}
+function joinsGableFace(host,B,side){
+ const k=oppositeRoofSide(side);
+ return !!B&&endSides(B).includes(k)&&!joinedSide(B,k)&&endStyle(host,k)==='gable'
+}
 // Offset from the nominal roof boundary to the inside of its supporting
 // framing. Keep wall/bearing datums independent of the roof skin.
 function framedDeck(r){
@@ -2100,7 +2110,7 @@ function cutRoofFaces(faces,ring,op=polygonClipping.intersection){
 function extensionProfile(r,B=roofBase(r)){
  const T=B.T,high=B.side;
  if(r.type!=='shed'||!high||r.high!==high||r.porchOf||r.wrapL||r.outline||r.hipEnds?.length||
-    T?.type!=='gable'||T.outline||r.__atEnd)return null;
+    !sweepHost(T)||r.__atEnd)return null;
  const low=oppositeRoofSide(high),ax=low[0],i=ax==='y'?1:0,cross=i?'x':'y',sg=low[1]==='1'?1:-1;
  const H=roofBase(T),a=cross+'0',b=cross+'1';
  if(!!H.alongX!==!!i||sweepGeo(T,H,low))return null;
@@ -2118,6 +2128,15 @@ function extensionProfile(r,B=roofBase(r)){
  let limit=sg*(q-peak)-.05;
  if(!(D>.01&&limit>.1))return null;
  const m=(gableTop(T,H,q-sg*.1)-z)*10;
+ // The straight part of the eave can still carry a sweep after the end
+ // becomes a hip. Stop the blend where it would cross a hip diagonal.
+ for(const k of [a,b]){
+  if(endStyle(T,k)!=='hip'||joinedSide(H,k))continue;
+  const inset=(B.E[k]-H.F[k])*(k===a?1:-1);
+  const cap=RPL(T)+(T.th||0)+planeOffset(T,k,H)+sideP(T,k,H)*inset;
+  if(m>0)limit=Math.min(limit,(cap-z)/m)
+ }
+ if(limit<0)return null;
  const mode=r.connectionHost===T.id?r.connection:'',swept=mode==='swept';
  const clearances=[];
  for(const d of DORS()){
@@ -2166,6 +2185,9 @@ function extensionProfile(r,B=roofBase(r)){
  const back=straight?0:Math.min(limit,Math.max(min,r.sweepStart??initial));
  return {active,straight,swept,high,low,i,a,b,sg,m,min,limit,...profile(back)}
 }
+function sweepHost(r){
+ return r&&!r.outline&&(r.type==='gable'||r.type==='hip'&&!r.porchOf&&!sweptHip(r))
+}
 function extensionFaces(B,P){
  const {i,a,b,high,low,sg,start,L,height,swept}=P,E=B.E,faces=[];
  // Sweep strips have to reach the valley on a lateral join too. Extend
@@ -2178,7 +2200,7 @@ function extensionFaces(B,P){
     continue
    }
   }
-  if(!swept||t.T===B.T||t.fit||t.leg||![a,b].includes(t.side)||t.T.type!=='gable')continue;
+  if(!swept||t.T===B.T||t.fit||t.leg||![a,b].includes(t.side)||!sweepHost(t.T))continue;
   const host=roofBase(t.T),k=t.side;
   if(!crossSides(host).includes(k))continue;
   const ridge=t.T.ridgeAt??(host.F[a]+host.F[b])/2;
@@ -2447,10 +2469,10 @@ function intersectRoofFaces(r){const raw=roofFacesRaw(r),tl=r.__low?[]:(raw.B.Ts
     F[t.side]=x.raw.B.E[t.side];passage=true;
     (raw.B.passageCuts??=[]).push(x.w.id)
    }
-   // A cross gable can start at the host wall. Its trimmed slopes
+   // A crossing ridge can start at the host wall. Its trimmed slopes
    // still extend uphill to the valley, beyond the bearing footprint.
    // Keep the lateral limits so the overhang alone never opens a hole.
-   if(!x.w.porchOf&&!r.porchOf&&x.w.type==='gable'){
+   if(!x.w.porchOf&&!r.porchOf&&(x.w.type==='gable'||x.w.type==='hip')){
     for(const t of x.raw.B.Ts){
      if(t.T!==r||t.atEnd||t.fit||t.leg||!t.side||!endSides(x.raw.B).includes(t.side))continue;
      F[t.side]=x.raw.B.E[t.side]
@@ -9561,12 +9583,48 @@ function bindRoofSides(r){const B=roofBase(r);bindRoofBearing(r,B);for(const s o
    if(Object.keys(next.plateLevels).length)r.plateLevels=next.plateLevels;else delete r.plateLevels;
    r.sp={...r.sp,[s]:pitch};commit(b)
   };
-  bindSeg('rend-'+s,v=>{const E2={...(r.ends||{})};if(v==='wall'){E2[s]='wall';const h=roofWallAt(r,s,true);if(h){const opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[s];if(s.endsWith('0')?h.face<r[opp]-1:h.face>r[opp]+1)r[s]=h.face}}else if(v==='eave'||v==='open')delete E2[s];else E2[s]=v;r.ends=E2;
-   /* every free end the same: it is simply that kind of roof */const es=r.type==='gable'||r.type==='hip'?endSides(B):[];if((v==='hip'||v==='gable')&&es.every(k=>(joinedSide(B,k)&&E2[k]!=='wall')||(E2[k]||r.type)===v)){r.type=v;for(const k of es)if(E2[k]===v)delete E2[k]}if(!Object.keys(E2).length)delete r.ends});
+  bindSeg('rend-'+s,v=>setRoofEdge(r,B,s,v));
   const pe=$('#rpos-'+s);if(pe)pe.onchange=e=>{const v=parseLen(e.target.value);if(!isFinite(v)){toast('Type a distance, like 1 6 or -4');return renderInsp()}const wl=endWallLine(r,s),opp={x0:'x1',x1:'x0',y0:'y1',y1:'y0'}[s];let nv=wl==null?v:(s.endsWith('1')?wl+v:wl-v);
    if(s.endsWith('0')?nv>r[opp]-2:nv<r[opp]+2){toast('That would make the roof too short');return renderInsp()}const b=snapshot();r[s]=nv;commit(b)}}
  const c=$('#rspclr');if(c)c.onclick=()=>{const b=snapshot();delete r.sp;if(porchHip(r)){delete r.hipSidePitch;r.__sig=porchSig(r)}commit(b)}}
 
+function setRoofEdge(r,B,s,v){
+ const ends={...r.ends};
+ if(v==='wall'){
+  ends[s]='wall';
+  const h=roofWallAt(r,s,true),opp=oppositeRoofSide(s);
+  if(h&&(s[1]==='0'?h.face<r[opp]-1:h.face>r[opp]+1))r[s]=h.face
+ }else if(v==='eave'||v==='open'||v===r.type)delete ends[s];
+ else ends[s]=v;
+ // A joined end has no exposed end style. Only change the whole
+ // roof type when two exposed ends agree.
+ if((v==='hip'||v==='gable')&&endSides(B).every(k=>!joinedSide(B,k)&&(ends[k]||r.type)===v)){
+  r.type=v;
+  for(const k of endSides(B))delete ends[k]
+ }
+ if(Object.keys(ends).length)r.ends=ends;else delete r.ends;
+ if(v==='hip')joinFormerGableWings(r,s)
+}
+// A three-sided bump-out may have stopped against the former gable with
+// no roof ID. Make the valley a normal, editable join in the same undo step.
+function joinFormerGableWings(host,s){
+ if(host.porchOf||host.outline)return;
+ const side=oppositeRoofSide(s),across=s[0]==='x'?'y':'x';
+ const targets=new Set([host.id]);
+ for(const id of targets){
+  const r=RF(id);
+  if(r?.join)targets.add(r.join);
+  for(const t of r?.joins2||[])targets.add(t.id)
+ }
+ for(const w of M.roofs){
+  if(w.type!=='hip'||singleRoofWall(w)!==side||targets.has(w.id)||w.outline||
+     (w.onLv||0)!==(host.onLv||0)||Math.abs(w[side]-host[s])>.01||
+     w[across+'0']<host[across+'0']-.01||w[across+'1']>host[across+'1']+.01||
+     Math.abs(RPL(w)-RPL(host))>.01||roofWallAt(w,side,false))continue;
+  w.join=host.id;w.joinSide=side;
+  delete w.ends[side];if(!Object.keys(w.ends).length)delete w.ends
+ }
+}
 // Where a gable end's wall stands: on the roof end line, unless the end was pushed past the wall below, in which case the gable
 // stays on that wall and the roof simply overhangs further (a deeper rake)
 function gablePlane(r,B,k){
@@ -9632,7 +9690,7 @@ function makeRoofFor(rm,type,pitch,tie){const{F,host,side}=roofFit(rm),b=snapsho
  if(type==='gable')r.ridge=tie&&host?(side[0]==='y'?'y':'x'):(F.x1-F.x0>=F.y1-F.y0?'x':'y');
  if(tie&&host&&type!=='flat'){r.join=host.id;r.joinSide=side;
   /* against the big roof's gable end (a bump-out under a gable wall): the ridge runs straight into that wall and stops there. A hip gets its three outer sides hipped and no hip against the wall; a gable keeps its outer gable */
-  const HB=host.type==='gable'?roofBase(host):null,atEnd=HB&&((side[0]==='y')!==HB.alongX);
+  const atEnd=joinsGableFace(host,joinTargetBase(host),side);
   if(atEnd){if(type==='hip'){r.ridge=side[0]==='y'?'y':'x';r.ends={[side]:'gable'}}}}
  roofAutoWalls(r,type);sel={kind:'roof',id:r.id};commit(b);changedSel();toast(`${r.name} added${tie&&host?`, tied into ${host.name}`:''}. Drag its blue handles or edit it in the panel`)}
 // quick roof card: pick a style and pitch, add it
@@ -13482,6 +13540,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if($('#addup'))$('#addup').onclick=()=>{const b=snapshot();const u=addCab({room:c.room,edge:c.edge,layer:'upper'});sel={kind:'cab',id:u.id};commit(b)};
   $('#del').onclick=delSel;return}
  if(sel.kind==='roof'){const r=RF(sel.id);if(!r){sel=null;return renderInsp()}const PR0=r.porchOf&&M.rooms.find(x=>x.id===r.porchOf),PRW=PR0&&porchGroup(PR0).length>1?porchMain(PR0):null;/* a wraparound's roof: its style is the porch's */const others=M.roofs.filter(q=>q.id!==r.id),T=r.join&&RF(r.join);
+  const gb=joinTargetBase(r),gableEdges=gb?endSides(gb).filter(k=>!joinedSide(gb,k)&&endStyle(r,k)==='gable'):[];
   insp.innerHTML=`<h4>${esc(r.name)}</h4><div class="sub">${fmt(r.x1-r.x0)} × ${fmt(r.y1-r.y0)} over the walls</div>
   ${!PRW&&!r.wrapL?`<div class="acts"><button class="btn" id="editFootprint">Edit footprint</button></div>`:''}
   ${PR0?`<div class="acts"><button class="btn dark" id="roofPorch">Select whole porch</button></div>`:''}
@@ -13495,12 +13554,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
    /* with both slopes curved each gets its own labelled pair of numbers, matching the two sets of handles in the editor */
    const rows=SW.map(w=>{const S=sweepGeo(r,B0,w.side);if(!S)return'';const wall=S.sideHi?(ax?B0.F.y1:B0.F.x1):(ax?B0.F.y0:B0.F.x0);return`${both?`<div class="sub" style="margin:10px 0 4px;font-size:11px;font-weight:600;color:var(--mut)">${nm[w.side]}</div>`:''}<div class="f"><label for="rsk-${w.side}">Arch starts</label><input type="text" id="rsk-${w.side}" data-side="${w.side}" class="rsk" value="${esc(fmt(S.dk))}"></div><div class="f"><label for="rse-${w.side}">Eave pitch</label><input type="text" id="rse-${w.side}" data-side="${w.side}" class="rse" value="${+(S.Pe*12).toFixed(1)}/12"></div><p class="note" style="margin-top:-2px">Straight at ${+(S.P*12).toFixed(1)}/12 for ${fmt(S.dk)} out from the ridge, then an arch that lands ${fmt(Math.abs(S.land-wall))} past the wall line.</p>`}).join('');
    return`<div class="f"><label for="rfl">Curve</label><select id="rfl">${o.map(([k,l])=>`<option value="${k}"${k===cur?' selected':''}>${l}</option>`).join('')}</select></div>${rows}${SW.length?`<div class="acts"><button class="btn btn-sm" id="rsedit">Edit curve</button></div>`:''}`})():''}
-  ${r.type==='gable'?`<div class="f"><label for="rgt">Gable ends</label><select id="rgt"><option value="">Match the wall below</option>${WTS().filter(t=>t.fn==='ext').map(t=>`<option value="${t.id}"${t.id===r.gableType?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`:''}
+  ${gableEdges.length?`<div class="f"><label for="rgt">Gable ends</label><select id="rgt"><option value="">Match the wall below</option>${WTS().filter(t=>t.fn==='ext').map(t=>`<option value="${t.id}"${t.id===r.gableType?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`:''}
   ${roofSidesHTML(r)}
   <div class="sec">Build</div>
   <div class="f"><label>Thickness</label>${segHTML('rth',[[.5,'6"'],[.75,'9"'],[1,'12"'],[1.5,'18"']],r.th)}</div>
   <div class="f"><label>Overhang</label>${segHTML('rov',[[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.ov)}</div>
-  ${(r.type==='gable'||(r.type==='shed'&&!r.porchOf&&!r.wrapL&&!r.hipEnds?.length))?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same',r.type==='shed'&&r.join?'Auto':'Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${r.type==='gable'&&(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
+  ${(gableEdges.length||(r.type==='shed'&&!r.porchOf&&!r.wrapL&&!r.hipEnds?.length))?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same',r.type==='shed'&&r.join?'Auto':'Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${r.type==='gable'&&(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Rafter tails</label>${segHTML('rtl',TAIL_STY,r.tails||'none')}</div>${r.tails&&r.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('rtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],rafterSize(r))}</div><div class="f"><label>Spacing</label>${segHTML('rtp',[[16,'16" o.c.'],[24,'24" o.c.']],r.tsp||24)}</div>${r.ov<.75?'<p class="note" style="margin:-2px 0 6px">Exposed tails need an overhang to show. Try 1\' or more.</p>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Gutters</label>${segHTML('rgu',GUT_STY,r.gutter||'none')}</div>${r.gutter&&r.gutter!=='none'?`<div class="f"><label>Gutter color</label><div class="swrow">${GUT_COL.map(([x,n])=>`<button class="swc" data-guc="${x}" style="background:${x}" aria-pressed="${x===(r.guc||'#f3f1ec')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 6px">${r.gutter==='half'?'6" half round with 3" round downspouts':'5" K-style with 2x3 rectangular downspouts'} on ${(()=>{const n=eaveRuns(r).length;return n===1?'its eave':`its ${n} eave runs`})()}. Downspouts sit near the corners, one on short runs and one at each end past 30'; over a lower roof they empty onto it.</p><div class="acts"><button class="btn" id="rguall">Use on every roof</button></div>`:''}`:''}
   <div class="sec">Joins</div>
@@ -13512,6 +13571,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
   if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;delete r.plateLevels;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
    clearExtension(r);r.type=v;delete r.ends;
+   if(v==='hip')for(const k of gableEdges)joinFormerGableWings(r,k);
    if(wall&&v!=='flat'){
     r.ends={[wall]:'wall'};
     resolveBumpRoof(r,v)

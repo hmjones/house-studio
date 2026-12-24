@@ -388,6 +388,43 @@ const {chromium}=require('playwright')
    return checks
   })()`)
   assert.deepEqual(hips,Array(32).fill(true))
+  // Editing one end must leave the valley and swept shed on the other
+  // side of the house intact, even when the old rake was flush.
+  const endEdits=await run(`(()=>{
+   M=blankModel();curLv=0;M.wallH=10;ensureTypes();
+   const garage=Object.assign(addRoofRect(-20,-20,0,20,'gable'),{ridge:'y',pitch:14});
+   const main=Object.assign(addRoofRect(0,-10,40,10,'gable'),{ridge:'x',pitch:12,ov:1.5,rov:0,join:garage.id});
+   const shed=Object.assign(addRoofRect(6,10,15,12,'shed'),{pitch:4,high:'y0',join:main.id,connectionHost:main.id,connection:'swept'});
+   const wing=Object.assign(addRoofRect(40,-6,47,6,'hip'),{pitch:6,ends:{x0:'wall'}});
+   const separate=Object.assign(addRoofRect(42,-6,46,6,'hip'),{pitch:6,ends:{x0:'wall'}});
+   const edit=v=>{
+    sel={kind:'roof',id:main.id};renderInsp();
+    document.querySelector('#rend-x1 [data-v="'+v+'"]').click()
+   };
+   changed();
+   const before=JSON.stringify(roofFaces(shed).faces);
+   edit('hip');
+   const {B}=roofFaces(main),eaves=eaveRuns(main);
+   const result={
+    overhang:['y0','y1','x1'].map(k=>Math.abs(B.E[k]-B.F[k])),
+    equalEaves:['y0','y1','x1'].every(k=>eaves.some(e=>e.k===k&&Math.abs(e.z-eaves[0].z)<.00001)),
+    preserved:main.join===garage.id&&!!roofFaces(shed).B.extension?.swept&&JSON.stringify(roofFaces(shed).faces)===before,
+    valley:wing.join===main.id&&!roofBase(wing).Ts[0].atEnd&&!!roofFaceAt(39.5,0,wing.id)&&!roofFaceAt(39.5,0,main.id),
+    separate:!separate.join&&separate.ends.x0==='wall'
+   };
+   undo();
+   result.undone=RF(wing.id).ends?.x0==='wall'&&!RF(wing.id).join&&endStyle(RF(main.id),'x1')==='gable';
+   redo();
+   result.redone=RF(wing.id).join===main.id&&endStyle(RF(main.id),'x1')==='hip';
+   edit('gable');
+   result.back=roofBase(RF(wing.id)).Ts[0].atEnd&&RF(main.id).rov===0&&roofBase(RF(main.id)).E.x1<40.5;
+   // Older files may already store the entire roof as a hip.
+   const host=RF(main.id);host.type='hip';delete host.ends;changed();
+   result.saved=!!roofFaces(RF(shed.id)).B.extension?.swept&&!roofBase(RF(wing.id)).Ts[0].atEnd;
+   return result
+  })()`)
+  assert.deepEqual(endEdits,{overhang:[1.5,1.5,1.5],equalEaves:true,preserved:true,valley:true,
+   separate:true,undone:true,redone:true,back:true,saved:true})
   // The crossing gable continues past its footprint into the host's cut.
   // The knee wall must stay under both planes as it crosses the valley.
   const knee=await run(`(()=>{

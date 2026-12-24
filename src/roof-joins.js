@@ -8,7 +8,7 @@ function trimRoofJoin(r,v){
  const {B}=v;
  // An end hip can share just one of the host's slopes. Keep its other
  // planes against the wall, and stop only the matching plane at the rake.
- if(r.type==='hip'&&B.T?.type==='gable'&&B.Ts.some(t=>t.T===B.T&&t.atEnd)&&!r.porchOf){
+ if(r.type==='hip'&&B.T&&B.Ts.some(t=>t.T===B.T&&t.atEnd)&&!r.porchOf){
   const k=B.side,i=k[0]==='x'?0:1,sg=k[1]==='1'?1:-1;
   const host=roofFacesRaw(B.T),edge=host.B.E[oppositeRoofSide(k)];
   const planes=host.faces.map(f=>{
