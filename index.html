@@ -965,8 +965,8 @@ function collinearJoin(A,B){
    return {ub,na,off,P:{p,q}}
  }
 }
-// Flush the room face when walls first meet or change thickness. Reapplying
-// this to existing joints on every edit can shift both ends of a dimension.
+// Match studs or flush the room face only on new joints or thickness changes.
+// Reapplying this on every edit can shift both ends of a dimension.
 function alignCollinear(before){
  const roomAt=(x,y)=>{const r=M.rooms.find(r=>!r.porch&&inRm(r,x,y));return r&&r.id};
  let previous;
@@ -981,7 +981,8 @@ function alignCollinear(before){
   const {ub,na,off,P}=join;
   const ca={x:(A.a.x+A.b.x)/2,y:(A.a.y+A.b.y)/2},cb={x:(B.a.x+B.b.x)/2,y:(B.a.y+B.b.y)/2},pa=t=>({x:P.p.x+(ca.x-P.p.x)*t,y:P.p.y+(ca.y-P.p.y)*t}),pb=t=>({x:P.q.x+(cb.x-P.q.x)*t,y:P.q.y+(cb.y-P.q.y)*t});
   for(const sd of[1,-1]){const a=pa(Math.min(1,1/len(A))),b=pb(Math.min(1,1/len(B))),ra=roomAt(a.x+na.x*sd*(A.t/2+.5),a.y+na.y*sd*(A.t/2+.5)),rb=roomAt(b.x+na.x*sd*(B.t/2+.5),b.y+na.y*sd*(B.t/2+.5));
-   if(!ra||ra!==rb)continue;const want=sd*(A.t/2-B.t/2),d=want-off;if(Math.abs(d)<.005)break;
+   if(!ra||ra!==rb)continue;
+   const want=wallContinuationOffset(A,B,na,sd),d=want-off;if(Math.abs(d)<EPS)break;
    const far=Math.hypot(B.a.x-P.q.x,B.a.y-P.q.y)<.01?B.b:B.a,par=o=>{const u=dir(o);return Math.abs(u.x*ub.y-u.y*ub.x)<.001};if(M.walls.some(o=>o!==B&&o!==A&&par(o)&&[o.a,o.b].some(q=>Math.hypot(q.x-far.x,q.y-far.y)<.02)))break;
    const sh=p=>({x:p.x+na.x*d,y:p.y+na.y*d}),olds=[{...B.a},{...B.b}],LB=len(B);
    // walls teeing into B partway along it move with it, so they stay joined
@@ -7445,9 +7446,6 @@ const isExtW=w=>{const t=WT(w.type);return t?t.fn==='ext':w.t>=.45};
 // Legacy dimTo mixed finish-face choices with the construction layout.
 // Existing dimensions retain their stored offsets. New manual picks start on framing.
 const DTO=()=>({ext:'frame',int:'center',...M.manualDimTo});
-// perpendicular offsets from the wall line that dimensions measure to: exterior walls to the framing or the finish, interior walls to the centerline or the faces
-function wallFrame(w){const t=WT(w.type),h=w.t/2;if(!t||!t.layers)return{o:h,i:h};const k=t.layers.findIndex(l=>l.fn==='structure');if(k<0)return{o:h,i:h};
- const pre=t.layers.slice(0,k).reduce((s2,l)=>s2+(+l.t||0),0)/12,post=t.layers.slice(k+1).reduce((s2,l)=>s2+(+l.t||0),0)/12;return{o:Math.max(0,h-pre),i:Math.max(0,h-post)}}
 // Same signed, scaled layer coordinates as wallLayersSVG. In a thick
 // veneer assembly the stud face can even lie behind the wall baseline.
 function dimensionFrame(w){
@@ -7456,6 +7454,56 @@ function dimensionFrame(w){
  const scale=w.t/(12*wtThick(ty));
  const outer=w.t/2-layers.slice(0,idx).reduce((sum,l)=>sum+(+l.t||0),0)*scale;
  return {outer,center:outer-layers[idx].t*scale/2}
+}
+// Measure the stud center along a shared normal, even for walls drawn in
+// opposite directions. Use the same outside as the dimension witnesses.
+function wallFrame(w,n,outside){
+ const {outer,center}=dimensionFrame(w);
+ if(n&&outside==null&&Math.abs(center)>EPS){
+  const u=dir(w),normal={x:-u.y,y:u.x};
+  outside=(w.gable?.P.sd??extSide(w,normal))*Math.sign(normal.x*n.x+normal.y*n.y)
+ }
+ return {o:outer,i:outer-2*center,half:outer-center,center:Math.abs(center)<EPS?0:center*(outside??1)}
+}
+function sameStudDepth(a,b){return Math.abs(a.half-b.half)<EPS}
+function wallContinuationOffset(w,other,n,inside){
+ const a=wallFrame(w,n),b=wallFrame(other,n);
+ return sameStudDepth(a,b)?a.center-b.center:inside*(w.t-other.t)/2
+}
+function wallSnapLines(w,u,n){
+ const lines=[],a=wallFrame(w,n);
+ for(const x of M.walls){
+  if(x===w)continue;
+  const v=dir(x);if(Math.abs(v.x*u.x+v.y*u.y)<.999)continue;
+  const o=(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y,b=wallFrame(x,n);
+  lines.push({d:o+b.center-a.center,f:a.center});
+  const dt=(x.t-w.t)/2;
+  if(!sameStudDepth(a,b)&&Math.abs(dt)>.005)lines.push({d:o+dt,f:w.t/2},{d:o-dt,f:-w.t/2})
+ }
+ return lines.filter(q=>Math.abs(q.d)>EPS)
+}
+// A small existing offset can be below the drag threshold. Offer an
+// explicit repair only for an unambiguous continuation of the same studs.
+function framingContinuation(w){
+ if(isExtW(w))return;
+ const ax=Math.abs(w.a.x-w.b.x)<EPS?'x':Math.abs(w.a.y-w.b.y)<EPS?'y':null;
+ if(!ax)return;
+ const along=alignOther(ax),n={x:0,y:0,[ax]:1},f=wallFrame(w,n);
+ let match;
+ for(const other of M.walls){
+  if(!isExtW(other))continue;
+  const join=collinearJoin(other,w);
+  if(!join||Math.abs(other.a[ax]-other.b[ax])>EPS)continue;
+  const {p,q}=join.P;
+  if((other.a[along]+other.b[along]-2*p[along])*(w.a[along]+w.b[along]-2*q[along])>=0)continue;
+  const target=wallFrame(other,n);
+  if(!sameStudDepth(f,target))continue;
+  const delta=p[ax]+target.center-q[ax]-f.center;
+  if(Math.abs(delta)>1/12||(match&&Math.abs(match.delta-delta)>EPS))return;
+  match={s:{ax},delta}
+ }
+ // Only show the action when the correction reads at least 1/16 inch.
+ if(match&&Math.round(Math.abs(match.delta)*12*16)>0)return match
 }
 function dimLines(w){
  const h=w.t/2,P=DTO(),ext=isExtW(w),u=dir(w);
@@ -10666,7 +10714,7 @@ function wallDraft(q){
    }
    if(!inside)continue;
    if(point===a)startsAtCorner=true;
-   const target=corner[across]+inside*(w.t-t)/2;
+   const target=corner[across]+wallContinuationOffset(w,draft,{x:0,y:0,[across]:1},inside);
    if(line!=null&&Math.abs(target-line)>EPS)return draft;
    line=target
   }
@@ -10807,8 +10855,9 @@ svg.addEventListener('pointerdown',e=>{if(e.button===2)return;const L=local(e),p
  if(t.dataset.roof){sel={kind:'roof',id:t.dataset.roof};changedSel();return}
  if(t.dataset.open){const was=sel&&sel.kind==='opening'&&sel.id===t.dataset.open;sel={kind:'opening',id:t.dataset.open};if(was)drag={type:'open',id:t.dataset.open,before:snapshot()};changedSel();return}
  if(t.dataset.gable){sel={kind:'gable',id:t.dataset.gable};changedSel();return}
- if(t.dataset.wall){if(!(e.shiftKey&&sel?.kind==='wall'&&sel.id===t.dataset.wall)&&toggleWallSelection(e,t.dataset.wall))return;const was=sel&&sel.kind==='wall'&&sel.id===t.dataset.wall;sel={kind:'wall',id:t.dataset.wall};if(!was){changedSel();return}drag={type:'wmove',id:t.dataset.wall,start:p,before:snapshot(),d:0,moved:false,whole:e.shiftKey};{const w=W(t.dataset.wall),u=dir(w),n={x:-u.y,y:u.x};drag.lines=[];// line up centerlines, or either face flush with a parallel wall's face (a 2x6 flush with a 2x4)
- for(const x of M.walls){if(x===w||Math.abs(dir(x).x*u.x+dir(x).y*u.y)<.999)continue;const o=(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y,dt=(x.t-w.t)/2;drag.lines.push({d:o,f:0});if(Math.abs(dt)>.005){drag.lines.push({d:o+dt,f:w.t/2},{d:o-dt,f:-w.t/2})}}drag.lines=drag.lines.filter(q=>Math.abs(q.d)>EPS)};changedSel();return}
+ if(t.dataset.wall){if(!(e.shiftKey&&sel?.kind==='wall'&&sel.id===t.dataset.wall)&&toggleWallSelection(e,t.dataset.wall))return;const was=sel&&sel.kind==='wall'&&sel.id===t.dataset.wall;sel={kind:'wall',id:t.dataset.wall};if(!was){changedSel();return}drag={type:'wmove',id:t.dataset.wall,start:p,before:snapshot(),d:0,moved:false,whole:e.shiftKey};
+ const w=W(drag.id),u=dir(w);drag.lines=wallSnapLines(w,u,{x:-u.y,y:u.x});
+ changedSel();return}
  if(t.dataset.room){
   const tag={kind:'room',id:t.dataset.room};
   if(startSelectionGesture(e,'plan',tag))return;
@@ -11712,7 +11761,7 @@ const alignOther=ax=>ax==='x'?'y':'x';
 const porchOffsetLimit=1;
 const alignView=()=>whole3D()?'3d':SV.kind==='elev'?'elevation':'plan';
 const alignSurface=()=>whole3D()?R3.renderer.domElement:SV.kind==='elev'?EV.svg:svg;
-function alignmentRefs(){
+function alignmentRefs(src){
  const refs=[],plan=alignView()==='plan',overlay=plan&&drawingOptions(planKey()).overlay;
  const fd=!plan||curLv===0||overlay==='fdn'?fdnCalc():null;
  const line=(id,kind,label,ax,A,B,props={})=>refs.push({id,kind,label,ax,v:A[ax],A,B,...props});
@@ -11743,17 +11792,19 @@ function alignmentRefs(){
    for(const w of walls){
     const ax=Math.abs(w.a.x-w.b.x)<.001?'x':Math.abs(w.a.y-w.b.y)<.001?'y':null;
     if(!ax||len(w)<.1)continue;
-    const top=base+wallHeight(w,i),fr=wallFrame(w);
-    const outside=fd?.stems.find(s=>s.wallIds.includes(w.id))?.o[ax]??(i===curLv&&isExtW(w)?extSide(w,ax==='x'?{x:1,y:0}:{x:0,y:1}):1);
+    const top=base+wallHeight(w,i);
+    const outside=i===curLv?undefined:fd?.stems.find(s=>s.wallIds.includes(w.id))?.o[ax]??1;
+    const fr=wallFrame(w,{x:0,y:0,[ax]:1},outside);
     const face=(kind,label,d,sign=0)=>{
      const at=p=>({...p,[ax]:p[ax]+d,z:base});
-     line(w.id,kind,label,ax,at(w.a),at(w.b),{top,sign})
+     line(w.id,kind,label,ax,at(w.a),at(w.b),{top,sign,half:fr.half})
     };
-    face('center','Wall center',0);
+    if(src?.kind==='wall')face('center','Framing center',fr.center);
+    else face('center','Wall center',0);
     for(const sign of [-1,1]){
      face('wall','Wall face',sign*w.t/2,sign);
-     const d=sign===outside?fr.o:fr.i;
-     if(Math.abs(d-w.t/2)>.001)face('frame','Framing face',sign*d,sign)
+     const d=fr.center+sign*fr.half;
+     if(Math.abs(d-sign*w.t/2)>.001)face('frame','Framing face',d,sign)
     }
    }
    if(plan&&(fdnView||i!==curLv))continue;
@@ -11974,7 +12025,7 @@ function endAlignment(){
 
 function startAlignment(src,button){
  if(alignMode)return endAlignment();
- const refs=alignmentRefs().filter(alignmentVisible);
+ const refs=alignmentRefs(src).filter(alignmentVisible);
  if(!refs.some(t=>alignmentPair(src,refs,t)))return toast('No matching references in this view.');
  const layer=alignMode=alignLayer(true),{el,r}=layer,fit=src.kind==='porch'?alignFitEdges(src.room):[];
  button.setAttribute('aria-pressed','true');
@@ -12025,7 +12076,7 @@ function dragAlignment(D,tag,travel,e,k){
   const src=alignmentSource(tag);
   D.align={pairs:[],o0:src?.o&&{...src.o}};
   if(src){
-   const refs=alignmentRefs(),own=refs.filter(t=>t.id===src.id);
+   const refs=alignmentRefs(src),own=refs.filter(t=>t.id===src.id);
    for(const t of refs){
     if(!alignmentVisible(t))continue;
     if(src.kind==='roof'&&t.kind!=='roof')continue;
@@ -12034,13 +12085,17 @@ function dragAlignment(D,tag,travel,e,k){
     if(src.kind==='wall'&&!['wall','frame','center','foundation'].includes(t.kind))continue;
     if(src.kind==='opening'&&!['opening','post','center','head','sill'].includes(t.kind))continue;
     const pair=alignmentPair(src,own,t,k);
-    if(pair)D.align.pairs.push(pair)
+    if(!pair)continue;
+    // With matching studs both framing faces coincide at one center snap.
+    // Keep finish-face alignment available through the explicit Align tool.
+    if(src.kind==='wall'&&['wall','frame'].includes(t.kind)&&sameStudDepth(pair.s,t))continue;
+    D.align.pairs.push(pair)
    }
   }
  }
  if(e.altKey){clearAlignGuide();return}
  const r=alignSurface().getBoundingClientRect();
- let best,score=7;
+ let best,score=Infinity;
  for(const pair of D.align.pairs){
   const {delta,s,target}=pair,ax=s.ax;
   if(!Number.isFinite(travel[ax]))continue;
@@ -12050,9 +12105,12 @@ function dragAlignment(D,tag,travel,e,k){
   if(gap>.4)continue;
   const a=alignmentProject(s.A,r),b=alignmentProject({...s.A,[ax]:s.v+1},r);
   const d=gap*Math.hypot(a.x-b.x,a.y-b.y)+(target.kind===s.kind?0:target.kind==='frame'?1.5:.45);
-  if(d>=score)continue;
+  if(d>=7)continue;
+  // A nearby porch skirt or stem must not win over a continuing stud line.
+  const rank=tag.kind==='wall'&&target.kind==='foundation'?d+7:d;
+  if(rank>=score)continue;
   if(tag.kind==='opening'&&!alignedOpening({...pair.src,o:D.align.o0},ax,delta))continue;
-  best=pair;score=d
+  best=pair;score=rank
  }
  if(best)paintAlignment(alignGuide??=alignLayer(false),best,e);
  else clearAlignGuide();
@@ -13162,10 +13220,12 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   const settings=wallSettings([w]);
   const cheek=dormerContinuation(w);
   const adjust=cheek&&Math.abs(w.a[cheek.across]-w.b[cheek.across])<EPS?cheek.line-w.a[cheek.across]:0;
+  const framing=!cheek&&framingContinuation(w);
   const passages=M.openings.filter(o=>o.wallId===w.id&&o.type==='opening').sort((a,b)=>a.s-b.s);
   insp.innerHTML=`<h4>Wall</h4><div class="sub">${n?`${n} opening${n>1?'s':''} · `:''}Shift-click to select more walls</div>
   ${withPlanRoofs(()=>wallHeightReadout(settings[0]))}
   ${Math.abs(adjust)>EPS?'<div class="acts"><button class="btn" id="alignDormer">Align to dormer</button></div>':''}
+  ${framing?`<div class="acts"><button class="btn" id="alignFraming" title="Match the stud center of the adjoining exterior wall">Align framing · ${esc(fmtIn(Math.abs(framing.delta)*12))}</button></div>`:''}
   ${passages.map((o,i)=>`<div class="acts"><button class="btn" data-passage="${esc(o.id)}">Passage${passages.length>1?' '+(i+1):''} · ${esc(fmt(o.w))} × ${esc(fmt(o.h))} ›</button></div>`).join('')}
   <div class="f2"><div class="f"><label for="wlen">Length</label><input type="text" id="wlen" value="${esc(fmtF(len(w)))}"></div><div class="f"><label for="wht">Plate height</label><input type="text" id="wht" value="${esc(fmt(settings[0].plate))}" placeholder="${esc(fmt(M.wallH))}"></div></div>
   ${wallLimitsHTML(settings)}
@@ -13186,6 +13246,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn" id="wted">Edit type</button><button class="btn" id="wtdup">Duplicate type</button></div>
   ${ty.fn==='ext'?`<div class="acts"><button class="btn" id="wtall">Use on all exterior walls</button></div>`:''}
   <div class="acts"><button class="btn" data-go="door">Add door</button><button class="btn" data-go="window">Add window</button><button class="btn" id="del">Delete wall</button></div>`;
+  if(framing)$('#alignFraming').onclick=()=>applyAlignment({src:alignmentSource(sel),...framing});
   const alignDormer=$('#alignDormer');
   if(alignDormer)alignDormer.onclick=()=>{
    const before=snapshot(),why=moveItems([sel],cheek.across==='x'?adjust:0,cheek.across==='y'?adjust:0);
@@ -19508,7 +19569,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
    D={type:'lightSlide',id:a.l.id,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,
     nrm,pt:start,ax:it.ax,height:it.k==='height',s:a.l.s,z:a.l.z}
   }
-  else if(a.kind==='wall'){const w=a.w,{u}=wallFrame(w),n={x:-u.y,y:u.x};D={type:'wpush',id:w.id,whole:e.shiftKey,pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,n,d:0,lines:M.walls.filter(x=>x!==w&&Math.abs(dir(x).x*u.x+dir(x).y*u.y)>.999).map(x=>(x.a.x-w.a.x)*n.x+(x.a.y-w.a.y)*n.y).filter(o=>Math.abs(o)>EPS)}}
+  else if(a.kind==='wall'){const w=a.w,{u}=wallFrame(w),n={x:-u.y,y:u.x};D={type:'wpush',id:w.id,whole:e.shiftKey,pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,n,d:0,lines:wallSnapLines(w,u,n)}}
   else if(a.kind==='opening'){const{u,n}=wallFrame(a.w);D={type:'oslide',id:a.o.id,nrm:new THREE.Vector3(n.x,0,n.y),pt:P,before:snapshot(),x:e.clientX,y:e.clientY,moved:false,s0:(P.x-a.w.a.x)*u.x+(P.z-a.w.a.y)*u.y,os:a.o.s}}
   else if(it.k==='sweepStart'||it.k==='sweepPitch'){
    const p=extensionProfile(it.rf);
@@ -19625,7 +19686,7 @@ function init3dTools(){if(!R3)return;const canvas=R3.renderer.domElement,ray=new
  if(D.type==='dedge'){const v=onPlane(D.nrm,D.pt);if(!v)return;const updated=editDormerGrip(D,dm=>{const G=dormerGeo(dm);if(!G)return;
     if(D.edge==='w'){const t=Math.abs((v.x-dm.x)*G.u.x+(v.z-dm.y)*G.u.y-G.wo);dm.w=Math.max(1.5,Math.round(t*2*4)/4)}else{const z0=G.hP+G.curb;dm.h=Math.max(1.5,Math.min(7,Math.round((v.y-z0)*4)/4))}
     return dormerOK(dm)&&dm});if(!updated)return;sel={kind:'dwin',id:D.id};liveDormer(D);toast(D.edge==='w'?`Window width ${fmt(updated.w)}`:`Window height ${fmt(updated.h)}`);return}
-   if(D.type==='wpush'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;const raw=(v.x-D.pt.x)*D.n.x+(v.z-D.pt.z)*D.n.y;let d=Math.round(raw*2)/2;for(const o of D.lines)if(Math.abs(raw-o)<.6){d=o;break}
+   if(D.type==='wpush'){const v=onPlane(new THREE.Vector3(0,1,0),D.pt);if(!v)return;const raw=(v.x-D.pt.x)*D.n.x+(v.z-D.pt.z)*D.n.y;let d=Math.round(raw*2)/2,gap=.6;for(const {d:o} of D.lines)if(raw*o>0&&Math.abs(raw-o)<gap){d=o;gap=Math.abs(raw-o)}
     d=guideWall(D,D.n,raw,e)??d;
     if(d!==D.d){M=JSON.parse(D.before);if(D.whole?moveWall(D.id,d):moveSeg(D.id,d))D.d=d;else M=JSON.parse(D.before),D.whole?moveWall(D.id,D.d):moveSeg(D.id,D.d);sel={kind:'wall',id:D.id};live()}return}
    const v=onPlane(D.nrm,D.pt);if(!v)return;M=JSON.parse(D.before);const o=M.openings.find(x=>x.id===D.id),w=o&&W(o.wallId);if(!w)return;const{u}=wallFrame(w),s=(v.x-w.a.x)*u.x+(v.z-w.a.y)*u.y;let z=v.y;

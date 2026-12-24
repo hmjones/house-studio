@@ -117,6 +117,42 @@ const {chromium}=require('playwright')
   // This is a one-time edit. Altering the target later does not move the post.
   await run("M.walls[1].a.y=M.walls[1].b.y=5;changed()")
   assert.equal(await run("PS('p1').y"),4)
+  // The pantry return has 5/8" more finish on its outside. Matching its
+  // assembly center leaves the kitchen studs 5/16" out of line.
+  for(const [ax,side,reverse] of [['x',1,false],['x',-1,true],['y',1,true],['y',-1,false]]){
+   await run(`M=blankModel();curLv=0;sel=null;ensureTypes();{
+    const ax='${ax}',along=alignOther(ax),side=${side};
+    const pt=t=>({[ax]:0,[along]:t});
+    M.rooms=[{id:'room',name:'Room',...pt(-8),[ax]:side>0?-12:0,w:ax==='x'?12:16,h:ax==='y'?12:16}];
+    addWallSeg(pt(0),pt(8),6.5/12,'wt-int6');
+    addWallSeg(pt(${reverse?-8:0}),pt(${reverse?0:-8}),7.125/12,'wt-lap');
+    sel={kind:'wall',id:M.walls[0].id};changed();fit()
+   }`)
+   const position=()=>run(`M.walls.map(w=>[w.a.${ax},w.b.${ax}].map(v=>Math.round(v*192)))`)
+   const aligned=[[-side*5,-side*5],[0,0]]
+   assert.equal(await page.locator('#alignFraming').textContent(),'Align framing · 5/16"')
+   await page.click('#alignFraming')
+   assert.deepEqual(await position(),aligned)
+   assert.equal(await page.locator('#alignFraming').count(),0)
+   await run('undo()')
+   assert.deepEqual(await position(),[[0,0],[0,0]])
+   await run("sel={kind:'wall',id:M.walls[0].id};changedSel()")
+   const [x,y]=await reference('M.walls[0].id','center','true')
+   await page.mouse.move(x,y)
+   await page.mouse.down()
+   await page.mouse.move(x-(ax==='x'?side*6:0),y-(ax==='y'?side*6:0))
+   assert.match(await label(),/Framing center/)
+   await page.mouse.up()
+   assert.deepEqual(await position(),aligned)
+   // Both framing faces coincide while the assembly centers differ.
+   assert.equal(await run(`(()=>{
+    const refs=alignmentRefs(alignmentSource(sel));
+    return [-1,1].every(sign=>{
+     const face=w=>refs.find(t=>t.id===w.id&&t.kind==='frame'&&t.sign===sign).v;
+     return Math.abs(face(M.walls[0])-face(M.walls[1]))<EPS
+    })
+   })()`),true)
+  }
   assert.deepEqual(errors,[])
   console.log('Alignment passed in plan, 3D and elevation, including preview, cancel, drag and undo.')
  }finally{await browser.close()}
