@@ -849,6 +849,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js"></script>
+<script src="src/wall-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
@@ -12916,6 +12917,7 @@ function bindWallHeight(items){
 function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(typeEdit));typeEdit=null;const b=bbox();
  const idle=!sel&&(tool==='select'||tool==='pan');
  if(idle&&SV?.kind==='elev'){
+  if(SV.md.startsWith('ws:'))return wallSectionInspector(SV.md);
   const md=SV.md,kind=md==='roof'?'Plan':md.startsWith('sec:')?'Section':'Elevation';
   insp.innerHTML=`<div class="eye">${kind}</div><h4>${esc(elevName(md))}</h4>${viewSection(md)}`;return
  }
@@ -16609,6 +16611,44 @@ const PBIC={fold:PBI('<path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.5 1.6h5.5a1 1 0 0 1 
  iel:PBI('<rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M8 5.2l1.4 1.4H6.6zM8 10.8l1.4-1.4H6.6zM5.2 8l1.4-1.4v2.8zM10.8 8l-1.4-1.4v2.8z" fill="currentColor" stroke="none"/>'),sch:PBI('<rect x="2.3" y="3" width="11.4" height="10" rx="1"/><path d="M2.3 6.4h11.4M2.3 9.7h11.4M6.3 3v10"/>'),sht:PBI('<rect x="3" y="1.8" width="10" height="12.4" rx="1"/><path d="M5.4 11h5.2M5.4 8.8h3"/><rect x="5.4" y="4" width="5.2" height="3" rx=".4"/>'),add:PBI('<path d="M8 3.5v9M3.5 8h9"/>')};
 function pbApply(){const app=$('#app');if(!app)return;app.classList.toggle('pbon',PBON);renderPB();requestAnimationFrame(()=>{dispatchEvent(new Event('resize'));if(SV.kind==='elev'&&EV.vb)elevApplyVB();else if(!app.classList.contains('m-3d'))draw()})}
 function pbCur(){const app=$('#app');return SHV.id?'sh:'+SHV.id:app.classList.contains('m-3d')?'3d':SV.kind==='elev'?'ev:'+SV.md:fdnView?'fdn':planId()}
+// Wall sections share the elevation canvas, annotation history and sheet renderer.
+let wallSectionCache;
+function wallSections(){
+ const rooms=levelArr(0,'rooms');
+ const key=JSON.stringify([levelArr(0,'walls'),rooms,levelArr(0,'openings'),M.fdn,M.roofs,M.wallTypes,lvH(0),M.exteriorMaterials]);
+ if(wallSectionCache?.model===M&&wallSectionCache.key===key)return wallSectionCache;
+ const result=collectWallSections({fd:fdnCalc(),roofs:M.roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight:lvH(0)});
+ return wallSectionCache={...result,key,model:M}
+}
+function wallSectionDrawing(k,scale){
+ const c=wallSections().all.get(k);
+ return c&&drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTailCut,TDECK,roofFaces,plane3})
+}
+function wallSectionViewport(k,scale){
+ const d=wallSectionDrawing(k,scale);
+ if(!d)return null;
+ const {x0,y0,x1,y1}=d.box,p=scale*DPI;
+ const notes=annSVG(k,x=>x*p,z=>-z*p,p,true);
+ const inner=d.g+editedElevationMarks(d.raw,M.elevationEdits?.[k])+(notes?`<g transform="scale(${1/p})">${notes}</g>`:'');
+ return {inner,vb:[x0,y0,x1-x0,y1-y0],w:(x1-x0)*p,h:(y1-y0)*p}
+}
+function wallSectionBrowser(it,cat){
+ const list=PBC.wallSections?[]:[...wallSections().typical.values()];
+ return cat('wallSections','Wall Sections',list.map(c=>it('ev:'+c.key,c.label,PBIC.sec)).join('')||
+  '<div class="sub" style="padding:8px 16px">Requires a foundation and a roof bearing on an exterior wall.</div>',PBC.wallSections?null:list.length)
+}
+function wallSectionInspector(md){
+ const c=wallSections().all.get(md);
+ if(!c){insp.innerHTML='<h4>Wall section unavailable</h4>';return}
+ const show=Object.values(M.elevationEdits?.[md]||{}).some(v=>v.hidden);
+ insp.innerHTML=`<section class="drawing-view"><h5>Wall section</h5><h4>${esc(c.ty.name)}</h4>
+ <div class="sub">${esc(c.r.name)} · ${esc(fmtF(c.plate))} plate</div>
+ <p style="font-size:12px;line-height:1.5">Insulation and plate details are typical drafting symbols. Verify construction specifications before use.</p>
+ <p style="font-size:12px;line-height:1.5">Drag this view from Wall Sections onto a sheet. Select the placed view to change its scale.</p>
+ ${show?'<button class="btn" id="show-marks">Restore hidden annotations</button>':''}</section>`
+}
+
+PBC.wallSections??=true;
 function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';return}const cur=pbCur(),L=planLevels();
  const it=(k,label,ic,cls='')=>`<div class="pbi${cls}" role="treeitem" tabindex="0" data-k="${k}" aria-current="${cur===k}" title="${esc(label)}">${ic}<span>${esc(label)}</span></div>`;
  const copies=Object.keys(M.planViews||{}).filter(k=>extraPlan(k)&&L[planLevel(k)]);
@@ -16619,6 +16659,7 @@ function renderPB(){const el=$('#pb');if(!el)return;if(!PBON){el.innerHTML='';re
   +cat('electrical','Electrical Plans',rows(true),L.length+copies.filter(electricalKey).length)
   +cat('elev','Elevations',['front','right','rear','left'].map(v=>it('ev:'+v,v[0].toUpperCase()+v.slice(1),PBIC.elev)).join(''),4)
   +cat('sec','Sections',SECS().map(sc=>it('ev:sec:'+sc.id,sc.name,sc.room?PBIC.iel:PBIC.sec)).join('')+it('addsec','New section',PBIC.add,' add'),SECS().length)
+  +wallSectionBrowser(it,cat)
   +cat('v3','3D Views',it('3d','3D',PBIC.v3),1)
   +cat('sch','Schedules',it('sched','Door & window schedule',PBIC.sch),1)
   +cat('sht','Sheets',pbSheetsHTML(it,cur),SHEETS().length)+`</div>`;
@@ -16784,10 +16825,10 @@ function furn3d(f,ctx){const{add,mc}=ctx,fr=furnFrame(f),ry=-(f.rot||0)*Math.PI/
  else box(0,0,w,d,0,2,fab)}
 /* ------------------------------------------------------------------ sheets you arrange: views dragged from the browser onto a titleblock, like Revit's sheets */
 const SHEETS=()=>M.sheets||(M.sheets=[]),SHN=id=>SHEETS().find(x=>x.id===id);
-const VSCALES=[[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.375,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[.1875,'3/16" = 1\'-0"'],[.125,'1/8" = 1\'-0"'],[.0625,'1/16" = 1\'-0"']];
+const VSCALES=[[1.5,"1 1/2\" = 1'-0\""],[1,'1" = 1\'-0"'],[.75,'3/4" = 1\'-0"'],[.5,'1/2" = 1\'-0"'],[.375,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[.1875,'3/16" = 1\'-0"'],[.125,'1/8" = 1\'-0"'],[.0625,'1/16" = 1\'-0"']];
 const vpName=k=>k==='std:cover'?'Cover and contents':k==='std:sched'?'Door and window schedules':k.startsWith('std:notes:')?'Plan notes':k==='fdn'?'Foundation Plan':k.startsWith('lv:')?(((['First','Second','Third','Fourth'][+k.slice(3)])||(LVL()[+k.slice(3)]||{}).name||'Level')+' Floor Plan'):levelPlan(k)?planTitle(k):k==='roof'?'Roof Plan':elevName(k);
-const vpOK=k=>k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!planLevels()[+k.slice(10)]:k==='fdn'||k==='roof'?true:levelPlan(k)?!!planLevels()[planLevel(k)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
-const vpDefScale=k=>k.startsWith('sec:')&&(SECN(k.slice(4))||{}).room?.5:.25;
+const vpOK=k=>k.startsWith('ws:')?wallSections().all.has(k):k==='std:cover'||k==='std:sched'?true:k.startsWith('std:notes:')?!!planLevels()[+k.slice(10)]:k==='fdn'||k==='roof'?true:levelPlan(k)?!!planLevels()[planLevel(k)]:k.startsWith('sec:')?!!SECN(k.slice(4)):['front','right','rear','left'].includes(k);
+const vpDefScale=k=>k.startsWith('ws:')?1.5:k.startsWith('sec:')&&(SECN(k.slice(4))||{}).room?.5:.25;
 function sheetNextNo(){const n=SHEETS().map(x=>+String(x.no).replace(/\D/g,'')).filter(v=>!isNaN(v));return'A'+(n.length?Math.max(...n)+1:101)}
 // one view drawn at a scale, as an svg fragment with its own viewBox; kept until the model changes
 
@@ -16834,7 +16875,7 @@ function vpKey(k,sc){
  return k+'|'+sc+'|'+elevKey()+'|'+JSON.stringify(marks)+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
 }
 function vpDraw(k,sc){const key=vpKey(k,sc);if(VPC.has(key))return VPC.get(key);let out=null;
- try{if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||levelPlan(k)){const c=capturePlan(k==='fdn'?0:planLevel(k),k==='fdn',()=>[sc,''],k==='fdn'?'':k);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
+ try{if(k.startsWith('ws:'))out=wallSectionViewport(k,sc);else if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||levelPlan(k)){const c=capturePlan(k==='fdn'?0:planLevel(k),k==='fdn',()=>[sc,''],k==='fdn'?'':k);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
   else{const im=k==='roof'?captureRoof(sc):captureElev(k,sc);if(im){let inner=im.g,w=im.w;try{inner+=annSVG(k,h=>(h-im.off)*im.k,z=>-(z-im.cy)*im.k,im.k,true)}catch(e){}if(k!=='roof'){const sec=k.startsWith('sec:')?SECN(k.slice(4)):null;if(im.marks)w+=im.marks.extra*im.k;else if(drawingOptions(k).levels&&!sec?.room){const lv=elevLevels(k,im);inner+=lv.g;w+=lv.extra}}
   out={inner,vb:[-im.w/2,-im.h/2,w,im.h],w,h:im.h,plan:k==='roof'}}}}catch(e){console.error(e)}
  if(VPC.size>60)VPC.clear();VPC.set(key,out);return out}
@@ -16868,7 +16909,21 @@ let SHRT=0;function sheetRender(){const sh=SHN(SHV.id);if(!sh||!SHV.el)return;co
  SHV.el.querySelector('.shvc').innerHTML=svgS}
 function sheetPt(cx,cy){const sv=SHV.el.querySelector('.shsvg');if(!sv)return null;const p=sv.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(sv.getScreenCTM().inverse());return{x:q.x/DPI,y:q.y/DPI}}
 function sheetAddView(k,cx,cy){const sh=SHN(SHV.id);if(!sh||!vpOK(k))return;const on=SHEETS().find(x=>(x.views||[]).some(v=>v.k===k));if(on&&on.id!==sh.id&&!k.startsWith('lv:'))toast(`${vpName(k)} is also on ${on.no}`);
- const KK=SHV.kit||sheetKit(),q=(cx!=null&&sheetPt(cx,cy))||{x:(KK.X0+KK.aw/2)/DPI,y:(KK.Y0+KK.ah/2)/DPI};const b=snapshot(),v={id:uid('vp'),k,x:Math.round(q.x*8)/8,y:Math.round(q.y*8)/8};(sh.views||(sh.views=[])).push(v);SHV.sel=v.id;sel={kind:'vp',id:v.id};commit(b);sheetRender()}
+ const KK=SHV.kit||sheetKit(),q=(cx!=null&&sheetPt(cx,cy))||{x:(KK.X0+KK.aw/2)/DPI,y:(KK.Y0+KK.ah/2)/DPI};const b=snapshot(),v={id:uid('vp'),k,x:Math.round(q.x*8)/8,y:Math.round(q.y*8)/8};
+ if(k.startsWith('ws:')){
+  for(const [sc] of VSCALES){
+   const view=vpDraw(k,sc);
+   if(!view)return;
+   v.sc=sc;
+   if(view.h+.7*DPI<=KK.ah&&view.w<=KK.aw){
+    const fit=(n,min,max)=>Math.max(min,Math.min(max,n*DPI))/DPI;
+    v.x=fit(v.x,KK.X0+view.w/2,KK.X0+KK.aw-view.w/2);
+    v.y=fit(v.y,KK.Y0+view.h/2,KK.Y0+KK.ah-view.h/2-.7*DPI);
+    break
+   }
+  }
+ }
+ (sh.views||(sh.views=[])).push(v);SHV.sel=v.id;sel={kind:'vp',id:v.id};commit(b);sheetRender()}
 let SHD=null;
 function sheetDown(e){if(e.button!==0)return;const g=e.target.closest&&e.target.closest('[data-vp]'),sh=SHN(SHV.id);if(!sh)return;
  if(!g){SHV.sel=null;sel={kind:'sheet',id:sh.id};renderInsp();sheetRender();return}const v=(sh.views||[]).find(x=>x.id===g.dataset.vp);if(!v)return;
@@ -16883,7 +16938,7 @@ var SV={kind:'plan',md:null};// what the main view shows: a plan or an elevation
 const EV={data:{},key:{},vb:null,sel:null,draft:null,el:null,t:null,ptr:new Map(),busy:false,hover:null};
 const EVTS=.5;// note text height in feet (1/8" at 1/4" scale)
 const MKT=['dim','text','leader','cloud'];// markup tools; on a plan, dimension and text keep their plan versions
-const elevName=md=>md==='roof'?'Roof Plan':String(md).startsWith('sec:')?((SECN(md.slice(4))||{}).name||'Section'):md[0].toUpperCase()+md.slice(1)+' Elevation';
+const elevName=md=>String(md).startsWith('ws:')?'Wall Section · '+(wallSections().all.get(md)?.label||'Missing source'):md==='roof'?'Roof Plan':String(md).startsWith('sec:')?((SECN(md.slice(4))||{}).name||'Section'):md[0].toUpperCase()+md.slice(1)+' Elevation';
 function elevKey(canvas=false){
  const {enotes,sheets,elevationEdits,...model}=M;
  if(!canvas&&elevationEdits)model.elevationEdits=elevationEdits;
@@ -16900,7 +16955,15 @@ function elevationViewKey(md){return elevKey(true)+JSON.stringify((M.enotes||[])
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevationViewKey(md);
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
-function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;let d=null;try{d=captureElev(md,1/DPI)}catch(e){console.error(e)}
+function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;
+ if(md.startsWith('ws:')){
+  const section=wallSectionDrawing(md,1.5);
+  EV.busy=false;EV.key[md]=k;EV.pend=null;
+  if(!section)return elevLeave();
+  EV.data[md]={...section,g:section.g+'<g class="auto-marks"></g>'};
+  elevRender();return
+ }
+ let d=null;try{d=captureElev(md,1/DPI)}catch(e){console.error(e)}
  EV.busy=false;EV.key[md]=k;EV.pend=null;if(!d){EV.data[md]=null;elevRender();return}
  const ends=[];for(const w of[2,3])for(let i=0;i<d.R.lines[w].length;i+=2)ends.push(d.R.lines[w][i]+d.off,d.R.lines[w][i+1]+d.cy);
  const P=arr=>{let s='';for(let i=0;i<arr.length;i+=4)s+=`M${(arr[i]+d.off).toFixed(3)} ${(-(arr[i+1]+d.cy)).toFixed(3)}L${(arr[i+2]+d.off).toFixed(3)} ${(-(arr[i+3]+d.cy)).toFixed(3)}`;return s};

@@ -12,6 +12,9 @@ function rafterSeat(run,width,bearing,slope,depth,tip){
  if(!(seat>0&&seat*slope<plumb))return null;
  return {run,seat,bearing}
 }
+function rafterTailCut(r,elev,m,zt0,Dv,top){const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
+    :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
+    :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()}// a concave quarter round
 function createRoofFraming({
  M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,
  eaveWalls,dimensionFrame,RPL,plateOff
@@ -26,9 +29,6 @@ function createRoofFraming({
 
  const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.F||B.E,P=[],I=1/12;
   const bw=1.5*I,D=rafterDepth(r),sp=(r.tsp||(DORS().includes(r)?16:24))*I;
-  const tailCut=(m,zt0,Dv,top)=>{const k=Dv/(1+m*m);return r.tails==='plumb'?[[0,zt0-Dv]]:r.tails==='square'?[[-m*k,zt0-k]]:r.tails==='angled'?[[-Dv*.35,zt0-Dv*.45],[-Dv*1.1,top(-Dv*1.1)-Dv]]
-    :r.tails==='ogee'?(()=>{const y0=zt0-Dv*.3,L=Dv*1.5,y1=top(-L)-Dv,n=elev?6:12,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n,e=t*t*(3-2*t);o.push([-L*t,y0+(y1-y0)*e])}return o})()// an S curve, out at the top and back at the bottom
-    :(()=>{const y0=zt0-Dv*.18,R=Dv*.82/(1+m),n=elev?4:9,o=[[0,y0]];for(let i=1;i<=n;i++){const t=i/n*Math.PI/2;o.push([-R*Math.sin(t),y0-R+R*Math.cos(t)])}return o})()};// a concave quarter round
   // a profile in (out, height) pushed across a width
   const prism=(prof,Wp,w0,w1)=>{const tri=THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);
    for(let i=0;i<prof.length;i++){const m2=prof[i],n2=prof[(i+1)%prof.length];P.push(...Wp(w0,...m2),...Wp(w1,...m2),...Wp(w1,...n2),...Wp(w0,...m2),...Wp(w1,...n2),...Wp(w0,...n2))}
@@ -54,7 +54,7 @@ function createRoofFraming({
    const m0=(T[1][1]-T[0][1])/((T[0][0]-T[1][0])||1e-6),Dv0=D*Math.sqrt(1+m0*m0),atEave=runs.some(q=>Math.abs(q.z-P0[2])<.05&&Math.abs((q.ax?P0[0]:P0[1])-q.v)<.05);
    const topRev=T.slice().reverse(),botFwd=Bt.slice(1);
    /* at the eave the barge ends in the same cut as the tails; the cut is shaped on the slope where the rake meets the eave, then the bottom edge carries on up the curve */
-   let prof;if(atEave){const cut=tailCut(m0,zt0,Dv0,o=>zt0-m0*o).map(c=>c.slice()),oc=Math.min(...cut.map(c=>c[0]));
+   let prof;if(atEave){const cut=rafterTailCut(r,elev,m0,zt0,Dv0,o=>zt0-m0*o).map(c=>c.slice()),oc=Math.min(...cut.map(c=>c[0]));
     /* the cut's last point sits on the real bottom edge of the curved rafter, so the cut runs straight into the curve with no kink */
     const botAt=o=>{for(let i=0;i<n-1;i++){const a2=Bt[i],b2=Bt[i+1];if(o<=a2[0]+1e-9&&o>=b2[0]-1e-9){const t=(a2[0]-o)/((a2[0]-b2[0])||1);return a2[1]+(b2[1]-a2[1])*t}}return null};
     const last=cut[cut.length-1],bh=botAt(last[0]);if(bh!=null){const dz=bh-last[1];/* ease the correction in along the cut */cut.forEach((c,i)=>{c[1]+=dz*((i+1)/cut.length)})}
@@ -89,7 +89,7 @@ function createRoofFraming({
   const tailStop=(q,s2)=>{const px=q.ax?q.v:s2,py=q.ax?s2:q.v,dx=-q.o.x,dy=-q.o.y;let best=1e9;for(const{w,z0,z1}of WALLS_ALL){if(q.z<z0||q.z>z1+4)continue;const ex=w.b.x-w.a.x,ey=w.b.y-w.a.y,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;const qx=w.a.x-px,qy=w.a.y-py,t=(qx*ey-qy*ex)/den,u=(qx*dy-qy*dx)/den;if(u<-.02||u>1.02||t<-w.t)continue;const ang=Math.abs(den)/Math.hypot(ex,ey);best=Math.min(best,t+w.t/2/Math.max(.2,ang)-.04)}return best};
   for(const q of runs){const m=q.m,Dv=D*Math.sqrt(1+m*m),zt0=q.z-TDECK,top=o=>zt0-m*o,oin=-q.ov-.35;
    // the end cut, from the top of the tip down to the bottom edge, in (out, height)
-   const cut=tailCut(m,zt0,Dv,top);
+   const cut=rafterTailCut(r,elev,m,zt0,Dv,top);
    const prof0=[[oin,top(oin)],[0,zt0],...cut,[oin,top(oin)-Dv]];
    const tri0=THREE.ShapeUtils.triangulateShape(prof0.map(p=>new THREE.Vector2(p[0],p[1])),[]);
    // The returning eave of a wrap spans the corner beyond its own floor.
