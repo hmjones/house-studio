@@ -850,6 +850,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js"></script>
 <script src="src/wall-sections.js"></script>
+<script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
@@ -9985,7 +9986,7 @@ function drawingOptions(key){
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
   roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
-  levels:true,slopes:true,heightDims:true,overhangs:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
+  sectionRooms:true,sectionRefs:true,sectionHatch:true,levels:true,slopes:true,heightDims:true,overhangs:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
  if(drawingOptions(key)[field]===value)return;
@@ -12578,6 +12579,7 @@ function viewSection(key){
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
+ if(key.startsWith('sec:')&&!SECN(key.slice(4))?.room)fields+=toggle('heightDims','Height dimensions')+toggle('sectionRooms','Room names')+toggle('slopes','Roof pitches')+toggle('sectionRefs','Section references')+toggle('sectionHatch','Material hatches');
  if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
  if(Object.values(M.elevationEdits?.[key]||{}).some(v=>v.hidden))fields+='<button class="btn" id="show-marks">Restore hidden annotations</button>';
  if(level)fields+='<button class="btn" id="copy-plan" type="button">Duplicate view...</button>';
@@ -14547,7 +14549,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const openingsByWall=groupWallOpenings(M.openings);
  openingsByLevel.set(LI,openingsByWall);
  const stairCuts=stairWallCuts(M.walls,stairsAt,LI,{len,dir,isExtW,clipPoly,parea});
- buildRoomFinishes({M,openingsByWall,stairCuts,ceilingCuts:stairsAt(LI).cuts,LI,elev,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
+ buildRoomFinishes({M,openingsByWall,stairCuts,ceilingCuts:stairsAt(LI).cuts,LI,elev:elev&&!buildingCut,CUT0,LVZ,H0,H,m,roomTrim,paintSpans,add,tag:value=>{TAG=value}});
  const exteriorContext={M,LI,m,elev,add,tag:value=>{TAG=value}};
  buildPorches(exteriorContext);
  buildChimneys(exteriorContext);
@@ -15060,7 +15062,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   for(const f of FIX()){TAG={kind:'fix',id:f.id};fix3d(f,{add,m,mc,elev})}for(const f of FURN()){TAG={kind:'furn',id:f.id};furn3d(f,{add,m,mc})}{const lc={add,mc,elev,li:LI};for(const l of LIGHTS()){TAG={kind:'light',id:l.id};light3d(l,lc)}}TAG=null}
  }finally{exitLevel(_lv);GT=G;CLIP=false;GHOSTW=false}}
  {const FD=foundation,gr=R3.scene.userData.ground;
-  const showFootings=!!(FD&&!elev&&view3.footings);
+  const showFootings=!!(FD&&(buildingCut||(!elev&&view3.footings)));
   if(!EVcap){
    $('#footingsbtn').hidden=elev||!FD;
    if(!elev){
@@ -15083,7 +15085,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    if(L&&!elev){const E2=[],seg=(a,b)=>{const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2));for(let i=0;i<n;i++){const p=i/n,q=(i+1)/n,A={x:a.x+(b.x-a.x)*p,y:a.y+(b.y-a.y)*p},B={x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q};E2.push(A.x,hAt(A.x,A.y)+.05,A.y,B.x,hAt(B.x,B.y)+.05,B.y)}};
     seg({x:L.x0,y:L.y0},{x:L.x1,y:L.y0});seg({x:L.x1,y:L.y0},{x:L.x1,y:L.y1});seg({x:L.x1,y:L.y1},{x:L.x0,y:L.y1});seg({x:L.x0,y:L.y1},{x:L.x0,y:L.y0});const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(E2,3));G.add(new THREE.LineSegments(lg,MAT.lotLine||(MAT.lotLine=new THREE.LineBasicMaterial({color:'#6f6a5e'}))))}
    TAG=null}
-  if(FD){GT=G;TAG={kind:'fdn',id:'fdn'};const F=FD.F,fm=fdnMat(F.face,elev),BS=F.type==='basement',BD=F.bd||9.5,g0=elev?-F.ffh:footingTop(F),/* in 3D it runs a little into the ground; in elevation nothing below grade is drawn */crawl=F.type==='crawl'||BS,stemTop=crawl?-F.fd:0;
+  if(FD){GT=G;TAG={kind:'fdn',id:'fdn'};const F=FD.F,fm=fdnMat(F.face,elev),BS=F.type==='basement',BD=F.bd||9.5,g0=elev&&!buildingCut?-F.ffh:footingTop(F),/* in 3D it runs a little into the ground; in elevation nothing below grade is drawn */crawl=F.type==='crawl'||BS,stemTop=crawl?-F.fd:0;
    // Use the same hosted openings for the stem, veneer and inside finish.
    const fdBase=BS?-BD:-F.ffh;
    // Use the same wall coordinates as the veneer boxes so courses line up
@@ -15189,7 +15191,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    TAG={kind:'fdn',id:'fdn'};
    const wallTag=q=>({kind:'foundationPart',id:q.id,part:'wall',porchId:q.porchId});
    /* a basement: a slab at its floor, and when finished, drywall on the inside of the foundation walls and a floor finish */
-   if(BS&&!elev){const b=FD.box,fin=F.bfin;add(boxUV(b.X1-b.X0-1,.33,b.Y1-b.Y0-1),(fin&&F.bfloor&&floorMat(F.bfloor,false))||mmatC(false,'#b9b6b0'),(b.X0+b.X1)/2,-BD-.165,(b.Y0+b.Y1)/2,0,false,false);
+   if(BS&&(!elev||buildingCut)){const b=FD.box,fin=F.bfin;add(boxUV(b.X1-b.X0-1,.33,b.Y1-b.Y0-1),(fin&&F.bfloor&&floorMat(F.bfloor,false))||mmatC(false,'#b9b6b0'),(b.X0+b.X1)/2,-BD-.165,(b.Y0+b.Y1)/2,0,false,false);
    }
    for(const q of FD.stems){const ry=-Math.atan2(q.u.y,q.u.x),surface=exStem(q).value,wm=fdnMat(q.face,elev,surface);
     const wallTop=q.stemTop;
@@ -15294,7 +15296,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    for(const p of FD.pads)if(p.chim){const c=p.chim,fin=exChimney(c).value,h=-g0;add(boxUV(c.w,h,c.d),elev?m.wall:finishTex(fin,false),c.x,g0+h/2,c.y,0,true,true)}
    if(crawl){const gTop=-F.fd+.125,gd=.77;for(const q of FD.girders){const L=Math.hypot(q.b.x-q.a.x,q.b.y-q.a.y),ry=-Math.atan2(q.b.y-q.a.y,q.b.x-q.a.x);add(new THREE.BoxGeometry(L,gd,.375),m.frame,(q.a.x+q.b.x)/2,gTop-gd/2,(q.a.y+q.b.y)/2,ry,false)}
     for(const p of FD.piers){const h=gTop-gd-g0;add(boxUV(p.size,h,p.size),fdnMat('parged',elev),p.x,g0+h/2,p.y,0,false,true)}}
-   if(elev){const bx=FD.box;TAG=null;add(new THREE.BoxGeometry(bx.X1-bx.X0+24,.08,bx.Y1-bx.Y0+24),MAT.gline||(MAT.gline=new THREE.MeshBasicMaterial({color:'#1d1e20'})),(bx.X0+bx.X1)/2,-F.ffh-.04,(bx.Y0+bx.Y1)/2,0,false)}
+   if(elev&&!buildingCut){const bx=FD.box;TAG=null;add(new THREE.BoxGeometry(bx.X1-bx.X0+24,.08,bx.Y1-bx.Y0+24),MAT.gline||(MAT.gline=new THREE.MeshBasicMaterial({color:'#1d1e20'})),(bx.X0+bx.X1)/2,-F.ffh-.04,(bx.Y0+bx.Y1)/2,0,false)}
    TAG=null}}
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
@@ -16187,8 +16189,12 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
  }
  const T=[],segs=[],TGI=[],TGL=[],TGM=new Map(),GSE=new Map();// TGI: tag index per triangle; T: flat array per triangle u0,v0,d0,u1,v1,d1,u2,v2,d2 ; segs: [ua,va,da,ub,vb,db,weight]
  const prj=(x,y,z,m)=>{P.set(x,y,z).applyMatrix4(m).applyMatrix4(inv);return[P.x,P.y,-P.z]};
+ function clipSegment(A,B){
+  for(const pl of CL){const sa=pl[0]*A[0]+pl[1]*A[1]+pl[2]*A[2]-pl[3],sb=pl[0]*B[0]+pl[1]*B[1]+pl[2]*B[2]-pl[3];if(sa<0&&sb<0){return null}if(sa<0||sb<0){const tt=sa/(sa-sb),X=[A[0]+(B[0]-A[0])*tt,A[1]+(B[1]-A[1])*tt,A[2]+(B[2]-A[2])*tt];if(sa<0)A=X;else B=X}}
+  return [A,B]
+ }
  const kq=v=>Math.round(v*200)/200;
- R3.scene.traverse(x=>{if(!visUp(x))return;
+ R3.scene.traverse(x=>{if(!visUp(x)||buildingCut&&x===R3.ground)return;
   if(x.isMesh&&x.geometry&&x.geometry.attributes.position){const mt=x.material,ms=Array.isArray(mt)?mt:[mt];if(!mt||ms.every(q=>!q||q.visible===false||(q.transparent&&q.opacity<.6)))return;
    const g=x.geometry,pos=g.attributes.position.array,idx=g.index?g.index.array:null,n=idx?idx.length:pos.length/3,m=x.matrixWorld;
    const Wd=i=>{const j=(idx?idx[i]:i)*3;P.set(pos[j],pos[j+1],pos[j+2]).applyMatrix4(m);return[P.x,P.y,P.z]},pj=w=>{P.set(w[0],w[1],w[2]).applyMatrix4(inv);return[P.x,P.y,-P.z]},mc=CL?[]:null;
@@ -16258,10 +16264,14 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
     if(edgeOn) return
    }
    for(let i=0;i+5<pos.length;i+=st){if(CL){P.set(pos[i],pos[i+1],pos[i+2]).applyMatrix4(m);let A=[P.x,P.y,P.z];P.set(pos[i+3],pos[i+4],pos[i+5]).applyMatrix4(m);let B=[P.x,P.y,P.z],ok=true;
-     for(const pl of CL){const sa=pl[0]*A[0]+pl[1]*A[1]+pl[2]*A[2]-pl[3],sb=pl[0]*B[0]+pl[1]*B[1]+pl[2]*B[2]-pl[3];if(sa<0&&sb<0){ok=false;break}if(sa<0||sb<0){const tt=sa/(sa-sb),X=[A[0]+(B[0]-A[0])*tt,A[1]+(B[1]-A[1])*tt,A[2]+(B[2]-A[2])*tt];if(sa<0)A=X;else B=X}}
+     const pair=clipSegment(A,B);if(pair)[A,B]=pair;else ok=false;
      if(!ok)continue;const pa=prj(A[0],A[1],A[2],new THREE.Matrix4()),pb=prj(B[0],B[1],B[2],new THREE.Matrix4());segs.push([...pa,...pb,1]);continue}
     const a=prj(pos[i],pos[i+1],pos[i+2],m),b=prj(pos[i+3],pos[i+4],pos[i+5],m);segs.push([...a,...b,1])}}});
- for(const s of opt.extra||[]){const a=prj(s[0],s[1],s[2],new THREE.Matrix4()),b=prj(s[3],s[4],s[5],new THREE.Matrix4());segs.push([...a,...b,s[6]||1])}
+ const identity=new THREE.Matrix4();
+ for(const s of opt.extra||[]){
+  const pair=CL?clipSegment(s.slice(0,3),s.slice(3,6)):[s.slice(0,3),s.slice(3,6)];
+  if(pair)segs.push([...prj(...pair[0],identity),...prj(...pair[1],identity),s[6]||1])
+ }
  // grid of triangles in 2D
  let u0=1e9,v0=1e9,u1=-1e9,v1=-1e9;for(let i=0;i<T.length;i+=3){u0=Math.min(u0,T[i]);u1=Math.max(u1,T[i]);v0=Math.min(v0,T[i+1]);v1=Math.max(v1,T[i+1])}
  const cs=Math.max(.375,(u1-u0)/400,(v1-v0)/400),nu=Math.max(1,Math.ceil((u1-u0)/cs)+1),nv=Math.max(1,Math.ceil((v1-v0)/cs)+1),G=Array.from({length:nu*nv},()=>[]),nt=T.length/9,PL=new Float64Array(nt*3),BB=new Float64Array(nt*4);
@@ -16411,12 +16421,13 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
   const emit=(t0,t1,w)=>{if(!w||(t1-t0)*Ls<minLength)return;const pu=au+du*t0,pv=av+dv*t0,qu=au+du*t1,qv=av+dv*t1;out[w].push(pu,pv,qu,qv);if(s[7]>=0)(BT[s[7]]||(BT[s[7]]=[])).push(pu,pv,qu,qv)};
   for(const[a,b]of vis){if((b-a)*Ls<Math.min(minLength,.02))continue;const n=Math.max(1,Math.min(400,Math.ceil((b-a)*Ls/.25)));let r0=a,c0=cls(a+(b-a)*.5/n);
    for(let i=1;i<n;i++){const c=cls(a+(b-a)*(i+.5)/n);if(c!==c0){let lo=a+(b-a)*(i-.5)/n,hi=a+(b-a)*(i+.5)/n;for(let k=0;k<9;k++){const m=(lo+hi)/2;if(cls(m)===c0)lo=m;else hi=m}const tb=(lo+hi)/2;emit(r0,tb,c0);r0=tb;c0=c}}emit(r0,b,c0)}}
+ const cutStart=out[3].length;
  // the cut outline is in front of everything, so it is drawn whole and heavy
  for(const[ti,lp]of CUT)for(let i=0;i+1<lp.length;i++){out[3].push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1]);if(ti>=0)(BT[ti]||(BT[ti]=[])).push(lp[i][0],lp[i][1],lp[i+1][0],lp[i+1][1])}
  // what is under a point: the nearest surface's owner
  const pick=(u,v)=>{const f=front(u,v);return f&&TGI[f.t]>=0?TGL[TGI[f.t]]:null};
  const box={u0,v0,u1,v1};
- return{lines:out,box,pick,byTag:BT,tags:TGL,cut:CUT,shadow:casters&&elevationShadow(casters,box)}}
+ return{lines:out,box,pick,byTag:BT,tags:TGL,cut:CUT,cutStart,shadow:casters&&elevationShadow(casters,box)}}
 // Cast light from above the viewer's left. The two depth maps share the
 // elevation camera's coordinates, including faces seen edge-on by the viewer.
 function elevationShadow(tris,{u0,v0,u1,v1}){
@@ -16472,7 +16483,7 @@ function shadowSVG(s,k,x=0,y=0){
  return s?`<image class="elevation-shadow" pointer-events="none" x="${(s.x+x)*k}" y="${(s.y-y)*k}" width="${s.w*k}" height="${s.h*k}" href="${s.url}"/>`:''
 }
 // courses on every roof face: lines parallel to the eave about 5" apart, so roofs read as shingle on the elevations
-function roofCourses(step=.42){const out=[];for(const r of M.roofs.filter(r=>['cedar','asphalt','slate'].includes(exRoof(r).value.pattern)))for(const f of roofFaces(r).faces){if(f.length<3)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.05)continue;
+function roofCourses(step=.42,sight=null){const out=[];for(const r of M.roofs.filter(r=>['cedar','asphalt','slate'].includes(exRoof(r).value.pattern)))for(const f of roofFaces(r).faces){if(f.length<3)continue;const pl=plane3(f[0],f[1],f[2]);if(!pl||Math.hypot(pl.a,pl.b)<.05||sight&&pl.a*sight.x+pl.b*sight.y<=0)continue;
   const zs=f.map(p=>p[2]),z0=Math.min(...zs),z1=Math.max(...zs),dz=step*Math.hypot(pl.a,pl.b)/Math.hypot(1,Math.hypot(pl.a,pl.b))*1;
   // Use a shared elevation origin so adjacent pieces on one slope line up.
   for(let z=(Math.floor(z0/dz)+1)*dz;z<z1-1e-3;z+=dz){const pts=[];for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length];if((a[2]>z)!==(b[2]>z)){const t=(z-a[2])/(b[2]-a[2]);pts.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}
@@ -16535,24 +16546,30 @@ function captureRoof(scaleIn){if(!R3)return null;const keep=view3.mode,o=R3.orth
   out={g,w,h,cy:0,k,hw,R:Rr,off:0,lo:-hh,top:hh,ie:true,roof:true,gv,rv:{x:1,z:0}}}
  finally{o.up.set(0,1,0);view3.mode=keep;if(keep==='3d'&&hidden3d())R3STALE=true;else build3d();EVcap--}
  return out}
-let ELMD='';
+let ELMD='',buildingCut=false;
 /* a wall this elevation looks straight at: only there is a round window drawn proud of an uncut wall; seen edge-on (or in a section) it is built in its hole like any window */
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
 function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captureRoof(scaleIn);const sec=String(md).startsWith('sec:')?SECN(md.slice(4)):null;if(String(md).startsWith('sec:')&&!sec)return null;const keep=view3.mode,o=R3.ortho;let out=null;EVcap++;
- try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=buildingBounds();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:FDN().type==='none'?0:-FDN().ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
-  let hw=wide/2+3;const hh=(top-lo)/2+1.5,cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
-  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,extra:!sec&&drawingOptions(md).detail==='fine'?roofCourses():[],detail:drawingOptions(md).detail,shadows:!sec&&drawingOptions(md).shadows});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
+ const full=!!sec&&!sec.room&&sec.z1==null,F=FDN();
+ buildingCut=full;
+ try{view3.mode=sec?'front':md;ELMD=sec?'sec':md;build3d();frameOrtho();const b=buildingBounds();if(!b)return null;const S2=secLive(sec),ie=!!(S2&&S2.z1!=null),top=ie?S2.z1:elevTop(),lo=ie?S2.z0:F.type==='none'?0:full?footingTop(F)-F.fdp:-F.ffh,wide=sec?secDir(S2).L-(ie?6:3):(md==='front'||md==='rear')?(b.x1-b.x0):(b.y1-b.y0);
+  let hw=wide/2+3;const hh=(top-lo)/2+(full?2.6:1.5),cy=(top+lo)/2;o.left=-hw;o.right=hw;o.top=hh;o.bottom=-hh;o.zoom=1;o.position.y=cy;o.updateProjectionMatrix();o.updateMatrixWorld();
+  const clip=sec?secCam(S2,o,cy):null,R=hiddenLine(o,{clip,extra:!ie&&drawingOptions(md).detail==='fine'?roofCourses(.42,full?secDir(S2).n:null):[],detail:drawingOptions(md).detail,shadows:!sec&&drawingOptions(md).shadows});hw=Math.max(hw,-R.box.u0+2,R.box.u1+2);// chimneys and porches past the walls stay on the sheet
   const k=scaleIn*DPI,w=2*hw*k,h=2*hh*k,P=(arr)=>{let d='';for(let i=0;i<arr.length;i+=4)d+=`M${(arr[i]*k).toFixed(1)} ${(-arr[i+1]*k).toFixed(1)}L${(arr[i+2]*k).toFixed(1)} ${(-arr[i+3]*k).toFixed(1)}`;return d};
   const gy=(lo-cy)*k,gx0=(R.box.u0-1.5)*k,gx1=(R.box.u1+1.5)*k;
-  const g=shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="${sec?'#3a3c40':'#76787b'}" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  const g=full?'':shadowSVG(R.shadow,k)+pocheSVG(ie?null:R.cut,(u,v)=>[u*k,-v*k])+`<path d="${P(R.lines[1])}" fill="none" stroke="${sec?'#3a3c40':'#76787b'}" stroke-width=".38" stroke-linecap="round"/><path d="${P(R.lines[2])}" fill="none" stroke="#111214" stroke-width=".8" stroke-linecap="round"/><path d="${P(R.lines[3])}" fill="none" stroke="#111214" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
    ${ie?'':`<line x1="${gx0.toFixed(1)}" y1="${(-gy).toFixed(1)}" x2="${gx1.toFixed(1)}" y2="${(-gy).toFixed(1)}" stroke="#111214" stroke-width="2.6"/>`}`;
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
-  if(!sec){
+  if(full){
+   out.section=buildingSection(S2,out,{F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS});
+   out.marks=out.section.marks;
+   out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
+  }else if(!sec){
    out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide});
    out.g+=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.marks.g}</g>`
   }}
- finally{view3.mode=keep;if(keep!==md){if(keep==='3d'&&hidden3d())R3STALE=true;else build3d()}EVcap--}
+ finally{buildingCut=false;view3.mode=keep;if(keep!==md){if(keep==='3d'&&hidden3d())R3STALE=true;else build3d()}EVcap--}
  return out}
 
 /* ------------------------------------------------------------------ sections: a cut line on the plan, and its view drawn like an elevation with the cut in heavy line and poché */
@@ -16869,10 +16886,11 @@ function elevLevels(k,im){const ord=['First','Second','Third','Fourth'],L=planLe
   const ly=Math.abs(yy-lastY)<22*kk?yy+14*kk:yy;g+=`<text x="${ex+2*r+6}" y="${ly-3}" ${FONT} font-size="${9*kk}" fill="#111214">${lab}</text><text x="${ex+2*r+6}" y="${ly+9*kk}" ${FONT} font-size="${8*kk}" fill="#55575c">${fmt(z)}</text>`;lastY=ly}
  return{g,extra:g?.25*DPI+2*r+6+1.05*DPI*kk:0}}
 const VPC=new Map();
+function sectionSheetKey(k){return k.startsWith('sec:')?JSON.stringify(SHEETS().map(s=>[s.no,(s.views||[]).map(v=>v.k)])):''}
 function vpKey(k,sc){
  const view=k==='fdn'?'plan:fdn':levelPlan(k)?drawingKey(k):k;
  const marks=(M.enotes||[]).filter(n=>n.view===view);
- return k+'|'+sc+'|'+elevKey()+'|'+JSON.stringify(marks)+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
+ return k+'|'+sc+'|'+elevKey()+'|'+sectionSheetKey(k)+JSON.stringify(marks)+(k==='std:cover'?'|'+SHEETS().map(x=>x.no+x.name+x.set).join(','):'');
 }
 function vpDraw(k,sc){const key=vpKey(k,sc);if(VPC.has(key))return VPC.get(key);let out=null;
  try{if(k.startsWith('ws:'))out=wallSectionViewport(k,sc);else if(k.startsWith('std:'))out=stdPart(k);else if(k==='fdn'||levelPlan(k)){const c=capturePlan(k==='fdn'?0:planLevel(k),k==='fdn',()=>[sc,''],k==='fdn'?'':k);if(c)out={inner:c.g,vb:[0,0,c.w,c.h],w:c.w,h:c.h,plan:true}}
@@ -16951,7 +16969,7 @@ function elevOpen(md){if(!R3)return toast('Elevations need 3D, which this browse
  fdnView=false;sel=null;typeEdit=null;if(tool!=='select')setTool('select');
  if(!EV.el)elevMount();EV.el.hidden=false;stage.classList.add('elev');renderLevels();setHint();if(was!==md){EV.vb=null}renderInsp();insp.scrollTop=0;elevSync()}
 function elevLeave(){if(SV.kind!=='elev')return;clearElevationMark();SV={kind:'plan',md:null};EV.odrag=null;EV.pend=null;EV.sel=null;EV.draft=null;if(EV.el)EV.el.hidden=true;stage.classList.remove('elev');renderLevels();setHint();draw();renderInsp()}
-function elevationViewKey(md){return elevKey(true)+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
+function elevationViewKey(md){return elevKey(true)+sectionSheetKey(md)+JSON.stringify((M.enotes||[]).filter(n=>n.view===md&&n.k==='dim'&&n.o==='v').map(n=>n.pts.slice(0,2).map(p=>p[1])))}
 function elevSync(){if(SV.kind!=='elev'||!EV.el)return;const md=SV.md;if(String(md).startsWith('sec:')&&!SECN(md.slice(4)))return elevLeave();const k=elevationViewKey(md);
  if(EV.key[md]!==k||!EV.data[md]){EV.busy=true;elevStatus();clearTimeout(EV.t);EV.t=setTimeout(()=>elevCompute(md,k),EV.data[md]?(window.CHE?900:250):20);if(EV.data[md])elevRender()}
  else {clearTimeout(EV.t);EV.busy=false;EV.pend=null;elevRender()} }
@@ -16968,8 +16986,9 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;
  const ends=[];for(const w of[2,3])for(let i=0;i<d.R.lines[w].length;i+=2)ends.push(d.R.lines[w][i]+d.off,d.R.lines[w][i+1]+d.cy);
  const P=arr=>{let s='';for(let i=0;i<arr.length;i+=4)s+=`M${(arr[i]+d.off).toFixed(3)} ${(-(arr[i+1]+d.cy)).toFixed(3)}L${(arr[i+2]+d.off).toFixed(3)} ${(-(arr[i+3]+d.cy)).toFixed(3)}`;return s};
  const b=d.R.box,h0=b.u0+d.off,h1=b.u1+d.off,ns='vector-effect="non-scaling-stroke" fill="none" stroke-linecap="round"';
- let g=shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="${d.marks?'#808186':'#55585e'}" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
- if(d.gv)g+=d.gv;if(!d.ie)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="3"/>`;
+ let g=d.section?`<g transform="translate(${d.off} 0)">${d.section.g}</g>`:shadowSVG(d.R.shadow,1,d.off,d.cy)+pocheSVG(d.ie?null:d.R.cut,(u,v)=>[u+d.off,-(v+d.cy)])+`<path d="${P(d.R.lines[1])}" ${ns} stroke="${d.marks?'#808186':'#55585e'}" stroke-width=".6"/><path d="${P(d.R.lines[2])}" ${ns} stroke="#111214" stroke-width="1.05"/><path d="${P(d.R.lines[3])}" ${ns} stroke-linejoin="round" stroke="#111214" stroke-width="2.1"/>`;
+
+ if(d.gv)g+=d.gv;if(!d.ie&&!d.section)g+=`<line x1="${h0-2}" y1="${-d.lo}" x2="${h1+2}" y2="${-d.lo}" vector-effect="non-scaling-stroke" stroke="#111214" stroke-width="3"/>`;
  // level lines with targets, as on the sheets
  if(d.marks)g+=`<g class="auto-marks" transform="translate(${d.off} 0)"></g>`;
  const L=d.marks||d.ie||!drawingOptions(md).levels?[]:planLevels(),ord=['First','Second','Third','Fourth'],lv=[];L.forEach((l,i)=>{const z=l.z||0,h=l.h||M.wallH;lv.push([(ord[i]||l.name).toUpperCase()+' FLOOR',z]);lv.push([i===0?'MAIN PLATE':i===1?'UPPER PLATE':(l.name.toUpperCase()+' PLATE'),z+h])});
@@ -16984,9 +17003,10 @@ function elevCompute(md,k){if(SV.kind!=='elev'||SV.md!==md)return;
  const pick=(h,z)=>{const y=-z;let best=null,ba=1e9;for(const o of ops)if(h>=o.x0-.05&&h<=o.x1+.05&&y>=o.y0-.05&&y<=o.y1+.05){const a=(o.x1-o.x0)*(o.y1-o.y0);if(a<ba){ba=a;best=o.tg}}return best||d.R.pick(h-d.off,z-d.cy)};
  // straight level and plumb lines a dimension can reference, with the floor and plate lines and grade
  const SG=[];for(const w of[2,3]){const a=d.R.lines[w];for(let i=0;i<a.length;i+=4){const ax=a[i]+d.off,az=a[i+1]+d.cy,bx=a[i+2]+d.off,bz=a[i+3]+d.cy,L=Math.hypot(bx-ax,bz-az);if(L<.15)continue;if(Math.abs(bz-az)<.01*L||Math.abs(bx-ax)<.01*L)SG.push(ax,az,bx,bz)}}
+ for(const z of d.section?.heights||[])SG.push(h0,z,h1,z);
  for(const[,z]of lv)SG.push(h0-1,z,ex,z);SG.push(h0-2,d.lo,h1+2,d.lo);
  const sgrid=new Map(),CS=2;for(let i=0;i<SG.length;i+=4){const x0=Math.min(SG[i],SG[i+2]),x1=Math.max(SG[i],SG[i+2]),z0=Math.min(SG[i+1],SG[i+3]),z1=Math.max(SG[i+1],SG[i+3]);for(let gx=Math.floor(x0/CS);gx<=Math.floor(x1/CS);gx++)for(let gz=Math.floor(z0/CS);gz<=Math.floor(z1/CS);gz++){const k2=gx+','+gz;let c=sgrid.get(k2);if(!c)sgrid.set(k2,c=[]);c.push(i)}}
- EV.data[md]={g,raw:d.marks?.raw,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:{x0:h0-2.5,x1:d.marks?d.off+d.hw+d.marks.extra:ex+5,y0:-d.top-1.5,y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
+ EV.data[md]={g,raw:d.marks?.raw,ends:new Float64Array(ends),segs:new Float64Array(SG),sgrid,box:{x0:h0-2.5,x1:d.marks?d.off+d.hw+d.marks.extra:ex+5,y0:-d.top-(d.section?2.6:1.5),y1:-d.lo+1.5},pick,byKey,rv:d.rv};elevRender()}
 function elevMount(){const el=document.createElement('div');el.className='ev';el.hidden=true;
  el.innerHTML=`<svg class="evd" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><div class="evst"></div>`;
  stage.insertBefore(el,svg.nextSibling);EV.el=el;EV.svg=el.querySelector('svg');

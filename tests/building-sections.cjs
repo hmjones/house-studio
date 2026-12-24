@@ -1,0 +1,64 @@
+const {chromium}=require('playwright')
+const fs=require('node:fs'),assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:process.env.BROWSER_CHANNEL||undefined,args:['--enable-unsafe-swiftshader']})
+ try{
+ const page=await browser.newPage({viewport:{width:1920,height:1080},acceptDownloads:true})
+ const errors=[]
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)})
+ page.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(-700));errors.push(m.text())}})
+ await page.route('**/*',r=>{
+  const p=new URL(r.request().url()).pathname
+  if(p==='/')return r.fulfill({contentType:'text/html',body:(fs.readFileSync('index.html','utf8')).replace('init3d();init3dTools();','window.check=f=>eval(f);init3d();init3dTools();')})
+  if(/^\/((?:vendor|src)\/[\w.-]+|exterior\.(css|mjs))$/.test(p))return r.fulfill({path:'.'+p,contentType:p.endsWith('mjs')?'text/javascript':undefined})
+  return r.fulfill({status:204})
+ })
+ if(process.argv[2]){
+  const model=JSON.parse(fs.readFileSync(process.argv[2],'utf8')).model
+  await page.addInitScript(m=>{window.original=JSON.stringify({current:'demo',projects:{demo:{data:JSON.stringify(m)}}});if(!localStorage.getItem('houseStudio.v1'))localStorage.setItem('houseStudio.v1',original)},model)
+ }
+ await page.goto('http://localhost:5173/')
+ const run=f=>page.evaluate(f=>window.check(f),f)
+ if(!process.argv[2])await run(`(()=>{
+  M=blankModel();curLv=0;sel=null;ensureTypes();
+  const t=wtThick(WT('wt-brick'));
+  addRoom(0,0,20,32,'Bedroom',t);
+  for(const w of M.walls)w.type='wt-brick';
+  addRoofRect(-t/2,-t/2,20+t/2,32+t/2,'gable');
+  changed()
+ })()`)
+ await run("setMode('plan');switchLevel(0);fit()")
+ await page.waitForTimeout(650)
+ const house=!!process.argv[2]
+ await run(house?
+  "M.sections=[{id:'a',name:'Section A',a:{x:-42,y:12},b:{x:42,y:12}},{id:'b',name:'Section B',a:{x:1,y:-34},b:{x:1,y:29}}]":
+  "M.sections=[{id:'a',name:'Section A',a:{x:-5,y:12},b:{x:25,y:12}},{id:'b',name:'Section B',a:{x:10,y:-5},b:{x:10,y:37}}]")
+ await run("M.sheets=[{no:'A8',views:[{k:'sec:a'},{k:'sec:b'}]}];elevOpen('sec:a')")
+ const labels=page.locator('.auto-marks [data-kind="Room"]')
+ await labels.first().waitFor({timeout:20000})
+ const key=await labels.first().getAttribute('data-auto-mark')
+ const svg=await run("vpDraw('sec:a',.25).inner")
+ assert.doesNotMatch(svg,/NaN|Infinity/)
+ assert.match(svg,/FIRST FLOOR/)
+ assert.match(svg,/A8/)
+ if(house){
+  assert.match(svg,/GARAGE/)
+  assert.match(svg,/SECOND FLOOR/)
+  assert.match(svg,/T.O. FOOTING/)
+  assert.match(svg,/Roof pitch/)
+  const b=await run("vpDraw('sec:b',.25).inner")
+  assert.match(b,/LIVING ROOM/)
+  assert.doesNotMatch(b,/SECOND FLOOR/)
+ }
+ await run(`M.sheets[0].no='A10';M.elevationEdits={'sec:a':{[${JSON.stringify(key)}]:{labels:['CUSTOM NAME']}}}`)
+ const edited=await run("vpDraw('sec:a',.25).inner")
+ assert.match(edited,/CUSTOM NAME/)
+ assert.match(edited,/A10/)
+ const flipped=await run("M.sections[0].flip=true;M.viewSettings={'sec:a':{levels:false,sectionRooms:false,sectionRefs:false}};vpDraw('sec:a',.25).inner")
+ assert.doesNotMatch(flipped,/NaN|Infinity|>FIRST FLOOR<|>CUSTOM NAME<|>A10</)
+ assert.match(flipped,/Height dimension/)
+ assert.equal(await run('buildingCut'),false)
+ assert.deepEqual(errors,[])
+ console.log('Building section canvas, sheet references, level cuts, overrides and flip passed')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
