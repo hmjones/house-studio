@@ -1,6 +1,7 @@
 const {chromium}=require('playwright')
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const sectionDeckCuts=Function(fs.readFileSync('src/building-sections.js','utf8')+';return sectionDeckCuts')()
+const bearingDeckLayout=Function(fs.readFileSync('src/bearing-beams.js','utf8')+';return bearingDeckLayout')()
 const sectionJoistEnds=Function(fs.readFileSync('src/section-joists.js','utf8')+';return sectionJoistEnds')()
 // A diagonal cut projects both lumber width and center spacing. Direction
 // reversals and openings cannot shift the underlying grid.
@@ -19,8 +20,8 @@ for(const axis of ['x','y']){
  const along=axis==='x'?'y':'x'
  const p=(x,y)=>({[axis]:x,[along]:y})
  const room={...p(-5,-6),w:axis==='x'?10:12,h:axis==='x'?12:10}
- const ctx={levelArr:()=>[room],RRECTS:r=>[r],stairs:[{lv:0}],secDir:()=>({L:30}),
-  sectionFloorBearings:()=>[{axis,min:-20,max:20,l:10,h:11,edges:[{outside:-8,inside:-7.5},{outside:8,inside:7.5}]}],
+ const span={axis,min:-20,max:20,l:10,h:11,edges:[{outside:-8,inside:-7.5},{outside:8,inside:7.5}]}
+ const ctx={stairs:[{lv:0}],secDir:()=>({L:30}),floorFraming:()=>bearingDeckLayout([span],[room]),
   stairRects:()=>[{x0:-1,y0:-1,x1:1,y1:1}]}
  const cut=(a,b)=>{
   const v={x:(b.x-a.x)/30,z:(b.y-a.y)/30}
@@ -30,6 +31,27 @@ for(const axis of ['x','y']){
  assert.deepEqual(cut(p(15,4),p(-15,4)),[[-8,8,2]])
  assert.deepEqual(cut(p(7,-15),p(7,15)),[[-6,6,0]])
  assert.deepEqual(cut(p(-15,9),p(15,9)),[])
+ // The same overhead bay is shared by two upper rooms, under the
+ // positive eave only. Wall orientation and section direction can flip.
+ const wall=(id,a,b)=>({id,a,b,t:.5})
+ const below={rooms:[{...p(-8,-6),w:axis==='x'?20:12,h:axis==='x'?12:20}],wallTop:w=>w.h??10,
+  walls:[wall('back',p(-8,-6),p(12,-6)),wall('front',p(12,6),p(-8,6)),wall('left',p(-8,-6),p(-8,6))],holes:[]}
+ const upper=[-6,0].map(y=>({...p(-5,y),w:axis==='x'?10:6,h:axis==='x'?6:10}))
+ const layout=(patch={})=>bearingDeckLayout([span],upper,{...below,...patch})
+ assert.equal(layout().runs.length,1)
+ assert.deepEqual(layout().beams.map(q=>[q.lo,q.hi,q.a,q.b]),[[7.5,8,-6,6]])
+ const bearing=wall('right',p(7.75,6),p(7.75,-6))
+ assert.equal(layout({walls:[...below.walls,bearing]}).beams.length,0)
+ assert.equal(layout({walls:[...below.walls,{...bearing,h:8}]}).beams.length,1)
+ assert.equal(layout({walls:below.walls.slice(1)}).beams.length,0)
+ assert.equal(layout({holes:[{[axis+'0']:7,[axis+'1']:9,[along+'0']:-1,[along+'1']:2}]}).beams.length,0)
+ ctx.floorFraming=()=>layout()
+ const hits=(a,b)=>sectionDeckCuts({a,b},{x:(b.x-a.x)/30,z:(b.y-a.y)/30},[{},{}],ctx)
+  .flatMap(s=>s.beams.map(q=>[q.a,q.b,q.cross]))
+ assert.deepEqual(hits(p(15,2),p(-15,2)),[[-8,-7.5,true]])
+ assert.deepEqual(hits(p(7.75,-15),p(7.75,15)),[[-6,6,false]])
+ assert.deepEqual(hits(p(7,-15),p(7,15)),[])
+ assert.deepEqual(hits(p(-12,-9),p(12,9)),[[9.375,10,true]])
 }
 function checkDeck(svg,flip=false,inches=12.5){
  const pieces=[...svg.matchAll(/<rect data-bearing-deck="true" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)]
@@ -71,6 +93,42 @@ function checkDeck(svg,flip=false,inches=12.5){
  await run("setMode('plan');switchLevel(0);fit()")
  await page.waitForTimeout(650)
  const house=!!process.argv[2]
+ const beamKey=await run("svg.querySelector('[data-bearing-beam]')?.dataset.bearingBeam")
+ if(house){
+  assert.ok(beamKey)
+  const plan=await run("vpDraw('lv:0',.25).inner")
+  assert.equal((plan.match(/data-bearing-beam=/g)||[]).length,1)
+  assert.match(plan,/data-bearing-beam="[^"]+"[^>]*rotate\(-90\)[^>]*><path d="M[^"]+M[^"]+"[^>]*stroke-dasharray/)
+  assert.match(plan,/LOAD BEARING LVL — TO BE VERIFIED<\/text><text[^>]*>BY STRUCTURAL ENGINEER/)
+  assert.match(plan,/>GARAGE<\/text><text[^>]*>12' - 6" CLG/)
+  for(const key of ['lv:1','el:0','fdn'])assert.doesNotMatch(await run("vpDraw('"+key+"',.25).inner"),/data-bearing-beam=/)
+  const checks=await run(`(()=>{
+   const {room,a,b,lo,hi}=floorFraming(1,true).beams[0]
+   const saved=M.viewSettings
+   const visible=opt=>{
+    M.viewSettings={...saved,'plan:0':opt}
+    return vpDraw('lv:0',.25).inner.includes('data-bearing-beam')
+   }
+   try{return [room.name,a,b,lo,hi,visible({bearingBeams:false}),visible({cutHeight:12})]}
+   finally{M.viewSettings=saved}
+  })()`)
+  assert.deepEqual(checks.map(v=>typeof v==='number'?+v.toFixed(4):v),['GARAGE',5.5,29.1274,-16.7708,-16.3125,false,false])
+  // A full-height wall underneath replaces the suggested LVL. Removing
+  // that support restores the same annotation without touching the roof.
+  const supported=await run(`(()=>{
+   const {a,b,lo,hi}=floorFraming(1,true).beams[0],x=(lo+hi)/2
+   const w={id:'test-support',type:'wt-int6',t:6.5/12,a:{x,y:a},b:{x,y:b}}
+   M.walls.push(w)
+   try{return floorFraming(1,true).beams.length}
+   finally{M.walls.pop()}
+  })()`)
+  assert.equal(supported,0)
+  assert.equal(await run("floorFraming(1,true).beams[0].id"),beamKey)
+  await page.locator('#view-bearingBeams').uncheck()
+  assert.equal(await run("svg.querySelectorAll('[data-bearing-beam]').length"),0)
+  await page.locator('#view-bearingBeams').check()
+  assert.equal(await run("svg.querySelectorAll('[data-bearing-beam]').length"),1)
+ }else assert.equal(beamKey,undefined)
  await run(house?
   "M.sections=[{id:'a',name:'Section A',a:{x:-42,y:12},b:{x:42,y:12}},{id:'b',name:'Section B',a:{x:1,y:-34},b:{x:1,y:29}}]":
   "M.sections=[{id:'a',name:'Section A',a:{x:-5,y:12},b:{x:25,y:12}},{id:'b',name:'Section B',a:{x:10,y:-5},b:{x:10,y:37}}]")
@@ -89,10 +147,14 @@ function checkDeck(svg,flip=false,inches=12.5){
   assert.ok(svg.includes('>UPPER CEILING<')&&!svg.includes('>UPPER PLATE<'))
   assert.ok(svg.includes('data-opening-framing="header-symbol"'))
   assert.match(svg,/GARAGE/)
+  assert.match(svg,/>GARAGE<\/text><text[^>]*>12'-6(?:"|&quot;) CLG/)
   assert.match(svg,/SECOND FLOOR/)
   assert.match(svg,/T.O. FOOTING/)
   assert.match(svg,/Roof pitch/)
   checkDeck(svg)
+  assert.equal((svg.match(/data-bearing-beam=/g)||[]).length,1)
+  assert.ok(svg.includes('data-bearing-beam="'+beamKey+'" d="M-16.7708 -10H-16.3125V-10.9792'))
+  assert.ok(svg.includes('data-auto-mark="section-beam-'+beamKey+'" data-kind="Bearing beam"'))
   for(const kind of ['ceiling','floor']){
    const ends=joistCenters(svg,kind)
    assert.ok(ends.length>20&&ends[0]>-8.61,kind+' ends stay clear of garage slab and upper deck')
@@ -119,13 +181,14 @@ function checkDeck(svg,flip=false,inches=12.5){
    }finally{r.floorPlates=saved;delete r.bearingOffsetIn;lv.z=z;lv.deckIn=deckIn}
   })()`)
   checkDeck(changes.changed,false,11)
+  assert.match(changes.changed,/data-bearing-beam="[^"]+" d="M-16.7708 -10H-16.3125V-10.8542/)
   assert.ok(changes.updated&&Math.abs(changes.delta-.125)<.0001&&!changes.detached)
   const linked=await run("M.sheets.push({no:'A11',views:Array.from(wallSections().all.keys(),k=>({k}))});vpDraw('sec:a',.25).inner")
   assert.ok(linked.includes('Wall section reference')&&linked.includes('>A11<'))
   await run("M.sheets.pop()")
   const b=await run("vpDraw('sec:b',.25).inner")
   assert.match(b,/LIVING ROOM/)
-  assert.doesNotMatch(b,/SECOND FLOOR|data-bearing-deck|data-joists=/)
+  assert.doesNotMatch(b,/SECOND FLOOR|data-bearing-deck|data-bearing-beam|data-joists=/)
   const garage=await run(`(()=>{
    M.sections.push({id:'garage',a:{x:-27,y:-34},b:{x:-27,y:34}})
    try{return vpDraw('sec:garage',.25).inner}finally{M.sections.pop()}
@@ -136,7 +199,8 @@ function checkDeck(svg,flip=false,inches=12.5){
     'one row of '+kind+' joists across the bonus room')
   }
   assert.ok(joistCenters(garage,'floor',1).every(x=>x>6.58),'clear of the stair opening')
-  const hidden=await run("M.viewSettings={...M.viewSettings,'sec:a':{heightDims:false}};vpDraw('sec:a',.25).inner")
+  const hidden=await run("M.viewSettings={...M.viewSettings,'sec:a':{heightDims:false,bearingBeams:false}};vpDraw('sec:a',.25).inner")
+  assert.doesNotMatch(hidden,/data-bearing-beam|LOAD BEARING LVL/)
   assert.ok(!hidden.includes('Knee wall height')&&!hidden.includes('Height dimension'))
   await run("delete M.viewSettings['sec:a']")
 
@@ -164,6 +228,7 @@ function checkDeck(svg,flip=false,inches=12.5){
  assert.match(flipped,/Height dimension/)
  if(house){
   checkDeck(flipped,true)
+  assert.ok(flipped.includes('data-bearing-beam="'+beamKey+'" d="M16.3125 -10H16.7708V-10.9792'))
   for(const kind of ['ceiling','floor']){
    const before=joistCenters(svg,kind),after=joistCenters(flipped,kind).reverse()
    assert.ok(before.length===after.length&&before.every((x,i)=>Math.abs(x+after[i])<.001))
@@ -187,6 +252,6 @@ function checkDeck(svg,flip=false,inches=12.5){
  }
  assert.equal(await run('buildingCut'),false)
  assert.deepEqual(errors,[])
- console.log('Building section canvas, sheet references, level cuts, overrides and flip passed')
+ console.log('Building sections, bearing beams, sheet references, level cuts, overrides and flip passed')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

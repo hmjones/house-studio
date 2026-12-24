@@ -851,6 +851,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/elevation-marks.js"></script>
 <script src="src/wall-sections.js"></script>
 <script src="src/section-joists.js"></script>
+<script src="src/bearing-beams.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/roof-framing.js"></script>
@@ -9994,7 +9995,7 @@ function drawingOptions(key){
  const electric=key.startsWith('plan:')&&electricalKey(key.slice(5));
  const plan=key.startsWith('plan:');
  return {cutHeight:4,depth:'floor',overhead:false,detail:plan&&M.planDetail||'fine',overlay:key==='plan:fdn'?'0':plan&&+key.slice(5)>0?String(+key.slice(5)-1):'off',
-  roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,
+  roomTag:M.roomTag||'size',showTags:!!M.showTags,headroom:!M.hideHead,ceilingBreaks:true,bearingBeams:!electric,
   sectionRooms:true,sectionCeilings:true,sectionRefs:true,sectionHatch:true,sectionJoists:true,levels:true,slopes:true,heightDims:true,overhangs:true,plateLines:true,finishNotes:true,detailNotes:true,shadows:false,...(electric?{roomTag:'name',showTags:false,headroom:false,ceilingBreaks:false}:{}),...M.viewSettings?.[key]}
 }
 function setDrawingOption(key,field,value){
@@ -10286,6 +10287,10 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // rooms
  if(toFloor)for(const rm0 of M.rooms.filter(visiblePorch))for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${roomFill(on)}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
  if(range.ceilingBreaks)g+=ceilingBreakSVG();
+ if(range.bearingBeams&&curLv+1<planLevels().length){
+  const {beams}=floorFraming(curLv+1,true);
+  g+=bearingBeamPlanSVG(beams.filter(q=>q.h>planCutZ()),{toS,scale:s,print:PR,esc,planShows})
+ }
  /* room separation lines: dashed, plan only */
  if(toFloor&&!PR)for(const q of SEPS()){if(!planShows('sep',q.id))continue;const on=itemSelected('sep',q.id),A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
  /* headroom under the roof up here: under 5' hatched (not floor area), 5' to 7' tinted */
@@ -10421,7 +10426,9 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
   const c=toS({x:cx,y:cy}),wpx=rw*s,hpx=rh*s;if(PR&&(wpx<(closet?31:44)||hpx<(closet?22:26)))continue;const big=PR?wpx>96:true;
   const halo=rm.porch&&autoSettings()?' style="paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round"':'';
   if(PR){// print: bold caps name, the ceiling height beneath (porches give their size)
-   const nm=closet&&wpx<75?'CL.':rm.name.toUpperCase(),clg=LVL()[curLv]?.h||M.wallH;
+   // Measure clearance under the framing from the slab, as in section.
+   const slab=!curLv&&!rm.porch&&groundFloorType(rm,FDN())==='slab'?roomFloor(rm).top:0;
+   const nm=closet&&wpx<75?'CL.':rm.name.toUpperCase(),clg=lvH(curLv)-slab;
    const scale=Math.min(1,(wpx-12)/Math.max(1,roomLabelWidth(nm)),hpx/28);
    if(scale<.44)continue;
    const note=`${rm.porch?(()=>{const A=porchAxes(rm);return`${fs(rm[A.wk])} × ${fs(rm[A.dk])}`})():RT==='area'?`${Math.round(roomArea(rm,DA0))} SF`:rm.ceil==='vault'?'VAULTED':`${fmt(clg).replace(/ /g,'')} CLG`}`,details=RT!=='name'&&big&&hpx>40&&wpx>note.length*6.6*scale+8;
@@ -12600,11 +12607,13 @@ function viewSection(key){
   fields+=menu('roomTag','Room tags',[['size','Name & size'],['area','Name & area'],['name','Name only'],['off','Off']]);
   fields+=toggle('showTags','Door & window tags');
   fields+=toggle('ceilingBreaks','Sloped ceiling lines');
+  if(curLv+1<planLevels().length)fields+=toggle('bearingBeams','Overhead bearing beams');
   if(curLv>0)fields+=toggle('headroom','Headroom')
  }else if(roof)fields+=toggle('slopes','Slope labels');
  else if(!plan&&!(key.startsWith('sec:')&&SECN(key.slice(4))?.room))fields+=toggle('levels','Level lines');
  if(key.startsWith('sec:')&&!SECN(key.slice(4))?.room){
   fields+=toggle('heightDims','Height dimensions')+toggle('sectionRooms','Room names')+toggle('sectionCeilings','Ceiling heights')+toggle('slopes','Roof pitches')+toggle('sectionRefs','Section references')+toggle('sectionHatch','Material hatches');
+  if(planLevels().length>1)fields+=toggle('bearingBeams','Bearing beams');
   if(v.detail!=='coarse')fields+=toggle('sectionJoists','Joist ends')+(v.sectionJoists?joistFields():'')
  }
  if(['front','rear','left','right'].includes(key))fields+=toggle('heightDims','Height dimensions')+toggle('overhangs','Overhang dimensions')+toggle('plateLines','Wall framing & bearings')+toggle('slopes','Roof pitches')+toggle('finishNotes','Material notes')+toggle('detailNotes','Detail callouts')+toggle('shadows','Shadows');
@@ -16606,6 +16615,18 @@ function sectionFloorBearings(i){
  }
  return spans
 }
+function floorFraming(i,showBeams){
+ const spans=sectionFloorBearings(i);
+ if(!spans.length)return {runs:[],beams:[]};
+ const rooms=levelArr(i,'rooms').filter(r=>!r.porch).flatMap(RRECTS);
+ const below=showBeams&&rooms.length?{
+  walls:levelArr(i-1,'walls'),
+  wallTop:w=>lvZ(i-1)+wallPlate(w,i-1),
+  rooms:levelArr(i-1,'rooms').filter(r=>!r.porch).flatMap(r=>RRECTS(r).map(q=>({...q,id:r.id}))),
+  holes:STAIRS().filter(st=>st.lv===i-1).flatMap(stairRects)
+ }:null;
+ return bearingDeckLayout(spans,rooms,below)
+}
 let ELMD='',buildingCut=false;
 /* a wall this elevation looks straight at: only there is a round window drawn proud of an uncut wall; seen edge-on (or in a section) it is built in its hole like any window */
 function rndFacing(w){const u=dir(w),md=ELMD||view3.mode;return(md==='front'||md==='rear')?Math.abs(u.x)>.7:(md==='left'||md==='right')?Math.abs(u.y)>.7:false}
@@ -16622,7 +16643,7 @@ function captureElev(md,scaleIn){if(!R3)return null;if(md==='roof')return captur
   const rv=new THREE.Vector3().setFromMatrixColumn(o.matrixWorld,0),off=o.position.dot(rv);
   out={g,w,h,cy,k,hw,R,off,lo,top,ie,rv:{x:rv.x,z:rv.z}};
   if(full){
-   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS,sectionFloorBearings,RRECTS,stairs:STAIRS(),stairRects,groundFloorType,fdnCalc,roofs:M.roofs,roofBase});
+   out.section=buildingSection(S2,out,{curvedHead,openingBottom,wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options:drawingOptions(md),planLevels,levelArr,secDir,SECS,secTag,SHEETS,floorFraming,stairs:STAIRS(),stairRects,groundFloorType,fdnCalc,roofs:M.roofs,roofBase});
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){

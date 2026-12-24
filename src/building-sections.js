@@ -1,7 +1,7 @@
 // A room mesh ends at the knee walls. Its structural floor continues
 // across the roof span, but only along the part occupied by the room.
 // Intersect in plan first so reversed and longitudinal cuts work too.
-function sectionDeckCuts(sec,rv,levels,{sectionFloorBearings,levelArr,RRECTS,stairs,stairRects,secDir}){
+function sectionDeckCuts(sec,rv,levels,{floorFraming,options,stairs,stairRects,secDir}){
  const mid={x:(sec.a.x+sec.b.x)/2,y:(sec.a.y+sec.b.y)/2},v={x:rv.x,y:rv.z};
  const limit=secDir(sec).L/2,decks=[];
  function cut(q){
@@ -18,25 +18,22 @@ function sectionDeckCuts(sec,rv,levels,{sectionFloorBearings,levelArr,RRECTS,sta
   return b-a>.001?{a,b}:null
  }
  for(let i=1;i<levels.length;i++){
-  const spans=sectionFloorBearings(i);
+  const {runs:spans,beams}=floorFraming(i,options?.bearingBeams);
   if(!spans.length)continue;
-  const rooms=levelArr(i,'rooms').filter(r=>!r.porch).flatMap(RRECTS);
   const holes=stairs.filter(st=>st.lv===i-1).flatMap(stairRects).map(cut).filter(Boolean);
-  const runs=[],plates=[];
-  for(const {axis,edges,min,max,l,h} of spans){
-   const along=axis==='x'?'y':'x',lo=edges[0].outside,hi=edges[1].outside;
-   for(const r of rooms){
-    const center=r[axis]+(axis==='x'?r.w:r.h)/2;
-    const start=Math.max(min,r[along]),end=Math.min(max,r[along]+(along==='x'?r.w:r.h));
-    if(center<=lo||center>=hi||end<=start)continue;
-    const span=cut({[axis+'0']:lo,[axis+'1']:hi,[along+'0']:start,[along+'1']:end});
-    if(!span)continue;
-    runs.push({...span,l,h,i,axis});
-    if(Math.abs(v[axis])<1e-7)continue;
-    for(const {outside,inside,z,id,pitch,depth} of edges){
-     const x=(outside-mid[axis])/v[axis],u=(inside-mid[axis])/v[axis];
-     if(x>=span.a-.001&&x<=span.b+.001)plates.push({x,u,z,id,depth,m:Math.sign(u-x)*pitch*Math.abs(v[axis]),rim:.125/Math.abs(v[axis])})
-    }
+  const runs=[],plates=[],beamCuts=[];
+  for(const {axis,along,lo,hi,a,b,id} of beams){
+   const hit=cut({[axis+'0']:lo,[axis+'1']:hi,[along+'0']:a,[along+'1']:b});
+   if(hit)beamCuts.push({...hit,id,cross:Math.abs(v[axis])>.25})
+  }
+  for(const {axis,along,edges,min,max,l,h} of spans){
+   const span=cut({[axis+'0']:edges[0].outside,[axis+'1']:edges[1].outside,[along+'0']:min,[along+'1']:max});
+   if(!span)continue;
+   runs.push({...span,l,h,i,axis});
+   if(Math.abs(v[axis])<1e-7)continue;
+   for(const {outside,inside,z,id,pitch,depth} of edges){
+    const x=(outside-mid[axis])/v[axis],u=(inside-mid[axis])/v[axis];
+    if(x>=span.a-.001&&x<=span.b+.001)plates.push({x,u,z,id,depth,m:Math.sign(u-x)*pitch*Math.abs(v[axis]),rim:.125/Math.abs(v[axis])})
    }
   }
   const merged=[];
@@ -50,6 +47,7 @@ function sectionDeckCuts(sec,rv,levels,{sectionFloorBearings,levelArr,RRECTS,sta
    [{...s,b:hole.a},{...s,a:hole.b}].filter(q=>q.b-q.a>.001));
   for(const s of pieces){
    s.plates=[s.a,s.b].map(x=>plates.find(p=>Math.abs(p.x-x)<.001&&p.u>=s.a&&p.u<=s.b)).filter(Boolean);
+   s.beams=beamCuts.map(q=>({...q,a:Math.max(q.a,s.a),b:Math.min(q.b,s.b)})).filter(q=>q.b-q.a>.001);
    decks.push(s)
   }
  }
@@ -353,7 +351,7 @@ function buildingSection(sec,d,ctx){
  }
  // Align rim and sill with the framing face at true perimeter cuts.
  // An internal room boundary can split a single floor into many strips.
- for(const {a,b,l,h,plates,i,axis} of floors){
+ for(const {a,b,l,h,plates,i,axis,beams=[]} of floors){
   // The ground floor mesh includes the finish above the floor datum.
   // The framing starts at the sill and stops under the subfloor.
   const deck=(i?h:levels[0].z||0)-.0625;
@@ -367,7 +365,7 @@ function buildingSection(sec,d,ctx){
      deckCuts.push(`<path data-bearing-plate="true" d="M${pt(x,h)}V${n(-z)}H${n(u)}V${n(-h)}Z" fill="white" stroke="${ink}" stroke-width=".035"/>`);
      if(options.detail!=='coarse')block(x,h,u,z)
     }
-    if(options.detail==='coarse')continue;
+    if(options.detail==='coarse'||beams.some(q=>x>=q.a-.001&&x<=q.b+.001))continue;
     const inside=x+Math.sign(u-x)*rim;
     line(inside,l,inside,deck);block(x,l,inside,deck);
     if(x<u)start=inside;else end=inside
@@ -389,6 +387,10 @@ function buildingSection(sec,d,ctx){
   const bottom=i?l:l+.125;
   if(!i&&options.detail!=='coarse')line(start,bottom,end,bottom);
   const insulated=l<0||garageSpans.some(s=>plates?s.a<(a+b)/2&&s.b>(a+b)/2:s.a<=a+.03&&s.b>=b-.03);
+  for(const beam of beams.sort((p,q)=>p.a-q.a)){
+   framingBand('floor',i,start,beam.a,bottom,deck,insulated,null,axis);
+   start=Math.max(start,beam.b)
+  }
   framingBand('floor',i,start,end,bottom,deck,insulated,null,axis)
  }
  // Use the actual footing outline, keeping concrete legible at 1/4 scale.
@@ -503,6 +505,24 @@ function buildingSection(sec,d,ctx){
  if(frameLines.length)g.push(path(frameLines.join(''),.018,ink,'data-framing="cut"'));
  if(insulation.length)g.push(path(insulation.join(''),.016,'#414448','data-insulation="schematic"'));
  g.push(...joistPaths,path(details,.04));
+ for(const {l,h,beams,i} of decks)for(const {a,b,id,cross} of beams){
+  const z=h-.0625,x=(a+b)/2;
+  const outline='M'+pt(a,l)+'H'+n(b)+'V'+n(-z)+'H'+n(a)+'Z';
+  const ends=cross?'M'+pt(a,l)+'L'+pt(b,z)+'M'+pt(a,z)+'L'+pt(b,l):'';
+  g.push(`<path data-bearing-beam="${esc(id)}" d="${outline}" fill="white" stroke="${ink}" stroke-width=".045"/>`+(ends?path(ends,.022):''));
+  // Keep the leader in the open bay and above door heads.
+  let low=left,high=right;
+  for(const strips of cutWalls.values())for(const q of strips){
+   if(q.i!==i-1||q.h<l-1.6||q.l>l)continue;
+   if(q.b<x)low=Math.max(low,q.b);
+   if(q.a>x)high=Math.min(high,q.a)
+  }
+  const side=x-low>high-x?-1:1,tx=x+side*1.05;
+  const labels=Math.max(x-low,high-x)<8.5?compactBeamNote:bearingBeamNote;
+  const leader=path('M'+pt(x,l+.18)+'L'+pt(x+side*.62,l-1.1)+'H'+n(tx-side*.16),.023);
+  const note=labels.map((label,j)=>text(tx,l-1-j*.47,label,.37,side>0?'start':'end')).join('');
+  mark('beam-'+id,'Bearing beam',leader+note)
+ }
  const rail=right+2.6,end=right+8.1,heights=[],datums=[];
  const datum=(z,label)=>datums.push({z,label});
  if(stems.length||feet.length){
