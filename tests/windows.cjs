@@ -93,7 +93,7 @@ const {chromium}=require('playwright')
   // existing openings with room for one more by first removing the middle copy.
   await run('sel=null;M.openings.splice(1,1);changed()')
   await page.locator('#pb [data-k="ev:front"]').first().click()
-  await page.waitForFunction(()=>window.check('!EV.busy&&!!EV.data[SV.md]&&EV.key[SV.md]===elevKey()'),null,{timeout:15000})
+  await page.waitForFunction(()=>window.check('!EV.busy&&!!EV.data[SV.md]&&EV.key[SV.md]===elevationViewKey(SV.md)'),null,{timeout:15000})
   await run("selTag({kind:'opening',id:M.openings[0].id})")
   await page.keyboard.press('Control+c')
   await page.keyboard.press('Control+v')

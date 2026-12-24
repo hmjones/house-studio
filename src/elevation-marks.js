@@ -257,19 +257,31 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
     }
    }
    points.sort((a,b)=>a.score-b.score);
+   // Prefer a clear patch of paper or one continuous face. An eave
+   // crossing the middle of the pitch label can read as a leader.
+   let fallback=null;
+   const pitchNote=({x,y,sign,cx,cy})=>{
+    begin('Roof pitch',b.t.id);
+    leader(x,y,x+sign*1.05,cy);
+    text(cx,cy+.15,label,.45);close();
+    reserve(cx,cy,width,.7);reserve(x+sign*.6,(cy+y)/2,1,Math.abs(cy-y))
+   };
    for(const {x,y} of points.slice(0,60)){
-    if((!swept||edge==null)&&free(x,y,width,.7)&&clearLevel(y)&&[-.5,.5].every(i=>[-.38,.38].every(j=>pick(x+i*width,y+j)?.id===b.t.id))){
+    // A swept roof changes pitch. Point to the eave where it was measured.
+    if(!swept&&free(x,y,width,.7)&&clearLevel(y)&&[-.5,.5].every(i=>[-.38,.38].every(j=>pick(x+i*width,y+j)?.id===b.t.id))){
      begin('Roof pitch',b.t.id);
      text(x,y+.15,label,.45);close();reserve(x,y,width,.7);return
     }
     for(const dy of [-1.35,-2.15,-3,1.4,2.25])for(const sign of [1,-1]){
      const cx=x+sign*(1.6+width/2),cy=y+dy;
      if(Math.hypot(cx-x,dy)>6||Math.abs(cx)+width/2>hw||cy< -top-.8||!clearLevel(cy)||!free(cx,cy,width,.7)||!free(x+sign*.55,y+dy/2,.7,.55))continue;
-     begin('Roof pitch',b.t.id);
-     leader(x,y,x+sign*1.05,cy);
-     text(cx,cy+.15,label,.45);close();reserve(cx,cy,width,.7);reserve(x+sign*.6,y+dy/2,1,Math.abs(dy));return
+     const surface=pick(cx,cy)?.id;
+     const candidate={x,y,sign,cx,cy};
+     if([-.5,0,.5].every(i=>[-.37,.37].every(j=>pick(cx+i*width,cy+j)?.id===surface)))return pitchNote(candidate);
+     fallback??=candidate
     }
    }
+   if(fallback)pitchNote(fallback)
   };
 
   // Both dormers and main roofs use the same rise/run on visible rake edges.
@@ -369,7 +381,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,planLevels,levelAr
    if(Math.abs(x-(s.b.x*ux+s.b.y*uy-d.off))>.01||x<left||x>right)continue;
    const y=-top-.48;
    begin('Section reference',s.id);
-   path(`M${x} ${y+.72}v2.5M${x} ${-lo-1.25}v2h1`,.065);
+   path(`M${x} ${y+.72}v2.5M${x} ${-lo-1.25}V${-lo}`,.065);
    marks.push(`<circle cx="${x}" cy="${y}" r=".72" stroke="${blue}" stroke-width=".045" fill="white"/>`);
    text(x,y+.16,secTag(s),.48,'middle',blue)
    close();

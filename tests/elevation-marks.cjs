@@ -101,6 +101,47 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
     invalid:/NaN|undefined|Infinity/.test(sheet.inner.replace(/href="data:[^"]*"/g,''))}
  })()`)
  assert.deepEqual(check,{tags:1,same:true,width:true,hidden:true,invalid:false})
+ const details=await run(`(()=>{
+  elevLeave();M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-10,-8,20,16,'Living');
+  M.fdn={type:'crawl',face:'brick',ffh:2.5};
+  for(const w of M.walls)w.type='wt-lap';
+  ensureTypes();addOpening('window',0,8,4,{h:5,sill:2.5,shut:'louvered'});changed();
+  const o=M.openings[0],side=captureElev('right',.25);
+  // Compare actual mortar elevations in model coordinates.
+  const hatch=(d,x,z0,z1)=>{
+   const h=d.R.lines[1],hits=[];
+   for(let i=0;i<h.length;i+=4){
+    const z=h[i+1]+d.cy;
+    if(Math.abs(h[i+1]-h[i+3])<.001&&z>z0&&z<z1&&Math.min(h[i],h[i+2])+d.off<=x&&Math.max(h[i],h[i+2])+d.off>=x)hits.push(+z.toFixed(3))
+   }
+   return hits
+  };
+  // Looking along a shuttered wall, keep the projection of the sill
+  // but omit the stack of sash, hinge and louver outlines.
+  const tag=Object.keys(side.R.byTag).find(k=>side.R.tags[k].id===o.id);
+  const profile=side.R.byTag[tag],xs=profile.filter((_,i)=>i%2===0);
+  const depth=Math.max(...xs)-Math.min(...xs);
+  const left=side.R.box.u0+side.off;
+  for(const w of M.walls)w.type='wt-brick';
+  o.shut='none';ensureTypes();changed();
+  const front=captureElev('front',.25);
+  // With the garage slab at grade its bottom is below the drawing.
+  Object.assign(M.rooms[0],{floorType:'slab',slabOffset:-2.5});changed();
+  const garage=captureElev('front',.25);
+  return {count:profile.length/4,depth,
+   edge:hatch(side,left+.12,-2.4,-.5),face:hatch(side,left+1,-2.4,-.5),
+   wall:hatch(front,3,3,7),jamb:hatch(front,2.12,3,7),glass:hatch(front,0,3,7),
+   lo:garage.lo,min:Math.min(...Object.values(garage.R.lines).flat().filter((_,i)=>i%2))+garage.cy,
+   below:garage.R.pick(0,garage.lo-garage.cy-.1)}
+ })()`)
+ assert.ok(details.count>3&&details.count<40)
+ assert.ok(Math.abs(details.depth-.3)<1e-5)
+ assert.ok(details.face.length>=7&&details.wall.length>=16)
+ assert.deepEqual(details.edge,details.face,'bond wraps the short foundation return')
+ assert.deepEqual(details.jamb,details.wall,'brick reaches the jamb below the projecting header')
+ assert.deepEqual(details.glass,[])
+ assert.ok(Math.abs(details.lo-details.min)<1e-6)
+ assert.equal(details.below,null)
  assert.deepEqual(errors,[])
  console.log('Elevation canvas, sheet and visibility checks passed')
  }finally{await browser.close()}

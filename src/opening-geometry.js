@@ -91,9 +91,18 @@ function createOpeningGeometry({
     if(S==='carriage'){const c=Math.max(6,Math.round(W2/.6));for(let j=1;j<c;j++){const x=s0+W2*j/c;box(x-.015,x+.015,z0,z0+sh*(n-1),D,.16,og,true)}box(mid-.04,mid+.04,z0,zt,D,.17,og,true)}break}
    default:leaf(s0,s1,z0,zt,t.sty,off)}};
  // functional shutters: each the height of the window and half its width, so closed they would cover it; a narrow window gets one, its full width
- const shutParts=(a,b,z0,z1,o,box,w,u,n,xs,T,MS)=>{const th=.09,E=T/2,off=MS?E+.065:E+.14,P=[],NN=[],PB=[],NB=[],
+ const shutterThickness=.09,shutterOffset=MS=>MS ? .065 : .14;
+ const shutParts=(a,b,z0,z1,o,box,w,u,n,xs,T,MS)=>{const th=shutterThickness,E=T/2,off=E+shutterOffset(MS),P=[],NN=[],PB=[],NB=[],
    legacy=o.shc&&!M.exteriorMaterials?.shutters&&exPreview?.key!=='project:shutters',
    mat=legacy?mmatC(elev,o.shc):m.shutter,HW=mmatC(elev,'#1c1d1f');// on siding the shutter sits on the casing, on masonry against the brick
+  if(box.endView){
+   // Windows already include the shutter in their projected jamb.
+   if(o.type!=='window'&&shutFit(o,w).length){
+    const depth=off-E+th/2;
+    box(a,b,z0,z1,mat,depth,E+depth/2)
+   }
+   return
+  }
   const push=(x0,x1,y0,y1,zc,dz,rx=0)=>{const g=new THREE.BoxGeometry(x1-x0,y1-y0,dz).toNonIndexed();if(rx)g.rotateX(rx);g.translate((x0+x1)/2,(y0+y1)/2,zc);P.push(...g.attributes.position.array);NN.push(...g.attributes.normal.array)};
   const zc=off*xs,tr=.25,br=.33,mr=.2,back=off-th/2;
   const panel=(x0,x1,z0,z1)=>{if(o.shut==='board'){// vertical boards about 7" wide with a groove between, battens across the back
@@ -168,6 +177,40 @@ function createOpeningGeometry({
   const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,legacy?mmatC(elev,'#'+new THREE.Color(o.shc).multiplyScalar(.55).getHexString()):m.shutterGroove)};
 
  const winParts=(a,b,z0,z1,o,box,T,ty,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=windowFrameCenter(E,ty),ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
+  // Keep projections and heights identical in the end and face views.
+  const sidingTrim=(projection=0)=>{
+   if(projection)box(a-CW,b+CW,z0,z1,F,projection,E+projection/2);
+   else{
+    box(a-CW,a,z0,z1,F,.09,E+.045,ed);
+    box(b,b+CW,z0,z1,F,.09,E+.045,ed)
+   }
+   box(a-CW-.06,b+CW+.06,z1,z1+.42,F,.12,E+.06,ed);
+   box(a-CW-.12,b+CW+.12,z1+.42,z1+.5,F,.2,E+.1,ed);
+   const inset=projection?0:T*.5;
+   box(a-CW-.1,b+CW+.1,z0-.16,z0,F,inset+.3,E+.15-inset/2,ed);
+   box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)
+  };
+  // A perpendicular elevation sees only the projecting profile. A solid
+  // return keeps the siding behind it and avoids stacked sash, hinge and
+  // shutter edges. Oblique views and sections retain the full assembly.
+  if(box.endView){
+   const strip=(bottom,top,depth)=>{
+    if(depth>0)box(a,b,bottom,top,F,depth,E+depth/2)
+   };
+   if(st==='round'){
+    const mid=(z0+z1)/2,r=Math.min(b-a,z1-z0)/2+.36;
+    strip(mid-r,mid+r,MS ? .03 : .14);
+    return
+   }
+   const shutters=shutFit(o,box.endView);
+   const depth=shutters.length?shutterOffset(MS)+shutterThickness/2:MS?0:.09;
+   if(MS){
+    strip(z0,z1,depth);
+    if(MS.sill!=='none')strip(z0-(MS.sill==='rowlock'?.35:.3),z0,.13);
+    if(MS.hdr!=='soldier')masonryHead(a,b,z1,box,E,MS)
+   }else sidingTrim(depth);
+   return
+  }
   /* a round window: frame, sash and casing as rings; the wall fills the corners of its square hole, so the hole reads round */
   if(st==='round'&&SH){if(FWD){const b0=box,s0=SH,P=T*.5+.3;box=(p,q,r,t,mt,th,off=0,e)=>b0(p,q,r,t,mt,th,off+P,e);SH=(S,c,mt,th,off=0,e)=>s0(S,c,mt,th,off+P,e)}const cx=(a+b)/2,cz=(z0+z1)/2,R=Math.min(b-a,z1-z0)/2,ring=(r0,r1)=>{const S=new THREE.Shape();S.absarc(0,cz,r1,0,Math.PI*2,false);if(r0>0){const h=new THREE.Path();h.absarc(0,cz,r0,0,Math.PI*2,true);S.holes.push(h)}return S};
    if(!FWD&&SH.face){const C=[[a,z0],[b,z0],[b,z1],[a,z1]],Hh=[];for(let i=0;i<64;i++){const t=-i/64*Math.PI*2;Hh.push([cx+Math.cos(t)*R,cz+Math.sin(t)*R])}SH.face(C,Hh,1);SH.face(C,Hh,-1)}
@@ -223,10 +266,7 @@ function createOpeningGeometry({
   /* jamb extensions: the frame sits a little behind the face of the wall, so the jambs and head are carried out to the casing and no wall shows between them */
   if(!MS){const jf=fo+frameHalfDepth,jt=E-jf;if(jt>.004){box(a,a+FR,z0,z1,F,jt,jf+jt/2,ed);box(b-FR,b,z0,z1,F,jt,jf+jt/2,ed);box(a,b,z1-FR,z1,F,jt,jf+jt/2,ed)}}
   // exterior trim: casing on siding walls, masonry sill and header on veneer walls
-  if(MS){masonryHead(a,b,z1,box,E,MS);masonrySill(a,b,z0,box,E,MS,fo)}else{
-  box(a-CW,a,z0,z1,F,.09,E+.045,ed);box(b,b+CW,z0,z1,F,.09,E+.045,ed);
-  box(a-CW-.06,b+CW+.06,z1,z1+.42,F,.12,E+.06,ed);box(a-CW-.12,b+CW+.12,z1+.42,z1+.5,F,.2,E+.1,ed);
-  box(a-CW-.1,b+CW+.1,z0-.16,z0,F,T*.5+.3,E+.15-T*.25,ed);box(a-CW,b+CW,z0-.34,z0-.16,F,.07,E+.035,ed)}
+  if(MS){masonryHead(a,b,z1,box,E,MS);masonrySill(a,b,z0,box,E,MS,fo)}else sidingTrim();
   // interior trim
   windowInterior(box,openingTrim(o),a,b,z0,z1,E,fo,TRIM(openingRoom(o)))};
  return {garageParts,doorParts,shutParts,winParts}
