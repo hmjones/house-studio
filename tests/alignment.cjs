@@ -153,6 +153,52 @@ const {chromium}=require('playwright')
     })
    })()`),true)
   }
+  // Relative increments preserve the original 5/16" offset. An exact
+  // alignment can still override the increment when snapping is enabled.
+  const menu=()=>page.locator('#stage .move-step').click()
+  const pickStep=async inches=>{
+   await menu()
+   await page.locator('.move-steps button[value="'+inches+'"]').click()
+  }
+  const toggleSnaps=async()=>{
+   await menu()
+   await page.locator('#move-options input').click()
+  }
+  const wallY=()=>run('Math.round(M.walls[0].a.y*192)')
+  const dragWall=async (scale,inches)=>{
+   await run(`{const r=svg.getBoundingClientRect();Object.assign(view,{s:${scale},tx:r.width/2,ty:r.height/2});draw()}`)
+   const [x,y]=await reference('M.walls[0].id','center','true')
+   await page.mouse.move(x,y)
+   await page.mouse.down()
+   await page.mouse.move(x,y+scale*inches/12)
+   await page.mouse.up()
+  }
+  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();
+   addWallSeg({x:-3,y:5/192},{x:3,y:5/192},6.5/12,'wt-int6');
+   addWallSeg({x:-8,y:0},{x:-4,y:0},6.5/12,'wt-int6');
+   sel={kind:'wall',id:M.walls[0].id};changed();fit()`)
+  assert.equal(await page.locator('#stage .move-step span').textContent(),'1″')
+  await toggleSnaps()
+  assert.equal(await wallY(),5)
+  await dragWall(48,2.25)
+  assert.equal(await wallY(),5+32)
+  await dragWall(120,-2.25)
+  assert.equal(await wallY(),5)
+  await pickStep(.5)
+  await dragWall(120,-.6)
+  assert.equal(await wallY(),5-8)
+  await pickStep(1/16)
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await wallY(),5-8-1)
+  await page.keyboard.press('Shift+ArrowDown')
+  assert.equal(await wallY(),5-8-1+6)
+  await run('undo()')
+  assert.equal(await wallY(),5-8-1)
+  await page.reload()
+  assert.deepEqual(await page.locator('.move-step span').allTextContents(),['1/16″','1/16″'])
+  await menu()
+  assert.equal(await page.locator('#move-options input').isChecked(),false)
+  await page.keyboard.press('Escape')
   assert.deepEqual(errors,[])
   console.log('Alignment passed in plan, 3D and elevation, including preview, cancel, drag and undo.')
  }finally{await browser.close()}

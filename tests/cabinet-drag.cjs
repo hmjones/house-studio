@@ -24,6 +24,17 @@ const {chromium}=require('playwright')
   if(process.argv[2]){
    await page.evaluate(model=>{window.fixture=model},JSON.parse(fs.readFileSync(process.argv[2],'utf8')).model)
    await run("M=window.fixture;curLv=0;ensureTypes();setTool('select');sel={kind:'cab',id:CUN().find(c=>c.t==='trash').id};true")
+   // A completed run may have a sink tight against the pullout. Check the
+   // collision first, then make space in the in-memory fixture for the drag.
+   const blocked=await run(`(()=>{
+    const c=CB(sel.id),b=cuBody(c),x=c.x;
+    const sink=CUN().find(s=>s.t==='sink'&&Math.abs(s.y-c.y)<1e-6&&Math.abs(s.x+s.w/2-x+c.w/2)<1e-6);
+    if(!sink)return null;
+    cuMoveTo(c,{x:b.x-2/12,y:b.y},0);
+    M.cabs=M.cabs.filter(s=>s!==sink);
+    return c.x-x
+   })()`)
+   if(blocked!=null)assert.ok(Math.abs(blocked)<1e-6,'cannot nudge through the adjacent sink')
   }else{
    await run("M=blankModel();curLv=0;ensureTypes();addRoom(-8,-6,16,12,'Kitchen');sel=null;changed();setMode('plan');fit();CUTOOL={t:'fridge',w:3};setTool('cab')")
    await pause()
@@ -34,6 +45,10 @@ const {chromium}=require('playwright')
   }
   await run("setMode('3d');true")
   await pause()
+  await page.locator('#view .move-step').click()
+  await page.locator('.move-steps button[value="2"]').click()
+  await page.locator('#view .move-step').click()
+  await page.locator('#move-options input').click()
   const setup=await run(`(()=>{
    const c=CB(sel.id),z=cuZ(c)[1]
    R3.userMoved=true
@@ -63,6 +78,9 @@ const {chromium}=require('playwright')
   assert.ok(state.preview>0)
   assert.equal(state.builds,setup.builds)
   assert.notEqual(state.x,setup.start)
+  const steps=(state.x-setup.start)*12/2
+  assert.ok(steps<-.99,'drag left by at least one step')
+  assert.ok(Math.abs(steps-Math.round(steps))<1e-6,'3D movement uses the selected 2-inch increment')
   await page.mouse.up()
   await pause()
   assert.equal(await run('CB(sel.id).x'),state.x)
