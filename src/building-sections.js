@@ -1,15 +1,36 @@
 // Building sections use the actual clipped meshes. Coordinates here are
 // feet along the cut from its midpoint, and elevations above project zero.
-function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}){
+function buildingSection(sec,d,{wallSections,WT,dir,dimensionFrame,wallPlate,extSide,isExtW,F,footingTop,esc,fmtF,options,planLevels,levelArr,secDir,SECS,secTag,SHEETS}){
  const {R,cy,hw,rv,off,lo,top}=d,ink='#151618',blue='#2159cf',g=[],notes=[];
  const n=x=>+x.toFixed(4),pt=(x,z)=>n(x)+' '+n(-z);
  const path=(p,w=.035,color=ink,attrs='')=>`<path d="${p}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" ${attrs}/>`;
  const text=(x,z,t,size=.41,align='middle',color=ink,bold=false)=>`<text x="${n(x)}" y="${n(-z)}" font-family="Arial,sans-serif" font-size="${size}" font-weight="${bold?700:400}" text-anchor="${align}" fill="${color}" stroke="white" stroke-width="${bold ? .25 : .14}" stroke-linejoin="round" paint-order="stroke">${esc(t)}</text>`;
  const mark=(id,kind,svg)=>notes.push(`<g data-auto-mark="section-${esc(id)}" data-kind="${kind}">${svg}</g>`);
  const left=R.box.u0,right=R.box.u1,grade=F.type==='none'?0:-F.ffh;
- const segments=(arr,end=arr.length)=>{
+ const segments=(arr,end=arr.length,simplify=false)=>{
   let s='';
-  for(let i=0;i<end;i+=4)s+='M'+pt(arr[i],arr[i+1]+cy)+'L'+pt(arr[i+2],arr[i+3]+cy);
+  const profiles=new Map();
+  for(let i=0;i<end;i+=4){
+   const x=arr[i],y=arr[i+1]+cy,u=arr[i+2],v=arr[i+3]+cy;
+   const axis=Math.abs(x-u)<.001?'v':Math.abs(y-v)<.001?'h':null;
+   const line='M'+pt(x,y)+'L'+pt(u,v);
+   if(!simplify||!axis){s+=line;continue}
+   // Multiple parallel moulding edges closer than a printed line
+   // collapse into dark bands. Keep both limits of each close group.
+   const [a,b,t]=axis==='v'?[y,v,x]:[x,u,y];
+   const key=axis+Math.round(Math.min(a,b)*4)+','+Math.round(Math.max(a,b)*4);
+   if(!profiles.has(key))profiles.set(key,[]);
+   profiles.get(key).push({t,line})
+  }
+  for(const lines of profiles.values()){
+   lines.sort((a,b)=>a.t-b.t);
+   for(let i=0;i<lines.length;i++){
+    const start=lines[i];
+    s+=start.line;
+    while(i+1<lines.length&&lines[i+1].t-lines[i].t<.046&&lines[i+1].t-start.t<.22)i++;
+    if(lines[i].t-start.t>.036)s+=lines[i].line
+   }
+  }
   return s
  };
  const loops=[],walls=new Map(),roof=[],rooms=new Map(),levels=planLevels();
@@ -17,7 +38,7 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
   for(const r of levelArr(i,'rooms'))if(!r.porch)rooms.set(r.id,{r,i,spans:[]});
   for(const w of levelArr(i,'walls'))walls.set(w.id,{w,i})
  });
- const cutWalls=new Map(),floors=[],stems=[],feet=[],used=new Set();
+ const cutWalls=new Map(),floors=[],ceilings=[],garageSpans=[],stems=[],feet=[],used=new Set();
  let outlines='',details='';
  for(const [ti,points,mi,closed] of R.cut){
   const t=R.tags[ti],kind=t?.kind;
@@ -31,19 +52,24 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
   if(closed&&b-a>.002&&h-l>.002)loops.push({mi,outline,kind});
   if(kind==='foundationPart'&&h-l>.2)stems.push({a,b,l,h});
   if(kind==='fdn'&&closed&&Math.abs(l-lo)<.01)feet.push({a,b,l,h});
+  if(kind==='room'&&!closed&&rooms.has(t.id)&&b-a>.15&&h-l<.01){
+   const room=rooms.get(t.id),lv=levels[room.i];
+   if(Math.abs(h-((lv.z||0)+lv.h))<.02)ceilings.push({a,b,h,id:t.id})
+  }
   if(kind==='room'&&rooms.has(t.id)&&b-a>.15&&closed&&h-l>.16){
    const room=rooms.get(t.id);
    const z=levels[room.i].z||0;
    if(h<=z+.16&&h>=z-6){
     room.spans.push({a,b,h});used.add(room.i);
+    if(room.i===0&&h<-.2)garageSpans.push({a,b});
     if(h-l>.48&&b-a>1)floors.push({a,b,l,h})
    }
   }
   if(kind==='wall'&&walls.has(t.id)){
-   const {i}=walls.get(t.id);
+   const {i,w}=walls.get(t.id);
    if(h-l>.5)used.add(i);
    if(!cutWalls.has(mi))cutWalls.set(mi,[]);
-   cutWalls.get(mi).push({a,b,l,h,closed})
+   cutWalls.get(mi).push({a,b,l,h,closed,w,i,p})
   }
   if(kind==='roof'||kind==='dormer'){
    for(let i=1;i<p.length;i++){
@@ -55,8 +81,8 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
  }
  // Thin projected outlines stay behind the cut material, including at
  // windows and trim where several coincident edges used to print black.
- g.push(path(segments(R.lines[1]),.014,'#96999c'),path(segments(R.lines[2]),.024,'#505357'),
-  path(segments(R.lines[3],R.cutStart),.039,'#313339'));
+ g.push(path(segments(R.lines[1]),.014,'#96999c'),path(segments(R.lines[2],undefined,true),.018,'#67696b'),
+  path(segments(R.lines[3],R.cutStart,true),.03,'#414346'));
  const hatch=options.sectionHatch&&options.detail!=='coarse';
  if(F.type!=='none'&&(stems.length||feet.length)){
   const supports=feet.length?feet:stems;
@@ -93,20 +119,143 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
   if(b.a-a.a>2||b.a-a.a<.02||Math.abs(a.l-b.l)>.05)continue;
   g.push(`<path d="M${pt(a.a,a.l)}L${pt(a.a,a.h)}L${pt(b.a,b.h)}L${pt(b.a,b.l)}Z" fill="white" stroke="${ink}" stroke-width=".054"/>`)
  }
- if(hatch){
-  let batts='';
-  for(const {a,b,l,h} of floors){
-   const mid=(l+h)/2,count=Math.max(1,Math.round((b-a)/(h-l)*1.45)),step=(b-a)/count;
-   batts+='M'+pt(a,mid);
-   for(let i=0;i<count;i++){
-    const x=a+i*step;
-    batts+='C'+pt(x,h+.12*(h-l))+' '+pt(x+step/2,h+.12*(h-l))+' '+pt(x+step/2,mid)+'S'+pt(x+step,l-.12*(h-l))+' '+pt(x+step,mid)
+ // Draw framing in the plane of the cut. Only use full thickness
+ // intersections, never returns, jambs or a cut running down a wall.
+ const frameLines=[],insulation=[],bearings=new Map();
+ function line(x,z,u,v){frameLines.push('M'+pt(x,z)+'L'+pt(u,v))}
+ function block(x,z,u,v){
+  line(x,z,u,z);line(x,v,u,v);line(x,z,u,v);line(x,v,u,z)
+ }
+ // Conventional looping batt symbol mapped into a section strip.
+ function batt(length,depth,P){
+  if(!hatch||length<.14||depth<.09)return;
+  const count=Math.max(1,Math.round(length/(depth*.82))),step=length/count;
+  let c='M'+P(.25*step,.5);
+  for(let i=0;i<count;i++){
+   const at=(t,f)=>P(Math.min(length,Math.max(0,(i+t)*step)),f);
+   c+='C'+at(-.23,1.15)+' '+at(1.23,1.15)+' '+at(.75,.5)+
+      'C'+at(.27,-.15)+' '+at(1.73,-.15)+' '+at(1.25,.5)
+  }
+  insulation.push(c)
+ }
+ for(const strips of cutWalls.values()){
+  const {w,i}=strips[0],layer=WT(w.type);
+  if(!layer?.layers?.some(l=>l.fn==='structure'))continue;
+  const normal=dir(w),nx=-normal.y,ny=normal.x,dot=nx*rv.x+ny*rv.z;
+  if(Math.abs(dot)<.28)continue;
+  const a=Math.min(...strips.map(s=>s.a)),b=Math.max(...strips.map(s=>s.b));
+  if(Math.abs((b-a)*Math.abs(dot)-w.t)>.025)continue;
+  const base=levels[i].z||0,low=Math.max(base,...strips.map(s=>s.l));
+  const points=strips.flatMap(s=>s.p);
+  const edgeHeight=x=>Math.max(...points.filter(q=>Math.abs(q[0]-x)<.002).map(q=>q[1]));
+  const high=Math.min(base+wallPlate(w,i),edgeHeight(a),edgeHeight(b));
+  if(high-low<.55)continue;
+  const exterior=isExtW(w),frame=dimensionFrame(w);
+  if(exterior&&!i&&Math.abs(dot)>.999)bearings.set(w.id,{a,b,high});
+  if(options.detail==='coarse')continue;
+  // A section can display multiple levels while only one floor is
+  // active. Prefer the occupied side on the wall's own level.
+  let side=1;
+  if(exterior||Math.abs(frame.center)>.001){
+   const spans=Array.from(rooms.values()).filter(room=>room.i===i).flatMap(room=>room.spans);
+   const leftRoom=spans.some(s=>s.a<a&&s.b>=a-.02);
+   const rightRoom=spans.some(s=>s.b>b&&s.a<=b+.02);
+   side=leftRoom!==rightRoom?(leftRoom?1:-1)*Math.sign(dot):extSide(w,{x:nx,y:ny})
+  }
+  const project=v=>(a+b)/2+side*v/dot;
+  const x=project(frame.outer),u=project(2*frame.center-frame.outer);
+  const bottom=low<base+.01?low+.125:low;
+  line(x,low,x,high);line(u,low,u,high);
+  if(bottom>low)block(x,low,u,bottom);
+  block(x,high-.25,u,high-.125);block(x,high-.125,u,high);
+  if(exterior){
+   batt(high-.25-bottom,Math.abs(u-x),(s,f)=>pt(x+(u-x)*f,bottom+s));
+   const scale=w.t/layer.layers.reduce((s,q)=>s+Number(q.t),0);
+   let offset=w.t/2;
+   for(const l of layer.layers){
+    const next=offset-scale*l.t;
+    if(l.fn==='finish'&&['brick','stone'].includes(layer.finish?.kind)){
+     const step=layer.finish.kind==='brick'?2.625/12:.38;
+     for(let z=low+step;z<high;z+=step)line(project(offset),z,project(next),z)
+    }
+    if(next>-.5*w.t+.005&&Math.abs(next-frame.outer)>.005)line(project(next),low,project(next),high);
+    offset=next
    }
   }
-  g.push(path(batts,.016,'#4c4e52'))
  }
+ // Slab outlines stop at the subfloor. The symbol is schematic, like
+ // the wall detail, and makes no assertion about an insulation rating.
+ for(const {a,b,l,h} of floors){
+  const deck=h-.0625;
+  if(options.detail!=='coarse')line(a,deck,b,deck);
+  if(l<0||garageSpans.some(s=>s.a<=a+.03&&s.b>=b-.03))
+   batt(b-a,deck-l,(s,f)=>pt(a+s,l+f*(deck-l)))
+ }
+ // Cut only through a ceiling actually present in the room. Exclude
+ // upper floors and holes already cut for stairs. The horizontal
+ // insulation layer continues over partition plates.
+ const band=.46;
+ const cover=(x,u,h,depth)=>g.push(`<rect x="${x}" y="${-h-depth}" width="${u-x}" height="${depth}" fill="white"/>`);
+ for(const {a,b,h} of ceilings){
+  let runs=[[a,b]];
+  for(const s of floors){
+   if(Math.abs(s.l-h)>.02)continue;
+   runs=runs.flatMap(([x,u])=>s.b<=x||s.a>=u?[[x,u]]:[[x,s.a],[s.b,u]].filter(([x,u])=>u-x>.06))
+  }
+  if(!hatch)continue;
+  // Subtract every interval where even a short curved eave facet
+  // enters the band. A single test at the wall misses swept tails.
+  for(const r of roof){
+   if(r.u<=a||r.x>=b||Math.min(r.z,r.v)>h+band+.025||Math.max(r.z,r.v)<h-.03)continue;
+   let x=r.x,u=r.u;
+   if(Math.abs(r.m)>.0001){
+    const at=z=>r.x+(z-r.z)/r.m;
+    x=Math.max(x,at(r.m>0?h-.03:h+band+.025));
+    u=Math.min(u,at(r.m>0?h+band+.025:h-.03))
+   }
+   if(x>=u)continue;
+   runs=runs.flatMap(([l,v])=>v<=x||l>=u?[[l,v]]:[[l,x],[u,v]].filter(([l,v])=>v-l>.06))
+  }
+  for(const [x,u] of runs){
+   if(u-x<.2)continue;
+   cover(x,u,h,band);
+   line(x,h+band,u,h+band);
+   batt(u-x,band,(s,f)=>pt(x+s,h+f*band))
+  }
+ }
+ // Follow the underside of the actual roof above knee walls. Split
+ // overlapping deck and rafter facets at every change of slope.
+ if(hatch)for(const {i,spans,r} of rooms.values()){
+  if(!i&&r.ceil!=='vault')continue;
+  const base=levels[i].z||0,cap=base+levels[i].h;
+  for(const {a,b} of spans){
+   const facets=roof.filter(s=>s.u>a&&s.x<b&&Math.max(s.z,s.v)>base+.5);
+   const cuts=[a,b,...facets.flatMap(s=>[s.x,s.u]).filter(x=>x>a&&x<b)].sort((a,b)=>a-b);
+   for(let j=1;j<cuts.length;j++){
+    let x=cuts[j-1],u=cuts[j],mid=(x+u)/2;
+    if(u-x<.15)continue;
+    const at=(s,v)=>s.z+s.m*(v-s.x);
+    const s=facets.filter(s=>s.x<=mid&&s.u>=mid).sort((s,t)=>at(s,mid)-at(t,mid))[0];
+    if(!s||Math.abs(s.m)<.1)continue;
+    const limit=s.x+(cap-s.z)/s.m;
+    if(r.ceil!=='vault'){
+     if(s.m>0)u=Math.min(limit,u);else x=Math.max(limit,x)
+    }
+    const k=Math.hypot(1,s.m);
+    const depth=Math.min(band*k,...facets.filter(t=>t!==s&&t.x<=mid&&t.u>=mid&&Math.abs(t.m-s.m)<.01&&at(t,mid)>at(s,mid)+.08).map(t=>at(t,mid)-at(s,mid)));
+    if(u>x&&depth>.08)batt((u-x)*k,depth/k,(v,f)=>{
+     // Orient the loops normal to the slope, keeping the endpoints
+     // inside this facet even where it meets a flat ceiling.
+     const X=Math.max(x,Math.min(u,x+v/k-(f-.5)*depth*s.m/(k*k)));
+     return pt(X,at(s,X)+depth*f)
+    })
+   }
+  }
+ }
+ if(frameLines.length)g.push(path(frameLines.join(''),.018,ink,'data-framing="cut"'));
+ if(insulation.length)g.push(path(insulation.join(''),.016,'#414448','data-insulation="schematic"'));
  g.push(path(outlines,.068),path(details,.04));
- const rail=right+1.32,end=right+6.45,heights=[],datums=[];
+ const rail=right+2.6,end=right+8.1,heights=[],datums=[];
  const datum=(z,label)=>datums.push({z,label});
  if(stems.length||feet.length){
   datum(footingTop(F),'T.O. FOOTING');
@@ -127,7 +276,7 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
    const c=label==='T.O. FOOTING'?ink:blue,x=end+.32;
    const line=path('M'+pt(left-.85,z)+'H'+end,.023,'#72767a','stroke-dasharray="1.6 .3 .32 .3"');
    const symbol=`<g transform="translate(${x} ${-z})"><circle r=".32" stroke="${c}" stroke-width=".025" fill="white"/><path d="M0 0v-.32A.32 .32 0 0 1 .32 0ZM0 0v.32A.32 .32 0 0 1 -.32 0Z" fill="${c}"/></g>`;
-   mark(label,'Level',line+symbol+text(end-.12,z+.13,label,.36,'end'))
+   mark(label,'Level',line+symbol+text(end-.12,z+.13,label,.4,'end'))
   }
   if(options.heightDims&&Number.isFinite(last)){
    const tick=t=>'M'+pt(rail-.13,t-.13)+'l.26 -.26';
@@ -149,45 +298,62 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
   const span=ranges.sort((a,b)=>(b.b-b.a)-(a.b-a.a))[0];
   if(!span||span.b-span.a<1.3||!r.name)continue;
   const {a,b,h}=span,name=r.name.toUpperCase(),height=(levels[i].z||0)+levels[i].h-h;
-  const size=Math.min(.63,(b-a-.32)/(.7*name.length));
+  const size=Math.min(.66,(b-a-.55)/(.73*name.length));
+  const showCeiling=options.sectionCeilings&&b-a>4&&ceilings.some(c=>c.id===r.id&&c.b>a&&c.a<b);
+  const ceiling=showCeiling?fmtF(levels[i].h-Math.min(0,h-(levels[i].z||0)))+' CLG':'';
   if(size<.28)continue;
   let best=Infinity,label='';
-  for(const y of [.53,.38,.68,.25])for(const f of [.5,.4,.6,.3,.7,.2,.8]){
-   const x=a+(b-a)*f,z=h+height*y,w=size*name.length*.34;
-   if(x-w<a||x+w>b)continue;
-   let score=Math.abs(y-.53)+Math.abs(f-.5);
+  for(const f of [.5,.46,.54,.4,.6,.33,.67]){
+   const x=a+(b-a)*f,z=h+height*.5,w=Math.max(size*name.length*.35,ceiling.length*.115);
+   if(x-w<a+.15||x+w>b-.15)continue;
+   let score=Math.abs(f-.5)*5;
    for(let j=0;j<9;j++){
     const t=R.pick(x-w+j*w/4,z-cy);
-    if(t&&t.kind!=='wall'&&t.kind!=='room')score+=.15
+    if(t&&t.kind!=='wall'&&t.kind!=='room')score+=.025
    }
    // A pick in a window can hit the room behind it. Check linework too.
    for(const lines of [R.lines[2],R.lines[3]]){
     for(let j=0;j<lines.length&&score<best;j+=4){
      if(Math.min(lines[j],lines[j+2])>x+w||Math.max(lines[j],lines[j+2])<x-w)continue;
-     if(Math.min(lines[j+1],lines[j+3])+cy>z+.42||Math.max(lines[j+1],lines[j+3])+cy<z-.42)continue;
-     score+=1.5
+     if(Math.min(lines[j+1],lines[j+3])+cy>z+.42||Math.max(lines[j+1],lines[j+3])+cy<z-(showCeiling ? .89 : .42))continue;
+     score+=.18
     }
    }
-   if(score<best){best=score;label=text(x,z-size*.35,name,size,'middle',ink,true)}
+   if(score<best){
+    best=score;
+    const mask=`<rect x="${n(x-w-.05)}" y="${n(-z-.45)}" width="${n(2*w+.1)}" height="${showCeiling?1.38:.89}" fill="white"/>`;
+    label=mask+text(x,z-size*.35,name,size,'middle',ink,true);
+    if(showCeiling)label+=text(x,z-.76,ceiling,.39)
+   }
   }
   if(label)mark('room-'+r.id,'Room',label)
  }
  if(options.slopes&&Math.min(Math.abs(rv.x),Math.abs(rv.z))<1e-5){
   const placed=[],seen=new Set();
   for(const {x,z,u,m,id} of roof.sort((a,b)=>(b.u-b.x)-(a.u-a.x))){
-   const pitch=Math.abs(m)*12,sign=Math.sign(m),c=(x+u)/2,h=z+m*(c-x);
+   const pitch=Math.abs(m)*12,sign=Math.sign(m);
    if(u-x<2.8||pitch<.5||pitch>30||Math.abs(pitch*4-Math.round(pitch*4))>.005)continue;
-   if(roof.some(s=>s.x<c&&s.u>c&&s.z+s.m*(c-s.x)>h+.015))continue;
+
    const key=id+'-'+sign;
-   if(seen.has(key)||placed.some(p=>Math.abs(p-c)<3.4))continue;
-   const w=1.75,rise=w*Math.abs(m),a=c-sign*w/2;
-   let b=h+rise/2+.38;
-   if(options.levels&&heights.some(z=>Math.abs(z-b)<.34))b+=.48;
-   if(b>top+1.3)continue;
+   if(seen.has(key))continue;
+   const w=1.75,rise=w*Math.abs(m);
+   // Work down from the ridge by a common distance on both sides.
+   // Reject locations obscured by another roof or a level line.
+   let c,a,b;
+   for(const delta of [3.5,3,4,2.5,4.5,2,5,1.5,(u-x)/2]){
+    if(delta>u-x-1)continue;
+    const mid=(sign>0?u:x)-sign*delta,h=z+m*(mid-x),y=h+rise/2+.38;
+    if(y>top+.55||placed.some(p=>Math.abs(p-mid)<3.4))continue;
+    if(options.levels&&heights.some(z=>Math.abs(z-y-.25)<.34||Math.abs(z-y+rise/2)<.28))continue;
+    if(roof.some(s=>s.x<mid&&s.u>mid&&s.z+s.m*(mid-s.x)>h+.015))continue;
+    c=mid;a=c-sign*w/2;b=y;break
+   }
+   if(c==null)continue;
    mark('pitch-'+key,'Roof pitch',path('M'+pt(a+sign*w,b)+'H'+a+'v'+rise,.055)+text(c,b+.14,12)+text(a-sign*.2,b-rise/2-.13,n(pitch),.41,sign>0?'end':'start'));
    placed.push(c);seen.add(key)
   }
  }
+ const bubbles=[];
  if(options.sectionRefs)for(const s of SECS()){
   if(s.id===sec.id||s.room||s.z1!=null)continue;
   const {n:N,t,L}=secDir(s),dir=secDir(sec),den=dir.t.x*N.x+dir.t.y*N.y;
@@ -196,12 +362,37 @@ function buildingSection(sec,d,{F,footingTop,esc,fmtF,options,planLevels,levelAr
   const X=sec.a.x+along*dir.t.x,Y=sec.a.y+along*dir.t.y,q=(X-s.a.x)*t.x+(Y-s.a.y)*t.y;
   if(along<0||along>dir.L||q<0||q>L)continue;
   const x=X*rv.x+Y*rv.z-off,z=top+1.32,sign=Math.sign(N.x*rv.x+N.y*rv.z);
+  bubbles.push(x);
   const sheet=SHEETS().find(sh=>sh.views?.some(v=>v.k==='sec:'+s.id));
   const number=sheet?sheet.views.findIndex(v=>v.k==='sec:'+s.id)+1:secTag(s);
   const arrow=path('M'+pt(x,z-.65)+'v1.25M'+pt(x,lo-1.44)+'v-2.1',.042)+path('M'+pt(x-.67,lo-1.44)+'h1.34',.16)+
    `<path d="M${pt(x,z+.66)}l${sign*.96} .66l${-sign*.96} .66Z" fill="${blue}"/><circle cx="${x}" cy="${-z}" r=".66" fill="white" stroke="${blue}" stroke-width=".035"/>`+
    path('M'+pt(x-.66,z)+'h1.32',.028,blue)+text(x,z+.15,number,.38,'middle',blue,true)+text(x,z-.45,sheet?.no||'–',.32,'middle',blue);
   mark('ref-'+s.id,'Section reference',arrow)
+ }
+ // Cross-reference only a detail actually placed on a sheet and
+ // intersected along its own bearing run. Sheet order defines its number.
+ if(options.sectionRefs&&bearings.size)for(const sheet of SHEETS()){
+  for(const [index,view] of (sheet.views||[]).entries()){
+   if(!view.k?.startsWith('ws:'))continue;
+   const cut=wallSections().all.get(view.k),face=cut&&bearings.get(cut.w.id);
+   if(!face||Math.abs(face.high-cut.plate)>.03)continue;
+   const x=(face.a+face.b)/2,axis=cut.q.ax?'y':'x';
+   const station=(sec.a[axis]+sec.b[axis])/2+x*(axis==='y'?rv.z:rv.x);
+   if(Math.abs(station-cut.station)>cut.span/2+.001)continue;
+   const edge=(cut.q.ax?cut.q.v*rv.x:cut.q.v*rv.z)-off;
+   const left=Math.min(edge,face.a)-.44,right=Math.max(edge,face.b)+.44;
+   const low=Math.min(cut.q.z,cut.plate)-.85,high=Math.max(cut.bearing,cut.q.z)+1;
+   const z=top+1.32;
+   const cx=[edge,x,left+.45,right-.45].find(u=>Math.abs(u)<hw-.8&&bubbles.every(b=>Math.abs(u-b)>1.8));
+   if(cx==null||high>=z-.8)continue;
+   const box=`<rect x="${left}" y="${-high}" width="${right-left}" height="${high-low}" rx=".42" fill="none" stroke="${ink}" stroke-width=".024" stroke-dasharray="1 .18 .12 .18"/>`;
+   const callout=path('M'+pt(cx,high)+'V'+n(-z+.66),.027)+
+    `<circle cx="${cx}" cy="${-z}" r=".66" fill="white" stroke="${blue}" stroke-width=".035"/>`+
+    path('M'+pt(cx-.66,z)+'h1.32',.028,blue)+text(cx,z+.15,index+1,.38,'middle',blue,true)+text(cx,z-.45,sheet.no,.32,'middle',blue);
+   mark('detail-'+view.k,'Wall section reference',box+callout);
+   bubbles.push(cx);bearings.delete(cut.w.id)
+  }
  }
  return {g:g.join(''),heights,marks:{raw:notes.join(''),extra:Math.max(0,end+1-hw)}}
 }
