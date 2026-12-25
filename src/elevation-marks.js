@@ -135,10 +135,25 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
   const planes=r.type==='shed'?[{s:oppositeRoofSide(r.high||'y0'),p:extension?.active?extension.end:r.pitch/12}]:roofPlanes(r,base);
   roofs.push({b,r,base,planes,extension})
  }
+ // The overhang witness and the outside stud line share a datum. In
+ // profile we see the window wall end on, face on we see both cheeks.
+ const axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z,dormerEnds=[];
+ if(opt.overhangs||opt.plateLines)for(const b of spans){
+  if(b.t.kind!=='dormer')continue;
+  const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
+  if(!G?.E)continue;
+  const profile=G.d[axis]!==0;
+  if(!profile&&G.d[facing[0]]!==(facing[1]==='1'?1:-1))continue;
+  for(const dir of profile?[G.d[axis]]:[-1,1]){
+   const s=axis+(dir>0?'1':'0'),sign=dir*u;
+   const outer=dm[axis]*u-d.off+sign*(profile?-G.insetF:G.W/2-G.insetS);
+   dormerEnds.push({b,dm,G,profile,s,sign,outer})
+  }
+ }
  if(opt.overhangs){
   // Only dimension edges in profile. Use an actual visible roof endpoint
   // for the witness line and the structural layer for the other end.
-  const placed=[],axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z;
+  const placed=[];
   function visibleTip(b,edge,sign,at){
    if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)return;
    let tip=Infinity;
@@ -206,25 +221,14 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
     dimension(r.id,s,frame,edge,tip,sign)
    }
   }
-  // A dormer's window wall is at the local origin. In profile only its
-  // front projects outwards. Face on, measure each exposed cheek instead.
-  for(const b of spans){
-   if(b.t.kind!=='dormer')continue;
-   const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
-   if(!G?.E)continue;
-   const profile=G.d[axis]!==0,i=axis==='x'?0:1;
-   if(!profile&&G.d[facing[0]]!==(facing[1]==='1'?1:-1))continue;
+  for(const {b,dm,G,profile,s,sign,outer} of dormerEnds){
    if((profile?G.ovf:G.ovs)<=0)continue;
-   for(const dir of profile?[G.d[axis]]:[-1,1]){
-    const s=axis+(dir>0?'1':'0'),sign=dir*u,edge=G.E[s]*u-d.off;
-    // Match the low roof corner, excluding the tails below it and any
-    // upper edge still visible behind a nearer roof.
-    const corner=Math.min(...G.faces.flat().filter(p=>Math.abs(p[i]-G.E[s])<.001).map(p=>p[2]));
-    const tip=visibleTip(b,edge,sign,corner);
-    if(!Number.isFinite(tip))continue;
-    const frame=dm[axis]*u-d.off+sign*(profile?-G.insetF:G.W/2-G.insetS);
-    dimension(dm.id,s,frame,edge,tip,sign)
-   }
+   const i=axis==='x'?0:1,edge=G.E[s]*u-d.off;
+   // Match the low roof corner, excluding the tails below it and any
+   // upper edge still visible behind a nearer roof.
+   const corner=Math.min(...G.faces.flat().filter(p=>Math.abs(p[i]-G.E[s])<.001).map(p=>p[2]));
+   const tip=visibleTip(b,edge,sign,corner);
+   if(Number.isFinite(tip))dimension(dm.id,s,outer,edge,tip,sign)
   }
  }
  function leader(x,y,X,Y){
@@ -233,6 +237,37 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
   for(const side of [-.31,.31])path(`M${x} ${y}l${.32*Math.cos(a+side)} ${.32*Math.sin(a+side)}`,.057)
  }
  if(opt.plateLines){
+  const dash='stroke-dasharray=".35 .16"';
+  function studEnd(outer,inner,plate,bearing,bottom){
+   for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.038,ink,dash);
+   path(`M${outer} ${-plate+.25}H${inner}`,.046,ink,dash)
+  }
+  for(const {b,dm,G,profile,s,sign,outer} of dormerEnds){
+   const plate=b.t.plate,depth=profile?G.studF:G.studS,inner=outer-sign*depth;
+   if(!Number.isFinite(plate)||!(depth>0))continue;
+   // A foreground roof can hide one cheek or cut across part of it.
+   // Keep the framing behind this dormer's fascia and wall only.
+   const onDormer=(x,z)=>{
+    const hit=pick(x,-z);
+    return hit?.dm===dm.id&&(hit.kind==='dwall'||hit.kind==='dormer')
+   };
+   let drop=0;
+   for(let i=1;i<=21;i++){
+    const z=plate-i/10;
+    if(!onDormer(outer,z)||!onDormer(inner,z))break;
+    drop=i/10
+   }
+   if(drop<.5)continue;
+   const limit=profile?2.9:Math.min(2.9,G.W/2-G.insetS);
+   let run=depth;
+   while(run<limit&&onDormer(outer-sign*Math.min(limit,run+.15),plate-.01))run=Math.min(limit,run+.15);
+   begin('Framing',dm.id+'|'+s);
+   marks.push(`<g data-bearing="${esc(dm.id)}" data-side="${s}" data-plate="${plate}" data-seat="${plate}">`);
+   studEnd(outer,inner,plate,plate,plate-drop);
+   path(`M${outer} ${-plate}H${outer-sign*run}`,.038,ink,dash);
+   marks.push('</g>');
+   close()
+  }
   const seen=new Set(),runs=[];
   for(const {b,r,base,planes,extension} of roofs){
    const li=r.onLv||0,floor=lvZ(li);
@@ -259,16 +294,11 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
   runs.sort((a,b)=>Number(b.swept)-Number(a.swept)||Number(b.endOn)-Number(a.endOn));
   const dimmed=[],pending=[];
   for(const {w,floor,plate,bearing,endOn,sign,a,c,outer,rid} of runs){
-   const dash='stroke-dasharray=".35 .16"';
    const {outer:offset,center}=dimensionFrame(w),inner=outer-sign*2*(offset-center);
    const start=endOn?outer:a,finish=endOn?outer-sign*2.9:c;
    begin('Framing',w.id+'|'+rid);
    marks.push(`<g data-bearing="${esc(w.id)}" data-plate="${plate}" data-seat="${bearing}">`);
-   if(endOn){
-    const bottom=Math.min(plate,bearing)-2.1;
-    for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.038,ink,dash);
-    path(`M${outer} ${-plate+.25}H${inner}`,.046,ink,dash);
-   }
+   if(endOn)studEnd(outer,inner,plate,bearing,Math.min(plate,bearing)-2.1);
    path(`M${start} ${-bearing}H${finish}`,.038,ink,dash);
    if(Math.abs(plate-bearing)>.02)path(`M${start} ${-plate}H${finish}`,.04,ink,dash);
    marks.push('</g>');

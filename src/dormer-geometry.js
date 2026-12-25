@@ -21,9 +21,13 @@ function createDormerGeometry({
  }
 
  return function drawDormer(dm,G3,preview=false){
-  tag({kind:'dormer',id:dm.id,dm:dm.id});const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
+  const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
   // exposed tails on a dormer work as on any roof: the slab stops at the dormer's walls, tails and barge rafters carry the deck past them
   const DT=tailLayout(dm,G3);
+  // Share the actual wall top under the deck with elevation framing marks.
+  const kR=(DT?TDECK:th*.7)*(dm.type==='shed'?1:Math.sqrt(1+pd*pd))+.01,ztw=zt-kR;
+  const roofTag={kind:'dormer',id:dm.id,dm:dm.id,plate:ztw};
+  tag(roofTag);
   const{V,L:LN,TE}=DT?tailSlab(DT.Bd,faces,DT.runs,DT.rakes,th*.7):slab(faces,th*.7,E);
   if(DT)tailMesh(buildTails(dm,DT.Bd,faces,DT.runs,DT.rakes,th*.7));
   if(V.length){roofSkin(V,faces,E,exDormer(dm).value,sweptHip(dm));addLines(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
@@ -39,7 +43,6 @@ function createDormerGeometry({
    {TIN,QE}=dormerInside(dm,G3,qW,qE);/* the side walls run through the room wall's thickness, covering the ends of its opening; the floor runs on into the room's own floor *//* back to the room's wall, the way the plan shows it */
   const dbox=(s0,s1,z0,z1,mat,thk,off=0,edges=false)=>{const l=s1-s0,hh=z1-z0;if(l<.01||hh<.01)return;const c=toW((s0+s1)/2,tF/2-off,0);add(boxUV(l,hh,thk,s0,z0),mat,c[0],z0+hh/2,c[1],-Math.atan2(u.y,u.x),true,edges?'trim':false)};
   const z0w=hP+curb,z1w=z0w+dm.h,hw=dm.w/2,wo=G3.wo,wa=wo-hw,wb=wo+hw,base=G3.wall?hP-th-.02:hP-.4;/* a wall dormer's front is the house wall carried on up from its top */
-  const kR=(DT?TDECK:th*.7)*(dm.type==='shed'?1:Math.sqrt(1+pd*pd))+.01,ztw=zt-kR;// walls stop under the roof, not at its shingles
   tag({kind:'dwall',id:dm.id+':f',dm:dm.id});
   const DMS=masonryDetails(dm,frontType),axisStart=dm.x*u.x+dm.y*u.y;
   const frontU=t=>DMS?(u.x+u.y)*(axisStart+t):t;
@@ -169,7 +172,7 @@ function createDormerGeometry({
    const {cut,top,host}=ceiling;
    const [left,right]=dormerCeilingSides(dm,G3,CHS,TIN);
    if(cut>tF+.01){
-    tag({kind:'dormer',id:dm.id,dm:dm.id});
+    tag(roofTag);
     const T=[],U=[];
     const strip=(a,b,za,zb)=>{
      for(const [t,q,h] of [[left,a,za],[right,a,za],[right,b,zb],[left,a,za],[right,b,zb],[left,b,zb]]){
@@ -182,7 +185,7 @@ function createDormerGeometry({
     meshUV(T,U,mI)
    }
   }
-  tag({kind:'dormer',id:dm.id,dm:dm.id});
+  tag(roofTag);
   const E3=[];const seg=(a,b)=>E3.push(...a,...b);
   for(const sd of[-1,1]){const t=sd*W/2;seg(P3(t,-.005,hP),P3(t,-.005,ztw));for(let i=1;i<breaks.length;i++)seg(P3(t,breaks[i-1],hostZ(breaks[i-1])),P3(t,breaks[i],hostZ(breaks[i])))}
   if(dm.type!=='gable')seg(P3(-W/2,-.005,ztw),P3(W/2,-.005,ztw));// the wall's top edge is under the roof, not on top of it

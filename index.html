@@ -880,7 +880,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/wall-roof-cuts.js"></script>
 <script src="src/roof-surfaces.js?v=99e329cfa9"></script>
 <script src="src/gable-geometry.js?v=2826ad26e9"></script>
-<script src="src/dormer-geometry.js?v=3496d766e7"></script>
+<script src="src/dormer-geometry.js?v=2ee2e7cbf9"></script>
 <script src="src/exterior-details.js"></script>
 <script src="src/opening-geometry.js?v=5c3e80589d"></script>
 <script src="src/wall-geometry.js?v=ecf6d667bb"></script>
@@ -890,7 +890,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js?v=828689035f"></script>
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
-<script src="src/elevation-marks.js?v=025ddbb6eb"></script>
+<script src="src/elevation-marks.js?v=16bc983202"></script>
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
 <script src="src/wall-sections.js?v=70defbf644"></script>
 <script src="src/section-joists.js"></script>
@@ -7334,7 +7334,9 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  // The dormer's local coordinates start at the finished faces. Use the
  // same scaled framing layers as the plan, covering at least the finish.
  const {fty,sty,tF,tS}=dormerT(dm);
- const insetF=tF/2-dimensionFrame({type:fty.id,t:tF}).outer,insetS=tS/2-dimensionFrame({type:sty.id,t:tS}).outer;
+ const frontFrame=dimensionFrame({type:fty.id,t:tF}),sideFrame=dimensionFrame({type:sty.id,t:tS});
+ const insetF=tF/2-frontFrame.outer,insetS=tS/2-sideFrame.outer;
+ const studF=2*(frontFrame.outer-frontFrame.center),studS=2*(sideFrame.outer-sideFrame.center);
  const ovf=Math.max(0,(dm.ovf??.75)-insetF),ovs=Math.max(0,(dm.ovs??1/3)-insetS);
  const pd=dm.type==='shed'?(dm.pitch||3)/12:(dm.pitch||12)/12;
  const windowTop=hP+curb+dm.h,lvRef=wall?windowTop-1:hP;
@@ -7392,7 +7394,7 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
   const ht=DORMER_HOST.get(dm)?.ht,plate=RPL(hit.r),lv=Math.min(hit.r.onLv||0,LVL().length-1);
   wallJoin={top:ht>0?Math.min(plate,lvZ(lv)+ht):plate,half:W/2-tS+.01}
  }
- return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:sweepBands,shedDepth:curvedHost?meet(pd):null,ov:ovf,ovs,ovf,insetF,insetS,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef}}
+ return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:sweepBands,shedDepth:curvedHost?meet(pd):null,ov:ovf,ovs,ovf,insetF,insetS,studF,studS,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef}}
 // Moving a roof dormer never opts it into the wall cut. Only the
 // Flush with wall control can change it into a wall dormer.
 function pastDormerWall(dm,G,travel=0){

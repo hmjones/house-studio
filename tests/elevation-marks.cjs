@@ -253,6 +253,27 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   for(const view of ['front','rear','left','right']){
    const d=captureElev(view,.25),doc=document.createElement('div');
    doc.innerHTML=d.marks.raw;
+   // Check the actual stud faces and plate, including flush dormers
+   // with no overhang dimensions to anchor the dashed lines.
+   const ends=[...doc.querySelectorAll('[data-bearing="testDormer"]')];
+   const sides={front:'x0,x1',rear:'',left:'y1',right:'y1'};
+   if(ends.map(n=>n.dataset.side).sort().join()!==sides[view])
+    throw Error(dm.type+' '+view+' dormer framing ends: '+ends.map(n=>n.dataset.side));
+   const plate=g.zt-(dm.tails==='none'?g.th*.7:TDECK)*(dm.type==='shed'?1:Math.hypot(1,g.pd))-.01;
+   for(const n of ends){
+    const s=n.dataset.side,profile=s==='y1',u=profile?d.rv.z:d.rv.x;
+    const paths=[...n.querySelectorAll('path[stroke-dasharray]')];
+    if(paths.length!==4||n.closest('[data-auto-mark]')?.dataset.kind!=='Framing')
+     throw Error('Expected editable dashed dormer framing');
+    const [outer,inner]=paths.slice(0,2).map(p=>{
+     const [x,z]=p.getAttribute('d').slice(1).split('V');
+     if(Math.abs(+z+plate)>.0001)throw Error('Dormer studs miss the top plate');
+     return (parseFloat(x)+d.off)/u
+    });
+    const depth=(s==='x0'?-1:1)*(profile?5.5:3.5)/12;
+    if(!(Math.abs(outer-frame[s])<.0001&&Math.abs(outer-inner-depth)<.0001))
+     throw Error('Dormer stud lines miss the framing faces')
+   }
    labels[view]=[...doc.querySelectorAll('[data-overhang="testDormer"]')].map(n=>{
     const side=n.dataset.side,u=side[0]==='x'?d.rv.x:d.rv.z;
     const [a,b]=[...n.querySelector('path').getAttribute('d').matchAll(/M([^ ]+) /g)].map(m=>(+m[1]+d.off)/u);
@@ -268,6 +289,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.deepEqual(await dormerRuns({type:'gable',pitch:10,ovs:.5,ovf:1}),runs(`0'-6"`,`1'-0"`))
  assert.deepEqual(await dormerRuns({type:'hip',tails:'none'}),runs(`0'-6"`,`1'-0"`))
  assert.deepEqual(await dormerRuns({ovf:0,ovs:0}),{front:[],rear:[],left:[],right:[]})
+ assert.deepEqual(await run(`(()=>{
+  const opts=M.viewSettings||={};
+  const marks=(plateLines,overhangs)=>{
+   opts.front={plateLines,overhangs};
+   const svg=vpDraw('front',.25).inner;
+   return [svg.includes('data-bearing="testDormer"'),svg.includes('data-overhang="testDormer"')]
+  };
+  Object.assign(DORS()[0],{ovf:1,ovs:.5});changed();
+  return [marks(true,false),marks(false,true)]
+ })()`),[[true,false],[false,true]])
  assert.deepEqual(errors,[])
  console.log('Elevation canvas, sheet and visibility checks passed')
  }finally{await browser.close()}
