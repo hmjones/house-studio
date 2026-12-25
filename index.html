@@ -890,14 +890,14 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js?v=828689035f"></script>
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
-<script src="src/elevation-marks.js?v=f8e9c65328"></script>
+<script src="src/elevation-marks.js?v=52dee08cbb"></script>
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
-<script src="src/wall-sections.js?v=d7c3b12070"></script>
+<script src="src/wall-sections.js?v=70defbf644"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
-<script src="src/roof-framing.js?v=6eeb9d6383"></script>
+<script src="src/roof-framing.js?v=a87b735bbe"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=71bddd3411"></script>
@@ -1593,7 +1593,7 @@ function upperWallAcrossEnd(r,k){
  return !LVL().some((_,i)=>gableItems(i,'openings').some(o=>o.wallId==='gable:'+r.id+'|'+k)||
   (gableItems(i,'gvents')||[]).some(v=>v.roofId===r.id&&v.end===k))
 }
-function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a roof that is no longer joined keeps nothing from when it was */r.__atEnd=false;r.__low=false;r.__rakeCut=null;r.__tuck=false;const F={x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},E={x0:F.x0-r.ov,y0:F.y0-r.ov,x1:F.x1+r.ov,y1:F.y1+r.ov};
+function roofBase(r){let p=r.pitch/12,yeOv=null,joinLift=0;/* worked out fresh each time: a roof that is no longer joined keeps nothing from when it was */r.__atEnd=false;r.__low=false;r.__rakeCut=null;r.__tuck=false;const F={x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},E={x0:F.x0-r.ov,y0:F.y0-r.ov,x1:F.x1+r.ov,y1:F.y1+r.ov};
  const seam=porchHipSeams.get(r);
  if(seam?.parent){
   F[seam.far]=seam.front;
@@ -1622,12 +1622,21 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
     const lo=acY?TB.F.y0:TB.F.x0,hi=acY?TB.F.y1:TB.F.x1,Rg=T.ridgeAt!=null?T.ridgeAt:(lo+hi)/2,c=acY?(F.y0+F.y1)/2:(F.x0+F.x1)/2;
     /* only the big roof's faces at this gable end, and only those across the wing's own width: a swept or broken slope is many faces, and a far one's plane says nothing about here */
     const w0=acY?E.y0:E.x0,w1=acY?E.y1:E.x1,FS=(TR?TR.faces:[]).filter(f=>f.length>=3&&f.some(q=>Math.abs((acY?q[0]:q[1])-TR.B.E[op])<.6)&&Math.max(...f.map(q=>acY?q[1]:q[0]))>w0+.05&&Math.min(...f.map(q=>acY?q[1]:q[0]))<w1-.05).map(f=>({f,pl:plane3(f[0],f[1],f[2])})).filter(o=>o.pl&&isFinite(o.pl.a)&&Math.hypot(o.pl.a,o.pl.b)>.02);
+    // A narrow wing may fit entirely under one real slope. Its rake cut
+    // must use that same plane, including the host's framing adjustment.
+    const inF=(f,u)=>f.some(q=>(acY?q[1]:q[0])<=u+1e-6)&&f.some(q=>(acY?q[1]:q[0])>=u-1e-6);
     let pls=FS.map(o=>o.pl);
-    if(pls.length<2)pls=acY?[{a:0,b:-TB.p,c:TB.yr+Rg*TB.p},{a:0,b:TB.p,c:TB.yr-Rg*TB.p}]:[{a:-TB.p,b:0,c:TB.yr+Rg*TB.p},{a:TB.p,b:0,c:TB.yr-Rg*TB.p}];
-    const hAt=(pl,u)=>{const[x,y]=at(u);return pl.a*x+pl.b*y+pl.c},inF=(f,u)=>{const lo2=Math.min(...f.map(q=>acY?q[1]:q[0])),hi2=Math.max(...f.map(q=>acY?q[1]:q[0]));return u>=lo2-1e-6&&u<=hi2+1e-6},
+    if(!FS.length||FS.length===1&&!(inF(FS[0].f,w0)&&inF(FS[0].f,w1)))pls=acY?[{a:0,b:-TB.p,c:TB.yr+Rg*TB.p},{a:0,b:TB.p,c:TB.yr-Rg*TB.p}]:[{a:-TB.p,b:0,c:TB.yr+Rg*TB.p},{a:TB.p,b:0,c:TB.yr-Rg*TB.p}];
+    const hAt=(pl,u)=>{const[x,y]=at(u);return pl.a*x+pl.b*y+pl.c},
      own=u=>{const o=FS.find(o=>inF(o.f,u));return o?o.pl:null},topAt=u=>{const pl=own(u);return pl?hAt(pl,u):Math.min(...pls.map(pl=>hAt(pl,u)))},gov=own(c)||pls.reduce((m,pl)=>hAt(pl,c)<hAt(m,c)?pl:m,pls[0]),pS=Math.abs(acY?gov.b:gov.a);
     if(r.matchPitch!==false&&pS>.02){p=pS;r.__pitch=+(p*12).toFixed(2)}
-    const outer=c<Rg?(acY?'y0':'x0'):(acY?'y1':'x1'),TE=TR?TR.B.E:TB.E;if(!porchForRoof(r)?.roofHeight&&r.matchPitch!==false&&pS>.02&&Math.abs(E[outer]-TE[outer])<.5)yeOv=topAt(E[outer]);/* only when it shares the slope: at its own pitch it sits on its own walls */
+    const outer=c<Rg?(acY?'y0':'x0'):(acY?'y1':'x1'),TE=TR?TR.B.E:TB.E;
+    if(r.matchPitch!==false&&pS>.02&&Math.abs(E[outer]-TE[outer])<.5&&autoGableBearing(r)){
+     yeOv=topAt(E[outer]);
+     // Move both slopes by the same amount. The deck already accounts
+     // for rafter depth and veneer at each wall. Never save this lift.
+     if(framedDeck(r))joinLift=yeOv-(RPL(r)+(r.th||0)+deckOffset(r,outer,p)-r.ov*p)
+    }
     const half=alongX?(E.y1-E.y0)/2:(E.x1-E.x0)/2,topW=(yeOv!=null?yeOv:RPL(r)+(r.th||0)-r.ov*p)+half*p,topT=topAt(c);
     /* either way the wing runs back to the wall. Under the rake overhang it stays below the big roof's underside, so nothing of it shows through or above the rake; a slope that carries on the big roof's own slope starts at the rake edge, in line with it */
     r.__tuck=topW<topT-.05;r.__rakeCut={k:side,rake:E[side],pls:pls.map(q=>({a:q.a,b:q.b,c:q.c})),th:T.th||.75};E[side]=wallFace}}
@@ -1690,8 +1699,14 @@ function roofBase(r){let p=r.pitch/12,yeOv=null;/* worked out fresh each time: a
   if(!WSD.includes(back.k))WSD.push(back.k);
   E[back.k]=back.face
  }
- // the roof underside bears on the top of the wall at the wall line, so the top surface sits one roof thickness higher
+ // A porch has no supporting wall at its open eave. Carry the adjoining
+ // hip's deck correction through the porch, including the free end.
+ if(seam?.parent){
+  joinLift=deckOffset(seam.parent,seam.far,p);
+  yeOv=RPL(r)+(r.th||0)+joinLift-r.ov*p
+ }
  const ye=yeOv!=null?yeOv:RPL(r)+(r.th||0)-r.ov*p,half=alongX?(E.y1-E.y0)/2:(E.x1-E.x0)/2,B={F,E,alongX,ye,yr:ye+half*p,p,side,T,Ts,sides:[...Ts.filter(t=>!t.fit&&!t.leg).map(t=>t.side),...WSD],wsides:WSD};// only the main join's side gives up its plane
+ if(Math.abs(joinLift)>1e-8)B.joinLift=joinLift;
  if(seam?.parent)B.continues=seam.parent;
  hipProfile(r,B);
  for(const sw0 of sweepsOf(r)){const S=sweepGeo(r,B,sw0.side);if(!S)continue;const k=S.side;const v=S.land+S.sg*r.ov;if(S.sideHi)E[k]=Math.max(E[k],v);else E[k]=Math.min(E[k],v)}return B}
@@ -2036,7 +2051,12 @@ function resolveDeckOffset(r,s,pitch){
  const inset=(s[1]==='1'?1:-1)*(r[s]-frame.inside);
  return rafterDeckRise(rafterDepth(r),pitch,inset,TDECK)-(r.th||0)
 }
-function planeOffset(r,s,B){return plateOff(r,s)+deckOffset(r,s,sideP(r,s,B))}
+function autoGableBearing(r){
+ return !porchForRoof(r)?.roofHeight&&!r.bearingOffsetIn&&!r.plateHeights&&!r.floorPlates&&
+  !r.plateLevels&&!roofBearing(r)&&!hasPlate(r)
+}
+function eaveBearing(r,s,B=roofBase(r)){return RPL(r)+plateOff(r,s)+(B.joinLift||0)}
+function planeOffset(r,s,B){return plateOff(r,s)+(B.joinLift||0)+deckOffset(r,s,sideP(r,s,B))}
 function shedDeck(r,s,p){return RPL(r)+(r.th||0)+plateOff(r,s)+deckOffset(r,s,p)}
 const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r)||framedDeck(r));
 const joinedSide=(B,k)=>B.side===k||(B.sides||[]).includes(k);
@@ -2048,7 +2068,7 @@ const DCO={x0:F=>[1,0,-F.x0],x1:F=>[-1,0,F.x1],y0:F=>[0,1,-F.y0],y1:F=>[0,-1,F.y
 function roofPlanes(r,B){const pl=[];for(const s of crossSides(B))if(B.side!==s&&!(B.wsides||[]).includes(s)&&!B.Ts?.some(t=>t.valley&&t.side===s))/* no end slope against a wall or full valley */pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:planeOffset(r,s,B)});
  for(const s of endSides(B))if(endStyle(r,s)==='hip'&&!joinedSide(B,s))pl.push({s,p:sideP(r,s,B),d:DCO[s](B.F),o:planeOffset(r,s,B)});
  const seam=porchHipSeams.get(r);
- if(seam?.turn)pl.push({s:seam.k,p:B.p,d:DCO[seam.k](seam.parent),o:0});
+ if(seam?.turn)pl.push({s:seam.k,p:B.p,d:DCO[seam.k](seam.parent),o:deckOffset(seam.parent,seam.k,B.p)});
  return pl}
 // an L roof: a joined roof beside one of this roof's slopes gets its own leg, a ridge running over into it at the same pitches.
 // the roof is the higher of the two legs at every point, so valleys form where they meet and no slope changes
@@ -9506,15 +9526,15 @@ function bearingSettings(r,B){
  const wall=saved?{...r,floorPlates:null,plateHeights:null}:r;
  const base=roofPlateBase(r)-lvZ(r.onLv||0);
  const plates=sides.map(s=>base+plateOff(wall,s));
- const heights=sides.map(s=>base+plateOff(r,s)+(r.bearingOffsetIn||0)/12);
- const offsets=heights.map((z,i)=>+((z-plates[i])*12).toFixed(6));
- return {sides,saved,plates,heights,offsets}
+ const heights=sides.map(s=>eaveBearing(r,s,B)-lvZ(r.onLv||0));
+ const offsets=heights.map((z,i)=>+((z-plates[i]-(B.joinLift||0))*12).toFixed(6));
+ return {sides,saved,plates,heights,offsets,matched:!!B.joinLift}
 }
 function roofBearingHTML(r){
  if(r.porchOf||!['gable','hip','shed'].includes(r.type))return '';
- const {saved,heights,offsets}=bearingSettings(r,roofBase(r));
+ const {saved,heights,offsets,matched}=bearingSettings(r,roofBase(r));
  const mixed=offsets.some(v=>v!==offsets[0]);
- const hint=mixed?'Entering a value sets both slopes.':saved?'Editing replaces the saved plate settings.':'';
+ const hint=matched?'Follows the joined gable. A nonzero offset overrides the match.':mixed?'Entering a value sets both slopes.':saved?'Editing replaces the saved plate settings.':'';
  const height=[...new Set(heights.map(z=>fmt(z)))].join(' / ');
  return `<div class="f"><label for="bearingOffset">Bearing offset</label><input type="number" step="any" id="bearingOffset" aria-describedby="bearingNote" value="${mixed?'':offsets[0]}" placeholder="${offsets.join('″ / ')}″"></div>
   <div id="bearingNote" class="note bearing-note">Inches above plate · Bearing ${esc(height)}${hint?'<br>'+hint:''}</div>`
@@ -15634,7 +15654,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
  const hatchProfile=(finish,...rest)=>addHatch(hatchWallProfile(finish,...rest),finish?.kind);
- const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,eaveWalls,dimensionFrame,RPL,plateOff});
+ const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,eaveWalls,dimensionFrame,eaveBearing});
  const {tailMesh,runsFor}=buildRoofEdges({
   m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
   chopPoly,chopShape,coveringMaterial,exRoof,buildTails,joinedRakeTrim,dormerHoleFaces,
@@ -16975,7 +16995,7 @@ function captureElev(md,scaleIn,presentation=false){if(!R3)return null;if(md==='
    out.marks=out.section.marks;
    out.g=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.section.g}${editedElevationMarks(out.marks.raw,M.elevationEdits?.[md])}</g>`
   }else if(!sec){
-   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide,fmtIn,secDir,porchPosts,ppostId});
+   out.marks=exteriorElevationMarks(md,out,{drawingOptions,esc,fmtF,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,eaveBearing,roofFaces,oppositeRoofSide,fmtIn,secDir,porchPosts,ppostId});
    out.g+=`<g transform="translate(0 ${cy*k}) scale(${k})">${out.marks.g}</g>`
   }}
  finally{buildingCut=false;view3.mode=keep;if(keep!==md){if(keep==='3d'&&hidden3d())R3STALE=true;else build3d()}EVcap--}
@@ -17043,7 +17063,7 @@ function wallSections(){
  const rooms=levelArr(0,'rooms');
  const key=JSON.stringify([levelArr(0,'walls'),rooms,levelArr(0,'openings'),M.fdn,M.roofs,M.wallTypes,lvH(0),M.exteriorMaterials,planLevels().map(l=>[l.z,l.deckIn])]);
  if(wallSectionCache?.model===M&&wallSectionCache.key===key)return wallSectionCache;
- const result=collectWallSections({fd:fdnCalc(),roofs:M.roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight:lvH(0)});
+ const result=collectWallSections({fd:fdnCalc(),roofs:M.roofs,eaveRuns,eaveWalls,wallPlate,eaveBearing,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight:lvH(0)});
  return wallSectionCache={...result,key,model:M}
 }
 function wallSectionDrawing(k,scale){

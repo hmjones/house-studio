@@ -40,7 +40,7 @@ function rafterTailCut(r,elev,m,zt0,Dv,top,run=Infinity){
 }
 function createRoofFraming({
  M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,
- eaveWalls,dimensionFrame,RPL,plateOff
+ eaveWalls,dimensionFrame,eaveBearing
 }){
  // These bounds are shared by every roof and dormer in this build only.
  const WALLS_ALL=[],ROOMS_ALL=[];
@@ -131,7 +131,7 @@ function createRoofFraming({
    const supports=[];
    if(!B.dormer&&!r.porchOf&&M.roofs.includes(r)){
     const axis=q.k[0],along=q.ax?'y':'x',sign=q.o.x+q.o.y;
-    const bearing=RPL(r)+plateOff(r,q.k);
+    const bearing=eaveBearing(r,q.k,B);
     for(const {w} of eaveWalls(r,q.k).ws){
      const {outer,center}=dimensionFrame(w);
      const run=sign*(q.v-w.a[axis])-outer;

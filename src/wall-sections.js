@@ -1,6 +1,6 @@
 // One typical cut per distinct exterior bearing assembly. Keep source keys
 // independent of dimensions so edits update an already placed sheet view.
-function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight}){
+function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,eaveBearing,bearingFloor,WT,exRoof,dimensionFrame,rooms,inRm,fmtF,levelHeight}){
  const all=new Map(),typical=new Map();
  if(!fd)return {all,typical};
  for(const r of roofs){
@@ -19,7 +19,7 @@ function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,RPL,plateOff
      const p={[along]:(a+b)/2,[axis]:w.a[axis]-sign*(w.t/2+.1)};
      const room=rooms.find(t=>!t.porch&&inRm(t,p.x,p.y));
      const slab=stem.slab||fd.F.type==='slab',depth=room?.slabThickness||4/12;
-     const plate=wallPlate(w,0),bearing=RPL(r)+plateOff(r,q.k),cover=exRoof(r).value.pattern;
+     const plate=wallPlate(w,0),bearing=eaveBearing(r,q.k),cover=exRoof(r).value.pattern;
      const floor=bearingFloor(r,q.k);
      const subfloor=floor&&Math.abs(floor.l-plate)<.001?floor.h:null;
      const finish=ty.finish?.kind||ty.name;

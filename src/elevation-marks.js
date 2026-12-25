@@ -1,6 +1,6 @@
 // Coordinates are horizontal projection in feet and negative world height.
 // Use the same visible surfaces and the same marks on canvas and paper.
-function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,RPL,plateOff,roofFaces,oppositeRoofSide,secDir,porchPosts,ppostId}){
+function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,levelArr,isExtW,M,RF,roofPlanes,exRoof,exWallType,WT,DM,dormerGeo,dormerCeiling,dormerLevel,lvZ,SECS,secTag,porchStep,eaveWalls,wallPlate,dimensionFrame,eaveBearing,roofFaces,oppositeRoofSide,secDir,porchPosts,ppostId}){
  const opt=drawingOptions(md),{R,cy,lo,top,hw}=d,ink='#161718',blue='#2159cf';
  const left=R.box.u0,right=R.box.u1;
  const marks=[],occupied=[],levels=[],walls=new Map(),openings=new Map();
@@ -201,12 +201,12 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
  }
  if(opt.plateLines){
   const seen=new Set(),runs=[];
-  for(const {b,r,planes,extension} of roofs){
+  for(const {b,r,base,planes,extension} of roofs){
    const li=r.onLv||0,floor=lvZ(li);
    for(const {s} of planes){
     const endOn=s[0]!==facing[0];
     if(!endOn&&s!==facing)continue;
-    const bearing=RPL(r)+plateOff(r,s);
+    const bearing=eaveBearing(r,s,base);
     for(const {w} of eaveWalls(r,s).ws){
      const face=visible.get('wall:'+w.id);
      if(!face||face.y1-face.y0<1||face.y0>1.5-bearing)continue;

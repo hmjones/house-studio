@@ -35,7 +35,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const ctx={drawingOptions:()=>opts,esc,fmtF,M:{},planLevels:()=>[{z:0,h:10}],levelArr:()=>[],
    RF:id=>({id,type:id==='wing'?'shed':'gable',high:'x0',x1:7}),roofPlanes:()=>[{s:'x0',p:1}],
    roofFaces:r=>({B:r.id==='wing'?{E:{x1:7},extension:{active:true,swept:true,low:'x1',end:.25}}:{}}),
-   oppositeRoofSide:()=> 'x1',lvZ:()=>0,RPL:()=>10,plateOff:r=>r.id==='wing'?-2:0,
+   oppositeRoofSide:()=> 'x1',lvZ:()=>0,eaveBearing:r=>r.id==='wing'?8:10,
    eaveWalls:r=>({ws:r.id==='wing'?[{w}]:[]}),wallPlate:()=>8,dimensionFrame:()=>({outer:.25,center:0})};
   const d={R,cy:5,lo:0,top:16,hw:22,rv:{x:1,z:0},off:0};
   const g=exteriorElevationMarks('front',d,ctx).g;

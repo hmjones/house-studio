@@ -49,6 +49,25 @@ const {chromium}=require('playwright')
   await run(`delete M.roofs[1].joinSide;changed();M.roofs[0].tsp=24;changed()`)
   assert.deepEqual(await tails(),[['square','2x8',24],expected])
 
+  // A narrow ground-floor wing sits under only one face of the upper
+  // gable. Verify the finished eave and its bearing, not just the link.
+  const wingHeights=()=>run(`(()=>{
+   const [main,wing]=M.roofs,B=roofFaces(wing).B;
+   const eave=r=>eaveRuns(r).find(q=>q.k==='y0').z;
+   const settings=bearingSettings(wing,B);
+   return [B.continues===main,+Math.abs(eave(main)-eave(wing)).toFixed(6),
+    ...settings.heights.map(z=>+z.toFixed(6)),...settings.offsets]
+  })()`)
+  assert.deepEqual(await wingHeights(),[true,0,14,14,0,0])
+  await run('M.roofs[1].bearingOffsetIn=6;changed()')
+  assert.deepEqual(await wingHeights(),[false,3.5,10.5,10.5,6,6])
+  await run("const r=M.roofs[1];delete r.bearingOffsetIn;setPlateHeight(r,'y0',11);changed()")
+  assert.deepEqual(await wingHeights(),[false,3,11,10,12,0])
+  await run("const r=M.roofs[1];setPlateHeight(r,'y0',null);r.matchPitch=false;changed()")
+  assert.deepEqual(await wingHeights(),[false,4,10,10,0,0])
+  await run('delete M.roofs[1].matchPitch;changed()')
+  assert.deepEqual(await wingHeights(),[true,0,14,14,0,0])
+
   // Outside the main gable, fill only under the joined wing. Check the actual mesh too.
   assert.equal(await run('fillUnder(10,1)'),null)
   assert.equal(await run('fillUnder(10,-5)===roofUnder(10,-5,10,[M.roofs[1]])'),true)
@@ -119,7 +138,7 @@ const {chromium}=require('playwright')
    const first=(...a)=>hit(...a)[0]?.point.z;
    const top=x=>hit(x,36,5,0,-1,0)[0]?.object.userData;
    return {
-    eaves:[wing,g].map(r=>roofFaces(r).B.ye),
+    eaves:[wing,g].map(r=>eaveRuns(r)[0].z),
     corners:[first(32.14,12.3,10,0,0,-1),first(9.65,12.3,-17,0,0,1)],
     ends:[first(21,18,12,0,0,-1),first(21,18,12,0,0,1)],
     clear:hit(35,6,12,-1,0,0).filter(h=>h.point.x>9).length,
@@ -131,7 +150,11 @@ const {chromium}=require('playwright')
     ids:M.roofs.map(r=>r.id)
    }
   })()`)
-  assert.deepEqual(joint.eaves,[14.75,12-5/12])
+  // Plumb depth of a 2x8 plus the deck, measured from the inside of
+  // framing. The brick wall projects four inches further than the siding.
+  const eave=(plate,slope,inset)=>plate+.12+7.25*Math.hypot(1,slope)/12-(1+inset/12)*slope
+  assert.ok(Math.abs(joint.eaves[0]-eave(15,1,6.625))<1e-6)
+  assert.ok(Math.abs(joint.eaves[1]-eave(12,14/12,10.625))<1e-6)
   assert.deepEqual(joint.corners,[9.296875,-16.296875])
   assert.equal(joint.ends[0],9.296875)
   assert.ok(Math.abs(joint.ends[1]-15.536458)<.0001)
@@ -179,13 +202,27 @@ const {chromium}=require('playwright')
     cutJoint:brick.some(vertical(8/3,12.15))&&!brick.some(vertical(8/3,12.05)),
     siding:hatch.some(horizontal(9.5,12.5)),
     strayStroke:hatch.some(vertical(9.796875,12.4)),
-    flashing:edges.some(horizontal(20,11.9002)),
+    hipRidge:edges.some(horizontal(20,roofFaces(M.roofs[3]).B.yr)),
     shade:light.some(([x,y,X,Y])=>y<7.3&&Y<7.3&&Math.abs(x-X)>.25&&Math.abs(y-Y)>.05)
    }
   })()`)
   assert.deepEqual(elevation,{
-   seam:false,ridgeStep:true,plateJoint:true,cutJoint:true,siding:true,strayStroke:false,flashing:true,shade:true
+   seam:false,ridgeStep:true,plateJoint:true,cutJoint:true,siding:true,strayStroke:false,hipRidge:true,shade:true
   })
+  // Move the hip ridge behind the garage face. The visible line is now
+  // the flashing at the wall, not an outline of the ridge in front of it.
+  assert.ok(await run(`(()=>{
+   const [, ,garage,hip]=M.roofs;
+   hip.y0=42;changed();
+   const h=roofFaceAt(20,garage.y1,hip.id)?.h;
+   if(!(h<roofFaces(hip).B.yr-.1))return false;
+   const {R,off,cy}=captureElev('front',.25),a=R.lines[2];
+   for(let i=0;i<a.length;i+=4){
+    if((a[i]+off-20)*(a[i+2]+off-20)<0&&
+       Math.abs(a[i+1]+cy-h)<.001&&Math.abs(a[i+3]+cy-h)<.001)return true
+   }
+   return false
+  })()`))
   // A downstairs split must not shorten the original upper gable or
   // stretch the eave wall next to it when a new wing is pulled out.
   await run(`M=blankModel();curLv=0;sel=null;M.wallH=10;setMode('plan');setTool('select');ensureTypes();
@@ -274,9 +311,10 @@ const {chromium}=require('playwright')
    const front=R=>R.faces.find(f=>f.side==='y0');
    const left=front(A),right=front(B);
    if(!left||!right||B.B.continues!==b||A.B.E.x1!==B.B.E.x0||A.B.E.y0!==B.B.E.y0)return false;
-   const s=plane3(...left);
+   const s=plane3(...left),runs=eaveRuns(p),eave=runs.find(q=>q.k==='y0');
    return right.every(([x,y,z])=>Math.abs(s.a*x+s.b*y+s.c-z)<.0001)&&
-    !B.faces.some(f=>f.side==='x0')&&eaveRuns(b).some(q=>q.k==='y0')&&eaveRuns(p).some(q=>q.k==='y0')
+    !B.faces.some(f=>f.side==='x0')&&eaveRuns(b).some(q=>q.k==='y0')&&
+    !!eave&&runs.some(q=>q.k==='x1'&&Math.abs(q.z-eave.z)<1e-6)
   })()`)
   assert.equal(await continuous(),true)
   const frontEave=()=>run("roofBase(M.roofs.find(r=>r.porchOf)).E.y0")

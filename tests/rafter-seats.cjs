@@ -17,7 +17,7 @@ for(const k of ['x0','x1','y0','y1'])for(const tsz of [undefined,'2x4','2x6','2x
  const q={a:0,b:12,k,ax,v,m,ov:1,z:8+rafterDeckRise(depth,m,(17.125+5.5)/12,.12),o:ax?{x:sign,y:0}:{x:0,y:sign}}
  const {buildTails}=framing({M:{roofs:[r]},LVL:()=>[],elev:true,DORS:()=>[],
   eaveWalls:()=>({ws:[{w:wall}]}),dimensionFrame:()=>({outer:.4375/12,center:-2.3125/12}),
-  RPL:()=>10,plateOff:()=>-2,tailShared:()=>null,TDECK:.12})
+  eaveBearing:()=>8,tailShared:()=>null,TDECK:.12})
  const vertices=buildTails(r,{F:{x0:0,x1:12,y0:0,y1:12}},[],[q],[],.75)
  assert.ok(vertices.length&&vertices.every(Number.isFinite))
  const face=17.125/12,inside=face+5.5/12
@@ -38,7 +38,7 @@ for(const ov of [.5,1,1.5])for(const elev of [true,false]){
  const q={a:-ov,b:10+ov,k:'y0',ax:false,v:-run,m,ov,z,o:{x:0,y:-1}}
  const {buildTails}=framing({M:{roofs:[r]},LVL:()=>[],elev,DORS:()=>[],
   eaveWalls:()=>({ws:[{w:wall}]}),dimensionFrame:()=>({outer:0,center:-seat/2}),
-  RPL:()=>10,plateOff:()=>0,tailShared:()=>null,tailSplit:()=>({out:[]}),TDECK:.12})
+  eaveBearing:()=>10,tailShared:()=>null,tailSplit:()=>({out:[]}),TDECK:.12})
  const vertices=buildTails(r,{F:{x0:0,x1:10,y0:0,y1:8}},[],[q],[],.75)
  const tips=new Set()
  for(let i=0;i<vertices.length;i+=3){
