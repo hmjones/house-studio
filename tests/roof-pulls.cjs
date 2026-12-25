@@ -49,6 +49,28 @@ const {chromium}=require('playwright')
    const {B,faces}=roofFaces(wing),edge=roofBase(main).E.y0;
    const end=side=>Math.max(...faces.find(f=>f.side===side).map(p=>p[1]));
    const result=[B.continues===main,Math.abs(end('x1')-edge)<1e-6,end('x0')>edge];
+   // A new pitch on the back should not break the shared side plane.
+   // Switching to equal runs may use the offset, never overwrite it.
+   wing.sp={y0:8};
+   for(const equal of [false,true]){
+    wing.equalOverhangs=equal;changed();
+    const base=roofFaces(wing).B,runs=eaveRuns(wing);
+    if(base.continues!==main||runs.length!==3||runs.some(q=>Math.abs(q.z-runs[0].z)>1e-6))
+     throw Error('Split pitch hip lost join or level fascia');
+    const projection=s=>Math.abs(base.E[s]-eaveFrame(wing,s).outside);
+    if(Math.abs(projection('y0')-wing.ov)>1e-6||
+       equal!==(Math.abs(projection('x1')-wing.ov)<1e-6))throw Error('Unexpected hip projection');
+    if(wing.bearingOffsetIn!==14||bearingSettings(wing,base).offsets.some(x=>x!==14))
+     throw Error('Lost base bearing offset')
+   }
+   // One inch of offset cannot absorb a several-inch height difference.
+   // Keep both seats above the wall even when the host slope must step.
+   main.bearingOffsetIn=wing.bearingOffsetIn=1;changed();
+   const lowBase=roofBase(wing);
+   for(const q of eaveRuns(wing))if(eaveBearing(wing,q.k,lowBase)<roofPlateBase(wing)+plateOff(wing,q.k)-1e-6)
+    throw Error('Equal projection put a seat below the wall plate');
+   main.bearingOffsetIn=14;
+   delete wing.equalOverhangs;delete wing.sp;
    wing.bearingOffsetIn=9;changed();
    return [...result,!!roofFaces(wing).B.continues]
   })()`)

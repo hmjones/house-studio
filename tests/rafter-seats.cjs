@@ -49,6 +49,17 @@ for(const ov of [.5,1,1.5])for(const elev of [true,false]){
   }
  }
  assert.ok(tips.has(0)&&tips.has(10)&&tips.size>4)
+ // Jack rafters and frieze ends must stay under both adjoining hips,
+ // including a shallow return that cuts across most of the jack.
+ const B={F:{x0:0,x1:10,y0:0,y1:8},E:{x0:q.a,x1:q.b},
+  hipEaves:{y0:{p:m},x0:{p:6/12},x1:{p:8/12}}}
+ const mixed=buildTails(r,B,[],[q],[],.75)
+ assert.ok(mixed.length>0)
+ for(let i=0;i<mixed.length;i+=3){
+  const x=mixed[i],h=mixed[i+1],y=mixed[i+2]
+  const rise=Math.min((x-q.a)*6/12,(q.b-x)*8/12,(y-q.v)*m)
+  assert.ok(h<=tip+rise+1e-6,'framing passes through the hip')
+ }
  const top=o=>tip-m*o
  for(const tails of ['ogee','angled','square','plumb','round']){
   const cut=rafterTailCut({tails},elev,m,tip,plumb,top,ov)

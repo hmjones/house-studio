@@ -454,6 +454,11 @@ html:not(.dark) .seg,html:not(.dark) .vmode{background:var(--soft)}
 .insp .seg button{height:24px;padding:0 8px;font-size:11.5px}
 .insp .note{font-size:11.5px;line-height:1.45;margin-top:6px}
 .insp .note.bearing-note{margin:8px 0 16px}
+.hip-runs{width:100%;font-size:12px;font-variant-numeric:tabular-nums;border-collapse:collapse;margin:0 0 16px}
+.hip-runs :is(th,td){padding:5px 0;text-align:right}
+.hip-runs :is(th,td):first-child{text-align:left}
+.hip-runs th{color:var(--mut);font-weight:500}
+.hip-runs td{border-top:1px solid var(--line)}
 .insp .acts{margin-top:8px;gap:6px}.insp .acts .btn{height:28px;padding:0 11px;font-size:12px}.insp .acts .btn.btn-sm{height:24px;padding:0 10px;font-size:11.5px;font-weight:450}
 .insp .stats{margin:2px 0 10px}.insp .stats div{padding:6px 0}.insp .stats b{font-size:13px}.insp .stats span{font-size:12px}
 @media(max-width:720px){.ribbonbar{padding:2px 6px}.ribbonbar .dock .tool{min-width:50px;height:44px}}
@@ -890,14 +895,14 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js?v=828689035f"></script>
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
-<script src="src/elevation-marks.js?v=16bc983202"></script>
+<script src="src/elevation-marks.js?v=9bda07120b"></script>
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
-<script src="src/wall-sections.js?v=5f2eba7833"></script>
+<script src="src/wall-sections.js?v=d04c87c47c"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
-<script src="src/roof-framing.js?v=375eb6b4cb"></script>
+<script src="src/roof-framing.js?v=222a17b68f"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=71bddd3411"></script>
@@ -1605,7 +1610,7 @@ function roofEdgeAt(r,k,run=r.ov,finish){
  return sign*Math.max(sign*frame.finish,sign*frame.outside+run)
 }
 function roofBase(r){
- let p=r.pitch/12,joinLift=0;
+ let p=r.pitch/12,joinLift=0,hostEnd;
  // Recompute after every edit, including unjoining a wing.
  r.__atEnd=false;r.__low=false;r.__rakeCut=null;r.__tuck=false;
  const F={x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1},E={},finish={};
@@ -1626,7 +1631,7 @@ function roofBase(r){
   const want=r.joinSide?r.joinSide[0]==='x':r.ridge==='x'?true:r.ridge==='y'?false:sx>=sy;alongX=want;side=r.joinSide||(want?(dx>0?'x1':'x0'):(dy>0?'y1':'y0'));
   // a wing coming out of the target's gable end stops at that gable face; any other wing runs into the target's slope and is trimmed there
   const TB=joinTargetBase(T),atEnd=joinsGableFace(T,TB,side);
-  if(atEnd){r.__atEnd=true;// start where the target's rake edge ends, so the two slabs meet instead of lying one inside the other
+  if(atEnd){r.__atEnd=true;hostEnd=TB;// start where the target's rake edge ends, so the two slabs meet instead of lying one inside the other
    if(side==='x1')E.x1=Math.max(F.x0+.5,TB.E.x0);else if(side==='x0')E.x0=Math.min(F.x1-.5,TB.E.x1);else if(side==='y1')E.y1=Math.max(F.y0+.5,TB.E.y0);else E.y0=Math.min(F.y1-.5,TB.E.y1);
    // The rake edge is the seam for shared planes. Below it the wing
    // must reach the finished gable, even with a recessed bearing wall.
@@ -1733,7 +1738,7 @@ function roofBase(r){
   (B.finish??={...F})[k]=finish[k]
  }
  if(seam?.parent)B.continues=seam.parent;
- hipProfile(r,B);
+ hipProfile(r,B,hostEnd);
  for(const sw0 of sweepsOf(r)){const S=sweepGeo(r,B,sw0.side);if(!S)continue;const k=S.side;const v=S.land+S.sg*r.ov;if(S.sideHi)E[k]=Math.max(E[k],v);else E[k]=Math.min(E[k],v)}return B}
 // a gable slope can sweep: it runs straight down at the roof's pitch, then an arch starts and eases out
 // to a flatter eave pitch, landing past the wall line (a Tudor catslide). The ridge stays centered.
@@ -1795,37 +1800,48 @@ function hipDepthAxis(r,B){
  if(!porchHip(r))return B.alongX?'y':'x';
  return porchHipWalls.get(r)?.k[0]||r.joinSide?.[0]||(['x','y'].includes(r.ridge)?r.ridge:B.alongX?'y':'x')
 }
-function hipProfile(r,B){
- if(!porchHip(r))return alignHipEaves(r,B);
- if(r.hipSidePitch!=null){
-  // Keep one level fascia. Measure the overhang on the shallower slope.
-  const planes=roofPlanes(r,B);if(!planes.length)return;
-  const min=Math.min(...planes.map(p=>p.p));
-  B.ye=RPL(r)+(r.th||0)-r.ov*min;
-  for(const {s,p} of planes)B.E[s]=B.F[s]+(s[1]==='0'?-1:1)*r.ov*min/p
- }
-}
-// Equal-pitch hips must reach the outside corners. A narrower plate or
-// a saved outline drawn to a different finish can otherwise lift one
-// eave even with identical projections from the outside stud faces.
-function alignHipEaves(r,B){
- if((r.type!=='hip'&&r.type!=='gable')||r.ridgeAt!=null||sweepOf(r)||sweptHip(r)||
+function hipProfile(r,B,hostEnd){
+ if((r.type!=='hip'&&r.type!=='gable')||r.ridgeAt!=null||sweepOf(r)||porchHipSeams.has(r)||
     !endSides(B).some(k=>endStyle(r,k)==='hip'&&!joinedSide(B,k)))return;
- const edges=[];
+ const edges=[],framed=framedDeck(r);
  for(const {s,p,o} of roofPlanes(r,B)){
-  const f=eaveFrame(r,s),sign=s[1]==='1'?1:-1;
-  if(!f||Math.abs((B.E[s]-f.outside)*sign-r.ov)>1e-6)continue;
-  edges.push({s,p,plate:plateOff(r,s),z:o-p*sign*(B.E[s]-B.F[s])})
+  // Keep wall and valley cuts and explicitly fitted joins in place.
+  if(joinedSide(B,s)||B.Ts.some(t=>t.side===s&&t.fit)||!(p>0))continue;
+  const f=r.porchOf?null:eaveFrame(r,s),sign=s[1]==='1'?1:-1;
+  const outside=f?.outside??B.F[s],cover=f?Math.max(0,sign*(f.finish-outside)):0;
+  const run=sign*(B.E[s]-outside);
+  if(Math.abs(run-Math.max(r.ov,cover))>1e-6)continue;
+  const inset=sign*(outside-(framed&&f?f.inside:B.F[s]));
+  edges.push({s,p,sign,outside,cover,run,inset,supported:!!f,plate:plateOff(r,s),z:o-p*sign*(B.E[s]-B.F[s])})
  }
- // Leave joins, custom pitches and split bearings independent.
  const first=edges[0];
- if(!first||!edges.some(q=>q.s[0]!==first.s[0])||edges.some(q=>
-    Math.abs(q.p-first.p)>1e-8||Math.abs(q.plate-first.plate)>1e-6))return;
- const low=Math.min(...edges.map(q=>q.z));
- // Keep the lowest plane fixed. Carry the level seat to the point
- // where the full-depth underside meets it, even on a thinner wall.
- for(const {s,p,z} of edges)if(z-low>1e-6&&p>0)(B.hipSetback??={})[s]=(z-low)/p
- if(B.hipSetback)B.ye=RPL(r)+(r.th||0)+low
+ if(!first||!edges.some(q=>q.s[0]!==first.s[0])||edges.some(q=>Math.abs(q.plate-first.plate)>1e-6))return;
+ const mixed=edges.some(q=>Math.abs(q.p-first.p)>1e-8);
+ if(!mixed){
+  // Preserve equal-pitch footprints. Only align the seats on supported
+  // edges where the chosen run clears the finish.
+  if(r.porchOf||sweptHip(r))return;
+  const seats=edges.filter(q=>q.supported&&Math.abs(q.run-r.ov)<1e-6);
+  if(!seats.some(q=>q.s[0]!==seats[0].s[0]))return;
+  const low=Math.min(...seats.map(q=>q.z));
+  B.hipEaves=Object.fromEntries(seats.map(q=>[q.s,q]));
+  for(const q of seats)if(q.z-low>1e-6){
+   q.setback=(q.z-low)/q.p;
+   B.ye=RPL(r)+(r.th||0)+low
+  }
+  return
+ }
+ if(r.equalOverhangs&&hostEnd&&!r.porchOf&&!sweptHip(B.T)&&!sweepOf(B.T)){
+  for(const {s,p,o} of roofPlanes(B.T,hostEnd)){
+   const q=edges.find(e=>e.s===s&&Math.abs(e.p-p)<1e-8);
+   if(q&&Math.abs(hostEnd.E[s]-B.E[s])<1e-6)
+    q.host=RPL(B.T)+(B.T.th||0)+o-p*q.sign*(hostEnd.E[s]-hostEnd.F[s])-RPL(r)-(r.th||0)
+  }
+ }
+ const height=levelHipEaves(edges,r.equalOverhangs,(r.bearingOffsetIn||0)/12);
+ B.hipEaves=Object.fromEntries(edges.map(q=>[q.s,q]));
+ B.ye=RPL(r)+(r.th||0)+height;
+ for(const q of edges)if(Math.abs(q.outside+q.sign*q.run-B.E[q.s])>1e-8)B.E[q.s]=q.outside+q.sign*q.run
 }
 function hipSweepFaces(r,B,faces,base=RPL(r)+(r.th||0)){
  const H=B.yr-base;
@@ -2111,10 +2127,10 @@ function autoGableBearing(r){
  return !porchForRoof(r)?.roofHeight&&!r.bearingOffsetIn&&!r.plateHeights&&!r.floorPlates&&
   !r.plateLevels&&!roofBearing(r)&&!hasPlate(r)
 }
-function eaveBearing(r,s,B=roofBase(r)){return RPL(r)+plateOff(r,s)+(B.joinLift||0)}
+function eaveBearing(r,s,B=roofBase(r)){return RPL(r)+plateOff(r,s)+(B.joinLift||0)+(B.hipEaves?.[s]?.lift||0)}
 function planeOffset(r,s,B){
- const pitch=sideP(r,s,B);
- return plateOff(r,s)+(B.joinLift||0)+deckOffset(r,s,pitch)-pitch*(B.hipSetback?.[s]||0)
+ const pitch=sideP(r,s,B),hip=B.hipEaves?.[s];
+ return plateOff(r,s)+(B.joinLift||0)+deckOffset(r,s,pitch)+(hip?.lift||0)-pitch*(hip?.setback||0)
 }
 function shedDeck(r,s,p){return RPL(r)+(r.th||0)+plateOff(r,s)+deckOffset(r,s,p)}
 const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r)||framedDeck(r));
@@ -8612,7 +8628,8 @@ function eaveRuns(r){
  // Carry the connecting eaves to the receiving wall. At the valley, stop
  // the host's frieze and tails at the actual cut instead of spanning it.
  for(const q of runs){
-  if(B.hipSetback?.[q.k]&&framedDeck(r))q.seatExtra=B.hipSetback[q.k];
+  const setback=B.hipEaves?.[q.k]?.setback;
+  if(setback>1e-6&&framedDeck(r))q.seatExtra=setback;
   // Follow the exposed eave all the way to the swept valley.
   const axis=q.ax?'y':'x';
   if(B.sweepValley===axis+'0')q.ca=q.a;
@@ -9603,18 +9620,38 @@ function bearingSettings(r,B){
  const wall=saved?{...r,floorPlates:null,plateHeights:null}:r;
  const base=roofPlateBase(r)-lvZ(r.onLv||0);
  const plates=sides.map(s=>base+plateOff(wall,s));
- const heights=sides.map(s=>eaveBearing(r,s,B)-lvZ(r.onLv||0));
+ // The editable offset stays the user's base value. Individual hip
+ // bearings are calculated from it and shown alongside their runs.
+ const heights=sides.map(s=>eaveBearing(r,s,B)-(B.hipEaves?.[s]?.lift||0)-lvZ(r.onLv||0));
  const offsets=heights.map((z,i)=>+((z-plates[i]-(B.joinLift||0))*12).toFixed(6));
  return {sides,saved,plates,heights,offsets,matched:!!B.joinLift}
 }
+function hipEaveHTML(r,B){
+ const edges=Object.values(B.hipEaves||{});
+ if(!edges.length)return '';
+ const equal=r.equalOverhangs,labels={x0:'Left',x1:'Right',y0:'Back',y1:'Front'};
+ const mixed=edges.some(q=>Math.abs(q.p-edges[0].p)>1e-8||Math.abs(q.lift)>1e-6);
+ const note=equal?'Keep the same overhang on each side and adjust bearing heights to level the fascia.':
+  'Keep the fascia level by shortening overhangs on steeper slopes.';
+ const limit=!equal&&edges.some(q=>q.lift>1e-6)?' Bearings rise where needed to cover the wall finish.':'';
+ return `<div class="f"><label>Hip eaves</label>${segHTML('hipEaveMode',[['level','Level fascia'],['equal','Equal overhangs']],equal?'equal':'level')}</div>
+  <div class="note bearing-note">${note}${limit}</div>`+(mixed?`<table class="hip-runs" aria-label="Hip roof dimensions"><thead><tr><th>Side</th><th>Overhang</th><th>Bearing</th></tr></thead>
+  <tbody>${edges.map(q=>`<tr data-hip-side="${q.s}"><td>${labels[q.s]}</td><td>${esc(fmtIn(12*q.run))}</td><td>${esc(fmtF(eaveBearing(r,q.s,B)-lvZ(r.onLv||0)))}</td></tr>`).join('')}</tbody></table>`:'')
+}
+function bindHipEaves(r){
+ bindSeg('hipEaveMode',v=>{
+  if(v==='equal')r.equalOverhangs=true;else delete r.equalOverhangs;
+  if(r.porchOf)r.__sig=porchSig(r)
+ })
+}
 function roofBearingHTML(r){
  if(r.porchOf||!['gable','hip','shed'].includes(r.type))return '';
- const {saved,heights,offsets,matched}=bearingSettings(r,roofBase(r));
+ const B=roofBase(r),{saved,heights,offsets,matched}=bearingSettings(r,B);
  const mixed=offsets.some(v=>v!==offsets[0]);
  const hint=matched?'Follows the joined gable. A nonzero offset overrides the match.':mixed?'Entering a value sets both slopes.':saved?'Editing replaces the saved plate settings.':'';
  const height=[...new Set(heights.map(z=>fmt(z)))].join(' / ');
  return `<div class="f"><label for="bearingOffset">Bearing offset</label><input type="number" step="any" id="bearingOffset" aria-describedby="bearingNote" value="${mixed?'':offsets[0]}" placeholder="${offsets.join('″ / ')}″"></div>
-  <div id="bearingNote" class="note bearing-note">Inches above plate · Bearing ${esc(height)}${hint?'<br>'+hint:''}</div>`
+  <div id="bearingNote" class="note bearing-note">Inches above plate · ${Object.values(B.hipEaves||{}).some(q=>Math.abs(q.lift)>1e-6)?'Base bearing':'Bearing'} ${esc(height)}${hint?'<br>'+hint:''}</div>`
 }
 function bindRoofBearing(r,B){
  const field=$('#bearingOffset');if(!field)return;
@@ -11934,6 +11971,11 @@ function hipControls(r,pr,pitch){
   const b=snapshot();fn();if(splitPitch)r.__sig=porchSig(r);commit(b)
  };
  if(splitPitch){
+  const overhang=$('#porchOv')?.closest('.f2');
+  if(overhang){
+   overhang.insertAdjacentHTML('afterend',hipEaveHTML(r,roofBase(r)));
+   bindHipEaves(r)
+  }
   const bindPitch=(input,fn)=>{
    if(input)input.onchange=()=>{
     const v=Number(input.value.split('/')[0]);
@@ -13683,6 +13725,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label>Thickness</label>${segHTML('rth',[[.5,'6"'],[.75,'9"'],[1,'12"'],[1.5,'18"']],r.th)}</div>
   <div class="f"><label>Overhang</label>${segHTML('rov',[[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.ov)}</div>
   ${r.porchOf?'':'<div class="note bearing-note">Overhangs run horizontally from the outside face of the framing to the roof edge. “None” still covers the wall finish.</div>'}
+  ${hipEaveHTML(r,roofBase(r))}
   ${(gableEdges.length||(r.type==='shed'&&!r.porchOf&&!r.wrapL&&!r.hipEnds?.length))?`<div class="f"><label>Rake overhang</label>${segHTML('rrov',[['same',r.type==='shed'&&r.join?'Auto':'Same as eave'],[0,'None'],[.5,'6"'],[1,"1'"],[1.5,"1½'"],[2,"2'"]],r.rov==null?'same':r.rov)}</div>${r.type==='gable'&&(r.rov==null?r.ov:r.rov)<=.05&&!(r.tails&&r.tails!=='none')&&r.ov>.2?`<div class="f"><label>Eave ends</label>${segHTML('reen',[['none','Cut flush'],['chop','Boxed eave end'],['bird','Bird box']],r.eend||'none')}</div>${r.eend==='chop'?'<div class="acts" style="margin-top:-4px"><button class="btn" id="rchop">Edit end shape</button></div>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Rafter tails</label>${segHTML('rtl',TAIL_STY,r.tails||'none')}</div>${r.tails&&r.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('rtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],rafterSize(r))}</div><div class="f"><label>Spacing</label>${segHTML('rtp',[[16,'16" o.c.'],[24,'24" o.c.']],r.tsp||24)}</div>${r.ov<.75?'<p class="note" style="margin:-2px 0 6px">Exposed tails need an overhang to show. Try 1\' or more.</p>':''}`:''}`:''}
   ${r.type!=='flat'?`<div class="f"><label>Gutters</label>${segHTML('rgu',GUT_STY,r.gutter||'none')}</div>${r.gutter&&r.gutter!=='none'?`<div class="f"><label>Gutter color</label><div class="swrow">${GUT_COL.map(([x,n])=>`<button class="swc" data-guc="${x}" style="background:${x}" aria-pressed="${x===(r.guc||'#f3f1ec')}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div><p class="note" style="margin:-2px 0 6px">${r.gutter==='half'?'6" half round with 3" round downspouts':'5" K-style with 2x3 rectangular downspouts'} on ${(()=>{const n=eaveRuns(r).length;return n===1?'its eave':`its ${n} eave runs`})()}. Downspouts sit near the corners, one on short runs and one at each end past 30'; over a lower roof they empty onto it.</p><div class="acts"><button class="btn" id="rguall">Use on every roof</button></div>`:''}`:''}
@@ -13691,6 +13734,7 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="acts"><button class="btn${T?'':' dark'}" id="join"${others.length&&r.type!=='flat'?'':' disabled'}>${T?'Join another roof':'Join to another roof'}</button><button class="btn" id="del">Delete roof</button></div>
   <p class="note">Joining works like Revit's Join Roof: the side runs into the other roof, the hidden part is trimmed, and valleys form where the planes meet. A roof can run into several roofs, one per side.</p>`;
   bindExtension(r);
+  bindHipEaves(r);
   if($('#editFootprint'))$('#editFootprint').onclick=()=>editRoofFootprint(r);
   if(PR0)$('#roofPorch').onclick=()=>selectPorchPart('room',PR0.id);
   if($('#rpfree'))$('#rpfree').onclick=()=>{const b=snapshot();r.matchPitch=false;r.pitch=r.__pitch||r.pitch;commit(b)};if($('#rpmatch'))$('#rpmatch').onclick=()=>{const b=snapshot();delete r.matchPitch;delete r.plateLevels;commit(b)};bindRoofSides(r);{const rb=$('#refit');if(rb)rb.onclick=()=>{const b=snapshot();delete r.edited;delete r.__sig;commit(b)}}bindSeg('ronlv',v=>{r.onLv=+v});bindSeg('rt',v=>{if(PRW){if(!wrapRoofFits(PRW,v))return;for(const x of porchGroup(PRW))x.roof=v;for(const q of M.roofs)if(porchGroup(PRW).some(x=>x.id===q.porchOf))q.__sig=null;return}if(PR0&&v==='gable'&&r.type!==v){r.ridge=porchRidge(PR0);delete r.high}const wall=singleRoofWall(r);
@@ -17017,10 +17061,10 @@ function captureRoof(scaleIn){if(!R3)return null;const keep=view3.mode,o=R3.orth
  return out}
 // Both section types use the same structural datum. Numeric offsets
 // must put the eave at the floor or within a double plate above it.
-function bearingFloor(r,s){
+function bearingFloor(r,s,z=RPL(r)+plateOff(r,s)){
  const i=(r.onLv||0)+1;
  if(!planLevels()[i]||(!r.bearingOffsetIn&&r.floorPlates?.[s]?.level!==i))return null;
- const h=lvZ(i),l=h-floorDepthIn(i)/12,z=RPL(r)+plateOff(r,s);
+ const h=lvZ(i),l=h-floorDepthIn(i)/12;
  return h>l&&z>=h-.001&&z<=h+3/12+.001?{l,h,z}:null
 }
 function sectionFloorBearings(i){

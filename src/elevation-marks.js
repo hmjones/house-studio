@@ -153,7 +153,7 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
  if(opt.overhangs){
   // Only dimension edges in profile. Use an actual visible roof endpoint
   // for the witness line and the structural layer for the other end.
-  const placed=[];
+  const placed=[],stacks=[];
   function visibleTip(b,edge,sign,at){
    if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)return;
    let tip=Infinity;
@@ -171,9 +171,14 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
   function dimension(id,s,frame,edge,tip,sign){
    const run=(edge-frame)*sign;
    if(!Number.isFinite(run)||run<.04)return;
+   const q={id,s,frame,edge,tip,sign,run};
+   const group=stacks.find(([p])=>p.sign===sign&&Math.abs(p.frame-frame)<.01&&Math.abs(p.tip-tip)<1.5);
+   if(group)group.push(q);else stacks.push([q])
+  }
+  function place({id,s,frame,edge,tip,sign,run},longest){
    // Avoid stacking identical dimensions on neighboring projections.
    if(placed.some(p=>p.id!==id&&Math.abs(p.tip-tip)<1.5&&Math.abs(p.edge-edge)<
-    (Math.abs(p.run-run)<.002?6:.2)))return;
+    (Math.abs(p.run-run)<.002?6:Math.abs(p.frame-frame)<.01?0:.2)))return;
    const label=fmtF(run),width=label.length*.223+.14,mid=(frame+edge)/2;
    const anchors=width<run-.16?[mid]:[edge+sign*(width/2+.23),frame-sign*(width/2+.23)];
    let pos;
@@ -184,7 +189,8 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
     if(y< -top-.35||!clearLevel(y-.33)||!free(mid,y,run,.22))continue;
     for(const x of anchors){
      if(Math.abs(x)+width/2>hw-.1||!free(x,y-.36,width,.58))continue;
-     const score=Math.abs(delta)*.28+(delta<0?1.5:0)+(peer&&Math.abs(y-peer.y)<.01?-1:0)
+     const crossing=run<longest-.002&&(x-edge)*sign>0;
+     const score=(crossing?5:0)+Math.abs(delta)*.28+(delta<0?1.5:0)+(peer&&Math.abs(y-peer.y)<.01?-1:0)
       +(continuous(x,y-.33,width,.59)?0:3)+(clearLevel(y)?0:1.5);
      if(!pos||score<pos.score)pos={x,y,score}
     }
@@ -200,10 +206,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
    close();
    reserve((a+c)/2,y-.28,c-a,.85);
    for(const x of [edge,frame])reserve(x,(y-tip)/2,.08,Math.abs(y+tip));
-   placed.push({id,edge,tip,run,y})
+   placed.push({id,frame,edge,tip,run,y})
   }
   for(const {b,r,base,planes} of roofs){
-   if(!base.E||r.porchOf)continue;
+   if(!base.E||(r.porchOf&&!base.hipEaves))continue;
    for(const s of [axis+'0',axis+'1']){
     const eave=planes.some(p=>p.s===s);
     if(base.side===s||base.sides?.includes(s)||r.ends?.[s]==='wall'||(r.type==='shed'&&s===(r.high||'y0')))continue;
@@ -213,6 +219,14 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
     const sign=(s[1]==='1'?1:-1)*u,edge=base.E[s]*u-d.off;
     const tip=visibleTip(b,edge,sign);
     if(!Number.isFinite(tip))continue;
+    // A pitched hip return can have a different projection on each
+    // side. Use the same support as the roof even behind a nearer wall.
+    const hip=base.hipEaves?.[s];
+    if(hip){
+     dimension(r.id,s,hip.outside*u-d.off,edge,tip,sign);
+     continue
+    }
+    if(r.porchOf)continue;
     const candidates=eaveWalls(r,s).ws.map(({w})=>({w,face:visible.get('wall:'+w.id)}))
      .filter(({face})=>face&&face.y1-face.y0>1&&-face.y0>tip-2)
      .sort((a,b)=>sign*((b.face.x0+b.face.x1)-(a.face.x0+a.face.x1)));
@@ -229,6 +243,12 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
    const corner=Math.min(...G.faces.flat().filter(p=>Math.abs(p[i]-G.E[s])<.001).map(p=>p[2]));
    const tip=visibleTip(b,edge,sign,corner);
    if(Number.isFinite(tip))dimension(dm.id,s,outer,edge,tip,sign)
+  }
+  // The short dimension belongs nearest the eave. Keep its label
+  // inside the wall line so the longer witness can pass outside it.
+  for(const group of stacks){
+   group.sort((a,b)=>a.run-b.run);
+   for(const q of group)place(q,group[group.length-1].run)
   }
  }
  function leader(x,y,X,Y){

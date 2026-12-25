@@ -5,6 +5,29 @@ function rafterDepth(r){return {'2x4':3.5,'2x6':5.5,'2x8':7.25}[rafterSize(r)]/1
 function rafterDeckRise(depth,pitch,inset,deck){
  return deck+depth*Math.hypot(1,pitch)-pitch*inset
 }
+// Work in horizontal feet and plumb heights. Each plane already includes
+// its pitch-dependent rafter depth. First match the seat across mixed wall
+// widths, then shorten the lower projections to the highest eave. Where
+// the finish or equal projections prevent shortening, raise that bearing.
+function levelHipEaves(edges,equal,offset=0){
+ const inset=Math.max(...edges.map(q=>q.inset));
+ for(const q of edges){
+  q.setback=inset-q.inset;
+  q.z-=q.p*q.setback
+ }
+ let height=Math.max(...edges.map(q=>q.z));
+ // Keep a shared slope in the host's plane when the existing bearing
+ // offset provides enough room to lower the other seats above the wall.
+ const shared=equal&&edges.find(q=>Math.abs(q.z-q.host)<1e-6);
+ if(shared&&height-shared.z<=offset+1e-6)height=shared.z;
+ for(const q of edges){
+  const delta=height-q.z;
+  const trim=equal?0:Math.min(delta/q.p,Math.max(0,q.run-q.cover));
+  q.run-=trim;
+  q.lift=equal?delta:Math.max(0,delta-trim*q.p)
+ }
+ return height
+}
 // Intersect the actual underside with the plate. Shared planes and jack
 // rafters can end before the far edge of the supporting wall.
 function rafterSeat(run,width,bearing,slope,depth,tip){
@@ -123,9 +146,29 @@ function createRoofFraming({
    const lo=q.ca??(r.wrapL?Math.min(start,q.a+r.ov):start);
    const hi=q.cb??(r.wrapL?Math.max(end,q.b-r.ov):end);
    const ow=-q.ov,Wq=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o];
+   // The plan angle of a hip depends on both pitches. At a distance
+   // along the fascia, the jack runs only until the two planes meet.
+   const hipLimit=(k,v)=>{
+    if(rakes.some(e=>e.k===k))return 0;
+    const here=B.hipEaves?.[q.k],other=B.hipEaves?.[k];
+    return here&&other&&Math.abs(v-B.E[k])<.001?other.p/here.p:1
+   };
+   const hipA=hipLimit(q.ax?'y0':'x0',q.a),hipB=hipLimit(q.ax?'y1':'x1',q.b);
+   const depthAt=(a,b)=>Math.min(hipA?(a-q.a)*hipA:1e9,hipB?(q.b-b)*hipB:1e9);
    let iv=[[lo,hi]];
    for(const[g0,g1]of q.gaps||[])iv=subtract(iv,g0,g1);
-   for(const[a,b]of iv)if(b-a>.05)prism([[ow,top(ow)],[ow+.06,top(ow+.06)],[ow+.06,top(ow+.06)-(TH-TDECK)],[ow,top(ow)-(TH-TDECK)]],Wq,a,b);
+   for(const[a,b]of iv)if(b-a>.05){
+    const profile=[[ow,top(ow)],[ow+.06,top(ow+.06)],[ow+.06,top(ow+.06)-(TH-TDECK)],[ow,top(ow)-(TH-TDECK)]];
+    if(B.hipEaves&&depthAt(a,b)<q.ov-1e-6){
+     // Fold the end of the frieze under the adjoining plane.
+     const cuts=[a,b];
+     if(hipA&&q.a+q.ov/hipA>a&&q.a+q.ov/hipA<b)cuts.push(q.a+q.ov/hipA);
+     if(hipB&&q.b-q.ov/hipB>a&&q.b-q.ov/hipB<b)cuts.push(q.b-q.ov/hipB);
+     cuts.sort((x,y)=>x-y);
+     const capped=(sx,o,h)=>Wq(sx,o,h-m*Math.max(0,-o-depthAt(sx,sx)));
+     for(let i=1;i<cuts.length;i++)prism(profile,capped,cuts[i-1],cuts[i])
+    }else prism(profile,Wq,a,b)
+   }
    // Only the wall supporting this particular tail sets its seat. Use
    // the local eave tangent (including sweeps), never the ridge pitch.
    const supports=[];
@@ -143,12 +186,11 @@ function createRoofFraming({
    // where this eave carries on from the roof it joins, that roof's last tail sits at the joint, so this one doesn't add a second beside it
    const t0=q.ca!=null?null:tailShared(r,q,lo,-1,sp),t1=q.cb!=null?null:tailShared(r,q,hi,1,sp),A=t0!=null?t0:lo+bw/2,Z=t1!=null?t1:hi-bw/2,n2=Math.max(1,Math.round((Z-A)/sp));
    for(let i=0;i<=n2;i++){if((i===0&&t0!=null)||(i===n2&&t1!=null))continue;pos.push(A+(Z-A)*i/n2)}
-   const hipA=!rakes.some(e=>e.k===(q.ax?'y0':'x0')),hipB=!rakes.some(e=>e.k===(q.ax?'y1':'x1'));
    for(const s2 of pos){const Wp=(sx,o,h)=>[(q.ax?q.v:sx)+q.o.x*o,h,(q.ax?sx:q.v)+q.o.y*o],sa=s2-bw/2,sb=s2+bw/2;
     // near a hip the eave face is shallow, so the tail stops short of the hip instead of poking through the next face
     const support=supports.find(t=>t.a<=sb&&t.b>=sa)?.seat;
     if(tailBuried(q,s2)||tailUnder(q,s2,zt0-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;
-    const dEnd=Math.min(hipA?sa-q.a:1e9,hipB?q.b-sb:1e9);
+    const dEnd=depthAt(sa,sb);
     if(support){
      const {run,seat,bearing}=support,heel=-run;
      // Jack tails end at the hip. Keep their tips aligned with the

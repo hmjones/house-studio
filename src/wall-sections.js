@@ -20,7 +20,7 @@ function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,eaveBearing,
      const room=rooms.find(t=>!t.porch&&inRm(t,p.x,p.y));
      const slab=stem.slab||fd.F.type==='slab',depth=room?.slabThickness||4/12;
      const plate=wallPlate(w,0),bearing=eaveBearing(r,q.k),cover=exRoof(r).value.pattern;
-     const floor=bearingFloor(r,q.k);
+     const floor=bearingFloor(r,q.k,bearing);
      const subfloor=floor&&Math.abs(floor.l-plate)<.001?floor.h:null;
      const finish=ty.finish?.kind||ty.name;
      const ceiling=room&&room.ceil!=='vault'&&Math.abs(levelHeight-plate)<.001?(room.ceilF||'drywall'):null;

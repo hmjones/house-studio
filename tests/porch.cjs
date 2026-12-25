@@ -312,6 +312,15 @@ const {chromium}=require('playwright')
    return data
   }
   assert.equal((await checkHip()).top,straight)
+  // A curved porch hip uses the same projection options as a house hip.
+  for(const mode of ['equal','level']){
+   await page.locator('#hipEaveMode .sxb').click()
+   await page.locator('#hipEaveMode [data-v="'+mode+'"]').click()
+   await pause()
+   const ratio=await run('(()=>{const r=hip(),{E,F}=roofBase(r);return (E.x1-F.x1)/r.ov})()')
+   assert.ok(Math.abs(ratio-(mode==='equal'?1:6/9))<1e-6)
+   await checkHip()
+  }
   await run("sel={kind:'roof',id:hip().id};changedSel()")
   await pause()
   assert.equal(await page.inputValue('#hipSidePitch'),'9/12')

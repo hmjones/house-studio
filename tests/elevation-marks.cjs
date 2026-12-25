@@ -237,6 +237,45 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.deepEqual(revised.labels,{front:rake,rear:rake,left:eave,right:eave})
  await run('undo();undo()')
  assert.deepEqual(await edgeRuns(),original)
+ // The overhang control is a reference. On a mixed hip the dimensions
+ // must agree with each finished roof corner and both framing witnesses.
+ await run(`(()=>{
+  const r=M.roofs[0];
+  Object.assign(r,{type:'hip',pitch:6,sp:{x0:8,x1:12}});
+  delete r.ends;changed();sel={kind:'roof',id:r.id};changedSel()
+ })()`)
+ const checkHip=()=>run(`(()=>{
+  const r=M.roofs[0],{B,faces}=roofFaces(r),runs=eaveRuns(r);
+  if(runs.length!==4||runs.some(q=>Math.abs(q.z-runs[0].z)>1e-6))throw Error('Uneven hip');
+  const result={};
+  for(const md of ['front','rear','left','right']){
+   const d=captureElev(md,.25),doc=document.createElement('div');
+   doc.innerHTML=d.marks.raw;
+   const nodes=[...doc.querySelectorAll('[data-overhang]')];
+   if(nodes.length!==2)throw Error(md+' expected two overhangs, got '+nodes.length);
+   for(const n of nodes){
+    const s=n.dataset.side,sign=s[1]==='1'?1:-1,i=s[0]==='x'?0:1;
+    const u=i?d.rv.z:d.rv.x;
+    const frame=sign*(i?8+.4375/12:12+2.4375/12);
+    const edge=sign*Math.max(...faces.flat().map(p=>p[i]*sign));
+    const run=sign*(edge-frame);
+    const [a,b]=[...n.querySelector('path').getAttribute('d').matchAll(/M([^ ]+) /g)].map(m=>(+m[1]+d.off)/u);
+    if(Math.abs(a-frame)>.0001||Math.abs(b-edge)>.0001||n.textContent!==fmtF(run)||
+      Math.abs(+n.dataset.run-run)>1e-6)throw Error(md+' '+s+' incorrect mixed hip dimension');
+    result[s]=[run*12,eaveBearing(r,s,B)]
+   }
+  }
+  return result
+ })()`)
+ const hip=await checkHip()
+ assert.ok(hip.x1[0]<hip.x0[0]&&hip.x0[0]<12&&Math.abs(hip.y0[0]-12)<1e-6)
+ assert.ok(Object.values(hip).every(([,z])=>Math.abs(z-hip.x1[1])<1e-6))
+ await edit('hipEaveMode','equal')
+ const equal=await checkHip()
+ assert.ok(Object.values(equal).every(([run])=>Math.abs(run-12)<1e-6))
+ assert.ok(equal.x1[1]>equal.x0[1]&&equal.x0[1]>equal.y0[1])
+ await run('undo()')
+ assert.deepEqual(await checkHip(),hip)
  // Dormer dimensions must reach the actual roof corners, even when
  // the front and cheeks have different layers over their framing.
  await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-17,-17,34,34,'Living');
