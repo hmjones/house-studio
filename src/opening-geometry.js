@@ -177,6 +177,7 @@ function createOpeningGeometry({
   const mk=(A,B,mt)=>{if(!A.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B,3));add(g,mt,w.a.x,0,w.a.y,-Math.atan2(u.y,u.x),true,false)};mk(P,NN,mat);mk(PB,NB,legacy?mmatC(elev,'#'+new THREE.Color(o.shc).multiplyScalar(.55).getHexString()):m.shutterGroove)};
 
  const winParts=(a,b,z0,z1,o,box,T,ty,MS=null,SH=null,FWD=false)=>{const st=o.style||'dh',{ux,uy}=unitsOf(o),LT0=lites(o),{gx,gy}=LT0,FR=.17,SW=.15,BR=.21,MB=.07,CW=.29,E=T/2,fo=windowFrameCenter(E,ty),ed=true,F=o.wallId&&W(o.wallId)&&!isExtW(W(o.wallId))?m.frame:m.extTrim;
+  const grille=m.grille||F;
   // Keep projections and heights identical in the end and face views.
   const sidingTrim=(projection=0)=>{
    if(projection)box(a-CW,b+CW,z0,z1,F,projection,E+projection/2);
@@ -222,8 +223,8 @@ function createOpeningGeometry({
    }
    SH(ring(R-FR,R),cx,F,2*frameHalfDepth,fo,ed);const ri=R-FR-SW;SH(ring(ri,R-FR),cx,F,.14,fo,ed);SH(ring(0,ri+.02),cx,m.glass,.02,fo);
    const GX=Math.max(1,Math.min(6,o.gx??2)),GY=Math.max(1,Math.min(6,o.gy??2));
-   for(let i=1;i<GX;i++){const x=cx-ri+2*ri*i/GX,hc=Math.sqrt(Math.max(0,ri*ri-(x-cx)**2));box(x-MB/2,x+MB/2,cz-hc,cz+hc,F,.09,fo,ed);box(x-MB/4,x+MB/4,cz-hc,cz+hc,F,.15,fo,ed)}
-   for(let j=1;j<GY;j++){const z=cz-ri+2*ri*j/GY,hc=Math.sqrt(Math.max(0,ri*ri-(z-cz)**2));box(cx-hc,cx+hc,z-MB/2,z+MB/2,F,.09,fo,ed);box(cx-hc,cx+hc,z-MB/4,z+MB/4,F,.15,fo,ed)}
+   for(let i=1;i<GX;i++){const x=cx-ri+2*ri*i/GX,hc=Math.sqrt(Math.max(0,ri*ri-(x-cx)**2));box(x-MB/2,x+MB/2,cz-hc,cz+hc,grille,.09,fo,ed);box(x-MB/4,x+MB/4,cz-hc,cz+hc,grille,.15,fo,ed)}
+   for(let j=1;j<GY;j++){const z=cz-ri+2*ri*j/GY,hc=Math.sqrt(Math.max(0,ri*ri-(z-cz)**2));box(cx-hc,cx+hc,z-MB/2,z+MB/2,grille,.09,fo,ed);box(cx-hc,cx+hc,z-MB/4,z+MB/4,grille,.15,fo,ed)}
    if(MS){
     // A radial course returns to the recessed frame. Batch the voussoirs
     // by shade so a larger window doesn't need a draw call per joint.
@@ -254,8 +255,8 @@ function createOpeningGeometry({
    box(s0,s1,q0,q0+(bot||SW),F,.14,off,ed);box(s0,s1,q1-SW,q1,F,.14,off,ed);box(s0,s0+SW,q0+(bot||SW),q1-SW,F,.14,off,ed);box(s1-SW,s1,q0+(bot||SW),q1-SW,F,.14,off,ed);
    const i0=s0+SW,i1=s1-SW,j0=q0+(bot||SW),j1=q1-SW,bd=.03;
    box(i0,i1,j0,j0+bd,F,.17,off,ed);box(i0,i1,j1-bd,j1,F,.17,off,ed);box(i0,i0+bd,j0,j1,F,.17,off,ed);box(i1-bd,i1,j0,j1,F,.17,off,ed);
-   for(let i=1;i<(GY?GX:1);i++){const c=i0+(i1-i0)*i/GX;box(c-MB/2,c+MB/2,j0,j1,F,.09,off,ed);box(c-MB/4,c+MB/4,j0,j1,F,.15,off,ed)}
-   for(let j=1;j<GY;j++){const c=j0+(j1-j0)*j/GY;box(i0,i1,c-MB/2,c+MB/2,F,.09,off,ed);box(i0,i1,c-MB/4,c+MB/4,F,.15,off,ed)}};
+   for(let i=1;i<(GY?GX:1);i++){const c=i0+(i1-i0)*i/GX;box(c-MB/2,c+MB/2,j0,j1,grille,.09,off,ed);box(c-MB/4,c+MB/4,j0,j1,grille,.15,off,ed)}
+   for(let j=1;j<GY;j++){const c=j0+(j1-j0)*j/GY;box(i0,i1,c-MB/2,c+MB/2,grille,.09,off,ed);box(i0,i1,c-MB/4,c+MB/4,grille,.15,off,ed)}};
   const HS=unitHs(o).slice().reverse(),hsc=(z1-z0)/HS.reduce((p,q)=>p+q,0),ZB=[z0];for(const h2 of HS)ZB.push(ZB[ZB.length-1]+h2*hsc);
   for(let ui=0;ui<ux;ui++)for(let uj=0;uj<uy;uj++){const ua=a+uw*ui,ub=ua+uw,uz0=ZB[uj],uz1=ZB[uj+1];const ug=uy>1&&Array.isArray(o.ugy)?o.ugy[uy-1-uj]:null,LT=uy>1?lites({...o,uy:1,uhs:null,h:HS[uj],w:uw*ux,gx:o.gx??LT0.gx,gy:ug??o.gy}):LT0,gx=LT.gx,gy=LT.gy;
    box(ua,ub,uz0,uz0+FR,F,2*frameHalfDepth,fo,ed);box(ua,ub,uz1-FR,uz1,F,2*frameHalfDepth,fo,ed);box(ua,ua+FR,uz0+FR,uz1-FR,F,2*frameHalfDepth,fo,ed);box(ub-FR,ub,uz0+FR,uz1-FR,F,2*frameHalfDepth,fo,ed);

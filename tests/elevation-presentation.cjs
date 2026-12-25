@@ -103,7 +103,56 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.equal(await trigger.count(),0)
  await run("elevLeave()")
  assert.equal(await trigger.count(),0)
- console.log('OK – four elevations, PNG, zoom, caption, filters, unchanged working drawing')
+ // On a plain wall all mortar joints should be available for the ink wash,
+ // while siding and working drawings keep their regular pattern strokes.
+ const patterns=await run(`(()=>{
+  M=blankModel();curLv=0;ensureTypes();addRoom(-10,-8,20,16,'Living');
+  M.fdn={type:'none'};
+  const front=type=>{
+   for(const w of M.walls)w.type=type;
+   ensureTypes();changed();
+   const {lines}=captureElev('front',1/DPI,true);
+   return [lines.brick.length,lines[1].length]
+  };
+  const siding=front('wt-lap'),brick=front('wt-brick');
+  const drawing=captureElev('front',.25).R.lines;
+  return {siding,brick,full:drawing[1].length,separate:!!drawing.brick}
+ })()`)
+ assert.equal(patterns.siding[0],0)
+ assert.ok(patterns.siding[1]>0&&patterns.brick[0]>patterns.siding[1])
+ assert.equal(patterns.separate,false)
+ assert.equal(patterns.full,patterns.brick[0]+patterns.brick[1])
+ // Find the dark panes in a fitted print at house scale. The light bars
+ // must separate all four panes without drawing a grid on plain glass.
+ const panes=async n=>{
+  await run(`M=blankModel();curLv=0;ensureTypes();addRoom(-40,-8,80,16,'Living');
+   M.fdn={type:'none'};
+   addOpening('window',0,8,5,{style:'casement',gx:${n},gy:${n},h:5,sill:2});
+   changed();ElevationPresentation.present('front',md=>captureElev(md,1/DPI,true))`)
+  await picture.waitFor()
+  await dialog.locator('[name=landscape]').click()
+  const count=await picture.evaluate(c=>{
+   const w=c.width,h=c.height,px=c.getContext('2d').getImageData(0,0,w,h).data
+   const cols=new Uint16Array(w),rows=new Uint16Array(h)
+   for(let y=0;y<h;y++)for(let x=Math.round(.47*w);x<.53*w;x++)
+    if(px[(y*w+x)*4]<125){cols[x]++;rows[y]++}
+   const runs=a=>{
+    let span=0,total=0
+    for(const v of a){
+     span=v>12?span+1:0
+     if(span===6)total++ // ignore short strokes like the eave outline
+    }
+    return total
+   }
+   return [runs(cols),runs(rows)]
+  })
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'detached'})
+  return count
+ }
+ assert.deepEqual(await panes(2),[2,2])
+ assert.deepEqual(await panes(1),[1,1])
+ console.log('OK – four elevations, PNG, zoom, caption, filters, grilles, unchanged working drawing')
  assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

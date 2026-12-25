@@ -15,7 +15,9 @@ const ElevationPresentation=(()=>{
   if(mat===m.glass)return GLASS;
   if(mat===m.door||mesh.userData.tag?.kind==='light')return DOOR;
   if(mat===m.shutter)return SHUTTER;
-  if(mesh.userData.tag?.kind==='opening')return OPENING;
+  // Dormer windows have a separate tag, but their bars need the same
+  // light edge against the glass as a window in a wall.
+  if(mat===m.grille||mesh.userData.tag?.kind==='opening')return OPENING;
   if(mesh.userData.tag?.kind==='pstep')return STEP;
   return WALL
  }
@@ -45,15 +47,13 @@ const ElevationPresentation=(()=>{
   }
   ctx.restore()
  }
+ function noise(k){
+  k=Math.imul(k^(k>>>16),0x45d9f3b);
+  return (Math.imul(k^(k>>>16),0x45d9f3b)>>>0)/4294967296
+ }
  function facade({surface,shade,W,H,scale},shadows){
   const c=canvas(W,H),ctx=c.getContext('2d'),im=ctx.createImageData(W,H),px=im.data;
   const rand=random(321),pitch=Math.max(9,scale*.62);
-  // Integer noise keeps the joints fixed through each course even where
-  // another roof, chimney or dormer interrupts the run.
-  function noise(k){
-   k=Math.imul(k^(k>>>16),0x45d9f3b);
-   return (Math.imul(k^(k>>>16),0x45d9f3b)>>>0)/4294967296
-  }
   // Broken pencil courses with individual shakes and irregular staggered joints.
   for(let y=0;y<H;y++){
    for(let x=0;x<W;x++){
@@ -84,9 +84,36 @@ const ElevationPresentation=(()=>{
   ctx.putImageData(im,0,0);
   return c
  }
+ // Suggest brick in small groups. Sample both bed and head joints from the
+ // same field in elevation feet so a patch continues across wall splits.
+ function brickInk(ctx,lines,box,unit){
+  if(!lines.length)return;
+  function wash(x,y){
+   const i=Math.floor(x),j=Math.floor(y),k=i+j*3571;
+   const u=x-i,v=y-j;
+   return (1-v)*((1-u)*noise(k)+u*noise(k+1))+v*((1-u)*noise(k+3571)+u*noise(k+3572))
+  }
+  const pens=Array.from({length:6},()=>new Path2D());
+  for(let i=0;i<lines.length;i+=4){
+   const x=lines[i],y=lines[i+1],dx=lines[i+2]-x,dy=lines[i+3]-y;
+   // Break long bed joints into short strokes that fade with nearby head joints.
+   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)*4));
+   for(let j=0;j<n;j++){
+    const u=x+dx*(j+.5)/n,v=y+dy*(j+.5)/n;
+    const ink=.72*wash(u/2.55,v/1.22)+.28*wash(u/.94+31,v/.51);
+    if(ink<.585)continue;
+    const pen=pens[Math.min(pens.length-1,Math.floor((ink-.585)*25))];
+    pen.moveTo((x+dx*j/n-box.u0)*unit,(box.v1-y-dy*j/n)*unit);
+    pen.lineTo((x+dx*(j+1)/n-box.u0)*unit,(box.v1-y-dy*(j+1)/n)*unit)
+   }
+  }
+  ctx.lineWidth=.66;ctx.strokeStyle='#302825';
+  pens.forEach((pen,i)=>{ctx.globalAlpha=.093*(i+1);ctx.stroke(pen)})
+ }
  function trace(ctx,{lines,box},unit){
   const rnd=random(737);
   ctx.lineCap='round';ctx.lineJoin='round';
+  brickInk(ctx,lines.brick,box,unit);
   for(const [weight,width,opacity] of [[1,.63,.47],[2,.84,.71],[3,1.75,.92]]){
    const a=lines[weight];
    ctx.lineWidth=width;ctx.strokeStyle='#242021';ctx.globalAlpha=opacity;

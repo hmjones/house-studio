@@ -4,7 +4,7 @@ function createGableGeometry({
   gableConstruction,wtThick,gableEndProfile,elev,finishTex,m,raisedWalls,upperCorners,ventCuts,
   gableWindows,curLv,gableWindowWall,openingBuilders,lvZ,masonryDetails,winParts,shutParts,
   masonryCourses,levelArr,dir,LVL,isExtW,borrowedWall,opFits,wallRoofProfile,openingBottom,
-  isMasonry,doubleBrick,trimGableToWalls,add,hatch2d,ventHatches,roofOwner,openingsByLevel,tag,addLines
+  isMasonry,doubleBrick,trimGableToWalls,add,hatch2d,ventHatches,roofOwner,openingsByLevel,tag,addHatch
 }){
  // Share the per-level wall cuts, even when the active floor differs from the roof's.
  function openingsFor(li,wall){
@@ -158,8 +158,9 @@ function createGableGeometry({
      g3.addGroup(0,bpos.length/3,0);g3.addGroup(bpos.length/3,fpos.length/3,1);
      add(trimGableToWalls(g3,cuts),[m.wall,gableMat],0,0,0)
     }
-    if(elev&&gt2&&gt2.fn==='ext'&&gt2.finish.kind!=='paint'&&gt2.finish.kind!=='stucco'){const peak=under(mid),hs=ghole.skip?[]:hatch2d(gt2.finish,Math.min(...qs),Math.max(...qs),H,peak,ghole.map(g=>g.run?g.run.cells.map(c=>[c[0],c[1],c[2],c[3]]):[g]).flat().concat(ventHatches.get(gableTag.id)||[],windowHatches,wallHatches),q=>Math.max(H,under(q))),HP=joints;
-     for(let i=0;i<hs.length;i+=2){const z=hs[i+1],o2=ev+sgn*.012;HP.push(...(e.ax==='x'?[o2,z,hs[i]]:[hs[i],z,o2]))}const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));addLines(new THREE.LineSegments(hg,m.hatch))}}
+    if(elev&&gt2&&gt2.fn==='ext'&&gt2.finish.kind!=='paint'&&gt2.finish.kind!=='stucco'){const peak=under(mid),hs=ghole.skip?[]:hatch2d(gt2.finish,Math.min(...qs),Math.max(...qs),H,peak,ghole.map(g=>g.run?g.run.cells.map(c=>[c[0],c[1],c[2],c[3]]):[g]).flat().concat(ventHatches.get(gableTag.id)||[],windowHatches,wallHatches),q=>Math.max(H,under(q))),HP=joints,detailLength=joints.length;
+     for(let i=0;i<hs.length;i+=2){const z=hs[i+1],o2=ev+sgn*.012;HP.push(...(e.ax==='x'?[o2,z,hs[i]]:[hs[i],z,o2]))}
+     addHatch(HP,gt2.finish.kind,detailLength)}}
    tag({kind:'roof',id:roofOwner(r),rid:r.id})
   }
  }

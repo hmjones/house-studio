@@ -2,7 +2,7 @@ function createDormerGeometry({
  RF,eaveRunsFB,rakeEdgesFB,tailSlab,slab,exDormer,sweptHip,dormerT,exWallType,
  elev,finishTex,paint,dormerLevel,dormerHostLevel,levelArr,lvZ,dormerReach,dormerInside,boxUV,
  TDECK,masonryDetails,RPL,lines,winParts,LVL,masonryCourses,hatch2d,dormerCeiling,dormerCeilingSides,
- m,add,tailMesh,buildTails,roofSkin,hatchProfile,
+ m,add,tailMesh,buildTails,roofSkin,hatchProfile,addHatch,
  tag,addLines,recordRoof
 }){
  // Limit the tail layout to the exposed part of the dormer, before it meets the host slope.
@@ -107,9 +107,10 @@ function createDormerGeometry({
   if(elev&&frontType?.finish&&!['paint','stucco'].includes(frontType.finish.kind)){const exp=(frontType.finish.exp||5)/12,lz=lvZ(Math.min((G3.hit.r.onLv)||0,LVL().length-1)),z0h=lz+Math.floor((bF-lz)/exp)*exp,ztop=dm.type==='gable'?(t=>zt-kR+pd*Math.max(0,W/2-Math.abs(t))):(()=>ztw);
    const openings=DMS?[[wa,wb,z0w,z1w]]:[[wa-.3,wb+.3,z0w-.35,z1w+.52]],HP=[];
    if(DMS)masonryCourses(wa,wb,z0w,z1w,DMS,openings,P3,HP,headLimit);
+   const detailLength=HP.length;
    const hs=hatch2d(frontType.finish,-W/2,W/2,z0h,zt+pd*W/2,[[-1e3,1e3,-1e3,bF+.01],...openings],ztop,DMS?axisStart:0);
    for(let i=0;i<hs.length;i+=2)HP.push(...P3(hs[i],-.012,hs[i+1]));
-   if(HP.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));addLines(new THREE.LineSegments(hg,m.hatch))}
+   addHatch(HP,frontType.finish.kind,detailLength)
   }
   tag({kind:'dwall',id:dm.id+':f',dm:dm.id});// the window's head trim and cap stay under the roof, which falls as it runs out past the wall, instead of showing through it
   if(dm.type==='gable'){const k=kR,A=[-W/2,zt-k],B=[W/2,zt-k],C=[0,zt+pd*W/2-k];/* the gable is the front wall carried up: same siding, its courses counted from the ground like the wall below, seen from both sides */

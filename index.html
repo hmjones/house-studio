@@ -879,10 +879,10 @@ html.dark #insp{background:var(--panel)}
 <script src="src/roof-edges.js?v=0bff3337a7"></script>
 <script src="src/wall-roof-cuts.js"></script>
 <script src="src/roof-surfaces.js?v=99e329cfa9"></script>
-<script src="src/gable-geometry.js"></script>
-<script src="src/dormer-geometry.js?v=09c96cc1ce"></script>
+<script src="src/gable-geometry.js?v=2826ad26e9"></script>
+<script src="src/dormer-geometry.js?v=3496d766e7"></script>
 <script src="src/exterior-details.js"></script>
-<script src="src/opening-geometry.js?v=7f01bf7c4c"></script>
+<script src="src/opening-geometry.js?v=5c3e80589d"></script>
 <script src="src/wall-geometry.js?v=ecf6d667bb"></script>
 <script src="src/wall-openings.js"></script>
 <script src="src/floor-geometry.js"></script>
@@ -891,7 +891,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js?v=f8e9c65328"></script>
-<script src="src/elevation-presentation.js?v=0e4f69bdca"></script>
+<script src="src/elevation-presentation.js?v=cd2856b549"></script>
 <script src="src/wall-sections.js?v=d7c3b12070"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
@@ -14592,6 +14592,7 @@ function mats(elev){const k=elev?'e':LOOK==='color'?'color':'p';if(MAT[k])return
  const m=MAT[k]={wall:S(elev?'#ffffff':'#f1f2f3'),roof:S(elev?'#ededef':'#3a3d42'),floor:S(elev?'#ffffff':'#d6d7da'),glass:elev?new THREE.MeshBasicMaterial({color:'#2a2e33'}):new THREE.MeshStandardMaterial({color:'#30363d',roughness:.15,metalness:.2}),door:S(elev?'#e7e8ea':'#c6c8cc'),frame:S(elev?'#ffffff':'#f6f6f7'),sel:S(elev?'#b9c9f7':'#5b7ff0'),selRoof:S(elev?'#a9bcf4':'#4a6fe0'),linkRoof:S(elev?'#f1f5ff':'#d8e5ff'),selGlass:elev?new THREE.MeshBasicMaterial({color:'#2f55d4'}):new THREE.MeshStandardMaterial({color:'#2f55d4',roughness:.2}),
   edge:new THREE.LineBasicMaterial({color:elev?'#1a1a1a':'#3a3a3a',transparent:true,opacity:elev?1:.28}),trim:new THREE.LineBasicMaterial({color:elev?'#2a2a2a':'#4a4d52',transparent:true,opacity:elev?.75:.22}),hatch:new THREE.LineBasicMaterial({color:'#1a1a1a',transparent:true,opacity:.32})};
  m.extTrim=k==='color'?m.frame.clone():m.frame;
+ if(elev)m.grille=m.frame.clone();
  m.shutter=m.frame.clone();m.shutter.userData.fk='shutter';
  m.shutterGroove=m.frame.clone();m.shutterGroove.userData.fk='shutter-groove';
  if(k==='color'){m.extTrim.roughness=.65;colorMaterials(m)}
@@ -14672,6 +14673,16 @@ function interiorCutaway(){
 function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const elev=view3.mode!=='3d',m=mats(elev),G=R3.group;let GT=G;
  // Direction from the house toward an exterior elevation viewer in plan.
  const sight=EVcap&&({front:{x:0,y:1},rear:{x:0,y:-1},left:{x:-1,y:0},right:{x:1,y:0}})[ELMD];
+ function addHatch(points,kind,detailLength=0){
+  if(!points.length)return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  const strokes=new THREE.LineSegments(geo,m.hatch);
+  // Some batches start with window heads and sills. Only the running
+  // bond after those details gets the presentation treatment.
+  if(kind==='brick')strokes.userData.brickStart=detailLength;
+  GT.add(strokes)
+ }
  if(!elev)R3.zones=[];
  const paint=m===MAT.color&&M.interior?.paint?finishTex({kind:'paint',color:M.interior.paint},false):m.wall;
  const openingsByLevel=new Map();
@@ -15162,10 +15173,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       const courses=(map,x0,x1,z,holes)=>{
        const values=hatch2d(wty.finish,x0,x1,0,z,holes,null,map===back?WF.axisStart:0),pts=[];
        for(let i=0;i<values.length;i+=2)pts.push(...map(values[i],values[i+1]));
-       if(!pts.length)return;
-       const geo=new THREE.BufferGeometry();
-       geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-       GT.add(new THREE.LineSegments(geo,m.hatch))
+       addHatch(pts,wty.finish.kind)
       };
       courses(back,G.a,G.b,G.apex,[[da-.24,db+.24,-1,D.h+.32]]);
       courses(side(G.a,1),eb,t/2,G.spring,[]);
@@ -15229,9 +15237,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      const base=(bases.find(r=>s>=r.a&&s<=r.b)||bases[0]).base+WB0;
      const hs=hatch2d(wty.finish,-w.t/2,w.t/2,base,head??H,[],CLIP&&!fixedTop?d=>wallRoof(x+n.x*d,y+n.y*d)??H:null);
      for(let i=0;i<hs.length;i+=2)pts.push(x+n.x*hs[i],hs[i+1],y+n.y*hs[i]);
-     const geo=new THREE.BufferGeometry();
-     geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-     GT.add(new THREE.LineSegments(geo,m.hatch))
+     addHatch(pts,wty.finish.kind)
     }
     // Draw the exposed reverse face only inside the outdoor bay.
     const reverse=WF.reverseD!=null?[[0,L]]:exposed.filter(f=>n[f.axis]*xs*f.sd<0).map(f=>f.span);
@@ -15239,12 +15245,10 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      const off=-xs*(w.t/2+.012),pts=[];
      const hs=hatch2d(wty.finish,a,b,exposed.length?porchDeckZ:bases[0].base,H,reverseHoles,CLIP&&!fixedTop?s=>wallRoof(w.a.x+u.x*s+n.x*off,w.a.y+u.y*s+n.y*off)??H:null,WF.axisStart);
      for(let i=0;i<hs.length;i+=2)pts.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
-     const geo=new THREE.BufferGeometry();
-     geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-     GT.add(new THREE.LineSegments(geo,m.hatch))
+     addHatch(pts,wty.finish.kind)
     }
     const e0s=Math.min(...ex),e1s=Math.max(...ex),hs=WF.runs.flatMap(([r0,r1])=>bases.flatMap(run=>{const a=Math.max(e0s,r0,run.a===0?-Infinity:run.a),b=Math.min(e1s,r1,run.b===L?Infinity:run.b);const HT=ATT.has(w.id)?H+40:H;return b-a>.1?hatch2d(wty.finish,a,b,WB0+run.base,HT,holes,(CLIP||sweepReturns.has(w.id))&&!fixedTop?(q=>{/* Match the wall mesh's bearing footprint and height limits. */const px=w.a.x+u.x*q+n.x*xs*w.t/2,py=w.a.y+u.y*q+n.y*xs*w.t/2,r=wallRoof(px,py);return r==null?H:Math.max(0,Math.min(HT,r-.02))}):null,WF.axisStart):[]})),off=xs*(w.t/2+.012),HP=[];for(let i=0;i<hs.length;i+=2)HP.push(w.a.x+u.x*hs[i]+n.x*off,hs[i+1],w.a.y+u.y*hs[i]+n.y*off);
-    const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HP,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}
+    addHatch(HP,wty.finish.kind)}}
   // exterior walls rise to meet the roof above them (Revit's Attach Top), so porches and catslides close up
   const endRoofs=gableWalls.continuous.get(w.id);
   if(WF&&!CLIP&&!gableWalls.separate.has(w.id)&&(autoTop(w)||endRoofs)&&!CUT0){const ex2=S.filter(p=>Math.abs((p.x-w.a.x)*n.x+(p.y-w.a.y)*n.y-xs*w.t/2)<1e-3).map(p=>(p.x-w.a.x)*u.x+(p.y-w.a.y)*u.y);
@@ -15306,7 +15310,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
       if(zb2>H+.01&&h.s1>a&&h.s0<b){const c0=Math.max(a,h.s0),c1=Math.min(b,h.s1);V2.push(...P2(c0,zb2,eo),...P2(c1,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,eo),...P2(c1,zb2,io),...P2(c0,zb2,io))}}
      if(elev&&wty.finish.kind!=='paint'&&wty.finish.kind!=='stucco'&&tt.some(t=>t>H+.3)){const top=q=>{let i=0;while(i<ss.length-2&&ss[i+1]<q)i++;const f=(q-ss[i])/((ss[i+1]-ss[i])||1);return tt[i]+(tt[i+1]-tt[i])*Math.max(0,Math.min(1,f))};const hs=hatch2d(wty.finish,a,b,H,Math.max(...tt),[...hiO.map(([o0,o1,zt,zb2,rp])=>rp||[o0-.32,o1+.32,zb2>H+.01?zb2-.4:H-1,zt+.55]),...gvHatchHoles(w,LI)],top,WF.axisStart);for(let i=0;i<hs.length;i+=2)HPf.push(...P2(hs[i],hs[i+1],xs*(w.t/2+.012)))}}
     if(X2.length){const g5=new THREE.BufferGeometry();g5.setAttribute('position',new THREE.Float32BufferAttribute([...V2,...X2],3));g5.setAttribute('uv',new THREE.Float32BufferAttribute([...new Array(V2.length/3*2).fill(0),...UV2],2));g5.computeVertexNormals();g5.addGroup(0,V2.length/3,0);g5.addGroup(V2.length/3,X2.length/3,1);add(g5,[m.wall,WF.mat],0,0,0)}
-    if(HPf.length){const hg=new THREE.BufferGeometry();hg.setAttribute('position',new THREE.Float32BufferAttribute(HPf,3));GT.add(new THREE.LineSegments(hg,m.hatch))}}}
+    if(HPf.length)addHatch(HPf,wty.finish.kind)}}
   WF=null}TAG=null;H=H0;topOffset=0;fixedTop=false;
  for(const {ax,q,sg,ends,flanks,plate,z} of infills){
   const w=flanks[0],ty=exWallType(WT(w.type),w);
@@ -15330,8 +15334,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
     const t=w.a[q]+u[q]*hs[j],off=d+sg*.012;
     pts.push(...(ax==='x'?[off,hs[j+1],t]:[t,hs[j+1],off]))
    }
-   const g=new THREE.BufferGeometry();
-   g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));GT.add(new THREE.LineSegments(g,m.hatch))
+   addHatch(pts,ty.finish.kind)
   }
   WF=null;TAG=null
  }
@@ -15399,9 +15402,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
      const p=q.P(lines[i],face+.012*side);
      points.push(p.x,lines[i+1],p.y)
     }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-    GT.add(new THREE.LineSegments(geo,m.hatch))
+    addHatch(points,kind)
    }
    // A veneer run that owns a corner presents its short end to the
    // adjacent elevation. Turn the coursing onto that face in world space.
@@ -15632,12 +15633,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
    TAG=null}}
  const H=RPL({}),b=buildingBounds();let top=H;
  const cutaway=CUT0;
- const hatchProfile=(...args)=>{
-  const pts=hatchWallProfile(...args);if(!pts.length)return;
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  GT.add(new THREE.LineSegments(geo,m.hatch))
- };
+ const hatchProfile=(finish,...rest)=>addHatch(hatchWallProfile(finish,...rest),finish?.kind);
  const {buildTails}=createRoofFraming({M,curLv,elev,DORS,LVL,levelArr,lvZ,roofFaceAt,roofFaces,roofUnder,subtract,tailShared,tailSplit,TDECK,eaveWalls,dimensionFrame,RPL,plateOff});
  const {tailMesh,runsFor}=buildRoofEdges({
   m,elev,add,foundation,sweepSteps,MAT,eaveRuns,roofOwner,roofFaces,rakeProud,chopEnd,
@@ -15652,7 +15648,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
   gableWindows,curLv,gableWindowWall,openingBuilders,lvZ,masonryDetails,winParts,shutParts,
   masonryCourses,levelArr,dir,LVL,isExtW,borrowedWall,opFits,wallRoofProfile,openingBottom,
   isMasonry,doubleBrick,trimGableToWalls,add,hatch2d,ventHatches,roofOwner,openingsByLevel,
-  tag:value=>{TAG=value},addLines:obj=>GT.add(obj)
+  tag:value=>{TAG=value},addHatch
  });
  const {roofSkin,dormerCuts,recordRoof,finishRoofLines}=buildRoofSurfaces({
  m,MAT,smoothHip,add,roofFolds,coveringMaterial,elev,roofOwner,roofFaces,roomEaveFaces,
@@ -15663,7 +15659,7 @@ function build3d0(TOPLV=curLv){if(!R3)return;ensureTypes();syncPorches();const e
  RF,eaveRunsFB,rakeEdgesFB,tailSlab,slab,exDormer,sweptHip,dormerT,exWallType,
  elev,finishTex,paint,dormerLevel,dormerHostLevel,levelArr,lvZ,dormerReach,dormerInside,boxUV,
  TDECK,masonryDetails,RPL,lines,winParts,LVL,masonryCourses,hatch2d,dormerCeiling,dormerCeilingSides,
- m,add,tailMesh,buildTails,roofSkin,hatchProfile,
+ m,add,tailMesh,buildTails,roofSkin,hatchProfile,addHatch,
  tag:value=>{TAG=value},addLines:obj=>GT.add(obj),
  recordRoof
  });
@@ -16572,6 +16568,9 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
     if(Math.abs(ar)>1e-7){
      if(x.userData.roofSkin&&!opt.roofPlan&&!CL&&Math.abs(ny)>.01)roofTriangles.push(TGI.length);
      T.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);TGI.push(ti)}
+    // Keep the visible grille faces and shadows, but don't ink the nested
+    // moulding edges over the narrow light bars in a presentation print.
+    if(opt.presentation&&mt===R3.m.grille)continue;
     const ia=vertexId(a),ib=vertexId(b),ic=vertexId(c),normal=[nx,ny,nz];
     edge(a,b,ia,ib,normal);edge(b,c,ib,ic,normal);edge(c,a,ic,ia,normal)}}
    if(mc&&mc.length){// chain the crossings into closed outlines of what the cut passes through
@@ -16609,7 +16608,10 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    for(let i=0;i+5<pos.length;i+=st){if(CL){P.set(pos[i],pos[i+1],pos[i+2]).applyMatrix4(m);let A=[P.x,P.y,P.z];P.set(pos[i+3],pos[i+4],pos[i+5]).applyMatrix4(m);let B=[P.x,P.y,P.z],ok=true;
      const pair=clipSegment(A,B);if(pair)[A,B]=pair;else ok=false;
      if(!ok)continue;const pa=prj(A[0],A[1],A[2],new THREE.Matrix4()),pb=prj(B[0],B[1],B[2],new THREE.Matrix4());segs.push([...pa,...pb,1]);continue}
-    const a=prj(pos[i],pos[i+1],pos[i+2],m),b=prj(pos[i+3],pos[i+4],pos[i+5],m);segs.push([...a,...b,1])}}});
+    const a=prj(pos[i],pos[i+1],pos[i+2],m),b=prj(pos[i+3],pos[i+4],pos[i+5],m);
+    const stroke=[...a,...b,1];
+    if(opt.presentation&&i>=(x.userData.brickStart??Infinity))stroke.brick=true;
+    segs.push(stroke)}}});
  const identity=new THREE.Matrix4();
  for(const s of opt.extra||[]){
   const pair=CL?clipSegment(s.slice(0,3),s.slice(3,6)):[s.slice(0,3),s.slice(3,6)];
@@ -16679,6 +16681,7 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    if(seam)flush(i/np);else if(run==null)run=i/np}
   flush(1)}
  const out={1:[],2:[],3:[]},BT={},grade=opt.grade??-Infinity;
+ if(opt.presentation)out.brick=[];
  const edgeLength=new Float64Array(nt*3);
  for(let t=0;t<nt;t++)for(let k=0;k<3;k++){
   const j=t*9+k*3,q=k===2?j-6:j+3;
@@ -16776,7 +16779,7 @@ function hiddenLine(camera,opt={}){const CL=opt.clip||null,CUT=[];let MI=0;const
    }
    if((t1-t0)*Ls<minLength)return;
    const pu=au+du*t0,pv=av+dv*t0,qu=au+du*t1,qv=av+dv*t1;
-   out[w].push(pu,pv,qu,qv);
+   (s.brick?out.brick:out[w]).push(pu,pv,qu,qv);
    if(s[7]>=0)(BT[s[7]]||(BT[s[7]]=[])).push(pu,pv,qu,qv)
   };
   for(const[a,b]of vis){if((b-a)*Ls<Math.min(minLength,.02))continue;const n=Math.max(1,Math.min(400,Math.ceil((b-a)*Ls/.25)));let r0=a,c0=cls(a+(b-a)*.5/n);
