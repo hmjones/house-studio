@@ -237,6 +237,37 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.deepEqual(revised.labels,{front:rake,rear:rake,left:eave,right:eave})
  await run('undo();undo()')
  assert.deepEqual(await edgeRuns(),original)
+ // Dormer dimensions must reach the actual roof corners, even when
+ // the front and cheeks have different layers over their framing.
+ await run(`M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(-17,-17,34,34,'Living');
+  const host=addRoofRect(-17.297,-17.297,17.297,17.297,'gable');
+  Object.assign(host,{ridge:'x',pitch:12});
+  M.dormers=[{id:'testDormer',roof:host.id,x:2,y:14,w:3,h:4.5,type:'shed',pitch:4,
+   tails:'ogee',swt:'wt-lap4',fwt:'wt-brick'}];changed();fit()`)
+ const dormerRuns=opts=>run(`(()=>{
+  const dm=Object.assign(DORS()[0],${JSON.stringify(opts)});changed();
+  const g=dormerGeo(dm),vertices=g.faces.flat();
+  const frame={x0:dm.x-g.W/2+1.125/12,x1:dm.x+g.W/2-1.125/12,y1:dm.y-5.125/12};
+  const edge={x0:Math.min(...vertices.map(p=>p[0])),x1:Math.max(...vertices.map(p=>p[0])),y1:Math.max(...vertices.map(p=>p[1]))};
+  const labels={};
+  for(const view of ['front','rear','left','right']){
+   const d=captureElev(view,.25),doc=document.createElement('div');
+   doc.innerHTML=d.marks.raw;
+   labels[view]=[...doc.querySelectorAll('[data-overhang="testDormer"]')].map(n=>{
+    const side=n.dataset.side,u=side[0]==='x'?d.rv.x:d.rv.z;
+    const [a,b]=[...n.querySelector('path').getAttribute('d').matchAll(/M([^ ]+) /g)].map(m=>(+m[1]+d.off)/u);
+    if(!(Math.abs(a-frame[side])<.0001&&Math.abs(b-edge[side])<.0001))
+     throw Error(view+' dormer witness lines miss framing or roof');
+    return n.textContent
+   })
+  }
+  return labels
+ })()`)
+ const runs=(side,front)=>({front:[side,side],rear:[],left:[front],right:[front]})
+ assert.deepEqual(await dormerRuns({}),runs(`0'-4"`,`0'-9"`))
+ assert.deepEqual(await dormerRuns({type:'gable',pitch:10,ovs:.5,ovf:1}),runs(`0'-6"`,`1'-0"`))
+ assert.deepEqual(await dormerRuns({type:'hip',tails:'none'}),runs(`0'-6"`,`1'-0"`))
+ assert.deepEqual(await dormerRuns({ovf:0,ovs:0}),{front:[],rear:[],left:[],right:[]})
  assert.deepEqual(errors,[])
  console.log('Elevation canvas, sheet and visibility checks passed')
  }finally{await browser.close()}

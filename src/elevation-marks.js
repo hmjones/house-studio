@@ -138,10 +138,57 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
  if(opt.overhangs){
   // Only dimension edges in profile. Use an actual visible roof endpoint
   // for the witness line and the structural layer for the other end.
-  const placed=[];
+  const placed=[],axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z;
+  function visibleTip(b,edge,sign,at){
+   if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)return;
+   let tip=Infinity;
+   for(const key in R.byTag){
+    const t=R.tags[key];
+    if(t?.kind!==b.t.kind||t.id!==b.t.id)continue;
+    const pts=R.byTag[key];
+    for(let j=0;j<pts.length;j+=2){
+     const z=pts[j+1]+cy;
+     if(Math.abs(pts[j]-edge)<.08&&(at==null||Math.abs(z-at)<.08))tip=Math.min(tip,z)
+    }
+   }
+   return tip
+  }
+  function dimension(id,s,frame,edge,tip,sign){
+   const run=(edge-frame)*sign;
+   if(!Number.isFinite(run)||run<.04)return;
+   // Avoid stacking identical dimensions on neighboring projections.
+   if(placed.some(p=>p.id!==id&&Math.abs(p.tip-tip)<1.5&&Math.abs(p.edge-edge)<
+    (Math.abs(p.run-run)<.002?6:.2)))return;
+   const label=fmtF(run),width=label.length*.223+.14,mid=(frame+edge)/2;
+   const anchors=width<run-.16?[mid]:[edge+sign*(width/2+.23),frame-sign*(width/2+.23)];
+   let pos;
+   const peer=placed.find(p=>Math.abs(tip-p.tip)<.16);
+   for(const delta of [peer&&-peer.y-tip,1.8,2.4,1.15,3.1,-1.2,-1.9,3.8]){
+    if(!delta)continue;
+    const y=-tip-delta;
+    if(y< -top-.35||!clearLevel(y-.33)||!free(mid,y,run,.22))continue;
+    for(const x of anchors){
+     if(Math.abs(x)+width/2>hw-.1||!free(x,y-.36,width,.58))continue;
+     const score=Math.abs(delta)*.28+(delta<0?1.5:0)+(peer&&Math.abs(y-peer.y)<.01?-1:0)
+      +(continuous(x,y-.33,width,.59)?0:3)+(clearLevel(y)?0:1.5);
+     if(!pos||score<pos.score)pos={x,y,score}
+    }
+   }
+   if(!pos)return;
+   const {x,y}=pos,dir=Math.sign(y+tip);
+   const a=Math.min(frame,edge,x-width/2)-.16,c=Math.max(frame,edge,x+width/2)+.16;
+   begin('Overhang',id+'|'+s);
+   marks.push(`<g data-overhang="${esc(id)}" data-side="${s}" data-run="${run}">`);
+   path(`M${frame} ${-tip+dir*.1}V${y+dir*.21}M${edge} ${-tip+dir*.1}V${y+dir*.21}M${a} ${y}H${c}`,.04);
+   tick(frame,y);tick(edge,y);text(x,y-.18,label,.41);
+   marks.push('</g>');
+   close();
+   reserve((a+c)/2,y-.28,c-a,.85);
+   for(const x of [edge,frame])reserve(x,(y-tip)/2,.08,Math.abs(y+tip));
+   placed.push({id,edge,tip,run,y})
+  }
   for(const {b,r,base,planes} of roofs){
    if(!base.E||r.porchOf)continue;
-   const axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z;
    for(const s of [axis+'0',axis+'1']){
     const eave=planes.some(p=>p.s===s);
     if(base.side===s||base.sides?.includes(s)||r.ends?.[s]==='wall'||(r.type==='shed'&&s===(r.high||'y0')))continue;
@@ -149,51 +196,34 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
     // swept extension inherits that trim from its host at a shared end.
     if((eave?r.ov:r.rov??r.ov)===0||base.flushRakes?.includes(s))continue;
     const sign=(s[1]==='1'?1:-1)*u,edge=base.E[s]*u-d.off;
-    if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)continue;
-    let tip=Infinity;
-    for(const key in R.byTag){
-     if(R.tags[key]?.id!==r.id)continue;
-     const pts=R.byTag[key];
-     for(let j=0;j<pts.length;j+=2)if(Math.abs(pts[j]-edge)<.08)tip=Math.min(tip,pts[j+1]+cy)
-    }
+    const tip=visibleTip(b,edge,sign);
     if(!Number.isFinite(tip))continue;
     const candidates=eaveWalls(r,s).ws.map(({w})=>({w,face:visible.get('wall:'+w.id)}))
      .filter(({face})=>face&&face.y1-face.y0>1&&-face.y0>tip-2)
      .sort((a,b)=>sign*((b.face.x0+b.face.x1)-(a.face.x0+a.face.x1)));
     if(!candidates.length)continue;
     const {w}=candidates[0],frame=w.a[axis]*u-d.off+sign*dimensionFrame(w).outer;
-    const run=(edge-frame)*sign;
-    if(!Number.isFinite(run)||run<.04)continue;
-    // Avoid stacking identical dimensions on neighboring projections.
-    if(placed.some(p=>Math.abs(p.tip-tip)<1.5&&Math.abs(p.edge-edge)<
-     (Math.abs(p.run-run)<.002?6:.2)))continue;
-    const label=fmtF(run),width=label.length*.223+.14,mid=(frame+edge)/2;
-    const anchors=width<run-.16?[mid]:[edge+sign*(width/2+.23),frame-sign*(width/2+.23)];
-    let pos;
-    const peer=placed.find(p=>Math.abs(tip-p.tip)<.16);
-    for(const delta of [peer&&-peer.y-tip,1.8,2.4,1.15,3.1,-1.2,-1.9,3.8]){
-     if(!delta)continue;
-     const y=-tip-delta;
-     if(y< -top-.35||!clearLevel(y-.33)||!free(mid,y,run,.22))continue;
-     for(const x of anchors){
-      if(Math.abs(x)+width/2>hw-.1||!free(x,y-.36,width,.58))continue;
-      const score=Math.abs(delta)*.28+(delta<0?1.5:0)+(peer&&Math.abs(y-peer.y)<.01?-1:0)
-       +(continuous(x,y-.33,width,.59)?0:3)+(clearLevel(y)?0:1.5);
-      if(!pos||score<pos.score)pos={x,y,score}
-     }
-    }
-    if(!pos)continue;
-    const {x,y}=pos,dir=Math.sign(y+tip);
-    const a=Math.min(frame,edge,x-width/2)-.16,c=Math.max(frame,edge,x+width/2)+.16;
-    begin('Overhang',r.id+'|'+s);
-    marks.push(`<g data-overhang="${esc(r.id)}" data-side="${s}" data-run="${run}">`);
-    path(`M${frame} ${-tip+dir*.1}V${y+dir*.21}M${edge} ${-tip+dir*.1}V${y+dir*.21}M${a} ${y}H${c}`,.04);
-    tick(frame,y);tick(edge,y);text(x,y-.18,label,.41);
-    marks.push('</g>');
-    close();
-    reserve((a+c)/2,y-.28,c-a,.85);
-    for(const x of [edge,frame])reserve(x,(y-tip)/2,.08,Math.abs(y+tip));
-    placed.push({edge,tip,run,y})
+    dimension(r.id,s,frame,edge,tip,sign)
+   }
+  }
+  // A dormer's window wall is at the local origin. In profile only its
+  // front projects outwards. Face on, measure each exposed cheek instead.
+  for(const b of spans){
+   if(b.t.kind!=='dormer')continue;
+   const dm=DM(b.t.dm||b.t.id),G=dm&&dormerGeo(dm);
+   if(!G?.E)continue;
+   const profile=G.d[axis]!==0,i=axis==='x'?0:1;
+   if(!profile&&G.d[facing[0]]!==(facing[1]==='1'?1:-1))continue;
+   if((profile?G.ovf:G.ovs)<=0)continue;
+   for(const dir of profile?[G.d[axis]]:[-1,1]){
+    const s=axis+(dir>0?'1':'0'),sign=dir*u,edge=G.E[s]*u-d.off;
+    // Match the low roof corner, excluding the tails below it and any
+    // upper edge still visible behind a nearer roof.
+    const corner=Math.min(...G.faces.flat().filter(p=>Math.abs(p[i]-G.E[s])<.001).map(p=>p[2]));
+    const tip=visibleTip(b,edge,sign,corner);
+    if(!Number.isFinite(tip))continue;
+    const frame=dm[axis]*u-d.off+sign*(profile?-G.insetF:G.W/2-G.insetS);
+    dimension(dm.id,s,frame,edge,tip,sign)
    }
   }
  }
