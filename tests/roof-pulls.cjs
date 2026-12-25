@@ -91,6 +91,31 @@ const {chromium}=require('playwright')
    })()`)
    assert.deepEqual(returns,[true,true,true])
   }
+  // A thinner wall must not lift one eave or move the hip line off
+  // the corner. Use an older footprint drawn to a common finish offset.
+  for(const thin of ['x0','y1']){
+   const corners=await run(`(()=>{
+    M=blankModel();curLv=0;sel=null;ensureTypes();addRoom(0,0,18,24,'Bedroom');
+    const side='${thin}',axis=side[0],limit=axis==='x'?0:24;
+    for(const w of M.walls){
+     w.type=w.a[axis]===limit&&w.b[axis]===limit?'wt-lap4':'wt-lap';
+     w.t=wtThick(WT(w.type))
+    }
+    const r=addRoofRect(-.46,-.46,18.46,24.46,'hip');
+    r.pitch=14;changed();
+    return ['ogee','none'].flatMap(tails=>[.5,1,1.5].map(ov=>{
+     Object.assign(r,{tails,ov});changed();
+     const {B,faces}=roofFaces(r),runs=eaveRuns(r);
+     if(runs.length!==4||runs.some(q=>Math.abs(q.z-runs[0].z)>1e-6||
+        Math.abs(12*q.m-14)>1e-6||Math.abs(Math.abs(q.v-eaveFrame(r,q.k).outside)-ov)>1e-6))return false;
+     for(const x of [B.E.x0,B.E.x1])for(const y of [B.E.y0,B.E.y1]){
+      if(faces.filter(f=>f.some(p=>Math.hypot(p[0]-x,p[1]-y,p[2]-runs[0].z)<1e-6)).length!==2)return false
+     }
+     return tails==='none'||runs.every(q=>Math.abs((q.seatExtra||0)*12-(q.k===side?2:0))<1e-6)
+    }))
+   })()`)
+   assert.deepEqual(corners,Array(6).fill(true),thin+' hip corners')
+  }
   // Optional local project with a matching hip on a gable end. Keep private
   // design files outside the repository and exercise only an in-memory copy.
   if(process.argv[2]){
@@ -145,7 +170,27 @@ const {chromium}=require('playwright')
       if(!support)continue;
       const w=support.w,{center,outer}=dimensionFrame(w);
       const inside=(q.o.x+q.o.y)*(q.v-w.a[q.k[0]])+outer-2*center;
-      const bottom=q.z-TDECK+q.m*inside-rafterDepth(r)*Math.hypot(1,q.m);
+      // On a narrow hip return the uncut slope resumes past the plate.
+      // Verify that a real, horizontal seat triangle spans the plate.
+      if(q.seatExtra){
+       const sign=q.o.x+q.o.y,axis=q.k[0],height=eaveBearing(r,q.k,B);
+       const outside=inside-2*(outer-center);
+       let seated=false;
+       R3.group.traverse(o=>{
+        if(!o.isMesh||o.userData.tag?.rid!==r.id||seated)return;
+        const a=o.geometry.attributes.position,idx=o.geometry.index;
+        for(let i=0;i<(idx?.count||a.count);i+=3){
+         const pts=[i,i+1,i+2].map(j=>new THREE.Vector3().fromBufferAttribute(a,idx?idx.getX(j):j).applyMatrix4(o.matrixWorld));
+         if(pts.some(v=>Math.abs(v.y-height)>.00001))continue;
+         const runs=pts.map(v=>sign*(q.v-(axis==='x'?v.x:v.z)));
+         if(Math.abs(Math.min(...runs)-outside)<.00001&&Math.abs(Math.max(...runs)-inside-q.seatExtra)<.00001){
+          seated=true;break
+         }
+        }
+       });
+       if(!seated)throw Error(r.name+' '+q.k+' missing hip seat')
+      }
+      const bottom=q.z-TDECK+q.m*(inside+(q.seatExtra||0))-rafterDepth(r)*Math.hypot(1,q.m);
       const gap=bottom-RPL(r)-plateOff(r,q.k);
       if(Math.abs(gap)>.0001)throw Error(r.name+' '+q.k+' seat gap in inches '+gap*12)
      }

@@ -135,7 +135,7 @@ function createRoofFraming({
     for(const {w} of eaveWalls(r,q.k).ws){
      const {outer,center}=dimensionFrame(w);
      const run=sign*(q.v-w.a[axis])-outer;
-     const seat=rafterSeat(run,2*(outer-center),bearing,m,D,zt0);
+     const seat=rafterSeat(run,2*(outer-center)+(q.seatExtra||0),bearing,m,D,zt0);
      if(seat)supports.push({a:Math.min(w.a[along],w.b[along]),b:Math.max(w.a[along],w.b[along]),seat})
     }
    }

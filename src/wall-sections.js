@@ -25,7 +25,7 @@ function collectWallSections({fd,roofs,eaveRuns,eaveWalls,wallPlate,eaveBearing,
      const finish=ty.finish?.kind||ty.name;
      const ceiling=room&&room.ceil!=='vault'&&Math.abs(levelHeight-plate)<.001?(room.ceilF||'drywall'):null;
      const key='ws:'+w.id+':'+r.id+':'+q.k+':'+stem.id.split(':').pop();
-     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,subfloor,cover,rafterSize(r),r.tails,+ov.toFixed(4),+q.m.toFixed(4),
+     const signature=JSON.stringify([ceiling,w.type,w.t,plate,bearing,subfloor,cover,rafterSize(r),r.tails,+ov.toFixed(4),+q.m.toFixed(4),q.seatExtra||0,
       stem.t,stem.offset,stem.fwid,stem.face,stem.vtop,stem.base,slab,slab?depth:null]);
      const name=({lap:'Lap siding',bb:'Board & batten',brick:'Brick',stone:'Stone',stucco:'Stucco',shingle:'Shingle'})[finish]||ty.name;
      const location=room?.name||({x0:'Left',x1:'Right',y0:'Rear',y1:'Front'})[q.k];
@@ -236,9 +236,10 @@ function drawWallSection(c,scale,{esc,fmtF,fmtIn,footingTop,rafterDepth,rafterTa
  }
  const tip=rafterTailCut(r,false,q.m,q.z-TDECK,raf*Math.hypot(1,q.m),o=>q.z-TDECK-q.m*o,Math.min(q.ov,ov))
   .map(([o,z])=>[edge-o,z]);
- const seat=tip.concat(xs.filter(x=>x>tip[tip.length-1][0]&&(x<stud||x>back)).map(x=>[x,low(x)]));
- if(edge<stud&&low(stud)<bearing&&low(back)>=bearing-.001){
-  const stop=Math.min(back,stud+(bearing-low(stud))/Math.max(.001,facet(stud).m));
+ const seatEnd=back+(q.seatExtra||0);
+ const seat=tip.concat(xs.filter(x=>x>tip[tip.length-1][0]&&(x<stud||x>seatEnd)).map(x=>[x,low(x)]));
+ if(edge<stud&&low(stud)<bearing&&low(seatEnd)>=bearing-.001){
+  const stop=Math.min(seatEnd,stud+(bearing-low(stud))/Math.max(.001,facet(stud).m));
   seat.push([stud,low(stud)],[stud,bearing],[stop,bearing])
  }else seat.push([Math.max(edge,stud),low(Math.max(edge,stud))],[back,low(back)]);
  seat.sort((a,b)=>a[0]-b[0]);

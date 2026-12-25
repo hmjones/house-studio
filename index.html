@@ -892,12 +892,12 @@ html.dark #insp{background:var(--panel)}
 <script src="src/interior-dimensions.js"></script>
 <script src="src/elevation-marks.js?v=16bc983202"></script>
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
-<script src="src/wall-sections.js?v=70defbf644"></script>
+<script src="src/wall-sections.js?v=5f2eba7833"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
-<script src="src/roof-framing.js?v=67d1d4cf36"></script>
+<script src="src/roof-framing.js?v=375eb6b4cb"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=71bddd3411"></script>
@@ -1796,7 +1796,7 @@ function hipDepthAxis(r,B){
  return porchHipWalls.get(r)?.k[0]||r.joinSide?.[0]||(['x','y'].includes(r.ridge)?r.ridge:B.alongX?'y':'x')
 }
 function hipProfile(r,B){
- if(!porchHip(r))return;
+ if(!porchHip(r))return alignHipEaves(r,B);
  if(r.hipSidePitch!=null){
   // Keep one level fascia. Measure the overhang on the shallower slope.
   const planes=roofPlanes(r,B);if(!planes.length)return;
@@ -1804,6 +1804,28 @@ function hipProfile(r,B){
   B.ye=RPL(r)+(r.th||0)-r.ov*min;
   for(const {s,p} of planes)B.E[s]=B.F[s]+(s[1]==='0'?-1:1)*r.ov*min/p
  }
+}
+// Equal-pitch hips must reach the outside corners. A narrower plate or
+// a saved outline drawn to a different finish can otherwise lift one
+// eave even with identical projections from the outside stud faces.
+function alignHipEaves(r,B){
+ if((r.type!=='hip'&&r.type!=='gable')||r.ridgeAt!=null||sweepOf(r)||sweptHip(r)||
+    !endSides(B).some(k=>endStyle(r,k)==='hip'&&!joinedSide(B,k)))return;
+ const edges=[];
+ for(const {s,p,o} of roofPlanes(r,B)){
+  const f=eaveFrame(r,s),sign=s[1]==='1'?1:-1;
+  if(!f||Math.abs((B.E[s]-f.outside)*sign-r.ov)>1e-6)continue;
+  edges.push({s,p,plate:plateOff(r,s),z:o-p*sign*(B.E[s]-B.F[s])})
+ }
+ // Leave joins, custom pitches and split bearings independent.
+ const first=edges[0];
+ if(!first||!edges.some(q=>q.s[0]!==first.s[0])||edges.some(q=>
+    Math.abs(q.p-first.p)>1e-8||Math.abs(q.plate-first.plate)>1e-6))return;
+ const low=Math.min(...edges.map(q=>q.z));
+ // Keep the lowest plane fixed. Carry the level seat to the point
+ // where the full-depth underside meets it, even on a thinner wall.
+ for(const {s,p,z} of edges)if(z-low>1e-6&&p>0)(B.hipSetback??={})[s]=(z-low)/p
+ if(B.hipSetback)B.ye=RPL(r)+(r.th||0)+low
 }
 function hipSweepFaces(r,B,faces,base=RPL(r)+(r.th||0)){
  const H=B.yr-base;
@@ -2090,7 +2112,10 @@ function autoGableBearing(r){
   !r.plateLevels&&!roofBearing(r)&&!hasPlate(r)
 }
 function eaveBearing(r,s,B=roofBase(r)){return RPL(r)+plateOff(r,s)+(B.joinLift||0)}
-function planeOffset(r,s,B){return plateOff(r,s)+(B.joinLift||0)+deckOffset(r,s,sideP(r,s,B))}
+function planeOffset(r,s,B){
+ const pitch=sideP(r,s,B);
+ return plateOff(r,s)+(B.joinLift||0)+deckOffset(r,s,pitch)-pitch*(B.hipSetback?.[s]||0)
+}
 function shedDeck(r,s,p){return RPL(r)+(r.th||0)+plateOff(r,s)+deckOffset(r,s,p)}
 const roofCustom=r=>(r.type==='gable'||r.type==='hip')&&!sweepOf(r)&&!!(sweptHip(r)||(porchHip(r)&&r.hipSidePitch!=null)||(r.type==='hip'&&(porchHipWalls.has(r)||porchHipSeams.has(r)))||(r.sp&&Object.keys(r.sp).length)||(r.ends&&Object.keys(r.ends).length)||(r.joins2&&r.joins2.length)||hasPlate(r)||framedDeck(r));
 const joinedSide=(B,k)=>B.side===k||(B.sides||[]).includes(k);
@@ -8587,6 +8612,7 @@ function eaveRuns(r){
  // Carry the connecting eaves to the receiving wall. At the valley, stop
  // the host's frieze and tails at the actual cut instead of spanning it.
  for(const q of runs){
+  if(B.hipSetback?.[q.k]&&framedDeck(r))q.seatExtra=B.hipSetback[q.k];
   // Follow the exposed eave all the way to the swept valley.
   const axis=q.ax?'y':'x';
   if(B.sweepValley===axis+'0')q.ca=q.a;
