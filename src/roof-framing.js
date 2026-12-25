@@ -151,15 +151,17 @@ function createRoofFraming({
    const hipLimit=(k,v)=>{
     if(rakes.some(e=>e.k===k))return 0;
     const here=B.hipEaves?.[q.k],other=B.hipEaves?.[k];
-    return here&&other&&Math.abs(v-B.E[k])<.001?other.p/here.p:1
+    return here&&other&&Math.abs(v-B.E[k])<.001?other.p/here.p:null
    };
    const hipA=hipLimit(q.ax?'y0':'x0',q.a),hipB=hipLimit(q.ax?'y1':'x1',q.b);
-   const depthAt=(a,b)=>Math.min(hipA?(a-q.a)*hipA:1e9,hipB?(q.b-b)*hipB:1e9);
-   let iv=[[lo,hi]];
+   const depthAt=(a,b,A=hipA,Z=hipB)=>Math.min(A?(a-q.a)*A:Infinity,Z?(q.b-b)*Z:Infinity);
+   // A porch or another wing can remove part of the eave. Stop the board
+   // at the visible cut and fold it only where two hip planes actually meet.
+   let iv=B.hipEaves?[[Math.max(lo,q.a),Math.min(hi,q.b)]]:[[lo,hi]];
    for(const[g0,g1]of q.gaps||[])iv=subtract(iv,g0,g1);
    for(const[a,b]of iv)if(b-a>.05){
     const profile=[[ow,top(ow)],[ow+.06,top(ow+.06)],[ow+.06,top(ow+.06)-(TH-TDECK)],[ow,top(ow)-(TH-TDECK)]];
-    if(B.hipEaves&&depthAt(a,b)<q.ov-1e-6){
+    if(depthAt(a,b)<q.ov-1e-6){
      // Fold the end of the frieze under the adjoining plane.
      const cuts=[a,b];
      if(hipA&&q.a+q.ov/hipA>a&&q.a+q.ov/hipA<b)cuts.push(q.a+q.ov/hipA);
@@ -190,7 +192,8 @@ function createRoofFraming({
     // near a hip the eave face is shallow, so the tail stops short of the hip instead of poking through the next face
     const support=supports.find(t=>t.a<=sb&&t.b>=sa)?.seat;
     if(tailBuried(q,s2)||tailUnder(q,s2,zt0-Dv)||(q.gaps&&q.gaps.some(([g0,g1])=>sb>g0+1e-6&&sa<g1-1e-6)))continue;
-    const dEnd=depthAt(sa,sb);
+    // Keep the existing 1:1 tail clearance at cut ends without a rake.
+    const dEnd=depthAt(sa,sb,hipA??1,hipB??1);
     if(support){
      const {run,seat,bearing}=support,heel=-run;
      // Jack tails end at the hip. Keep their tips aligned with the

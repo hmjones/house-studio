@@ -60,6 +60,19 @@ for(const ov of [.5,1,1.5])for(const elev of [true,false]){
   const rise=Math.min((x-q.a)*6/12,(q.b-x)*8/12,(y-q.v)*m)
   assert.ok(h<=tip+rise+1e-6,'framing passes through the hip')
  }
+ // A porch can cut away either end of an eave well before the hip.
+ // The frieze stops at that cut, level and clear of the windows below.
+ for(const cut of [{a:5},{b:5},{a:3,b:7}]){
+  const span={...q,...cut},v=buildTails(r,B,[],[span],[],.75)
+  const ends=new Set()
+  for(let i=0;i<v.length;i+=3){
+   const x=v[i],h=v[i+1],y=v[i+2]
+   assert.ok(h>=tip-plumb-1e-6,'roof trim drops below the eave at a porch cut')
+   assert.ok(x>=span.a-1e-6&&x<=span.b+1e-6,'frieze crosses a cut in the eave')
+   if(close(y,q.v+ov)&&close(h,tip+m*ov))ends.add(x)
+  }
+  for(const x of Object.values(cut))assert.ok(ends.has(x),'frieze reaches the cut without a false hip')
+ }
  const top=o=>tip-m*o
  for(const tails of ['ogee','angled','square','plumb','round']){
   const cut=rafterTailCut({tails},elev,m,tip,plumb,top,ov)
