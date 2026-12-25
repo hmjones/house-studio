@@ -412,7 +412,10 @@ const {chromium}=require('playwright')
    const {faces}=roofFaces(main)
    return [r.join===main.id,faces.length,faces.reduce((n,f)=>n+parea(f),0)]
   })()`)
-  assert.ok(join[0]&&join[1]<200&&Math.abs(join[2]-(30*22-10))<.001)
+  // The plain 6-inch walls are drawn on center. One foot beyond their
+  // outer face puts the eaves 15 inches from the centerlines.
+  const reach=1+3/12
+  assert.ok(join[0]&&join[1]<200&&Math.abs(join[2]-((28+2*reach)*(20+2*reach)-10*reach))<.001)
   // An older porch can have a shed default and a separately edited hip
   // roof. Refreshing while upstairs must keep the original roof object.
   const roofState=`(()=>{

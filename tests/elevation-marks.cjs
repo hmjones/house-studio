@@ -186,6 +186,57 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  assert.deepEqual(details.glass,[])
  assert.ok(Math.abs(details.lo-details.min)<1e-6)
  assert.equal(details.below,null)
+ // Mix brick and lap siding, and start with an old roof footprint
+ // two inches beyond the walls. Measure roof vertices and the actual
+ // elevation ticks independently of the overhang fields.
+ await run(`M=blankModel();curLv=0;sel=null;ensureTypes();setMode('plan');
+  addRoom(-12,-8,24,16,'Living');
+  for(const w of M.walls){
+   w.type=w.a.y===w.b.y?'wt-brick':'wt-lap';
+   w.t=wtThick(WT(w.type))
+  }
+  const x=12+wtThick(WT('wt-lap'))/2+2/12,y=8+wtThick(WT('wt-brick'))/2+2/12;
+  const r=addRoofRect(-x,-y,x,y,'gable');
+  Object.assign(r,{pitch:8,ridge:'x',tails:'ogee',rov:0});
+  changed();fit();sel={kind:'roof',id:r.id};changedSel()`)
+ const edgeRuns=()=>run(`(()=>{
+  const r=M.roofs[0],{faces,B}=roofFaces(r);
+  const spans=axis=>faces.flat().map(v=>Math.abs(v[axis]));
+  // 7 1/8 inch lap and 11 1/8 inch brick assemblies.
+  const frame=[12+(7.125/2-1.125)/12,8+(11.125/2-5.125)/12];
+  const result=[0,1].map(i=>+((Math.max(...spans(i))-frame[i])*12).toFixed(5));
+  const labels={};
+  for(const md of ['front','rear','left','right']){
+   const d=captureElev(md,.25),doc=document.createElement('div');
+   doc.innerHTML=d.marks.raw;
+   labels[md]=[...doc.querySelectorAll('[data-overhang]')].map(node=>{
+    const [x0,x1]=[...node.querySelector('path').getAttribute('d').matchAll(/M([^ ]+) /g)].map(m=>+m[1]);
+    const i=node.dataset.side[0]==='x'?0:1;
+    if(Math.abs(Math.abs(x0+d.off)-frame[i])>.0001||Math.abs(Math.abs(x1+d.off)-Math.max(...spans(i)))>.0001)
+     throw Error(md+' overhang witness lines miss the framing or roof edge');
+    return node.textContent
+   })
+  }
+  return {result,labels,peak:+B.yr.toFixed(5)}
+ })()`)
+ const edit=async(id,v)=>{
+  const tab=page.locator('#insp .prop-tabs button',{hasText:'Details'})
+  if(await tab.getAttribute('aria-pressed')!=='true')await tab.click()
+  await page.locator('#'+id+' .sxb').click()
+  await page.locator('#'+id+' [data-v="'+v+'"]').click()
+ }
+ const original=await edgeRuns()
+ assert.deepEqual(original.result,[2.625,12])
+ assert.deepEqual(original.labels,{front:[],rear:[],left:['1\'-0"','1\'-0"'],right:['1\'-0"','1\'-0"']})
+ await edit('rov',1.5)
+ await edit('rrov',.5)
+ const revised=await edgeRuns()
+ assert.deepEqual(revised.result,[6,18])
+ assert.equal(revised.peak,original.peak)
+ const rake=['0\'-6"','0\'-6"'],eave=['1\'-6"','1\'-6"']
+ assert.deepEqual(revised.labels,{front:rake,rear:rake,left:eave,right:eave})
+ await run('undo();undo()')
+ assert.deepEqual(await edgeRuns(),original)
  assert.deepEqual(errors,[])
  console.log('Elevation canvas, sheet and visibility checks passed')
  }finally{await browser.close()}

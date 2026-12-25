@@ -50,7 +50,7 @@ function createRoofFraming({
   for(const r of levelArr(li,'rooms'))if(!r.porch)ROOMS_ALL.push({r,z0})
  });
 
- const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.F||B.E,P=[],I=1/12;
+ const buildTails=(r,B,faces,runs,rakes,TH,trim=rakes)=>{const F=B.finish||B.F||B.E,P=[],I=1/12;
   const bw=1.5*I,D=rafterDepth(r),sp=(r.tsp||(DORS().includes(r)?16:24))*I;
   // a profile in (out, height) pushed across a width
   const prism=(prof,Wp,w0,w1)=>{const tri=THREE.ShapeUtils.triangulateShape(prof.map(p=>new THREE.Vector2(p[0],p[1])),[]);

@@ -83,7 +83,8 @@ const {chromium}=require('playwright')
     const {B,faces}=roofFaces(wing);
     const ends=[0,1].map(i=>{
      const edge=B.E[b+i],sign=i?1:-1;
-     return Math.abs(edge-[4,33][i]-sign*(h+wing.ov))<1e-6&&
+     const stud=h-5.125/12; // Brick, cavity and sheathing are outside the framing.
+     return Math.abs(edge-[4,33][i]-sign*(stud+wing.ov))<1e-6&&
       faces.flat().some(p=>Math.abs(p[${rotate?0:1}]-edge)<1e-6&&Math.abs(p[${rotate?1:0}]-host[a+'0'])<1e-6)
     });
     return [kept,...ends]

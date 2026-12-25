@@ -144,7 +144,10 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
    const axis=facing[0]==='x'?'y':'x',u=axis==='x'?d.rv.x:d.rv.z;
    for(const s of [axis+'0',axis+'1']){
     const eave=planes.some(p=>p.s===s);
-    if(base.side===s||base.sides?.includes(s)||r.ends?.[s]==='wall'||s===r.high||(!eave&&r.rov===0))continue;
+    if(base.side===s||base.sides?.includes(s)||r.ends?.[s]==='wall'||(r.type==='shed'&&s===(r.high||'y0')))continue;
+    // A flush rake still shows the thickness of the barge board. A
+    // swept extension inherits that trim from its host at a shared end.
+    if((eave?r.ov:r.rov??r.ov)===0||base.flushRakes?.includes(s))continue;
     const sign=(s[1]==='1'?1:-1)*u,edge=base.E[s]*u-d.off;
     if(!Number.isFinite(edge)||Math.abs(edge-(sign>0?b.x1:b.x0))>.16)continue;
     let tip=Infinity;

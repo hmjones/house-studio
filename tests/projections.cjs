@@ -150,11 +150,11 @@ const {chromium}=require('playwright')
     ids:M.roofs.map(r=>r.id)
    }
   })()`)
-  // Plumb depth of a 2x8 plus the deck, measured from the inside of
-  // framing. The brick wall projects four inches further than the siding.
-  const eave=(plate,slope,inset)=>plate+.12+7.25*Math.hypot(1,slope)/12-(1+inset/12)*slope
-  assert.ok(Math.abs(joint.eaves[0]-eave(15,1,6.625))<1e-6)
-  assert.ok(Math.abs(joint.eaves[1]-eave(12,14/12,10.625))<1e-6)
+  // At a one-foot overhang both 2x6 walls have a 17.5-inch run from
+  // the inside of framing to the edge, regardless of siding or brick.
+  const eave=(plate,slope)=>plate+.12+7.25*Math.hypot(1,slope)/12-17.5/12*slope
+  assert.ok(Math.abs(joint.eaves[0]-eave(15,1))<1e-6)
+  assert.ok(Math.abs(joint.eaves[1]-eave(12,14/12))<1e-6)
   assert.deepEqual(joint.corners,[9.296875,-16.296875])
   assert.equal(joint.ends[0],9.296875)
   assert.ok(Math.abs(joint.ends[1]-15.536458)<.0001)
@@ -319,6 +319,7 @@ const {chromium}=require('playwright')
   assert.equal(await continuous(),true)
   const frontEave=()=>run("roofBase(M.roofs.find(r=>r.porchOf)).E.y0")
   const beforeEave=await frontEave()
+  assert.equal(beforeEave,-25.5-2.4375/12-1) // 2x6 stud face, then one foot
   await page.locator('#alignTool').click()
   await page.locator('#alignFit').click()
   const porchEdges=()=>run('porchBounds(M.rooms.find(r=>r.porch))')
@@ -368,12 +369,13 @@ const {chromium}=require('playwright')
   const translated={...aligned,y0:aligned.y0-1,y1:aligned.y1-1}
   assert.deepEqual(await backContact(),expectedBack)
   assert.deepEqual(await porchEdges(),translated)
-  assert.equal(await frontEave(),beforeEave-1)
+  // Clear of the wall, the porch bears on its own perimeter beam.
+  assert.equal(await frontEave(),translated.y0-1)
   assert.equal(await continuous(),false)
   await run("M.roofs.find(r=>r.porchOf).y1+=1;stashActive();M=JSON.parse(snapshot());changed();build3dMain()")
   assert.deepEqual(await backContact(),expectedBack)
   assert.deepEqual(await porchEdges(),translated)
-  assert.equal(await frontEave(),beforeEave-1)
+  assert.equal(await frontEave(),translated.y0-1)
   assert.equal(await continuous(),false)
   await run('M='+rearSnapshot+';changed();build3dMain()')
   // A deliberate zero reveal overrides the inferred projection, without
