@@ -60,7 +60,51 @@ function bearingBays({axis,along,min,max,l,h},edge,{walls,rooms,holes,wallTop},b
 const bearingBeamNote=['LOAD BEARING LVL — TO BE VERIFIED','BY STRUCTURAL ENGINEER'];
 const compactBeamNote=['LOAD BEARING LVL','TO BE VERIFIED BY','STRUCTURAL ENGINEER'];
 
-function bearingBeamPlanSVG(beams,{toS,scale,print,esc,planShows}){
+// Find the longest clear stretch beside the beam. Project the part of each
+// section cut within the note's strip, including cuts at an angle.
+function beamNoteSpan(a,b,axis,along,edge,side,sections,subtract){
+ let gaps=[[a,b]];
+ for(const {a:p,b:q} of sections){
+  const delta=q[axis]-p[axis],offset=edge-p[axis];
+  let lo=0,hi=1;
+  if(delta){
+   const t=offset/delta,u=(offset+side)/delta;
+   lo=Math.max(0,Math.min(t,u));hi=Math.min(1,Math.max(t,u));
+   if(lo>hi)continue
+  }else if(offset*(offset+side)>0)continue;
+  const at=t=>p[along]+t*(q[along]-p[along]);
+  const l=at(lo),r=at(hi);
+  gaps=subtract(gaps,Math.min(l,r),Math.max(l,r))
+ }
+ return gaps.sort(([l,r],[x,y])=>(y-x)-(r-l))[0]||[a,a]
+}
+
+function beamNoteText(labels,size,sign,half,spacing){
+ return labels.map((label,i)=>{
+  const row=sign>0?i:labels.length-1-i;
+  const y=sign*(half+size*(1.03+row*spacing))+size*.34;
+  return '<text x="0" y="'+(+y.toFixed(2))+'" text-anchor="middle" font-size="'+(+size.toFixed(2))+'" font-family="Arial,sans-serif" fill="#151618">'+label+'</text>'
+ }).join('')
+}
+
+// Zoom the whole note about the beam edge. Holding each baseline separately
+// lets the space between rows collapse while the letters stay the same size.
+function zoomBeamNotes(root,k){
+ for(const g of root.querySelectorAll('[data-beam-note]')){
+  const run=+g.dataset.run*k,space=+g.dataset.space*k;
+  // Bounds of the two- and three-line Arial blocks in em, including
+  // clearance from the dashed edge. No SVG layout reads during zoom.
+  const full=Math.min(run/19.5,space/2.8),compact=Math.min(run/13,space/4.1);
+  const labels=full<9&&compact>full?compactBeamNote:bearingBeamNote;
+  const size=Math.min(labels===compactBeamNote?compact:full,Math.max(9,Math.min(11,9*k)));
+  g.style.display=size<7?'none':'';
+  if(size<7)continue;
+  if(g.childElementCount!==labels.length)g.innerHTML=beamNoteText(labels,10,+g.dataset.beamNote,0,1.35);
+  g.style.setProperty('--ik',(size/(10*k)).toFixed(5))
+ }
+}
+
+function bearingBeamPlanSVG(beams,{toS,scale,print,esc,planShows,sections,subtract}){
  let g='';
  for(const {id,axis,along,a,b,lo,hi,room} of beams){
   if(!planShows('room',room.id))continue;
@@ -78,10 +122,14 @@ function bearingBeamPlanSVG(beams,{toS,scale,print,esc,planShows}){
   const lines=[-half,half].map(v=>'M'+n(-length)+' '+n(v)+'H'+n(length)).join('');
   g+='<g data-bearing-beam="'+esc(id)+'" pointer-events="none" transform="translate('+n(x)+' '+n(y)+') rotate('+(vertical?-90:0)+')">';
   g+='<path d="'+lines+'" stroke="#303238" stroke-width=".7" stroke-dasharray="'+dash+'" fill="none"/>';
-  if(size>=5)for(const [i,label] of labels.entries()){
-   const offset=sign>0?i:labels.length-1-i;
-   const dy=sign*(half+size*(1.03+offset*1.18))+size*.34;
-   g+='<text x="0" y="'+n(dy)+'" text-anchor="middle" font-size="'+n(size)+'" font-family="Arial,sans-serif" fill="#151618">'+label+'</text>'
+  if(print){
+   if(size>=5)g+=beamNoteText(labels,size,sign,half,1.18)
+  }else{
+   // Keep the note in a strip alongside the beam with 9" clear of walls.
+   const clear=Math.min(5,Math.max(0,(sign>0?after:before)-.75));
+   const [l,r]=beamNoteSpan(a,b,axis,along,sign>0?hi:lo,sign*clear,sections,subtract);
+   const shift=(vertical?-1:1)*(l+r-a-b)*scale/2;
+   g+='<g transform="translate('+n(shift)+' '+n(sign*half)+')"><g class="ks" data-beam-note="'+sign+'" data-run="'+n((r-l-1.5)*scale)+'" data-space="'+n(clear*scale)+'"></g></g>'
   }
   g+='</g>'
  }

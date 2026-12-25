@@ -906,7 +906,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
 <script src="src/wall-sections.js?v=d04c87c47c"></script>
 <script src="src/section-joists.js"></script>
-<script src="src/bearing-beams.js"></script>
+<script src="src/bearing-beams.js?v=5a4f81ccb6"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
 <script src="src/sheet-canvas.js?v=ef4665629e"></script>
@@ -10537,6 +10537,7 @@ function roomLabelWidth(name,font='700 16.5px Arial, sans-serif'){
 }
 function viewFast(){if(WP){clearTimeout(WP.t);WP=null}if(svg.style.transform&&!(drag&&drag.type==='pan'))svg.style.transform='';const w=svg.querySelector(':scope>#panwrap');if(!w||!DRAWN)return draw();const k=view.s/S_REF,M2=`matrix(${k} 0 0 ${k} ${view.tx} ${view.ty})`;
  w.setAttribute('transform',M2);const eff=view.s<9?Math.max(.6,view.s/9):view.s>22?Math.min(1.25,view.s/22):1;const ik=(eff/k).toFixed(4);if(w.__ik!==ik){w.__ik=ik;w.style.setProperty('--ik',ik)}
+ if(w.__beamZoom!==k){w.__beamZoom=k;zoomBeamNotes(w,k)}
  for(const pt of svg.querySelectorAll('pattern#gf,pattern#gm'))pt.setAttribute('patternTransform',M2);
  w.dataset.lod=view.s<11&&!M.viewSettings?.[planKey()]?.detail?'lo':'hi';
  for(const l of w.querySelectorAll('g.rlab')){
@@ -10666,9 +10667,10 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  // rooms
  if(toFloor)for(const rm0 of M.rooms.filter(visiblePorch))for(const rm of RRECTS(rm0)){const on=sel&&['room','pdeck'].includes(sel.kind)&&(sel.id===rm0.id||(rm0.wrapOf&&sel.id===rm0.wrapOf));g+=`<polygon points="${P([{x:rm.x,y:rm.y},{x:rm.x+rm.w,y:rm.y},{x:rm.x+rm.w,y:rm.y+rm.h},{x:rm.x,y:rm.y+rm.h}])}" fill="${roomFill(on)}" ${rm0.porch?`stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="1" stroke-dasharray="5 4"`:''} data-room="${rm0.id}"/>`}
  if(range.ceilingBreaks)g+=ceilingBreakSVG();
+ const sections=SECS().filter(sc=>planShows('section',sc.id)&&(!sc.room||(sc.li||0)===curLv));
  if(range.bearingBeams&&curLv+1<planLevels().length){
   const {beams}=floorFraming(curLv+1,true);
-  g+=bearingBeamPlanSVG(beams.filter(q=>q.h>planCutZ()),{toS,scale:s,print:PR,esc,planShows})
+  g+=bearingBeamPlanSVG(beams.filter(q=>q.h>planCutZ()),{toS,scale:s,print:PR,esc,planShows,sections,subtract})
  }
  /* room separation lines: dashed, plan only */
  if(toFloor&&!PR)for(const q of SEPS()){if(!planShows('sep',q.id))continue;const on=itemSelected('sep',q.id),A=toS(q.a),B=toS(q.b);g+=`<g data-sep="${q.id}" style="cursor:pointer"><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="transparent" stroke-width="12"/><line x1="${N(A.x)}" y1="${N(A.y)}" x2="${N(B.x)}" y2="${N(B.y)}" stroke="${on?'#2f55d4':'#8b8e94'}" stroke-width="${on?1.8:1.1}" stroke-dasharray="7 4" pointer-events="none"/></g>`}
@@ -10842,7 +10844,7 @@ function drawRaw(){ensureTypes();syncPorches();const FD=fdnView?fdnCalc():null;d
  for(const o of M.openings){if(!planShows('opening',o.id)||!BLOCKED.has(o.id))continue;const w=W(o.wallId);if(!w)continue;const u=dir(w),n={x:-u.y,y:u.x},h=w.t/2+.35,c={x:w.a.x+u.x*o.s,y:w.a.y+u.y*o.s},P=[[-.5,-1],[.5,-1],[.5,1],[-.5,1]].map(([a,b])=>toS({x:c.x+u.x*o.w*a+n.x*h*b,y:c.y+u.y*o.w*a+n.y*h*b}));
   g+=`<polygon points="${P.map(q=>N(q.x)+','+N(q.y)).join(' ')}" fill="rgba(214,58,47,.12)" stroke="#d63a2f" stroke-width="1.4" stroke-dasharray="4 3" pointer-events="none"/>`}
  g+=planDimensionsSVG();
- for(const sc of SECS())if(planShows('section',sc.id))if(!sc.room||(sc.li||0)===curLv)g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id);if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
+ for(const sc of sections)g+=secSVG(sc,sel&&sel.kind==='section'&&sel.id===sc.id);if(drag&&drag.type==='secdraw'&&drag.b)g+=secSVG({a:drag.a,b:drag.b,name:secNextName(),flip:false},false,true);
  /* tags over the dimensions, each in a clear patch, so a dimension or extension line running through one breaks around it */g+=tagsSVG();
  if(electric){
  for(const l of LIGHTS())if(planShows('light',l.id))g+=lightSVG(l,itemSelected('light',l.id));if(placingLight()&&lightGhost)g+=lightSVG({...lightTool(),...lightGhost},false,true);

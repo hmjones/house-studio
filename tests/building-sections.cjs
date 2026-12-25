@@ -94,6 +94,38 @@ function checkDeck(svg,flip=false,inches=12.5){
  await page.waitForTimeout(650)
  const house=!!process.argv[2]
  const beamKey=await run("svg.querySelector('[data-bearing-beam]')?.dataset.bearingBeam")
+ // The plan's fast zoom must hold the rows together, clear of the dashed
+ // edge and the section cut. Exercise both rotations and both label sides.
+ const rows=await run(`(()=>{
+  const root=svg.querySelector('#panwrap'),saved=view.s;
+  const test=document.createElementNS(svg.namespaceURI,'g');
+  root.appendChild(test);
+  try{
+   for(const axis of ['x','y'])for(const side of [-1,1]){
+    const along=axis==='x'?'y':'x',pt=(x,y)=>({[axis]:x,[along]:y});
+    const room={...pt(side>0?-20:-8,0),w:28,h:28};
+    const beam={id:'test',room,axis,along,a:0,b:24,lo:-.25,hi:.25};
+    test.innerHTML+=bearingBeamPlanSVG([beam],{toS:p=>({x:p.x*S_REF,y:p.y*S_REF}),
+     scale:S_REF,esc,planShows:()=>true,sections:[{a:pt(-20,7),b:pt(20,7)}],subtract})
+   }
+   holdPlanLabels(test);
+   return [18,11,7,4,27].map(s=>{
+    view.s=s;viewFast();
+    return [...test.children].map((g,index)=>{
+     const inverse=g.getScreenCTM().inverse();
+     const boxes=[...g.querySelectorAll('text')].filter(t=>t.getClientRects().length).map(t=>{
+      const b=t.getBBox(),m=inverse.multiply(t.getScreenCTM());
+      return {l:m.a*b.x+m.e,r:m.a*(b.x+b.width)+m.e,t:m.d*b.y+m.f,b:m.d*(b.y+b.height)+m.f}
+     });
+     // Measured from midspan, the cut at 7' is +5' after rotating a
+     // vertical beam to read bottom-up, and -5' on a horizontal beam.
+     return boxes.every((box,i)=>(index%2?box.t>.25*S_REF:box.b<-.25*S_REF)&&
+      (index<2?box.r<5*S_REF:box.l>-5*S_REF)&&(!i||box.t>=boxes[i-1].b))?boxes.length:-1
+    })
+   })
+  }finally{test.remove();view.s=saved;viewFast()}
+ })()`)
+ assert.deepEqual(rows,[2,3,3,0,2].map(n=>Array(4).fill(n)))
  if(house){
   assert.ok(beamKey)
   const plan=await run("vpDraw('lv:0',.25).inner")
