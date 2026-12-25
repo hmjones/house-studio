@@ -6,7 +6,7 @@ function createDormerGeometry({
  tag,addLines,recordRoof
 }){
  // Limit the tail layout to the exposed part of the dormer, before it meets the host slope.
- function tailLayout(dm,{toW,W,E,d,zt,hP,m,faces}){
+ function tailLayout(dm,{toW,W,E,d,zt,hP,m,faces,frame,insetF,insetS,studF,studS}){
   if(!dm.tails||dm.tails==='none')return null;
   const a=toW(-W/2,0,0),b=toW(W/2,0,0),F={...E};
   const front=d.x>0?'x1':d.x<0?'x0':d.y>0?'y1':'y0';
@@ -17,6 +17,10 @@ function createDormerGeometry({
   F[side+'0']=Math.min(a[lateral],b[lateral]);
   F[side+'1']=Math.max(a[lateral],b[lateral]);
   const runs=eaveRunsFB(faces,E,F);
+  for(const q of runs){
+   const face=q.k===front;
+   q.dormerPlate={run:q.ov+(face?insetF:insetS),width:face?studF:studS,bearing:face?frame.front:frame.side}
+  }
   return runs.length?{Bd:{E,F,dormer:true},runs,rakes:rakeEdgesFB(faces,E)}:null
  }
 
@@ -24,12 +28,12 @@ function createDormerGeometry({
   const{faces,E,th,toW,W,D,hP,zt,u,d,curb,pd,m:ms}=G3;
   // exposed tails on a dormer work as on any roof: the slab stops at the dormer's walls, tails and barge rafters carry the deck past them
   const DT=tailLayout(dm,G3);
-  // Share the actual wall top under the deck with elevation framing marks.
+  // The siding reaches the deck, above the framing that carries the rafters.
   const kR=(DT?TDECK:th*.7)*(dm.type==='shed'?1:Math.sqrt(1+pd*pd))+.01,ztw=zt-kR;
-  const roofTag={kind:'dormer',id:dm.id,dm:dm.id,plate:ztw};
+  const roofTag={kind:'dormer',id:dm.id,dm:dm.id,plate:G3.frame.front??ztw,sidePlate:G3.frame.side??ztw};
   tag(roofTag);
-  const{V,L:LN,TE}=DT?tailSlab(DT.Bd,faces,DT.runs,DT.rakes,th*.7):slab(faces,th*.7,E);
-  if(DT)tailMesh(buildTails(dm,DT.Bd,faces,DT.runs,DT.rakes,th*.7));
+  const{V,L:LN,TE}=DT?tailSlab(DT.Bd,faces,DT.runs,DT.rakes,G3.frame.thickness):slab(faces,th*.7,E);
+  if(DT)tailMesh(buildTails(dm,DT.Bd,faces,DT.runs,DT.rakes,G3.frame.thickness));
   if(V.length){roofSkin(V,faces,E,exDormer(dm).value,sweptHip(dm));addLines(new THREE.LineSegments((()=>{const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(LN,3));return lg})(),m.edge))}
   if(!preview)recordRoof(faces,TE);
   const P3=(t,q,h)=>{const w=toW(t,q,h);return[w[0],w[2],w[1]]},mesh=(T,mat)=>{const g4=new THREE.BufferGeometry();g4.setAttribute('position',new THREE.Float32BufferAttribute(T,3));g4.computeVertexNormals();add(g4,mat,0,0,0)};

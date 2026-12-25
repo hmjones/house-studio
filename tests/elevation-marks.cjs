@@ -288,6 +288,37 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
   const g=dormerGeo(dm),vertices=g.faces.flat();
   const frame={x0:dm.x-g.W/2+1.125/12,x1:dm.x+g.W/2-1.125/12,y1:dm.y-5.125/12};
   const edge={x0:Math.min(...vertices.map(p=>p[0])),x1:Math.max(...vertices.map(p=>p[0])),y1:Math.max(...vertices.map(p=>p[1]))};
+  // Project the actual low roof edge back to the inside of the studs.
+  // The front is 2x6 with brick and the cheeks are 2x4 with lap siding.
+  const plateAt=side=>{
+   if(dm.tails==='none')return g.zt-g.th*.7*(dm.type==='shed'?1:Math.hypot(1,g.pd))-.01;
+   const k=dm.type==='shed'?'y1':dm.type==='gable'?'x1':side;
+   const i=k==='y1'?1:0,inside=frame[k]+(k==='x0'?1:-1)*(i?5.5:3.5)/12;
+   // A hip's corner can follow the other slope past the level eave.
+   const tip=g.faces.flatMap(f=>f.filter((p,j)=>{
+    const q=f[(j+1)%f.length];
+    return Math.abs(p[i]-edge[k])<.0001&&Math.abs(p[i]-q[i])<.0001&&Math.abs(p[2]-q[2])<.0001
+   }))[0]?.[2];
+   const depth=({'2x4':3.5,'2x6':5.5,'2x8':7.25}[dm.tsz]||7.25)/12;
+   return tip+Math.abs(edge[k]-inside)*g.pd-TDECK-depth*Math.hypot(1,g.pd)
+  };
+  if(dm.tails!=='none'){
+   build3dMain();R3.group.updateMatrixWorld(true);
+   const k=dm.type==='gable'?'x1':'y1',plate=plateAt(k),along=k==='x1'?'x':'z';
+   const inside=frame[k]-(k==='x1'?3.5:5.5)/12;
+   let seated=false;
+   R3.group.traverse(o=>{
+    if(!o.isMesh||o.userData.tag?.dm!==dm.id||o.userData.tag.kind!=='dormer'||seated)return;
+    const a=o.geometry.attributes.position,idx=o.geometry.index;
+    for(let j=0;j<(idx?.count||a.count);j+=3){
+     const tri=[j,j+1,j+2].map(i=>new THREE.Vector3().fromBufferAttribute(a,idx?idx.getX(i):i).applyMatrix4(o.matrixWorld));
+     if(tri.some(v=>Math.abs(v.y-plate)>.00001))continue;
+     const xs=tri.map(v=>v[along]);
+     if(Math.abs(Math.min(...xs)-inside)<.00001&&Math.abs(Math.max(...xs)-frame[k])<.00001){seated=true;break}
+    }
+   });
+   if(!seated)throw Error(dm.type+' dormer missing a full horizontal seat on the plate')
+  }
   const labels={};
   for(const view of ['front','rear','left','right']){
    const d=captureElev(view,.25),doc=document.createElement('div');
@@ -298,16 +329,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
    const sides={front:'x0,x1',rear:'',left:'y1',right:'y1'};
    if(ends.map(n=>n.dataset.side).sort().join()!==sides[view])
     throw Error(dm.type+' '+view+' dormer framing ends: '+ends.map(n=>n.dataset.side));
-   const plate=g.zt-(dm.tails==='none'?g.th*.7:TDECK)*(dm.type==='shed'?1:Math.hypot(1,g.pd))-.01;
    for(const n of ends){
     const s=n.dataset.side,profile=s==='y1',u=profile?d.rv.z:d.rv.x;
+    const plate=plateAt(s);
+    if(!Number.isFinite(plate)||Math.abs(+n.dataset.plate-plate)>.0001)
+     throw Error(dm.type+' '+view+' dormer plate expected '+plate+', got '+n.dataset.plate);
     const paths=[...n.querySelectorAll('path[stroke-dasharray]')];
     if(paths.length!==4||n.closest('[data-auto-mark]')?.dataset.kind!=='Framing')
      throw Error('Expected editable dashed dormer framing');
     const [outer,inner]=paths.slice(0,2).map(p=>{
-     const [x,z]=p.getAttribute('d').slice(1).split('V');
-     if(Math.abs(+z+plate)>.0001)throw Error('Dormer studs miss the top plate');
-     return (parseFloat(x)+d.off)/u
+     const [x,z]=p.getAttribute('d').slice(1).split('V')[0].split(' ').map(Number);
+     if(!(Math.abs(z+plate)<.0001))throw Error('Dormer studs miss the top plate');
+     return (x+d.off)/u
     });
     const depth=(s==='x0'?-1:1)*(profile?5.5:3.5)/12;
     if(!(Math.abs(outer-frame[s])<.0001&&Math.abs(outer-inner-depth)<.0001))
@@ -325,8 +358,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
  })()`)
  const runs=(side,front)=>({front:[side,side],rear:[],left:[front],right:[front]})
  assert.deepEqual(await dormerRuns({}),runs(`0'-4"`,`0'-9"`))
- assert.deepEqual(await dormerRuns({type:'gable',pitch:10,ovs:.5,ovf:1}),runs(`0'-6"`,`1'-0"`))
- assert.deepEqual(await dormerRuns({type:'hip',tails:'none'}),runs(`0'-6"`,`1'-0"`))
+ assert.deepEqual(await dormerRuns({type:'gable',pitch:10,ovs:.5,ovf:1,tsz:'2x6'}),runs(`0'-6"`,`1'-0"`))
+ assert.deepEqual(await dormerRuns({type:'hip',pitch:3,tsz:'2x4'}),runs(`0'-6"`,`1'-0"`))
+ assert.deepEqual(await dormerRuns({type:'hip',pitch:10,tails:'none'}),runs(`0'-6"`,`1'-0"`))
  assert.deepEqual(await dormerRuns({ovf:0,ovs:0}),{front:[],rear:[],left:[],right:[]})
  assert.deepEqual(await run(`(()=>{
   const opts=M.viewSettings||={};

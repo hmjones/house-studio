@@ -174,7 +174,11 @@ function createRoofFraming({
    // Only the wall supporting this particular tail sets its seat. Use
    // the local eave tangent (including sweeps), never the ridge pitch.
    const supports=[];
-   if(!B.dormer&&!r.porchOf&&M.roofs.includes(r)){
+   if(q.dormerPlate){
+    const {run,width,bearing}=q.dormerPlate;
+    const seat=rafterSeat(run,width,bearing,m,D,zt0);
+    if(seat)supports.push({a:lo,b:hi,seat})
+   }else if(!B.dormer&&!r.porchOf&&M.roofs.includes(r)){
     const axis=q.k[0],along=q.ax?'y':'x',sign=q.o.x+q.o.y;
     const bearing=eaveBearing(r,q.k,B);
     for(const {w} of eaveWalls(r,q.k).ws){

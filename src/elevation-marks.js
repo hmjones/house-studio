@@ -259,11 +259,12 @@ function exteriorElevationMarks(md,d,{drawingOptions,esc,fmtF,fmtIn,planLevels,l
  if(opt.plateLines){
   const dash='stroke-dasharray=".35 .16"';
   function studEnd(outer,inner,plate,bearing,bottom){
-   for(const x of [outer,inner])path(`M${x} ${-bottom}V${-Math.max(plate,bearing)}`,.038,ink,dash);
+   // Start each dash at the bearing so a gap never hides the seat corner.
+   for(const x of [outer,inner])path(`M${x} ${-Math.max(plate,bearing)}V${-bottom}`,.038,ink,dash);
    path(`M${outer} ${-plate+.25}H${inner}`,.046,ink,dash)
   }
   for(const {b,dm,G,profile,s,sign,outer} of dormerEnds){
-   const plate=b.t.plate,depth=profile?G.studF:G.studS,inner=outer-sign*depth;
+   const plate=profile?b.t.plate:b.t.sidePlate,depth=profile?G.studF:G.studS,inner=outer-sign*depth;
    if(!Number.isFinite(plate)||!(depth>0))continue;
    // A foreground roof can hide one cheek or cut across part of it.
    // Keep the framing behind this dormer's fascia and wall only.

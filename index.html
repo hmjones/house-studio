@@ -885,7 +885,7 @@ html.dark #insp{background:var(--panel)}
 <script src="src/wall-roof-cuts.js"></script>
 <script src="src/roof-surfaces.js?v=99e329cfa9"></script>
 <script src="src/gable-geometry.js?v=2826ad26e9"></script>
-<script src="src/dormer-geometry.js?v=2ee2e7cbf9"></script>
+<script src="src/dormer-geometry.js?v=2bd84c7ab6"></script>
 <script src="src/exterior-details.js"></script>
 <script src="src/opening-geometry.js?v=5c3e80589d"></script>
 <script src="src/wall-geometry.js?v=ecf6d667bb"></script>
@@ -895,14 +895,14 @@ html.dark #insp{background:var(--panel)}
 <script src="src/room-finishes.js?v=828689035f"></script>
 <script src="src/exterior-dimensions.js"></script>
 <script src="src/interior-dimensions.js"></script>
-<script src="src/elevation-marks.js?v=9bda07120b"></script>
+<script src="src/elevation-marks.js?v=3e650bce67"></script>
 <script src="src/elevation-presentation.js?v=cd2856b549"></script>
 <script src="src/wall-sections.js?v=d04c87c47c"></script>
 <script src="src/section-joists.js"></script>
 <script src="src/bearing-beams.js"></script>
 <script src="src/building-sections.js"></script>
 <script src="src/inspector-layout.js"></script>
-<script src="src/roof-framing.js?v=bbcc3fcdad"></script>
+<script src="src/roof-framing.js?v=a05a7dc9db"></script>
 <script src="src/fixture-geometry.js?v=676f32fc45"></script>
 <script src="src/scene-batching.js"></script>
 <script src="src/tile-editor.js?v=71bddd3411"></script>
@@ -7334,9 +7334,20 @@ function dormerGeo(dm){
  return ROOFC?dormerGeometry(dm):withPlanRoofs(()=>dormerGeometry(dm))
 }
 const flatDormer=dm=>(dm.ceil||(dm.type==='shed'?'roof':'flat'))==='flat';
-// Finished ceiling relative to the roof surface at the front of the dormer.
-function dormerCeilingOffset(dm,th,pd,tF){
- return -th*.7+(dm.type==='shed'?pd*tF:0)-.01
+// Keep the existing ceiling and window datums. With exposed rafters the
+// roof must also clear the full member at the inside of each stud pack.
+function dormerRoofFrame(dm,th,pd,tF,windowTop,lvRef,insideF,insideS){
+ const shed=dm.type==='shed',gable=dm.type==='gable';
+ const allowance=th*.7-(shed?pd*tF:0)+.01;
+ const requested=flatDormer(dm)&&Number.isFinite(dm.ceilH)?lvZ(levelAtHeight(lvRef))+dm.ceilH:0;
+ const ceilingZ=Math.max(windowTop+13/12-allowance,requested);
+ const base=ceilingZ+allowance;
+ if(!dm.tails||dm.tails==='none')return {zt:base,ceilingZ};
+ const pitch=sweptHip(dm)?-hipRise(-pd,1,dm.hipCurve):pd;
+ const depth=rafterDepth(dm),rise=inside=>rafterDeckRise(depth,pitch,inside,TDECK);
+ const front=rise(insideF),side=rise(insideS);
+ const zt=Math.max(base,ceilingZ+(shed?front:gable?side:Math.max(front,side)));
+ return {zt,ceilingZ,thickness:rise(0),front:zt-(gable?side:front),side:zt-(shed?front:side)}
 }
 function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  // Keep the original host plane as the datum for the window and valley.
@@ -7381,11 +7392,8 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
  const ovf=Math.max(0,(dm.ovf??.75)-insetF),ovs=Math.max(0,(dm.ovs??1/3)-insetS);
  const pd=dm.type==='shed'?(dm.pitch||3)/12:(dm.pitch||12)/12;
  const windowTop=hP+curb+dm.h,lvRef=wall?windowTop-1:hP;
- // Older dormers keep their original head allowance. A specified height
- // is measured from the floor, independent of the sill and window.
- const requested=flatDormer(dm)&&Number.isFinite(dm.ceilH)
-  ?lvZ(levelAtHeight(lvRef))+dm.ceilH-dormerCeilingOffset(dm,th,pd,tF):0;
- const zt=Math.max(windowTop+13/12,requested),head=zt-windowTop;
+ const frame=dormerRoofFrame(dm,th,pd,tF,windowTop,lvRef,insetF+studF,insetS+studS);
+ const zt=frame.zt,head=zt-windowTop;
  const bands=curvedHost?dormerHostBands(hit,dm,d):[{m:Math.abs(d.x?pl.a:pl.b),c:hP}];
  const meet=p=>Math.min(...bands.filter(b=>b.m>p).map(b=>(zt-b.c)/(b.m-p)));
  const D=meet(0);if(!Number.isFinite(D)||D<=0)return null;
@@ -7435,7 +7443,7 @@ function dormerGeometry(dm){let hit=roofFaceAt(dm.x,dm.y,dm.roof);
   const ht=DORMER_HOST.get(dm)?.ht,plate=RPL(hit.r),lv=Math.min(hit.r.onLv||0,LVL().length-1);
   wallJoin={top:ht>0?Math.min(plate,lvZ(lv)+ht):plate,half:W/2-tS+.01}
  }
- return{hit,d,u,m,hP,W,wo,zt,D,bands:curvedHost?bands:sweepBands,shedDepth:curvedHost?meet(pd):null,ov:ovf,ovs,ovf,insetF,insetS,studF,studS,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef}}
+ return{hit,d,u,m,hP,W,wo,zt,frame,D,bands:curvedHost?bands:sweepBands,shedDepth:curvedHost?meet(pd):null,ov:ovf,ovs,ovf,insetF,insetS,studF,studS,T,th,pd,faces,E,toW,curb,head,front,wall,wallJoin,lvRef}}
 // Moving a roof dormer never opts it into the wall cut. Only the
 // Flush with wall control can change it into a wall dormer.
 function pastDormerWall(dm,G,travel=0){
@@ -7558,7 +7566,7 @@ function dormerCeiling(dm,G){
  const {tF}=dormerT(dm),shed=dm.type==='shed';
  const end=shed?Math.min(60,G.shedDepth??(G.zt-G.hP)/Math.max(.05,G.m-G.pd)):G.D;
  const host=q=>(G.bands?Math.max(...G.bands.map(b=>b.c+b.m*q)):G.hP+G.m*q)-G.th;
- const underside=G.zt+dormerCeilingOffset(dm,G.th,G.pd,tF);
+ const underside=G.frame.ceilingZ;
  // A flat finish can sit below the framing. Leave room for the window casing.
  const target=lvZ(dormerLevel(G))+dm.ceilH;
  const front=flat&&Number.isFinite(target)&&target>=G.hP+G.curb+dm.h+5/12
@@ -13629,8 +13637,8 @@ function renderInsp0(){if(typeEdit&&WT(typeEdit))return renderTypeEditor(WT(type
   <div class="f"><label>Rafter tails</label>${segHTML('dtl',TAIL_STY,dm.tails||'none')}</div>${dm.tails&&dm.tails!=='none'?`<div class="f"><label>Rafter size</label>${segHTML('dtz',[['2x4','2x4'],['2x6','2x6'],['2x8','2x8']],rafterSize(dm))}</div><div class="f"><label>Spacing</label>${segHTML('dtp',[[16,'16" o.c.'],[24,'24" o.c.']],dm.tsp||24)}</div>`:''}
   <div class="acts"><button class="btn dark" id="dsall">Select whole dormer</button></div>
   <p class="note">Drag the handles to move the whole dormer along the roof, or drag the edge of its roof to set the overhang.</p>`;
-  const safe=f=>v=>{const k=JSON.stringify(dm);f(v);if(!dormerOK(dm)){Object.assign(dm,JSON.parse(k));toast('No room on this roof face for that')}};
-  bindSeg('dty',safe(v=>{const was=dm.type;dm.type=v;if((was==='shed')!==(v==='shed'))dm.pitch=v==='shed'?3:12}));bindSeg('dpi',safe(v=>{dm.pitch=+v}));bindSeg('dtl',v=>{dm.tails=v});bindSeg('dtz',v=>{dm.tsz=v});bindSeg('dtp',v=>{dm.tsp=+v});
+  const safe=f=>v=>{const next={...dm};f(next,v);if(dormerOK(next))Object.assign(dm,next);else toast('No room on this roof face for that')};
+  bindSeg('dty',safe((d,v)=>{const was=d.type;d.type=v;if((was==='shed')!==(v==='shed'))d.pitch=v==='shed'?3:12}));bindSeg('dpi',safe((d,v)=>{d.pitch=+v}));bindSeg('dtl',safe((d,v)=>{d.tails=v}));bindSeg('dtz',safe((d,v)=>{d.tsz=v}));bindSeg('dtp',v=>{dm.tsp=+v});
   for(const[id,k]of[['dovs','ovs'],['dovf','ovf']])$('#'+id).onchange=e=>{const v=parseLen(e.target.value);if(!(v>=0&&v<=3)){toast('Overhang must be between 0 and 3\'');return renderInsp()}const b=snapshot(),old=dm[k];dm[k]=v;if(!dormerOK(dm)){if(old===undefined)delete dm[k];else dm[k]=old;toast('No room on this roof face for that overhang');return renderInsp()}commit(b)};
   bindDormerSize(dm,G);bindHead(dm);$('#dsall').onclick=()=>{sel={kind:'dgroup',id:dm.id};changedSel()};return}
  if(sel.kind==='dwin'){const dm=DM(sel.id);if(!dm){sel=null;return renderInsp()}const o={w:dm.w,h:dm.h,style:dm.style,gx:dm.gx,gy:dm.gy,ux:dm.ux,sashes:dm.sashes},Lt=lites(o),n=Lt.gx*Lt.gy;
